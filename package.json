@@ -1,7 +1,7 @@
 {
-  "name": "infinite-zoom-diagrams",
-  "productName": "Infinite Zoom Diagrams",
-  "version": "0.3.1",
+  "name": "infinigram",
+  "productName": "Infinigram",
+  "version": "0.4.0",
   "private": true,
   "description": "System diagrams you can zoom into without end",
   "author": "Infinigram",
@@ -22,12 +22,19 @@
     "test:mcp": "node test/mcp.mjs"
   },
   "build": {
-    "appId": "app.infinitezoom.diagrams",
+    "appId": "app.infinigram",
     "files": [
       "dist/**",
       "dist-electron/**",
       "LICENSES.txt"
     ],
+    "extraResources": [
+      {
+        "from": "LICENSES.txt",
+        "to": "LICENSES.txt"
+      }
+    ],
+    "downloadAlternateFFmpeg": true,
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -35,7 +42,7 @@
     "fileAssociations": [
       {
         "ext": "izd",
-        "name": "Infinite Zoom Diagram",
+        "name": "Infinigram diagram",
         "role": "Editor"
       }
     ],
@@ -47,10 +54,18 @@
     },
     "mac": {
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "category": "public.app-category.developer-tools",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Infinigram-${version}.${ext}"
     },
     "linux": {
       "target": [
@@ -58,7 +73,7 @@
       ],
       "category": "Development",
       "icon": "build/icon.png",
-      "artifactName": "Infinite-Zoom-Diagrams-${version}.${ext}"
+      "artifactName": "Infinigram-${version}.${ext}"
     }
   },
   "prettier": {

@@ -1,0 +1,109 @@
+# Decisions
+
+Choices made while building the app, newest first. Each can be changed.
+
+## Version 0.4, Infinigram on GitHub, 22 December 2026
+
+The app got its new name, moved to GitHub, and got Windows and Mac builds made by GitHub Actions.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Infinigram starts fresh.** Settings, recent files and unsaved work kept under the old name are not carried over | Few people used the old name, and it keeps the code simple | None needed |
+| **Diagram files still end in `.izd`** | Files saved with earlier versions keep opening | Easy now, harder once others have files |
+| **A new version number publishes a release.** Changing `version` in `package.json` on `main` builds, tests and publishes that version. Any other push only runs the tests | No tags to remember. Mac minutes cost about ten times Linux ones on a private repository | In `.github/workflows/build.yml` |
+| **One Mac download for Apple and Intel chips** | Nobody has to know which chip they have. It is about twice the size | One line in `package.json` |
+| **Not signed with paid certificates.** The Mac app has a free "ad-hoc" signature | Without any signature, a Mac with an Apple chip refuses to run it. People still get a warning the first time | Certificates from Apple and a Windows certificate seller, then a small change |
+| **A release is published only if the packaged apps pass the tests** on Windows and on a Mac | The app had never run on a Mac before this | None needed |
+
+## Version 0.3, Claude can read and suggest, 22 December 2026
+
+Adds MCP, for Claude Code and Claude Desktop.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Claude suggests, you accept.** A suggestion is one set: accept or reject all of it. One undo takes it back | You stay in charge of the diagram, and text hidden in a diagram from someone else cannot trick Claude into changing yours | An "accept without asking" switch would be small, but removes that protection |
+| **Suggestions appear on the diagram straight away**, unless you are dragging, typing or have a window open. You can look around but not edit until you accept, reject or press Hide | You see exactly what you would get | Easy |
+| **Claude never gives positions.** It says what goes where, and the app finds a spot. Only a full box gets rearranged | Models are poor at coordinates | In `propose.ts` |
+| **It works on the diagram that is open in the app**, not on files | No clashes between two copies, and you can watch | A larger job |
+| **On by default, with a switch** in Menu, then Connect Claude | Nothing is sent anywhere until you add the app to Claude yourself. After that, what Claude reads goes to Anthropic | One line |
+| **A private line on this computer, not a network port** | Web pages and other computers cannot reach it. The password file is readable by your account only | None needed |
+| **The app itself still never goes online** | Only Claude does | None needed |
+| **An extension file for Claude Desktop, one command for Claude Code** | Claude Desktop includes what the extension needs. Claude Code needs Node.js | None needed |
+
+**Not built:** opening or saving files from Claude, drawing by hand or adding pictures from Claude, accepting part of a suggestion, and an assistant inside the app.
+
+## Version 0.2, 22 December 2026
+
+Turns the prototype into an app that can be installed and used for real systems.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Same look, zoom and file format, new code underneath** | The prototype's design worked. Its code was too tangled to build on, so it is now TypeScript in separate parts, with tests. Prototype files still open | None needed |
+| **Windows installer first** | The first users are on Windows | Linux and Mac use the same code. The Mac package must be made on a Mac |
+| **The installer is not signed** | Signing needs a paid certificate. Windows warns on first run | Buy a certificate, then a small change |
+| **Nothing goes online** | Architecture diagrams are sensitive. Spell-check is off, and its language list is empty, because Electron would otherwise download a dictionary from Google. The desktop test checks this | One line |
+| **The app never overwrites your file until you save.** Unsaved work is kept separately | A crash loses nothing, and a stray edit cannot damage a saved file | Easy to add automatic saving |
+| **Files end in `.izd`** | So double-clicking opens the app. Inside it is still plain JSON, good for Git | Easy |
+| **Tidy only works on the level you are looking at** | Rearranging levels you cannot see would be a nasty surprise. It is one undo step | Easy |
+| **Tidy folds long chains into rows that run back and forth** | One long line would be too small to read. The cost is that some arrows point left | In `layout.ts` |
+| **Database import reads SQL text, not a live database** | No passwords or connections to manage. Every database can export its schema as SQL | A larger job |
+| **Imported foreign keys join column to column** | Zoomed out the arrow joins the tables. Zoomed in it lands on the exact column | In `edit.ts` |
+| **Tables and classes open sooner than other boxes** | Their columns are the point of an ERD | Two numbers in `geometry.ts` |
+| **Arrows go around boxes** when a clear way exists | Before, they passed behind | In `routes.ts` |
+| **Still no AI or MCP code** (now built, see 0.3) | Left for a later version. Tidy and the edit commands are the parts it was waiting for | Design is in `ARCHITECTURE.md` |
+
+**Not built:** automatic updates, importing code into classes, PDF export, editing with other people, a hand-drawn style.
+
+**Tests stay out of the way:** they never open a window, take focus or show a message box. The desktop test starts the app with `--hidden`, which draws off screen.
+
+**Tested where:** built and tested on Linux. On Windows it installs its packages, builds and starts from source. The Windows installer has not been run, and nothing has been tried on a Mac.
+
+## Version 0.1, the prototype
+
+21 December 2026. Where these differ from the list above, the list above is current.
+
+### Worth a look
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Scroll zooms.** Drag pans | Zooming is the point of the app. Excalidraw's scroll pans instead | Already a switch in Menu |
+| **Clean lines, not a hand-drawn look** | Small text and dense tables stay readable at every depth. What Excalidraw does well here is flexibility and icons, not the sketchy style | An added "sketchy" switch, in the drawing code only |
+| **Everything is a box that can hold more boxes** | One rule covers services, classes, tables and columns, and gives endless depth | This is the foundation, so it is costly to change later |
+| **Types suggest, they never restrict.** A box drawn in a service starts as a component, in a component as a class, and so on | Quick for the common case, and you can still put anything anywhere | Easy |
+| **Electron for the desktop** | It ships the same browser engine on all three systems. Reasons and alternatives are in `ARCHITECTURE.md` | Small now: the shell is two short files |
+| **No AI or MCP code yet** | Left for a later version. The model already has the edit commands it would need | Design is in `ARCHITECTURE.md` |
+
+### Zooming
+
+- **Boxes open when they are big enough to read.** The title moves to the top, then the contents fade in.
+- **The inside of each box has its own coordinates.** That is what lets the zoom go on without the blur or jitter that very large zoom levels normally cause. Tested to 120 levels.
+- **Arrows follow you in.** An arrow can point at a class deep inside a service. Zoomed out, it points at the service. As you zoom in, its end slides to the class.
+- **Arrows pass behind other boxes**, so they never cover contents. The cost is that part of an arrow can be hidden.
+- **Long jumps go in stages**, so they stay smooth across many levels.
+- **You cannot zoom out past the outermost box yet.** "Wrap in a box" is the way to add a level above things.
+
+### Drawing
+
+- **Closed boxes move when dragged. Open boxes pan** until you select them. Otherwise zooming around would keep moving things by accident.
+- **Dropping a box inside another open box moves it there**, at the same size on screen.
+- **Resizing scales what is inside**, and a box cannot be made shorter than its contents.
+- **Arrows must join two boxes.** Loose lines can be drawn with the pen. Free arrows are not built.
+- **Arrows route themselves**, with one or two bends. They do not steer around other boxes yet.
+- **Colours are a fixed set of seven**, because each needs a light and a dark version.
+
+### Shapes and icons
+
+- **The preloaded shapes are vendor-neutral**: people and apps, compute, data, messaging, network, security, and code.
+- **Icons are from Lucide**: about 2,200, free to use, one consistent style.
+- **You can add SVGs, pictures and Excalidraw libraries.** Excalidraw items arrive as single pictures with clean lines, not as editable parts. Pictures embedded in an Excalidraw library are skipped.
+- **Your own icons are saved inside the diagram file**, so a shared file is complete. A new diagram starts with the icons from the one you had open.
+
+### Files
+
+- **Diagrams are plain JSON.** Easy to read, compare in Git, and give to a model.
+- **The app keeps a copy of your last diagram on this device** between sessions. Diagrams over 20,000 boxes are not copied, so save those yourself.
+- **Picture export is PNG of the current view.** SVG and PDF are not built.
+
+### Not built
+
+Sharing or editing with others, printing, importing existing code or database schemas, installers, and automatic updates. Installers need code signing certificates for Mac and Windows.

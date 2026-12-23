@@ -22,7 +22,7 @@ export async function startLink(dir: string, ask: (a: Ask) => Promise<Answer>) {
   const token = randomBytes(32).toString('hex'),
     address =
       process.platform === 'win32'
-        ? `\\\\.\\pipe\\infinite-zoom-${randomBytes(12).toString('hex')}`
+        ? `\\\\.\\pipe\\infinigram-${randomBytes(12).toString('hex')}`
         : path.join(dir, 'link.sock');
   if (process.platform !== 'win32') fs.rmSync(address, { force: true });
   const s = (server = net.createServer((c) => {

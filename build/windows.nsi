@@ -3,13 +3,13 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
-!define NAME "Infinite Zoom Diagrams"
+!define NAME "Infinigram"
 !define EXE "${NAME}.exe"
-!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InfiniteZoomDiagrams"
-!define PROGID "InfiniteZoomDiagrams.izd"
+!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Infinigram"
+!define PROGID "Infinigram.izd"
 
 Name "${NAME}"
-OutFile "..\release\Infinite-Zoom-Diagrams-Setup-${VERSION}.exe"
+OutFile "..\release\Infinigram-Setup-${VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 RequestExecutionLevel user
 ManifestDPIAware true
@@ -48,7 +48,7 @@ Section
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
   WriteRegStr HKCU "Software\Classes\.izd" "" "${PROGID}"
-  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "Infinite Zoom Diagram"
+  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "Infinigram diagram"
   WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

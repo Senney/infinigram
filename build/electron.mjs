@@ -32,10 +32,11 @@ rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 copyFileSync('dist-electron/server.cjs', path.join(dir, 'server.cjs'));
 copyFileSync('build/icon.png', path.join(dir, 'icon.png'));
+copyFileSync('LICENSES.txt', path.join(dir, 'LICENSES.txt'));
 const manifest = JSON.parse(readFileSync('mcp/manifest.json', 'utf8'));
 writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ ...manifest, version }, null, 2));
 const cli = path.join('node_modules', '@anthropic-ai', 'mcpb', 'dist', 'cli', 'cli.js');
-execFileSync(process.execPath, [cli, 'pack', dir, 'dist-electron/infinite-zoom-diagrams.mcpb'], {
+execFileSync(process.execPath, [cli, 'pack', dir, 'dist-electron/infinigram.mcpb'], {
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 rmSync(dir, { recursive: true, force: true });

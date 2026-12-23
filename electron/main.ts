@@ -14,7 +14,7 @@ import path from 'node:path';
 import type { AiSetup, Answer, Ask, Command, Opened, Recent } from '../src/desktop';
 import { startLink, stopLink } from './link';
 
-const TYPES = [{ name: 'Infinite Zoom Diagram', extensions: ['izd', 'json'] }];
+const TYPES = [{ name: 'Infinigram diagram', extensions: ['izd', 'json'] }];
 let win: BrowserWindow | null = null;
 /** The file the diagram belongs to, and when it was last written by us or read. */
 let file: string | null = null;
@@ -55,8 +55,7 @@ function addRecent(p: string) {
   app.addRecentDocument(p);
 }
 
-const title = () =>
-  win?.setTitle(`${dirty ? '• ' : ''}${file ? path.basename(file) : 'Untitled'} - Infinite Zoom Diagrams`);
+const title = () => win?.setTitle(`${dirty ? '• ' : ''}${file ? path.basename(file) : 'Untitled'} - Infinigram`);
 const modified = async (p: string) => (await fs.stat(p)).mtimeMs;
 async function read(p: string): Promise<Opened> {
   const text = await fs.readFile(p, 'utf8').catch(() => {
@@ -205,11 +204,11 @@ ipcMain.on('forget', () => {
 // The MCP server is a separate small program that Claude starts. It is copied out of the app to a place that stays put,
 // because the single-file version of the app unpacks itself somewhere new each time.
 const SERVER = 'server.cjs',
-  EXTENSION = 'infinite-zoom-diagrams.mcpb';
+  EXTENSION = 'infinigram.mcpb';
 const asks = new Map<number, (a: Answer) => void>();
 let lastAsk = 0;
 function ask(a: Ask): Promise<Answer> {
-  if (!win || !ready) return Promise.resolve({ text: 'No diagram is open in Infinite Zoom Diagrams.', error: true });
+  if (!win || !ready) return Promise.resolve({ text: 'No diagram is open in Infinigram.', error: true });
   const id = ++lastAsk;
   return new Promise((done) => {
     const answer = (x: Answer) => {
@@ -231,7 +230,7 @@ async function placeServer() {
 const setLink = async () => (session.ai ? startLink(app.getPath('userData'), ask) : stopLink());
 ipcMain.handle('ai', (): AiSetup => ({
   allowed: session.ai,
-  command: `claude mcp add --scope user infinite-zoom -- node "${home(path.join('mcp', SERVER))}"`,
+  command: `claude mcp add --scope user infinigram -- node "${home(path.join('mcp', SERVER))}"`,
 }));
 ipcMain.handle('allow-ai', async (_, on: boolean) => {
   session.ai = !!on;

@@ -39,7 +39,7 @@ try {
     args: ['--no-sandbox', ...(process.env.APP ? [] : [root]), '--hidden', '--user-data-dir=' + data],
   });
   const p = await app.firstWindow();
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(30000);
   p.on('pageerror', (e) => errs.push(e.message));
   await p.waitForSelector('html[data-ready]', { state: 'attached' });
   await p.click('#ssample');
@@ -50,7 +50,7 @@ try {
 
   // The copy that the app put in its settings folder, which is the one Claude Code runs.
   const file = path.join(data, 'mcp', 'server.cjs');
-  assert(fs.existsSync(path.join(data, 'mcp', 'infinite-zoom-diagrams.mcpb')));
+  assert(fs.existsSync(path.join(data, 'mcp', 'infinigram.mcpb')));
   const { c, call } = await connect('claude-code', file, 'auto');
   const { tools } = await c.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
@@ -180,11 +180,11 @@ try {
   await app.evaluate(({ shell }) => (shell.openPath = async (f) => ((globalThis.opened = f), '')));
   await p.click('#bmenu');
   await p.click('#mconnect');
-  assert.match(await p.innerText('#ccommand'), /^claude mcp add --scope user infinite-zoom -- node ".*server\.cjs"$/);
+  assert.match(await p.innerText('#ccommand'), /^claude mcp add --scope user infinigram -- node ".*server\.cjs"$/);
   await shot('connect');
   await p.click('#copen');
   await wait(100);
-  assert.match(await app.evaluate(() => globalThis.opened), /infinite-zoom-diagrams\.mcpb$/);
+  assert.match(await app.evaluate(() => globalThis.opened), /infinigram\.mcpb$/);
   await p.click('#callow');
   await wait(300);
   const off = await call('outline');

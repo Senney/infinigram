@@ -1,10 +1,14 @@
-# Infinite Zoom Diagrams
+# Infinigram
 
 System diagrams you can zoom into without end: architecture, service, component, class, method, code. Or a database, its tables, a column, and the values that column can hold.
 
 ## Use it
 
-**Windows:** run `Infinite-Zoom-Diagrams-Setup-0.3.1.exe`. It is not signed, so Windows will warn you the first time: choose "More info", then "Run anyway".
+Download the newest version from the [Releases page](https://github.com/Senney/infinigram/releases). It is not signed with a paid certificate, so your computer will warn you the first time.
+
+**Windows:** run `Infinigram-Setup-….exe`. At the warning, choose "More info", then "Run anyway".
+
+**Mac:** open `Infinigram-….dmg` and drag Infinigram to Applications. Open it once and dismiss the warning, then go to System Settings, Privacy & Security, and choose "Open Anyway".
 
 **From source, on any system:** install [Node.js](https://nodejs.org) 22 or later, then:
 
@@ -19,7 +23,7 @@ npm start
 
 With the app open, choose **Menu**, then **Connect Claude…**
 
-- **Claude Desktop:** press "Add to Claude Desktop", then Install in the window that opens. Or drag `infinite-zoom-diagrams.mcpb` into Claude Desktop.
+- **Claude Desktop:** press "Add to Claude Desktop", then Install in the window that opens. Or drag `infinigram.mcpb` into Claude Desktop.
 - **Claude Code:** copy the command shown and run it once in a terminal. It needs Node.js 20 or later.
 
 Then ask things like "what talks to the orders database in my open diagram?" or "add a cache next to Checkout". The app has to be open. Changes show up in the app as a suggestion, and nothing changes until you press Accept. Other AI apps that support MCP can run the same server: `node server.cjs`, with the path that the Claude Code command shows.
@@ -52,3 +56,10 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `npm run test:mcp` | Talks to the real app through the real MCP server, also off screen |
 | `npm run dist:win` | Windows installer. Needs [NSIS](https://nsis.sourceforge.io) |
 | `npm run dist:mac`, `npm run dist:linux` | Mac and Linux packages. The Mac one has to be made on a Mac |
+
+## Publish a new version
+
+1. Run `npm version minor --no-git-tag-version` (or `patch`), and commit the change.
+2. Push it to `main`.
+
+GitHub Actions then tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page. A push that does not change the version only runs the tests. `.github/workflows/build.yml` has the details.

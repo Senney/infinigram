@@ -33,7 +33,7 @@ async function launch(...extra) {
   });
   running = app;
   const p = await app.firstWindow();
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(30000);
   p.on('pageerror', (e) => errs.push(e.message));
   await p.waitForSelector('html[data-ready]', { state: 'attached' });
   await app.evaluate(({ dialog }, f) => {

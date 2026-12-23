@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.3",
-  "name": "infinite-zoom-diagrams",
-  "display_name": "Infinite Zoom Diagrams",
+  "name": "infinigram",
+  "display_name": "Infinigram",
   "version": "0.0.0",
-  "description": "Read the diagram you have open in Infinite Zoom Diagrams, and suggest changes that you accept or reject.",
+  "description": "Read the diagram you have open in Infinigram, and suggest changes that you accept or reject.",
   "author": { "name": "Infinigram" },
   "icon": "icon.png",
   "server": {
