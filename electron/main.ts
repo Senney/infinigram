@@ -11,7 +11,8 @@ import {
 } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Command, Opened, Recent } from '../src/desktop';
+import type { AiSetup, Answer, Ask, Command, Opened, Recent } from '../src/desktop';
+import { startLink, stopLink } from './link';
 
 const TYPES = [{ name: 'Infinite Zoom Diagram', extensions: ['izd', 'json'] }];
 let win: BrowserWindow | null = null;
@@ -29,9 +30,11 @@ interface Session {
   stamp: number;
   dirty: boolean;
   recent: string[];
+  /** AI apps on this computer may read the open diagram and suggest changes. */
+  ai: boolean;
 }
 const home = (name: string) => path.join(app.getPath('userData'), name);
-let session: Session = { file: null, stamp: 0, dirty: false, recent: [] };
+let session: Session = { file: null, stamp: 0, dirty: false, recent: [], ai: true };
 /** Writes beside the target and then swaps, so a crash half-way never damages the old file. */
 let queue: Promise<unknown> = Promise.resolve();
 function write(to: string, data: string | Uint8Array): Promise<void> {
@@ -84,11 +87,19 @@ ipcMain.handle('start', async () => {
     waiting = null;
     setTimeout(() => win?.webContents.send('open-path', p), 300);
   }
-  try {
-    session = { ...session, ...JSON.parse(await fs.readFile(home('session.json'), 'utf8')) };
-  } catch {
-    return null;
-  } // the first launch
+  const known = await fs
+    .readFile(home('session.json'), 'utf8')
+    .then(
+      (t) => {
+        session = { ...session, ...JSON.parse(t) };
+        return true;
+      },
+      () => false, // the first launch
+    )
+    .catch(() => false);
+  void placeServer().catch((err) => console.error('The MCP server could not be put in place:', err));
+  void setLink().catch((err) => console.error('AI apps cannot connect:', err));
+  if (!known) return null;
   const draft = async () => {
     try {
       return await fs.readFile(home('draft.json'), 'utf8');
@@ -190,6 +201,51 @@ ipcMain.on('forget', () => {
   remember();
 });
 
+// ---------- AI apps ----------
+// The MCP server is a separate small program that Claude starts. It is copied out of the app to a place that stays put,
+// because the single-file version of the app unpacks itself somewhere new each time.
+const SERVER = 'server.cjs',
+  EXTENSION = 'infinite-zoom-diagrams.mcpb';
+const asks = new Map<number, (a: Answer) => void>();
+let lastAsk = 0;
+function ask(a: Ask): Promise<Answer> {
+  if (!win || !ready) return Promise.resolve({ text: 'No diagram is open in Infinite Zoom Diagrams.', error: true });
+  const id = ++lastAsk;
+  return new Promise((done) => {
+    const answer = (x: Answer) => {
+      clearTimeout(timer);
+      asks.delete(id);
+      done(x);
+    };
+    const timer = setTimeout(() => answer({ text: 'The diagram app did not answer in time.', error: true }), 70000);
+    asks.set(id, answer);
+    win!.webContents.send('ask', id, a);
+  });
+}
+ipcMain.on('answer', (_, id: number, a: Answer) => asks.get(id)?.(a));
+async function placeServer() {
+  await fs.mkdir(home('mcp'), { recursive: true });
+  for (const name of [SERVER, EXTENSION])
+    await write(home(path.join('mcp', name)), await fs.readFile(path.join(__dirname, name)));
+}
+const setLink = async () => (session.ai ? startLink(app.getPath('userData'), ask) : stopLink());
+ipcMain.handle('ai', (): AiSetup => ({
+  allowed: session.ai,
+  command: `claude mcp add --scope user infinite-zoom -- node "${home(path.join('mcp', SERVER))}"`,
+}));
+ipcMain.handle('allow-ai', async (_, on: boolean) => {
+  session.ai = !!on;
+  remember();
+  await setLink();
+});
+ipcMain.handle('add-to-claude', async (_, how: 'open' | 'show') => {
+  const file = home(path.join('mcp', EXTENSION));
+  if (how === 'open') return shell.openPath(file);
+  shell.showItemInFolder(file);
+  return '';
+});
+app.on('will-quit', stopLink);
+
 // ---------- window and menus ----------
 /** For tests: draws off screen, so nothing appears, takes focus or waits for an answer. */
 const hidden = app.commandLine.hasSwitch('hidden');
@@ -276,6 +332,8 @@ function menus() {
           item('Import a database schema…', undefined, 'sql'),
           item('Export this view as SVG…', undefined, 'svg'),
           item('Export this view as PNG…', undefined, 'png'),
+          { type: 'separator' },
+          item('Connect Claude…', undefined, 'connect'),
           { type: 'separator' },
           { role: mac ? 'close' : 'quit' },
         ],

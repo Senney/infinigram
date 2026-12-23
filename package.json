@@ -1,7 +1,7 @@
 {
   "name": "infinite-zoom-diagrams",
   "productName": "Infinite Zoom Diagrams",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "System diagrams you can zoom into without end",
   "author": "Infinigram",
@@ -18,7 +18,8 @@
     "format": "prettier --write src electron test build",
     "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version build/windows.nsi",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
-    "dist:mac": "npm run build && electron-builder --mac --publish never"
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "test:mcp": "node test/mcp.mjs"
   },
   "build": {
     "appId": "app.infinitezoom.diagrams",
@@ -65,6 +66,9 @@
     "singleQuote": true
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@types/node": "^26.6.12",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
@@ -73,7 +77,8 @@
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5"

@@ -9,7 +9,38 @@ export interface Recent {
   path: string;
 }
 export type Command =
-  'new' | 'open' | 'save' | 'saveas' | 'undo' | 'redo' | 'sql' | 'svg' | 'png' | 'find' | 'fit' | 'tidy' | 'keys';
+  | 'new'
+  | 'open'
+  | 'save'
+  | 'saveas'
+  | 'undo'
+  | 'redo'
+  | 'sql'
+  | 'svg'
+  | 'png'
+  | 'find'
+  | 'fit'
+  | 'tidy'
+  | 'keys'
+  | 'connect';
+/** A request from an AI app, passed on by the MCP server. */
+export interface Ask {
+  tool: string;
+  args: Record<string, unknown>;
+  /** What the AI app calls itself. */
+  client: string;
+}
+export interface Answer {
+  text: string;
+  /** A PNG, in base64. */
+  image?: string;
+  error?: boolean;
+}
+export interface AiSetup {
+  allowed: boolean;
+  /** What to type to add the MCP server to Claude Code. */
+  command: string;
+}
 export interface Desktop {
   /** What to show at launch: work that was never saved, or else the file that was open. */
   start(): Promise<{ draft?: string; dirty?: boolean; file?: Opened } | null>;
@@ -25,6 +56,12 @@ export interface Desktop {
   /** The save asked for while closing the window is done. */
   onCommand(f: (c: Command) => void): void;
   onOpen(f: (path: string) => void): void;
+  /** Answers what AI apps ask about the open diagram. */
+  onAsk(f: (a: Ask) => Promise<Answer>): void;
+  ai(): Promise<AiSetup>;
+  allowAi(on: boolean): Promise<void>;
+  /** Hands the extension to Claude Desktop, or shows where its file is. Resolves to what went wrong, if anything. */
+  addToClaude(how: 'open' | 'show'): Promise<string>;
 }
 declare global {
   interface Window {

@@ -23,6 +23,8 @@ export const view = {
   cam: null as unknown as Camera,
   /** Space taken by the panel on the left. */
   inset: 0,
+  /** Space taken by the suggested changes bar at the bottom. */
+  foot: 0,
   /** Set by the renderer. */
   draw: () => {},
   touring: 0,
@@ -96,7 +98,7 @@ export function extent(n: Box) {
 export function frame(n: Box): Camera {
   if (isLeaf(n.kind)) n = up(n)!;
   const top = 64,
-    bottom = 76,
+    bottom = 76 + view.foot,
     L = view.inset,
     b = extent(n),
     m = isRoot(n) ? 0.98 : 0.93;

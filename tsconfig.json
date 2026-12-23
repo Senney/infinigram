@@ -5,5 +5,5 @@
     "strict": true, "noEmit": true, "skipLibCheck": true, "resolveJsonModule": true,
     "noUnusedLocals": true, "noFallthroughCasesInSwitch": true, "isolatedModules": true
   },
-  "include": ["src", "electron", "test/*.ts"]
+  "include": ["src", "electron", "mcp", "test/*.ts"]
 }

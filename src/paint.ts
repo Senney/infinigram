@@ -1,9 +1,10 @@
 // Draws the diagram. Only what is on screen is visited: a closed box skips everything inside it.
-import { space, view } from './camera';
+import { forget, frame, rebase, space, view } from './camera';
 import { anchor, covers, edgeHits, openAt, openness, rect } from './geometry';
 import iconData from './icons.json';
 import { KINDS, isLeaf, isRow, plural } from './library';
 import { UNIT, interiorH, type Box, type Edge, type End, type Shape } from './model';
+import type { Mark } from './propose';
 import { route, type Pt, type Rect } from './routes';
 import { isRoot, store, up } from './store';
 import { SvgSurface, onCanvas, type Surface } from './svg';
@@ -17,6 +18,8 @@ export const MONO = '"JetBrains Mono",ui-monospace,monospace';
 
 let g: Surface;
 let paper: CanvasRenderingContext2D;
+/** Suggested changes to point out, by box or arrow id. Null when none are shown. */
+export const suggested = { marks: null as Map<string, Mark> | null };
 /** Boxes drawn in the last frame. */
 export let shown = 0;
 /** The box whose text is being typed over. */
@@ -106,6 +109,39 @@ function cut(t: string, width: number) {
   return t.slice(0, a) + '…';
 }
 
+const MARK: Record<Mark, [string, string]> = {
+  add: ['green', '+'],
+  change: ['blue', '~'],
+  move: ['blue', '→'],
+  delete: ['red', '×'],
+};
+let badges: [Rect, Mark, number][] = [];
+/** Dashed outlines and a sign on what would change, drawn over everything else. The sign means it never rests on colour alone. */
+function paintBadges() {
+  for (const [r, m, alpha] of badges) {
+    const color = P.pen[MARK[m][0]];
+    g.globalAlpha = Math.min(1, alpha * (m === 'delete' ? 2.5 : 1));
+    g.strokeStyle = color;
+    g.lineWidth = 2.5;
+    g.setLineDash([8, 5]);
+    box(g, r.x - 4, r.y - 4, r.w + 8, r.h + 8, Math.min(12, r.w * 0.05 + 3));
+    g.stroke();
+    g.setLineDash([]);
+    if (r.w < 36 || r.h < 14) continue;
+    g.beginPath();
+    g.ellipse(r.x + r.w, r.y, 10, 10, 0, 0, 2 * Math.PI);
+    g.fillStyle = color;
+    g.fill();
+    font(15, 700);
+    g.fillStyle = P.bg;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(MARK[m][1], r.x + r.w, r.y + 1);
+    g.textAlign = 'left';
+  }
+  g.globalAlpha = 1;
+}
+
 const pics = new Map<string, HTMLImageElement>();
 export const forgetPictures = () => pics.clear();
 function picture(id: string, x: number, y: number, w: number, h: number) {
@@ -143,6 +179,9 @@ function paint(n: Box, alpha: number, host: Look) {
   const r = rect(n);
   if (r.x > view.W || r.y > view.H || r.x + r.w < 0 || r.y + r.h < 0 || (r.w < 2 && r.h < 2)) return;
   shown++;
+  const note = suggested.marks?.get(n.id);
+  if (note === 'delete') alpha *= 0.4;
+  if (note) badges.push([r, note, alpha]);
   g.globalAlpha = alpha;
   if (isLeaf(n.kind)) return leaf(n, r, host);
   const root = isRoot(n),
@@ -524,7 +563,8 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
     ys = pts.map((p) => p[1]);
   if (Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) return;
   const on = store.edge === e || store.S.some((q) => q.id === e.from || q.id === e.to);
-  const color = on ? P.hot : e.color ? P.pen[e.color] : s.ink,
+  const note = suggested.marks?.get(e.id);
+  const color = note ? P.pen[MARK[note][0]] : on ? P.hot : e.color ? P.pen[e.color] : s.ink,
     size = clamp((n === top ? T.w : R.wide) / 900, 0.25, 1);
   const clipped = n !== top && clip;
   if (clipped) {
@@ -534,9 +574,10 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
   }
   g.globalAlpha = alpha;
   g.strokeStyle = g.fillStyle = color;
-  g.lineWidth = (on ? 2.5 : 1.6) * size;
+  g.lineWidth = (on || note ? 2.5 : 1.6) * size;
   g.lineCap = 'butt';
-  if (e.dash) g.setLineDash([7 * size, 5 * size]);
+  if (note === 'delete') g.globalAlpha = alpha * 0.55;
+  if (e.dash || note === 'delete') g.setLineDash([7 * size, 5 * size]);
   g.beginPath();
   g.moveTo(...pts[0]);
   const half = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]) / 2;
@@ -594,6 +635,7 @@ export function paintScene(surface: Surface) {
   walls = new Map();
   plain = new Map();
   edgeHits.length = 0;
+  badges = [];
   shown = 0;
   g.globalAlpha = 1;
   let start = view.cam.f;
@@ -608,6 +650,7 @@ export function paintScene(surface: Surface) {
     g.fillRect(0, 0, view.W, view.H);
   }
   paint(start, 1, look(start));
+  paintBadges();
   g.globalAlpha = 1;
 }
 export function useCanvas(c: HTMLCanvasElement) {
@@ -647,3 +690,48 @@ export function toSvg(style: string): string {
   return s.toString(style);
 }
 export { space };
+
+/** One box, framed, as a PNG data address. The person's own view is left as it was. */
+export async function pictureOf(
+  D: typeof store.D,
+  n: Box,
+  marks: Map<string, Mark> | null,
+  w = 1200,
+  h = 800,
+): Promise<string> {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  const draw = () => {
+    const was = { ...view },
+      shownD = store.D,
+      shownMarks = suggested.marks;
+    clean(() => {
+      try {
+        store.D = D;
+        suggested.marks = marks;
+        view.W = w;
+        view.H = h;
+        view.inset = view.foot = 0;
+        view.cam = frame(n);
+        rebase();
+        paintScene(onCanvas(ctx));
+      } finally {
+        store.D = shownD;
+        suggested.marks = shownMarks;
+        view.W = was.W;
+        view.H = was.H;
+        view.cam = was.cam;
+        view.foot = was.foot;
+        forget();
+      }
+    });
+  };
+  draw();
+  if (Object.keys(D.assets).length) {
+    await new Promise((r) => setTimeout(r, 150)); // imported icons load the first time they are drawn
+    draw();
+  }
+  return c.toDataURL('image/png');
+}

@@ -11,6 +11,8 @@ import { initPointer, pointer } from './pointer';
 import type { Rect } from './routes';
 import { change, load, onChange, redo, select, store, undo } from './store';
 import { stress } from './stress';
+import { initLink } from './link';
+import { initReview } from './review';
 import { P, look, readTheme, setTheme } from './theme';
 import { $, prefs } from './util';
 
@@ -126,6 +128,7 @@ async function boot() {
   initPanels();
   initPointer();
   initKeys();
+  initReview();
   $('undo').onclick = undo;
   $('redo').onclick = redo;
   $('zi').onclick = () => zoomAt(view.W / 2, view.H / 2, 1.6);
@@ -135,6 +138,7 @@ async function boot() {
   view.W = r.width || 800;
   view.H = r.height || 600;
   await initFiles();
+  initLink();
   themed();
   if (view.W > 1100) showSide('lib');
   new ResizeObserver(() => {

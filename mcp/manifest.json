@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.3",
+  "name": "infinite-zoom-diagrams",
+  "display_name": "Infinite Zoom Diagrams",
+  "version": "0.0.0",
+  "description": "Read the diagram you have open in Infinite Zoom Diagrams, and suggest changes that you accept or reject.",
+  "author": { "name": "Infinigram" },
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server.cjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server.cjs"] }
+  },
+  "tools": [
+    { "name": "outline", "description": "Read the diagram, one level or several at a time" },
+    { "name": "find", "description": "Search the diagram" },
+    { "name": "read", "description": "Read everything about one box" },
+    { "name": "picture", "description": "See a box as a picture" },
+    { "name": "show", "description": "Move the app's view to a box" },
+    { "name": "suggest_changes", "description": "Suggest changes for you to accept or reject" },
+    { "name": "suggestion_status", "description": "Check whether you accepted a suggestion" }
+  ],
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=20" } }
+}

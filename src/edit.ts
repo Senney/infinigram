@@ -1,12 +1,13 @@
 // The editing commands. Each one is a single undo step.
 import { extent, fly, rebase, space, stop, view } from './camera';
 import { boundsOf, covers, here, openness, rect, room } from './geometry';
-import { arrange, type Item } from './layout';
+import { arrange } from './layout';
 import { KINDS, isLeaf, isRow, type LibraryItem } from './library';
 import { UNIT, interiorH, type Asset, type Box, type Edge, type Kind, type Op, type Shape } from './model';
 import { measure } from './paint';
 import { change, isRoot, select, store, up } from './store';
 import { parseSql } from './sql';
+import { span, tidyOps } from './tidy';
 import { clamp, uid } from './util';
 
 export const hooks = { toast: (_: string) => {}, rename: (_: Box) => {} };
@@ -144,12 +145,6 @@ export function pasteText(text: string, x: number, y: number) {
 }
 
 // ---------- wrapping ----------
-const span = (ns: Box[]) => ({
-  x0: Math.min(...ns.map((n) => n.x)),
-  y0: Math.min(...ns.map((n) => n.y)),
-  x1: Math.max(...ns.map((n) => n.x + n.w)),
-  y1: Math.max(...ns.map((n) => n.y + n.h)),
-});
 /** The box that would hold all of these with a margin and room for a title, and the change of units into it. */
 function around(ns: Box[]) {
   const { x0, y0, x1, y1 } = span(ns),
@@ -228,67 +223,15 @@ export function tidy() {
     p = chosen.length > 1 ? up(chosen[0])! : store.S.length === 1 && openness(store.S[0]) > 0.5 ? store.S[0] : here();
   if (chosen.length > 1 && chosen.some((n) => up(n) !== p))
     return hooks.toast('Pick boxes that sit in the same box to tidy them together.');
-  const ops = tidyOps(p, chosen.length > 1 ? chosen : p.kids.filter((k) => !isLeaf(k.kind)), chosen.length > 1);
+  const ops = tidyOps(
+    store.D,
+    p,
+    chosen.length > 1 ? chosen : p.kids.filter((k) => !isLeaf(k.kind)),
+    chosen.length > 1,
+  );
   if (!ops.length) return hooks.toast('There is nothing to tidy here. Zoom into a box with something in it first.');
   change(ops);
 }
-export function tidyOps(p: Box, ns: Box[], partial = false): Op[] {
-  if (ns.length < 2) return [];
-  const H = interiorH(p),
-    head = Math.min(70, H * 0.2),
-    moved = new Map<Box, Partial<Box>>();
-  if (!partial && ns.every((n) => isRow(n.kind))) {
-    // Rows of a class or table: one column, in the order they have now, sharing the height.
-    const list = [...ns].sort((a, b) => a.y - b.y),
-      gap = 10,
-      total = list.reduce((s, n) => s + n.h, 0),
-      free = H - head - 34 - gap * (list.length - 1);
-    const k = Math.min(free / total, 1.6);
-    let y = head + 14;
-    for (const n of list) {
-      moved.set(n, { x: 40, y, w: 920, h: n.h * k });
-      y += n.h * k + gap;
-    }
-  } else {
-    const links = store.D.linksBetweenKids(p).map(([a, b]): [string, string] => [a.id, b.id]),
-      { x0, y0, x1, y1 } = span(ns);
-    const area = partial
-      ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-      : { x: 40, y: head + 24, w: UNIT - 80, h: Math.max(H - head - 64, 40) };
-    const plan = arrange(
-      ns.map((n): Item => ({ id: n.id, w: n.w, h: n.h })),
-      links,
-      area.w / Math.max(area.h, 1),
-      ns.every((n) => n.kind === 'table'),
-    );
-    // On the open canvas and in a selection, sizes stay as they are. Inside a box, everything has to fit.
-    const k = isRoot(p) || partial ? 1 : Math.min(area.w / plan.w, area.h / plan.h, 1.5);
-    const cx = isRoot(p) || partial ? (x0 + x1) / 2 : area.x + area.w / 2,
-      cy = isRoot(p) || partial ? (y0 + y1) / 2 : area.y + area.h / 2;
-    for (const n of ns) {
-      const at = plan.at.get(n.id)!;
-      moved.set(n, { x: cx + (at.x - plan.w / 2) * k, y: cy + (at.y - plan.h / 2) * k, w: n.w * k, h: n.h * k });
-    }
-  }
-  // Notes, text and drawings stay beside whichever box they were nearest.
-  if (!partial)
-    for (const note of p.kids) {
-      if (!isLeaf(note.kind)) continue;
-      const far = (n: Box) => Math.hypot(n.x + n.w / 2 - note.x - note.w / 2, n.y + n.h / 2 - note.y - note.h / 2);
-      const near = ns.reduce((a, b) => (far(b) < far(a) ? b : a)),
-        to = moved.get(near)!;
-      const x = note.x + to.x! - near.x,
-        y = note.y + to.y! - near.y;
-      moved.set(
-        note,
-        isRoot(p) ? { x, y } : { x: clamp(x, 0, Math.max(0, UNIT - note.w)), y: clamp(y, 0, Math.max(0, H - note.h)) },
-      );
-    }
-  return [...moved]
-    .filter(([n, v]) => Object.entries(v).some(([key, val]) => Math.abs((n[key as 'x'] ?? 0) - (val as number)) > 0.01))
-    .map(([n, v]): Op => ({ t: 'set', id: n.id, v }));
-}
-
 export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'across' | 'down';
 export function align(how: Align) {
   const ns = roots();
@@ -480,6 +423,7 @@ export function schemaToBox(sql: string, name = 'Database'): { box: Box; edges: 
   return { box: db, edges };
 }
 export function importSql(sql: string, name?: string) {
+  if (store.truth) throw new Error('Accept or reject the suggested changes first.');
   const { box, edges } = schemaToBox(sql, name),
     p = here(),
     H = isRoot(p) ? extent(p).h : interiorH(p),

@@ -7,7 +7,10 @@ interface Step {
 }
 
 export const store = {
+  /** The diagram on screen. While suggested changes are shown, this is a copy with those changes in it. */
   D: null as unknown as Diagram,
+  /** The person's own diagram, set only while suggested changes are shown. Nothing can be edited meanwhile. */
+  truth: null as Diagram | null,
   /** Selected boxes. */
   S: [] as Box[],
   /** Selected arrow. */
@@ -18,7 +21,13 @@ export const store = {
   dirty: false,
 };
 
-type Listener = (what: 'load' | 'edit' | 'select') => void;
+/** The person's own diagram, whatever is on screen. */
+export const real = () => store.truth ?? store.D;
+/** Called when someone tries to edit while suggested changes are shown. */
+export const guard = { blocked: () => {} };
+
+/** 'swap' means suggested changes were shown or hidden: the diagram itself did not change. */
+type Listener = (what: 'load' | 'edit' | 'select' | 'swap') => void;
 const listeners: Listener[] = [];
 export const onChange = (f: Listener) => listeners.push(f);
 const tell: Listener = (what) => listeners.forEach((f) => f(what));
@@ -37,6 +46,7 @@ function after() {
 /** Makes a change that can be undone. Edits that share a tag (typing in one field) undo as one step. */
 export function change(ops: Op[], tag?: string) {
   if (!ops.length) return;
+  if (store.truth) return guard.blocked();
   const back = store.D.apply(ops);
   const last = store.past[store.past.length - 1];
   if (tag && last?.tag === tag) last.ops = [...back, ...last.ops];
@@ -47,6 +57,7 @@ export function change(ops: Op[], tag?: string) {
 }
 
 function step(from: Step[], to: Step[]) {
+  if (store.truth) return guard.blocked();
   const s = from.pop();
   if (!s) return;
   to.push({ ops: store.D.apply(s.ops) });
@@ -57,6 +68,7 @@ export const redo = () => step(store.future, store.past);
 
 export function load(data: DiagramData, dirty = false) {
   store.D = new Diagram(data); // throws on a bad file, before anything is lost
+  store.truth = null;
   store.past = [];
   store.future = [];
   store.S = [];
@@ -65,7 +77,17 @@ export function load(data: DiagramData, dirty = false) {
   tell('load');
 }
 
+/** Puts another copy of the diagram on screen (see store.truth). */
+export function swapTo(shown: Diagram, truth: Diagram | null) {
+  store.D = shown;
+  store.truth = truth;
+  store.S = [];
+  store.edge = null;
+  tell('swap');
+}
+
 export function select(ns: Box | Box[], edge: Edge | null = null) {
+  if (store.truth) return; // nothing to edit, so nothing to select
   store.S = (Array.isArray(ns) ? ns : [ns]).filter((n) => n && up(n));
   store.edge = edge;
   tell('select');

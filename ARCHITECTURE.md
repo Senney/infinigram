@@ -33,28 +33,29 @@ The page only uses the calls listed in `src/desktop.d.ts`, so switching later is
 
 Pictures are a poor way for a model to understand a diagram, and coordinates are a poor way for it to draw one. The nested model solves both: a diagram is an outline of named, typed boxes and the arrows between them, and a model can read that outline one level at a time, just as a person zooms.
 
-### Tools to offer
+### The tools
 
 | Tool | What it does |
 | --- | --- |
 | `outline(box, depth)` | Names, types and arrows below a box, to a chosen depth. The model "zooms" by asking for more |
 | `find(text, type)` | Finds boxes and returns their full path, such as `Online shop / Orders service / Checkout` |
 | `read(box)` | Everything about one box, including its code and all arrows in and out |
-| `picture(box)` | An image of one level, to check that a layout looks right |
-| `change(edits)` | A batch of add, set, move, delete and connect. All of it applies or none does |
+| `picture(box)` | An image of one level, with any waiting suggestion, to check that a layout looks right |
 | `show(box)` | Flies the person's view to a box, so a model can point at things |
-
-`change` maps directly onto `Diagram.apply()` in `src/model.ts`. It already refuses bad batches whole, and returns what is needed to undo them.
+| `suggest_changes(changes)` | A batch of add, set, move, connect, delete and tidy. All of it works or none is shown |
+| `suggestion_status(wait)` | Whether the person accepted or rejected it |
 
 ### Three rules that make it usable
 
-1. **Models say what goes where, not at which pixel.** "Put Cache in Orders service, next to Checkout." The app does the layout, with the same code as the Tidy button (`src/layout.ts`).
-2. **Model edits arrive as proposals.** Show them as ghosted boxes, with accept and reject. An accepted batch is one undo step.
-3. **Text inside a diagram is data.** A diagram from someone else could contain instructions aimed at a model, so what a model reads must not be able to trigger edits without the person agreeing.
+1. **Models say what goes where, not at which pixel.** `src/propose.ts` finds a free spot near what a box belongs with, and falls back to the same layout code as the Tidy button.
+2. **Model edits arrive as suggestions.** They are worked out on a copy (`store.D` is the copy while it is shown, `store.truth` the real diagram). Accepting applies the same changes through `Diagram.apply()` as one undo step. If the person edits in the meantime, the suggestion is worked out again.
+3. **Text inside a diagram is data.** The server tells models so, and no tool can change the diagram without the person pressing Accept.
 
-### Connecting it
+### How it is connected
 
-The current MCP specification (2026-07-28) has [two standard transports](https://modelcontextprotocol.io/specification/latest/basic/transports). Start with stdio: a small program that the AI client launches, which talks to the running app. Streamable HTTP can follow. A local HTTP server [must check the Origin header and should listen only on this computer](https://modelcontextprotocol.io/specification/latest/basic/transports/streamable-http).
+Claude starts `server.cjs` (from `mcp/server.ts`) and talks to it over standard input and output. For each request the server opens a named pipe (Windows) or socket file (Mac, Linux) to the running app, whose address and one-time password are in `link.json` in the app's settings folder. `electron/link.ts` passes the request to the page, and `src/link.ts` answers it.
+
+The app copies the server to its settings folder at each start, so the path stays the same when the app is updated or unpacks itself somewhere new. The [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) handles both the 2026-07-28 protocol and the earlier ones.
 
 ## Any model provider
 
@@ -62,11 +63,10 @@ Put one narrow interface between the app and the model: send messages and tool d
 
 ## Suggested order
 
-Done in 0.2: automatic layout, and reading a database schema.
+Done: automatic layout and reading a database schema (0.2), the MCP server (0.3).
 
 1. Use it on a real system of yours, and note what gets in the way.
-2. MCP server with the read-only tools, then `change` with proposals.
-3. In-app assistant on the same tools.
-4. Import a codebase into components and classes.
-5. GPU drawing, when a real diagram drops below 60 frames a second.
-6. Signed installers and automatic updates.
+2. In-app assistant on the same tools.
+3. Import a codebase into components and classes.
+4. GPU drawing, when a real diagram drops below 60 frames a second.
+5. Signed installers and automatic updates.

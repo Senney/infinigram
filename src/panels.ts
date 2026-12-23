@@ -22,7 +22,7 @@ import { here, rect } from './geometry';
 import { COLORS, KINDS, LIBRARY, isLeaf, plural, type LibraryItem } from './library';
 import { UNIT, type Box, type Edge, type End, type Kind, type Op, type Shape } from './model';
 import { ICONS, endsOf, typing } from './paint';
-import { change, onChange, select, store, up } from './store';
+import { change, guard, onChange, select, store, up } from './store';
 import { P } from './theme';
 import { $, clamp, el, mod, prefs, uid } from './util';
 
@@ -358,6 +358,7 @@ export function setIconFor(n: Box | null) {
   listShapes();
 }
 export async function addIcons(files: File[], at?: [number, number]) {
+  if (store.truth) return guard.blocked();
   let n = 0;
   for (const f of files)
     try {

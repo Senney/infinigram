@@ -83,7 +83,7 @@ function down(e: PointerEvent) {
   if (e.button === 1) e.preventDefault();
   const n = hit(x, y),
     d: Drag = (pointer.drag = { mode: 'pan', x, y, px: x, py: y, moved: false, n, shift: e.shiftKey });
-  if (e.button === 1 || pointer.space) return;
+  if (e.button === 1 || pointer.space || store.truth) return; // suggested changes can only be looked at
   if (ui.tool === 'b') {
     d.mode = 'draw';
     d.box = { x, y, w: 0, h: 0 };
@@ -261,7 +261,7 @@ function finish(cancel: boolean) {
   if (cancel) return;
   if (!d.moved) {
     if (d.mode === 'text') startText(d);
-    else if (ui.tool === 'v') clicked(d);
+    else if (ui.tool === 'v' || store.truth) clicked(d);
     return;
   }
   switch (d.mode) {
@@ -399,6 +399,7 @@ function clicked(d: Drag) {
   if (tap && now - tap.t < 380 && Math.hypot(d.x - tap.x, d.y - tap.y) < 24) {
     tap = null;
     if (isLeaf(n.kind)) {
+      if (store.truth) return;
       select(n);
       rename(n);
     } else {

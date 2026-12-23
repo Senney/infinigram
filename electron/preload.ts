@@ -11,6 +11,14 @@ const api: Desktop = {
   dirty: (d) => r.send('dirty', d),
   forget: () => r.send('forget'),
   onCommand: (f) => void r.on('command', (_, c) => f(c)),
+  onAsk: (f) =>
+    void r.on('ask', async (_, id, a) => {
+      const answer = await f(a).catch((err) => ({ text: String(err?.message ?? err), error: true }));
+      r.send('answer', id, answer);
+    }),
+  ai: () => r.invoke('ai'),
+  allowAi: (on) => r.invoke('allow-ai', on),
+  addToClaude: (how) => r.invoke('add-to-claude', how),
   onOpen: (f) => void r.on('open-path', (_, p) => f(p)),
 };
 contextBridge.exposeInMainWorld('desktop', api);

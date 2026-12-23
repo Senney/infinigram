@@ -673,3 +673,73 @@ dialog .row {
     display: none;
   }
 }
+
+/* suggested changes */
+#review {
+  position: fixed;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  max-height: 45%;
+  overflow: auto;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 12px 40px #0004;
+  z-index: 2;
+}
+#review p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#review p:empty {
+  display: none;
+}
+#review summary {
+  cursor: pointer;
+  color: var(--dim);
+  font-size: 15px;
+}
+#review ol {
+  margin: 6px 0 0;
+  padding-left: 24px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+h3 {
+  margin: 18px 0 4px;
+  font-size: 17px;
+}
+#ccommand {
+  display: block;
+  font:
+    14px/1.45 'JetBrains Mono',
+    monospace;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 9px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 20px 0 0;
+  color: var(--ink);
+  font-size: 16px;
+}
+label.check input {
+  width: 20px;
+  min-height: 20px;
+  flex: none;
+}
+#review:not([hidden]) ~ #toast {
+  top: 70px;
+  bottom: auto;
+}

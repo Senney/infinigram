@@ -4,10 +4,11 @@ import { importSql } from './edit';
 import type { Command, Desktop } from './desktop';
 import { readFile } from './convert';
 import type { DiagramData } from './model';
+import { openConnect } from './link';
 import { forgetPictures, toPng, toSvg } from './paint';
 import { addIcons, field, openFind, toast, toggle } from './panels';
 import sample from './sample.json';
-import { load, onChange, redo, store, undo } from './store';
+import { guard, load, onChange, real, redo, store, undo } from './store';
 import { tidy } from './edit';
 import { $, el, prefs } from './util';
 
@@ -17,18 +18,21 @@ let downloads: { save(f: { filename: string; data: string | Blob }): Promise<unk
 const dialog = (id: string) => $<HTMLDialogElement>(id);
 const message = (err: unknown, or: string) =>
   ((err as Error)?.message || or).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
-const fileName = () => store.D.root.name.replace(/[^\p{L}\p{N}_\- ]+/gu, '').trim() || 'Diagram';
+const fileName = () =>
+  real()
+    .root.name.replace(/[^\p{L}\p{N}_\- ]+/gu, '')
+    .trim() || 'Diagram';
 
 // ---------- keeping a copy ----------
 let timer = 0,
   tooBig = false;
-const big = () => store.D.byId.size > 20000;
+const big = () => real().byId.size > 20000;
 function keep() {
   clearTimeout(timer);
   timer = 0;
-  if (desktop) return void desktop.draft(JSON.stringify(store.D)).catch(() => {});
+  if (desktop) return void desktop.draft(JSON.stringify(real())).catch(() => {});
   if (big()) return;
-  const ok = prefs.set(KEY, JSON.stringify(store.D));
+  const ok = prefs.set(KEY, JSON.stringify(real()));
   if (!ok && !tooBig) toast('This diagram is too large for the automatic copy. Use Menu, then Save.');
   tooBig = !ok;
 }
@@ -97,7 +101,7 @@ let saving = false;
 async function save(as = false): Promise<boolean> {
   if (saving) return false;
   saving = true;
-  const { D } = store,
+  const D = real(),
     rev = D.rev,
     text = JSON.stringify(D);
   try {
@@ -107,7 +111,7 @@ async function save(as = false): Promise<boolean> {
       toast('Saved ' + name);
     } else if (downloads) await downloads.save({ filename: fileName() + '.izd', data: text });
     else if (!download(new Blob([text], { type: 'application/json' }), fileName() + '.izd')) return false;
-    if (store.D === D && D.rev === rev) store.dirty = false; // unless something changed while the save window was open
+    if (real() === D && D.rev === rev) store.dirty = false; // unless something changed while the save window was open
     desktop?.dirty(store.dirty);
     return true;
   } catch (err) {
@@ -169,7 +173,8 @@ export async function takeFiles(files: File[], at?: [number, number]) {
     } catch (err) {
       toast(message(err, 'That file could not be opened.'));
     }
-  } else if (sql) await readSql(sql);
+  } else if (store.truth) guard.blocked();
+  else if (sql) await readSql(sql);
   else await addIcons(files, at);
 }
 
@@ -227,6 +232,8 @@ export async function initFiles() {
   menu('msvg', () => exportAs('svg'));
   menu('mpng', () => exportAs('png'));
   menu('msql', () => askSql());
+  menu('mconnect', openConnect);
+  $('mconnect').hidden = !desktop;
   $('sblank').onclick = () => void replace(blank);
   $('ssample').onclick = () => void replace(example);
   $('ssql').onclick = async () => {
@@ -277,6 +284,7 @@ export async function initFiles() {
     },
     tidy,
     keys: () => dialog('keys').showModal(),
+    connect: openConnect,
   };
   desktop?.onCommand((c) => {
     if (c === 'save' || !document.querySelector('dialog[open]')) list[c]?.();
