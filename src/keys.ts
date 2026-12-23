@@ -1,10 +1,11 @@
+import { openFind, popOpen, toggle } from './browse';
 import { fly, pan, space, stop, view, zoomAt } from './camera';
 import { duplicate, fromClip, group, pasteText, remove, roots, stack, tidy, toClip } from './edit';
 import { here } from './geometry';
 import { commands, takeFiles } from './files';
 import { isLeaf } from './library';
 import type { Op } from './model';
-import { isTool, openFind, picking, popOpen, rename, setIconFor, setTool, toast, toggle, ui } from './panels';
+import { isTool, picking, rename, setIconFor, setTool, toast, ui } from './panels';
 import { pointer } from './pointer';
 import { change, redo, select, store, undo, up } from './store';
 import { $ } from './util';

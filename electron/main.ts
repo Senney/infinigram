@@ -174,9 +174,10 @@ ipcMain.handle('save', async (_, text: string, name: string, as: boolean) => {
 });
 ipcMain.handle('export', async (_, bytes: Uint8Array, name: string) => {
   const ext = path.extname(name).slice(1),
+    what = ext === 'html' ? 'Web page' : ext.toUpperCase() + ' picture',
     r = await dialog.showSaveDialog(win!, {
       defaultPath: name,
-      filters: [{ name: ext.toUpperCase() + ' picture', extensions: [ext] }],
+      filters: [{ name: what, extensions: [ext] }],
     });
   if (r.canceled) return null;
   await write(r.filePath, bytes);
@@ -328,6 +329,7 @@ function menus() {
           item('Save as…', 'CmdOrCtrl+Shift+S', 'saveas'),
           { type: 'separator' },
           item('Import a database schema…', undefined, 'sql'),
+          item('Export as interactive HTML…', undefined, 'html'),
           item('Export this view as SVG…', undefined, 'svg'),
           item('Export this view as PNG…', undefined, 'png'),
           { type: 'separator' },

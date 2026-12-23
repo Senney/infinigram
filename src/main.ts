@@ -1,31 +1,22 @@
+import './fonts.css';
 import './style.css';
-import { fly, frame, isFitted, look as lookFrom, rebase, stop, view, zoomAt } from './camera';
+import { fly, frame, look as lookFrom, rebase, stop, view, zoomAt } from './camera';
 import * as edit from './edit';
 import { canLink, handles, hit, movable, rect, showsHandles } from './geometry';
 import { initFiles } from './files';
 import { initKeys } from './keys';
 import type { Box, DiagramData } from './model';
-import { box, paintScene, shown, toSvg, useCanvas } from './paint';
-import { crumbs, initPanels, refresh, setTool, showSide, swatches } from './panels';
+import { shown, toSvg } from './paint';
+import { initPanels, refresh, setTool, showSide, swatches } from './panels';
 import { initPointer, pointer } from './pointer';
-import type { Rect } from './routes';
 import { change, load, onChange, redo, select, store, undo } from './store';
+import { context, g, measureWindow, render, ring, stage, startStage } from './stage';
 import { stress } from './stress';
 import { initLink } from './link';
 import { initReview } from './review';
 import { P, look, readTheme, setTheme } from './theme';
 import { $, prefs } from './util';
 
-const canvas = $<HTMLCanvasElement>('c');
-const g = useCanvas(canvas);
-const real = canvas.getContext('2d')!;
-let queued = 0,
-  ms = 0;
-
-function ring(r: Rect, m = 3) {
-  box(g, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m, Math.min(12, r.w * 0.2 + m));
-  g.stroke();
-}
 /** Selection, handles and whatever is being dragged. */
 function marks() {
   const { S } = store,
@@ -51,7 +42,7 @@ function marks() {
   if (d.box) {
     g.lineWidth = 2;
     g.setLineDash([7, 5]);
-    real.strokeRect(d.box.x, d.box.y, d.box.w, d.box.h);
+    context.strokeRect(d.box.x, d.box.y, d.box.w, d.box.h);
     g.setLineDash([]);
   }
   if (d.pts) {
@@ -86,22 +77,6 @@ function marks() {
     ring(rect(d.into), -4);
   }
 }
-function render() {
-  const t = performance.now(),
-    scale = Math.min(devicePixelRatio || 1, 2);
-  real.setTransform(scale, 0, 0, scale, 0, 0);
-  paintScene(g);
-  marks();
-  ms = performance.now() - t;
-  crumbs();
-}
-view.draw = () => {
-  queued ||= requestAnimationFrame(() => {
-    queued = 0;
-    render();
-  });
-};
-
 onChange((what) => {
   const { D } = store,
     c = view.cam;
@@ -134,36 +109,12 @@ async function boot() {
   $('zi').onclick = () => zoomAt(view.W / 2, view.H / 2, 1.6);
   $('zo').onclick = () => zoomAt(view.W / 2, view.H / 2, 1 / 1.6);
   setTool('v');
-  const r = canvas.getBoundingClientRect();
-  view.W = r.width || 800;
-  view.H = r.height || 600;
+  measureWindow();
   await initFiles();
   initLink();
   themed();
   if (view.W > 1100) showSide('lib');
-  new ResizeObserver(() => {
-    const r = canvas.getBoundingClientRect(),
-      fitted = isFitted(),
-      d = Math.min(devicePixelRatio || 1, 2);
-    view.W = r.width || 800;
-    view.H = r.height || 600;
-    canvas.width = view.W * d;
-    canvas.height = view.H * d;
-    if (view.W <= 900) view.inset = 0;
-    if (fitted) view.cam = frame(store.D.root);
-    rebase();
-    render();
-  }).observe(canvas);
-  new MutationObserver(themed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', themed);
-  for (const f of [
-    '400 16px "Schibsted Grotesk"',
-    '500 16px "Schibsted Grotesk"',
-    '700 16px "Schibsted Grotesk"',
-    '400 16px "JetBrains Mono"',
-    '600 16px "JetBrains Mono"',
-  ])
-    document.fonts.load(f).then(view.draw, () => {});
+  startStage(marks, themed);
   document.documentElement.dataset.ready = '1';
 }
 
@@ -187,7 +138,7 @@ window.__zoom = {
     return store.edge;
   },
   get stats() {
-    return { ms, shown };
+    return { ms: stage.ms, shown };
   },
   id: (i: string) => store.D.byId.get(i),
   rect,

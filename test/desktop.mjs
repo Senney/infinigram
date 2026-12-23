@@ -76,6 +76,15 @@ try {
   await wait(800);
   assert.match(fs.readFileSync(path.join(dir, 'pic.svg'), 'utf8'), /^<svg[\s\S]*font-face[\s\S]*Orders two/);
   ok('exports SVG with its fonts');
+  await app.evaluate((_, f) => (globalThis.saveTo = f), path.join(dir, 'page.html'));
+  await p.click('#bmenu');
+  await p.click('#mhtml');
+  await wait(800);
+  assert.match(
+    fs.readFileSync(path.join(dir, 'page.html'), 'utf8'),
+    /^<!doctype html>[\s\S]*font-face[\s\S]*Orders two/,
+  );
+  ok('exports a web page');
   if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
 
   await name('Never saved');

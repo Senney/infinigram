@@ -1,5 +1,6 @@
 // Mouse, pen and touch on the canvas.
-import { fly, forget, pan, space, stop, view, zoomAt } from './camera';
+import { toggle } from './browse';
+import { fly, forget, pan, space, stop, view, wheel, zoomAt } from './camera';
 import { between, make, roots, scaled } from './edit';
 import {
   boundsOf,
@@ -16,7 +17,7 @@ import {
 } from './geometry';
 import { KINDS, NEXT, isLeaf } from './library';
 import { UNIT, type Box, type Edge, type Kind, type Op } from './model';
-import { closeEdit, contextMenu, rename, setTool, toggle, typeAt, ui } from './panels';
+import { closeEdit, contextMenu, rename, setTool, typeAt, ui } from './panels';
 import type { Rect } from './routes';
 import { change, isRoot, select, store, up } from './store';
 import { $, clamp, uid } from './util';
@@ -450,17 +451,7 @@ export function initPointer() {
       e.preventDefault();
       closeEdit(true);
       toggle('ctx', false);
-      const [x, y] = at(e),
-        u = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1;
-      if (e.ctrlKey || e.metaKey || (!ui.wheelPans && !e.shiftKey))
-        return zoomAt(
-          x,
-          y,
-          Math.exp(-clamp(e.deltaY * u, -160, 160) * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 0.01 : 0.0022)),
-        );
-      stop();
-      const sideways = e.shiftKey && !e.deltaX;
-      pan(-(sideways ? e.deltaY : e.deltaX) * u, -(sideways ? 0 : e.deltaY) * u);
+      wheel(e, ...at(e), ui.wheelPans);
     },
     { passive: false },
   );

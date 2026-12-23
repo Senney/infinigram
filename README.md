@@ -19,6 +19,10 @@ npm start
 
 `npm run dev` runs it in a browser instead, and reloads as you change the code.
 
+## Share a diagram
+
+Choose **Menu**, then **Export as interactive HTML**. You get one file that opens in any modern browser, without Infinigram and without internet. People can zoom, find things, follow the outline and read the details, but not change anything. The file holds the whole diagram, at every level, not only what is on your screen.
+
 ## Connect Claude
 
 With the app open, choose **Menu**, then **Connect Claude…**
@@ -39,6 +43,8 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `src/sql.ts` | Reads a database schema |
 | `src/edit.ts` | Every editing command |
 | `src/panels.ts`, `src/pointer.ts`, `src/keys.ts`, `src/files.ts` | Panels, mouse, keyboard, files |
+| `src/browse.ts`, `src/stage.ts` | Outline, breadcrumbs, find and the canvas in its window. Shared by the editor and exported pages |
+| `src/page.ts`, `src/viewer/`, `build/viewer.ts` | The interactive HTML export: puts the file together, the page inside it, and the step that bundles that page |
 | `src/ask.ts`, `src/propose.ts`, `src/review.ts`, `src/link.ts` | What AI apps can read, how a suggestion gets its layout, the Accept and Reject bar, and the answers |
 | `mcp/` | The MCP server that Claude starts |
 | `electron/` | The desktop shell: window, menus, disk, crash recovery, and the private line to the MCP server |

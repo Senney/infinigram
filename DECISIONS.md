@@ -2,6 +2,21 @@
 
 Choices made while building the app, newest first. Each can be changed.
 
+## Interactive HTML export, 23 December 2026
+
+Exports a diagram as one read-only HTML file.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **The whole diagram is exported**, opening zoomed out to fit | Zooming in is the point. It does mean that deep levels are shared too | Exporting only one box and what is inside it would be a small addition |
+| **The page has its own small viewer, built from the same drawing and camera code** | It looks and moves the same, and contains no editing code to get around. New drawing features appear in it by themselves | None needed |
+| **The file forbids itself from going online**, with a content security policy that allows only its own script | A diagram can be opened anywhere without telling anyone, and text inside it can never run as code | One line in `page.ts` |
+| **Only the icons and pictures in use are included** | Smaller files, and imported pictures that were never placed stay private | In `page.ts` |
+| **Clicking something shows its details** in a card, including code that can be copied | Text on the canvas can be cut short and cannot be selected | In `src/viewer/main.ts` |
+| **Read-only is not protection.** The diagram is readable inside the file | Anyone who can view it can also copy it | Hiding parts would have to happen before exporting |
+
+A small diagram takes about 230 KB, mostly fonts. The 102,051-box speed test takes 13 MB.
+
 ## Version 0.4, Infinigram on GitHub, 22 December 2026
 
 The app got its new name, moved to GitHub, and got Windows and Mac builds made by GitHub Actions.

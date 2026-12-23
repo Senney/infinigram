@@ -18,6 +18,7 @@ export type Command =
   | 'sql'
   | 'svg'
   | 'png'
+  | 'html'
   | 'find'
   | 'fit'
   | 'tidy'
