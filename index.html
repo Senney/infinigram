@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Infinite zoom diagrams</title>
+<meta name="claude:search" content="Prototype of a system diagram editor with continuous infinite zoom. Scroll from a system architecture into a service, its components, classes, methods and code, or into a database to see its entity relationship diagram. Draw boxes, arrows, text and freehand ink at any depth, from a library of common system shapes, searchable icons and imported pictures. Full-screen canvas on a stone ground with a brick accent. Also called a zoomable C4 model or whiteboard with semantic zoom.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="c" tabindex="0" aria-label="Zoomable system diagram. Scroll to zoom, drag to pan, double-click a box to fly into it. Use Find to jump to any item by name."></canvas>
+<header>
+<button id="bmenu" aria-expanded="false">Menu</button>
+<button id="blib" aria-expanded="false">Shapes</button>
+<nav id="crumbs" aria-label="Where you are"></nav>
+<button id="bfind">Find</button><button id="tour" class="go">Take the dive</button></header>
+<div id="menu" class="pop" hidden>
+<label>Diagram name<input id="dname"></label>
+<button id="mopen">Open file…</button><button id="msave">Save</button><button id="msaveas" hidden>Save as…</button><button id="mpng">Export picture of this view</button><button id="mcopy">Copy diagram as text</button>
+<hr><button id="mnew">New blank diagram</button><button id="msample">Load the sample shop</button><button id="mstress">Load a 100,000-box speed test</button>
+<hr><button id="mimport">Add your own icons…</button><button id="mwheel"></button><button id="mkeys">Keyboard shortcuts</button></div>
+<form id="find" class="pop" hidden><input id="q" aria-label="Find anything in the diagram" placeholder="Find a service, class, table…" autocomplete="off"><div id="hits"></div></form>
+<aside id="lib" aria-label="Shapes" hidden><input id="lq" aria-label="Search shapes and icons" placeholder="Search 2,000+ icons" autocomplete="off"><div id="shapes"></div></aside>
+<aside id="panel" hidden aria-label="Selection">
+<div id="one">
+<label>Name<input id="fname"></label>
+<label>Type<select id="fkind"></select></label>
+<label>Description<textarea id="fdesc" rows="2"></textarea></label>
+<label>Code or notes inside<textarea id="fcode" rows="3" spellcheck="false"></textarea></label></div>
+<div id="arrow">
+<label>Label<input id="elabel"></label>
+<label>Line<select id="eline"><option value="">Solid</option><option value="1">Dashed</option></select></label>
+<label>Arrowheads<select id="eheads"><option value="">At the end</option><option value="both">Both ends</option><option value="none">None</option></select></label></div>
+<p id="many"></p>
+<div id="swatches" role="group" aria-label="Colour"></div>
+<div class="row"><button id="fly">Zoom in</button><button id="bicon">Icon</button></div>
+<div class="row"><button id="bdup">Duplicate</button><button id="del">Delete</button></div>
+<div class="row"><button id="bgroup">Wrap in a box</button></div></aside>
+<footer>
+<div class="set" id="tools" role="group" aria-label="Tools"></div>
+<div class="set"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+<div id="hint" role="status"></div>
+<div class="set"><button id="zo" aria-label="Zoom out">−</button><span id="zoom"></span><button id="zi" aria-label="Zoom in">+</button><button id="home">Fit</button></div>
+</footer>
+<textarea id="edit" hidden aria-label="Edit text"></textarea>
+<dialog id="keys"><h2>Keyboard shortcuts</h2><dl id="keylist"></dl><button id="kclose">Close</button></dialog>
+<div id="toast" role="alert" hidden></div>
+<input type="file" id="file" hidden><input type="file" id="iconfile" hidden multiple accept=".svg,.png,.jpg,.jpeg,.webp,.gif,.excalidrawlib">
+<script src="icons.js"></script><script src="library.js"></script><script src="model.js"></script><script src="convert.js"></script><script src="sample.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,18 @@
+{
+  "name": "infinite-zoom-diagrams",
+  "productName": "Infinite Zoom Diagrams",
+  "version": "0.1.0",
+  "private": true,
+  "description": "System diagrams you can zoom into without end",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "web": "npx http-server -p 8123 -c-1",
+    "test": "node --test test/model.test.js",
+    "pack": "electron-packager . \"Infinite Zoom Diagrams\" --out=dist --overwrite --ignore=^/test --ignore=^/dist"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.0.0",
+    "electron": "^45.8.2"
+  }
+}
