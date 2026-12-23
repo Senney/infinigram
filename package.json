@@ -1,18 +1,81 @@
 {
   "name": "infinite-zoom-diagrams",
   "productName": "Infinite Zoom Diagrams",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "System diagrams you can zoom into without end",
-  "main": "desktop/main.js",
+  "author": "Infinigram",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "web": "npx http-server -p 8123 -c-1",
-    "test": "node --test test/model.test.js",
-    "pack": "electron-packager . \"Infinite Zoom Diagrams\" --out=dist --overwrite --ignore=^/test --ignore=^/dist"
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build && node build/electron.mjs",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "test:ui": "node test/ui.mjs",
+    "test:desktop": "node test/desktop.mjs",
+    "format": "prettier --write src electron test build",
+    "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version build/windows.nsi",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "app.infinitezoom.diagrams",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "LICENSES.txt"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "fileAssociations": [
+      {
+        "ext": "izd",
+        "name": "Infinite Zoom Diagram",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "artifactName": "Infinite-Zoom-Diagrams-${version}.${ext}"
+    }
+  },
+  "prettier": {
+    "printWidth": 120,
+    "singleQuote": true
   },
   "devDependencies": {
-    "@electron/packager": "^20.0.0",
-    "electron": "^45.8.2"
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5"
   }
 }

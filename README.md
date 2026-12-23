@@ -1,35 +1,42 @@
-# Infinite Zoom Diagrams (prototype)
+# Infinite Zoom Diagrams
 
-System diagrams you can zoom into without end: architecture, service, component, class, method, code. Or a database, its tables, a column, and the states inside that column.
+System diagrams you can zoom into without end: architecture, service, component, class, method, code. Or a database, its tables, a column, and the values that column can hold.
 
-## Run the desktop app
+## Use it
 
-You need [Node.js](https://nodejs.org).
+**Windows:** run `Infinite-Zoom-Diagrams-Setup-0.2.0.exe`. It is not signed, so Windows will warn you the first time: choose "More info", then "Run anyway".
+
+**From source, on any system:** install [Node.js](https://nodejs.org) 22 or later, then:
 
 ```
 npm install
 npm start
 ```
 
-The desktop app has been run and tested on Linux only. The same code should run on Windows and Mac, but nobody has tried it there yet.
+`npm run dev` runs it in a browser instead, and reloads as you change the code.
 
-To use it in a browser instead, run `npm run web` and open http://127.0.0.1:8123.
+## Where things are
 
-## What is in here
-
-| File | What it does |
+| Folder or file | What it does |
 | --- | --- |
-| `model.js` | The diagram and every change to it. No drawing or browser code |
-| `app.js` | Camera, drawing, tools, panels and files |
-| `library.js` | The built-in shapes and colours |
-| `convert.js` | Imports SVGs, pictures and Excalidraw libraries |
-| `icons.js` | Lucide icons (ISC licence, see `LICENSES.txt`) |
-| `sample.js` | The example shop |
-| `desktop/` | The Electron shell: window, menus, open and save |
-| `test/` | Tests for the model, the editor and the desktop app |
+| `src/model.ts` | The diagram and every change to it. No drawing or browser code |
+| `src/camera.ts`, `src/geometry.ts` | Zoom, flying, and where things are on screen |
+| `src/paint.ts`, `src/svg.ts` | Drawing, to the screen and to SVG |
+| `src/routes.ts`, `src/layout.ts` | Arrow paths and automatic layout |
+| `src/sql.ts` | Reads a database schema |
+| `src/edit.ts` | Every editing command |
+| `src/panels.ts`, `src/pointer.ts`, `src/keys.ts`, `src/files.ts` | Panels, mouse, keyboard, files |
+| `electron/` | The desktop shell: window, menus, disk, crash recovery |
+| `test/` | Tests |
 
 `DECISIONS.md` lists the choices made and why. `ARCHITECTURE.md` covers speed, AI models and MCP.
 
-## Tests
+## Check and package
 
-`npm test` checks the model. The other two need Playwright: `node test/ui.js` (with the web server running) and `node test/desktop.js`.
+| Command | What it does |
+| --- | --- |
+| `npm run typecheck`, `npm test` | Types, and tests for the model, layout, arrows and SQL reader |
+| `npm run build`, then `npm run test:ui` | Drives the editor in a real browser. Run `npx playwright install chromium` once first |
+| `npm run test:desktop` | Drives the real desktop app |
+| `npm run dist:win` | Windows installer. Needs [NSIS](https://nsis.sourceforge.io) |
+| `npm run dist:mac`, `npm run dist:linux` | Mac and Linux packages. The Mac one has to be made on a Mac |
