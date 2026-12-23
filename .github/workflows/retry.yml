@@ -1,0 +1,39 @@
+# Sometimes GitHub has no machine free and gives up on a build that never started. This starts such a build again.
+# build.yml calls it; a run cannot restart itself while it is still going.
+name: Retry
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of the Build run to look at
+        required: true
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - name: Start the build again if no machine was free
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          for i in $(seq 30); do
+            [ "$(gh api "$api/actions/runs/$RUN" --jq .status)" = completed ] && break
+            sleep 5
+          done
+          # A build that someone cancelled, or that failed its tests, stays as it is.
+          for job in $(gh api "$api/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion == "cancelled") | .id'); do
+            if gh api "$api/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              gh api -X POST "$api/actions/runs/$RUN/rerun-failed-jobs"
+              echo 'Started again'
+              exit 0
+            fi
+          done
+          echo 'Nothing to start again'
