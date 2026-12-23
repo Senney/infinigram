@@ -59,7 +59,6 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 
 ## Publish a new version
 
-1. Run `npm version minor --no-git-tag-version` (or `patch`), and commit the change.
-2. Push it to `main`.
+Push to `main`. GitHub Actions tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page. The last number of the version goes up by one each time, so 0.4.1 follows 0.4.0.
 
-GitHub Actions then tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page. A push that does not change the version only runs the tests. `.github/workflows/build.yml` has the details.
+For a bigger step, such as 0.5.0, run `npm version minor --no-git-tag-version` and include that change in the push. Pushes to other branches only run the tests. `.github/workflows/build.yml` has the details.

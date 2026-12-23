@@ -10,7 +10,7 @@ The app got its new name, moved to GitHub, and got Windows and Mac builds made b
 | --- | --- | --- |
 | **Infinigram starts fresh.** Settings, recent files and unsaved work kept under the old name are not carried over | Few people used the old name, and it keeps the code simple | None needed |
 | **Diagram files still end in `.izd`** | Files saved with earlier versions keep opening | Easy now, harder once others have files |
-| **A new version number publishes a release.** Changing `version` in `package.json` on `main` builds, tests and publishes that version. Any other push only runs the tests | No tags to remember. Mac minutes cost about ten times Linux ones on a private repository | In `.github/workflows/build.yml` |
+| **Every push to `main` publishes a release**, once its tests pass. The last version number goes up by itself. Pushes to other branches only run the tests | The newest code is always ready to download. Mac minutes cost about ten times Linux ones on a private repository, so branches skip them | In `.github/workflows/build.yml` and `build/next-version.ts` |
 | **One Mac download for Apple and Intel chips** | Nobody has to know which chip they have. It is about twice the size | One line in `package.json` |
 | **Not signed with paid certificates.** The Mac app has a free "ad-hoc" signature | Without any signature, a Mac with an Apple chip refuses to run it. People still get a warning the first time | Certificates from Apple and a Windows certificate seller, then a small change |
 | **A release is published only if the packaged apps pass the tests** on Windows and on a Mac | The app had never run on a Mac before this | None needed |

@@ -1,5 +1,5 @@
-# Every push is tested. A version in package.json that has no release yet is also built for Windows and Mac, and on main
-# it is then published. To build without publishing, run this by hand from the Actions page.
+# Every push is tested. Every push to main is also built for Windows and Mac and published as a release, with the next
+# free version number. To build a branch without publishing, run this by hand from the Actions page.
 name: Build
 
 on:
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
-      new: ${{ steps.version.outputs.new }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,22 +41,24 @@ jobs:
       - run: command -v xvfb-run || sudo apt-get install -y xvfb
       - run: xvfb-run -a npm run test:desktop
       - run: xvfb-run -a npm run test:mcp
-      - name: Is this version new?
+      - name: Pick the version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(node -p "require('./package.json').version")
-          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
-          new=true
-          if grep -qx "refs/tags/v$version" <<< "$tags"; then new=false; fi
+          refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[] | .ref + " " + .object.sha')
+          version=$(node build/next-version.ts $(sed -E 's|^refs/tags/([^ ]+) .*|\1|' <<< "$refs"))
+          release=false
+          if [ "$GITHUB_REF" = refs/heads/main ]; then release=true; fi
+          # Running the same commit again must not publish it twice.
+          if grep -q " $GITHUB_SHA$" <<< "$refs"; then release=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "Version $version, new: $new"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $version, release: $release"
 
   windows:
     needs: test
-    if: needs.test.outputs.new == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.test.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -64,6 +66,7 @@ jobs:
         shell: bash
     env:
       npm_config_script_shell: bash
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -75,6 +78,7 @@ jobs:
         run: |
           [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - run: npm run dist:win
       - name: Install it
         shell: pwsh
@@ -104,9 +108,11 @@ jobs:
 
   mac:
     needs: test
-    if: needs.test.outputs.new == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.test.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -114,6 +120,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - run: npm run dist:mac
       - name: Install it
         run: |
@@ -137,7 +144,7 @@ jobs:
 
   publish:
     needs: [test, windows, mac]
-    if: github.ref == 'refs/heads/main' && needs.test.outputs.new == 'true'
+    if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
