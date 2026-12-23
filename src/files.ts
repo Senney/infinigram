@@ -289,7 +289,13 @@ export async function initFiles() {
   desktop?.onCommand((c) => {
     if (c === 'save' || !document.querySelector('dialog[open]')) list[c]?.();
   });
-  desktop?.onOpen((path) => void openFile(path));
+  // A file opened from the desktop waits until the last diagram is back. Otherwise that one could replace it on a slow computer.
+  let restoring = true;
+  let asked: string | undefined;
+  desktop?.onOpen((path) => {
+    if (restoring) asked = path;
+    else void openFile(path);
+  });
 
   // Bring back what was open last time. If there is nothing, show the sample behind the start window.
   let restored = false;
@@ -317,5 +323,7 @@ export async function initFiles() {
     load(example());
     void start();
   }
+  restoring = false;
+  if (asked) void openFile(asked);
 }
 export const commands = { save, openFile, start };

@@ -82,9 +82,8 @@ async function belongsTo(p: string) {
 ipcMain.handle('start', async () => {
   ready = true;
   if (waiting) {
-    const p = waiting;
+    win?.webContents.send('open-path', waiting);
     waiting = null;
-    setTimeout(() => win?.webContents.send('open-path', p), 300);
   }
   const known = await fs
     .readFile(home('session.json'), 'utf8')
