@@ -22,7 +22,10 @@ function folders(): string[] {
       : process.platform === 'darwin'
         ? path.join(home, 'Library', 'Application Support')
         : process.env.XDG_CONFIG_HOME || path.join(home, '.config');
-  return [path.dirname(__dirname), path.join(base, name)]; // the app puts a copy of this file in a folder beside the address
+  // The app puts a copy of this file in a folder inside its settings. That copy belongs to that app alone, so when it is
+  // closed or has AI access turned off, no other copy of the app may answer in its place.
+  const own = path.dirname(__dirname);
+  return [fs.existsSync(path.join(own, 'session.json')) ? own : path.join(base, name)];
 }
 const CLOSED =
   'Infinite Zoom Diagrams is not open, or it does not let AI apps connect. Ask the person to open the app, and to check Menu, then Connect Claude.';
