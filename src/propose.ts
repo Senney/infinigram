@@ -155,6 +155,19 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     return Math.min(kind === 'group' ? w * 1.6 : kind === 'note' ? w * 0.7 : shape === 'icon' ? w * 0.5 : w, 600);
   };
 
+  /** Rows keep their order from top to bottom, so a new one starts below the others, or below the one it goes next to. */
+  const rowIn = (p: Box, near?: string): Partial<Box> => {
+    const rows = p.kids.filter((k) => isRow(k.kind)),
+      beside = near ? get(near) : null,
+      hs = rows.map((k) => k.h).sort((a, b) => a - b);
+    return {
+      w: 920,
+      h: hs.length ? hs[hs.length >> 1] : 72,
+      x: 40,
+      y: beside ? beside.y + beside.h / 2 : rows.length ? Math.max(...rows.map((k) => k.y + k.h)) : 0,
+    };
+  };
+
   const one = (e: Edit) => {
     switch (e.do) {
       case 'add': {
@@ -176,6 +189,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
           h,
           kids: [],
         };
+        if (isRow(n.kind)) Object.assign(n, rowIn(p, e.near));
         if (look.shape) n.shape = look.shape;
         const icon = iconName(e.icon ?? '') ?? look.icon,
           c = colour(e.color ?? '') ?? look.color;
@@ -235,6 +249,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
           v: Partial<Box> = { w, h: n.h * k };
         if (n.fs) v.fs = n.fs * k;
         if (n.sw) v.sw = n.sw * k;
+        if (isRow(n.kind)) Object.assign(v, rowIn(p, e.near));
         loose.get(from)?.delete(n);
         settle(p, n, e.near);
         if (from === p) mark(n, 'move');
@@ -373,14 +388,16 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
       }
     }
   }
-  for (const p of tidied)
-    run(
-      tidyOps(
-        D,
-        p,
-        p.kids.filter((k) => !isLeaf(k.kind) && !gone.has(k)),
-      ),
-    );
+  for (const p of tidied) {
+    const list = p.kids.filter((k) => !isLeaf(k.kind) && !gone.has(k));
+    if (list.length > 1 && list.every((k) => isRow(k.kind))) {
+      // The same height for every row, and in a class, fields above methods.
+      const after = (k: Box) => (p.kind === 'class' && k.kind !== 'field' ? 1 : 0);
+      list.sort((a, b) => after(a) - after(b) || a.y - b.y);
+      run(list.map((k, i): Op => ({ t: 'set', id: k.id, v: { y: i * 72, h: 72 } })));
+    }
+    run(tidyOps(D, p, list));
+  }
 
   // Deletions come last, and are left out of D so that the person can see what would go.
   const top = [...gone].filter((n) => !D.path(D.up(n)).some((q) => gone.has(q)));

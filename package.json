@@ -1,7 +1,7 @@
 {
   "name": "infinite-zoom-diagrams",
   "productName": "Infinite Zoom Diagrams",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "System diagrams you can zoom into without end",
   "author": "Infinigram",

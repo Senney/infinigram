@@ -93,6 +93,9 @@ try {
     { do: 'connect', from: 'plan', to: 'labels' },
     { do: 'connect', from: '#orders', to: 'ship', label: 'paid orders' },
     { do: 'delete', box: '#stripe' },
+    { do: 'add', in: '#checkout', name: 'PriceCache', key: 'cls', type: 'Class' },
+    { do: 'add', in: 'cls', name: 'ttl', type: 'Field', description: 'number' },
+    { do: 'add', in: 'cls', name: 'get()', type: 'Method' },
   ];
   const s = await call('suggest_changes', {
     summary: 'Adds shipping, and caches prices for checkout.',
@@ -101,11 +104,13 @@ try {
   assert(!s.error, s.text);
   assert.match(s.text, /has to accept/);
   await wait(2600);
-  assert.match(await p.innerText('#review'), /Claude Code suggests changes[\s\S]*caches prices[\s\S]*9 changes/);
+  assert.match(await p.innerText('#review'), /Claude Code suggests changes[\s\S]*caches prices[\s\S]*12 changes/);
   await shot('suggestion-inside');
   await p.click('#home');
   await wait(1800);
   await shot('suggestion');
+  const pic3 = await call('picture', { box: 'Checkout' });
+  if (out) fs.writeFileSync(path.join(out, 'picture-class.png'), Buffer.from(pic3.image, 'base64'));
   const pic2 = await call('picture', {});
   if (out) fs.writeFileSync(path.join(out, 'picture-suggestion.png'), Buffer.from(pic2.image, 'base64'));
   assert.match((await call('suggestion_status')).text, /is waiting/);

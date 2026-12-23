@@ -4,7 +4,7 @@ System diagrams you can zoom into without end: architecture, service, component,
 
 ## Use it
 
-**Windows:** run `Infinite-Zoom-Diagrams-Setup-0.3.0.exe`. It is not signed, so Windows will warn you the first time: choose "More info", then "Run anyway".
+**Windows:** run `Infinite-Zoom-Diagrams-Setup-0.3.1.exe`. It is not signed, so Windows will warn you the first time: choose "More info", then "Run anyway".
 
 **From source, on any system:** install [Node.js](https://nodejs.org) 22 or later, then:
 

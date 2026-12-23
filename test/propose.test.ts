@@ -179,4 +179,28 @@ describe('what a model suggests', () => {
     const b = propose(D, edits, ids).ops;
     expect((a[0] as { n: Box }).n.id).toBe((b[0] as { n: Box }).n.id);
   });
+  test('fields and methods get the same height, in the order given', () => {
+    const D = shop(),
+      rows = ['a', 'b', 'c()', 'd()'],
+      order = () => [...locate(D, 'Thing').kids].sort((x, y) => x.y - y.y).map((n) => n.name);
+    accepted(D, [
+      { do: 'add', in: '#checkout', name: 'Thing', key: 't', type: 'Class' },
+      ...rows.map((name): Edit => ({ do: 'add', in: 't', name, type: name.endsWith(')') ? 'Method' : 'Field' })),
+    ]);
+    expect(order()).toEqual(rows);
+    const hs = locate(D, 'Thing').kids.map((n) => n.h);
+    expect(Math.max(...hs) - Math.min(...hs)).toBeLessThan(0.01);
+    accepted(D, [{ do: 'add', in: 'Thing', name: 'a2', type: 'Field', near: 'Thing / a' }]);
+    expect(order()).toEqual(['a', 'a2', 'b', 'c()', 'd()']);
+    // A class laid out badly by an earlier version is put right by tidying it.
+    const [a, , c] = locate(D, 'Thing').kids;
+    D.apply([
+      { t: 'set', id: a.id, v: { y: 700, h: 5 } },
+      { t: 'set', id: c.id, v: { y: 80, h: 300 } },
+    ]);
+    accepted(D, [{ do: 'tidy', in: 'Thing' }]);
+    expect(order()).toEqual(['a2', 'b', 'a', 'c()', 'd()']);
+    expect(overlaps(locate(D, 'Thing'))).toEqual([]);
+    expect(fits(locate(D, 'Thing'))).toBe(true);
+  });
 });

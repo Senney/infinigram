@@ -115,6 +115,19 @@ const MARK: Record<Mark, [string, string]> = {
   move: ['blue', '→'],
   delete: ['red', '×'],
 };
+/** What to point out about a box. Something new is marked once, not again on everything in it. */
+function noteOn(n: Box): Mark | undefined {
+  const m = suggested.marks?.get(n.id),
+    p = up(n);
+  return !p || (m === 'add' && suggested.marks!.get(p.id) === 'add') ? undefined : m;
+}
+function noteOnEdge(e: Edge): Mark | undefined {
+  const { marks } = suggested,
+    m = marks?.get(e.id);
+  if (m !== 'add') return m;
+  const inside = store.D.path(store.D.shared(...store.D.ends(e)));
+  return inside.some((n) => marks!.get(n.id) === 'add') ? undefined : m;
+}
 let badges: [Rect, Mark, number][] = [];
 /** Dashed outlines and a sign on what would change, drawn over everything else. The sign means it never rests on colour alone. */
 function paintBadges() {
@@ -179,7 +192,7 @@ function paint(n: Box, alpha: number, host: Look) {
   const r = rect(n);
   if (r.x > view.W || r.y > view.H || r.x + r.w < 0 || r.y + r.h < 0 || (r.w < 2 && r.h < 2)) return;
   shown++;
-  const note = suggested.marks?.get(n.id);
+  const note = noteOn(n);
   if (note === 'delete') alpha *= 0.4;
   if (note) badges.push([r, note, alpha]);
   g.globalAlpha = alpha;
@@ -563,7 +576,7 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
     ys = pts.map((p) => p[1]);
   if (Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) return;
   const on = store.edge === e || store.S.some((q) => q.id === e.from || q.id === e.to);
-  const note = suggested.marks?.get(e.id);
+  const note = noteOnEdge(e);
   const color = note ? P.pen[MARK[note][0]] : on ? P.hot : e.color ? P.pen[e.color] : s.ink,
     size = clamp((n === top ? T.w : R.wide) / 900, 0.25, 1);
   const clipped = n !== top && clip;
