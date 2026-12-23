@@ -1,4 +1,4 @@
-// Opens the real desktop app: edits, saves, reopens, crashes and recovers. Usage: node test/desktop.mjs [screenshot]. Build first.
+// Runs the real desktop app off screen: edits, saves, reopens, crashes and recovers. No window opens. Usage: node test/desktop.mjs [screenshot]. Build first.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -7,16 +7,31 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 
-const root = fileURLToPath(new URL('..', import.meta.url)),
+// path.resolve drops the trailing slash. On Windows a trailing backslash would escape the quote after it.
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url))),
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zoom-')),
   f = path.join(dir, 'shop.izd');
 const executablePath = process.env.APP || createRequire(import.meta.url)('electron');
-const errs = [];
+// Without this, Electron would put an error box on the screen.
+assert(process.env.APP || fs.existsSync(path.join(root, 'dist-electron', 'main.cjs')), 'Run npm run build first');
+const errs = [],
+  logs = [];
+let running;
 async function launch(...extra) {
+  const log = path.join(dir, `net${logs.length}.json`);
+  logs.push(log);
   const app = await _electron.launch({
     executablePath,
-    args: ['--no-sandbox', ...(process.env.APP ? [] : [root]), '--user-data-dir=' + path.join(dir, 'data'), ...extra],
+    args: [
+      '--no-sandbox',
+      ...(process.env.APP ? [] : [root]),
+      '--hidden',
+      '--log-net-log=' + log,
+      '--user-data-dir=' + path.join(dir, 'data'),
+      ...extra,
+    ],
   });
+  running = app;
   const p = await app.firstWindow();
   p.setDefaultTimeout(8000);
   p.on('pageerror', (e) => errs.push(e.message));
@@ -36,6 +51,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (t) => console.log('ok   ' + t);
 try {
   let { app, p, title, name } = await launch();
+  const seen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()));
+  assert.equal(await seen(), false);
   assert(await p.isVisible('#start'));
   await p.click('#ssample');
   await name('Orders two');
@@ -63,7 +80,8 @@ try {
 
   await name('Never saved');
   await wait(1200);
-  app.process().kill('SIGKILL');
+  // The process Playwright started can be a shell around the app, so ask the app for its own id.
+  process.kill(await app.evaluate(() => process.pid), 'SIGKILL');
   await wait(500);
   ({ app, p, title, name } = await launch());
   assert.equal(await name(), 'Never saved');
@@ -111,10 +129,15 @@ try {
   await app.close();
   assert.deepEqual(errs, []);
   ok('no errors on the page');
+  const urls = logs.flatMap((l) => fs.readFileSync(l, 'utf8').match(/"url":"(https?|wss?):[^"]+"/g) ?? []);
+  assert.deepEqual([...new Set(urls)], []);
+  ok('nothing went online');
 } catch (e) {
   console.error('FAIL', e.message);
   process.exitCode = 1;
+  // It is hidden, so nobody else would close it.
+  await running?.evaluate(({ app }) => app.exit(1)).catch(() => {});
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // Windows lets go of files slowly
 }
 process.exit();

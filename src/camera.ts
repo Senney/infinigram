@@ -100,7 +100,8 @@ export function frame(n: Box): Camera {
     L = view.inset,
     b = extent(n),
     m = isRoot(n) ? 0.98 : 0.93;
-  const k = Math.min(((view.W - L) * m) / b.w, ((view.H - top - bottom) * m) / b.h);
+  // A very small window has no room left over, and a zoom of zero or less could never recover.
+  const k = Math.min((Math.max(40, view.W - L) * m) / b.w, (Math.max(40, view.H - top - bottom) * m) / b.h);
   return { f: n, x: b.x + b.w / 2 - L / 2 / k, y: b.y + b.h / 2 - (top - bottom) / 2 / k, k };
 }
 export const isFitted = () => isRoot(view.cam.f) && Math.abs(view.cam.k / frame(store.D.root).k - 1) < 0.01;

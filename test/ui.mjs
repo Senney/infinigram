@@ -588,6 +588,18 @@ await Promise.all([
       await p.keyboard.press('Control+z');
       assert.equal(await Z(() => __zoom.D.root.kids.some((k) => k.name === 'Warehouse')), false);
     });
+    await ok('a very small window does not lose the view', async () => {
+      const k = () => Z(() => __zoom.cam.k);
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('0');
+      await p.waitForTimeout(1200);
+      const size = p.viewportSize();
+      for (const s of [{ width: 300, height: 100 }, size]) {
+        await p.setViewportSize(s);
+        await p.waitForTimeout(200);
+        assert((await k()) > 0);
+      }
+    });
     await ok('SVG export is well formed and shows what is on screen', async () => {
       await go('ordersdb');
       const svg = await Z(() => {

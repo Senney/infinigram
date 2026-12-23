@@ -1,5 +1,14 @@
 // The desktop shell: window, menus and disk. The page never touches the disk; it can only ask for what is in preload.ts.
-import { BrowserWindow, Menu, app, dialog, ipcMain, shell, type MenuItemConstructorOptions } from 'electron';
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  session as browser,
+  shell,
+  type MenuItemConstructorOptions,
+} from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Command, Opened, Recent } from '../src/desktop';
@@ -182,6 +191,13 @@ ipcMain.on('forget', () => {
 });
 
 // ---------- window and menus ----------
+/** For tests: draws off screen, so nothing appears, takes focus or waits for an answer. */
+const hidden = app.commandLine.hasSwitch('hidden');
+if (hidden)
+  process.on('uncaughtException', (err) => {
+    console.error(err);
+    app.exit(1);
+  });
 function create() {
   ready = false;
   win = new BrowserWindow({
@@ -196,10 +212,11 @@ function create() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: false, // it would download dictionaries from Google,
+      spellcheck: false,
+      offscreen: hidden,
     },
   });
-  win.once('ready-to-show', () => win?.show());
+  if (!hidden) win.once('ready-to-show', () => win?.show());
   void win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   win.on('page-title-updated', (e) => e.preventDefault());
   title();
@@ -214,6 +231,7 @@ function create() {
   win.on('closed', () => (win = null));
   win.on('close', (e) => {
     if (!dirty || !win) return;
+    if (hidden) return;
     e.preventDefault();
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question',
@@ -309,6 +327,9 @@ else {
     if (p) openPath(path.resolve(cwd, p));
   });
   void app.whenReady().then(() => {
+    // The app stays offline. Turning spell-check off for the window is not enough: Electron still fetches a dictionary
+    // from Google at launch unless the list of languages is empty too.
+    browser.defaultSession.setSpellCheckerLanguages([]);
     menus();
     create();
     app.on('activate', () => {
