@@ -1,12 +1,16 @@
 // Drives the editor in a real browser: node test/ui.mjs [folder for screenshots]. Build first.
 // The groups do not depend on each other, so they run side by side. The speed measurement runs alone at the end.
 import assert from 'node:assert';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
+const tmp = mkdtempSync(path.join(tmpdir(), 'zoom-'));
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
@@ -624,6 +628,118 @@ await Promise.all([
       }
     });
   }),
+  group(async ({ p, ok, Z }) => {
+    const nasty = `</script><script>window.bad=1</script><!-- "Tom" & $&`;
+    let file, text, original;
+    await ok('exports the whole diagram as one HTML file', async () => {
+      await Z((nasty) => {
+        const src =
+          'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+        __zoom.change([
+          { t: 'asset', id: 'used', v: { name: 'Used', src } },
+          { t: 'asset', id: 'spare', v: { name: 'Private spare', src } },
+          { t: 'set', id: 'stripe', v: { img: 'used', desc: 'Zürich, 東京 🙂' } },
+          { t: 'set', id: 'root', v: { name: nasty } },
+        ]);
+      }, nasty);
+      original = await Z(() => JSON.parse(JSON.stringify(__zoom.D)));
+      await p.click('#bmenu');
+      const [d] = await Promise.all([p.waitForEvent('download'), p.click('#mhtml')]);
+      assert.match(d.suggestedFilename(), /\.html$/);
+      file = path.join(tmp, 'diagram.html');
+      await d.saveAs(file);
+      text = readFileSync(file, 'utf8');
+      assert(!text.includes('Private spare'));
+      assert(!text.includes('a-arrow-down'), 'only the icons in use belong in the file');
+    });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, offline: true }),
+      v = await ctx.newPage(),
+      asked = [],
+      errs = [];
+    v.setDefaultTimeout(6000);
+    v.on('request', (r) => r.url().startsWith('data:') || asked.push(r.url()));
+    v.on('pageerror', (e) => errs.push(e.message));
+    v.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+    const V = (f, a) => v.evaluate(f, a),
+      saved = () => V(() => JSON.parse(JSON.stringify(__zoom.store.D))),
+      middle = (id) =>
+        V((i) => {
+          const r = __zoom.rect(__zoom.id(i));
+          return [r.x + r.w / 2, r.y + r.h / 2];
+        }, id);
+    const shot = (x) => out && v.screenshot({ path: `${out}/${x}.png` });
+    await ok('the file opens offline, on its own, with everything in it', async () => {
+      await v.goto(pathToFileURL(file).href);
+      await v.waitForSelector('html[data-ready]', { state: 'attached' });
+      await v.waitForTimeout(300);
+      assert.equal(await v.title(), nasty);
+      assert.equal(await V(() => window.bad), undefined);
+      const d = await saved();
+      assert.deepEqual(d.root, original.root);
+      assert.deepEqual(d.edges, original.edges);
+      assert.deepEqual(Object.keys(d.assets), ['used']);
+      assert(await V(() => [...document.fonts].filter((f) => f.status === 'loaded').length >= 4));
+      await shot('html');
+    });
+    await ok('in the file, you can zoom, fly, step out and find', async () => {
+      const w = () => V(() => __zoom.rect(__zoom.id('orders')).w),
+        was = await w();
+      await v.mouse.move(...(await middle('orders')));
+      await v.mouse.wheel(0, -200);
+      await v.waitForTimeout(80);
+      assert((await w()) > was * 1.3);
+      await v.click('#home');
+      await v.waitForTimeout(1500);
+      await v.mouse.dblclick(...(await middle('pay')));
+      await v.waitForTimeout(3000);
+      assert.match(await v.innerText('#crumbs'), /Payments service/);
+      await v.keyboard.press('Escape');
+      await v.waitForTimeout(3000);
+      assert.equal((await v.innerText('#crumbs')).trim(), nasty);
+      await v.keyboard.press('Control+k');
+      await v.keyboard.type('stockledger');
+      await v.keyboard.press('Enter');
+      await v.waitForTimeout(3200);
+      assert.match(await v.innerText('#crumbs'), /StockLedger/);
+      await shot('html-inside');
+      await v.click('#home');
+      await v.waitForTimeout(3000);
+    });
+    await ok('in the file, a click shows details and the outline jumps', async () => {
+      await v.mouse.click(...(await middle('stripe')));
+      assert.equal(await v.innerText('#name'), 'Card provider');
+      await shot('html-details');
+      await v.keyboard.press('Escape');
+      assert.equal(await v.isVisible('#panel'), false);
+      await v.click('#btree');
+      await v.locator('#rows .name', { hasText: 'Orders service' }).click();
+      await v.waitForTimeout(1800);
+      assert.match(await v.innerText('#crumbs'), /Orders service/);
+      await v.click('#theme');
+      await v.waitForTimeout(100);
+      await shot('html-outline');
+    });
+    await ok('in the file, nothing can be changed', async () => {
+      const was = await saved();
+      await v.keyboard.press('0');
+      await v.waitForTimeout(1500);
+      const [x, y] = await middle('stripe');
+      await v.mouse.click(x, y);
+      for (const k of ['Delete', 'Backspace', 'F2', 'b', 'Control+d', 'Control+z', 'Control+g', 'Shift+T'])
+        await v.keyboard.press(k);
+      await v.mouse.move(x, y);
+      await v.mouse.down();
+      await v.mouse.move(x - 90, y - 60, { steps: 4 });
+      await v.mouse.up();
+      assert.deepEqual(await saved(), was);
+      assert.deepEqual((await middle('stripe')).map(Math.round), [x - 90, y - 60].map(Math.round)); // it panned instead
+    });
+    await ok('the file asked for nothing else and had no errors', async () => {
+      assert.deepEqual(asked, [pathToFileURL(file).href]);
+      assert.deepEqual(errs, []);
+    });
+    await ctx.close();
+  }),
 ]);
 await group(async ({ ctx, p, ok, Z, center, go, drag, count, plain, shot, ready }) => {
   await ok('100,000 boxes: frame times', async () => {
@@ -667,4 +783,5 @@ await group(async ({ ctx, p, ok, Z, center, go, drag, count, plain, shot, ready 
 console.log(`${n - bad} of ${n} passed`);
 await browser.close();
 await server.close();
+rmSync(tmp, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

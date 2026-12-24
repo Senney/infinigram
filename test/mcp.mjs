@@ -54,6 +54,7 @@ try {
   const { c, call } = await connect('claude-code', file, 'auto');
   const { tools } = await c.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'export_html',
     'find',
     'outline',
     'picture',
@@ -82,6 +83,22 @@ try {
   await wait(2500);
   assert.match(await p.innerText('#crumbs'), /Payments service/);
   ok('moves the view to a box');
+
+  await app.evaluate(({ app }, d) => app.setPath('downloads', d), dir);
+  const saved = await call('export_html');
+  const first = path.join(dir, 'Online shop.html');
+  assert(!saved.error && saved.text.includes(first), saved.text);
+  assert.match(await p.innerText('#toast'), /^Claude Code saved this diagram as /);
+  assert.match(fs.readFileSync(first, 'utf8'), /^<!doctype html>[\s\S]*Turns a cart into a paid order/);
+  const named = path.join(dir, 'named.html');
+  assert(!(await call('export_html', { path: named })).error && fs.existsSync(named));
+  const taken = await call('export_html', { path: named });
+  assert(taken.error && /^\S.*named\.html already exists\. Set replace/.test(taken.text), taken.text);
+  assert(!(await call('export_html', { path: named, replace: true })).error);
+  const script = await call('export_html', { path: path.join(dir, 'run.bat') });
+  assert(script.error && /end in \.html/.test(script.text) && !fs.existsSync(path.join(dir, 'run.bat')));
+  assert.equal(await plain(), before);
+  ok('exports the diagram as HTML, and refuses to write anything else');
 
   const edits = [
     { do: 'add', in: '#orders', name: 'Price cache', key: 'cache', type: 'Cache', near: '#checkout' },

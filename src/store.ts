@@ -17,6 +17,8 @@ export const store = {
   edge: null as Edge | null,
   past: [] as Step[],
   future: [] as Step[],
+  /** This is an exported page: the diagram can only be looked at. */
+  readOnly: false,
   /** There are changes that are not in a file yet. */
   dirty: false,
 };
@@ -45,7 +47,7 @@ function after() {
 
 /** Makes a change that can be undone. Edits that share a tag (typing in one field) undo as one step. */
 export function change(ops: Op[], tag?: string) {
-  if (!ops.length) return;
+  if (!ops.length || store.readOnly) return;
   if (store.truth) return guard.blocked();
   const back = store.D.apply(ops);
   const last = store.past[store.past.length - 1];

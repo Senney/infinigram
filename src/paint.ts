@@ -253,7 +253,11 @@ function paint(n: Box, alpha: number, host: Look) {
     font(clamp(r.w * 0.022, 13, 18));
     g.fillStyle = s.dim;
     g.fillText(
-      root ? 'Drag a shape in, or press B and draw a box.' : 'Empty so far. Draw in here, or drag a shape in.',
+      store.readOnly
+        ? 'Nothing in here.'
+        : root
+          ? 'Drag a shape in, or press B and draw a box.'
+          : 'Empty so far. Draw in here, or drag a shape in.',
       r.x + r.w / 2,
       r.y + r.h * 0.55,
     );

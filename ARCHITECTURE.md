@@ -43,6 +43,7 @@ Pictures are a poor way for a model to understand a diagram, and coordinates are
 | `picture(box)` | An image of one level, with any waiting suggestion, to check that a layout looks right |
 | `show(box)` | Flies the person's view to a box, so a model can point at things |
 | `suggest_changes(changes)` | A batch of add, set, move, connect, delete and tidy. All of it works or none is shown |
+| `export_html(path, replace)` | Saves the whole diagram as one interactive, read-only HTML file |
 | `suggestion_status(wait)` | Whether the person accepted or rejected it |
 
 ### Three rules that make it usable

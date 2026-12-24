@@ -1,4 +1,5 @@
 // Opening, saving, recovering and exporting. In the desktop app window.desktop does the disk work; in a browser, downloads do.
+import { openFind, toggle } from './browse';
 import { fly, frame, look, stop } from './camera';
 import { importSql } from './edit';
 import type { Command, Desktop } from './desktop';
@@ -6,8 +7,9 @@ import { readFile } from './convert';
 import type { DiagramData } from './model';
 import { openConnect } from './link';
 import { forgetPictures, toPng, toSvg } from './paint';
-import { addIcons, field, openFind, toast, toggle } from './panels';
+import { addIcons, field, toast } from './panels';
 import sample from './sample.json';
+import { fileName, toHtml } from './share';
 import { guard, load, onChange, real, redo, store, undo } from './store';
 import { tidy } from './edit';
 import { $, el, prefs } from './util';
@@ -18,10 +20,6 @@ let downloads: { save(f: { filename: string; data: string | Blob }): Promise<unk
 const dialog = (id: string) => $<HTMLDialogElement>(id);
 const message = (err: unknown, or: string) =>
   ((err as Error)?.message || or).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
-const fileName = () =>
-  real()
-    .root.name.replace(/[^\p{L}\p{N}_\- ]+/gu, '')
-    .trim() || 'Diagram';
 
 // ---------- keeping a copy ----------
 let timer = 0,
@@ -127,10 +125,14 @@ function download(b: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   return true;
 }
-async function exportAs(kind: 'svg' | 'png') {
+async function exportAs(kind: 'svg' | 'png' | 'html') {
   try {
-    const { fontCss } = kind === 'svg' ? await import('./fontcss') : { fontCss: '' };
-    const b = kind === 'svg' ? new Blob([toSvg(fontCss)], { type: 'image/svg+xml' }) : await toPng(),
+    const make = {
+      svg: async () => new Blob([toSvg((await import('./fontcss')).fontCss)], { type: 'image/svg+xml' }),
+      png: () => toPng(),
+      html: async () => new Blob([await toHtml()], { type: 'text/html' }),
+    };
+    const b = await make[kind](),
       name = `${fileName()}.${kind}`;
     if (desktop) {
       const r = await desktop.export(new Uint8Array(await b.arrayBuffer()), name);
@@ -231,6 +233,7 @@ export async function initFiles() {
   $('msaveas').hidden = !desktop;
   menu('msvg', () => exportAs('svg'));
   menu('mpng', () => exportAs('png'));
+  menu('mhtml', () => exportAs('html'));
   menu('msql', () => askSql());
   menu('mconnect', openConnect);
   $('mconnect').hidden = !desktop;
@@ -277,6 +280,7 @@ export async function initFiles() {
     sql: () => askSql(),
     svg: () => exportAs('svg'),
     png: () => exportAs('png'),
+    html: () => exportAs('html'),
     find: openFind,
     fit: () => {
       stop();

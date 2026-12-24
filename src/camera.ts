@@ -127,6 +127,19 @@ export function pan(dx: number, dy: number) {
   const c = view.cam;
   look({ ...c, x: c.x - dx / c.k, y: c.y - dy / c.k });
 }
+/** Scrolling and trackpad pinches, at a point on the canvas. */
+export function wheel(e: WheelEvent, x: number, y: number, pans = false) {
+  const u = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1;
+  if (e.ctrlKey || e.metaKey || (!pans && !e.shiftKey))
+    return zoomAt(
+      x,
+      y,
+      Math.exp(-clamp(e.deltaY * u, -160, 160) * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 0.01 : 0.0022)),
+    );
+  stop();
+  const sideways = e.shiftKey && !e.deltaX;
+  pan(-(sideways ? e.deltaY : e.deltaX) * u, -(sideways ? 0 : e.deltaY) * u);
+}
 
 // ---------- flying ----------
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
