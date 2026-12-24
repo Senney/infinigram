@@ -49,6 +49,8 @@ export interface Desktop {
   open(path?: string): Promise<Opened | null>;
   save(text: string, name: string, as: boolean): Promise<string | null>;
   export(bytes: Uint8Array, name: string): Promise<string | null>;
+  /** Saves an exported page without asking, for an AI app. Resolves to its full path. Rules are in electron/place.ts. */
+  place(html: string, name: string, path: string, replace: boolean): Promise<string>;
   /** Keeps unsaved work safe from a crash. */
   draft(text: string): Promise<void>;
   dirty(d: boolean): void;

@@ -13,6 +13,7 @@ Exports a diagram as one read-only HTML file.
 | **The file forbids itself from going online**, with a content security policy that allows only its own script | A diagram can be opened anywhere without telling anyone, and text inside it can never run as code | One line in `page.ts` |
 | **Only the icons and pictures in use are included** | Smaller files, and imported pictures that were never placed stay private | In `page.ts` |
 | **Clicking something shows its details** in a card, including code that can be copied | Text on the canvas can be cut short and cannot be selected | In `src/viewer/main.ts` |
+| **Claude can export too**, without a save window. It can only write `.html` files on this computer, and only replaces earlier exports, when told to. Without a path, the file goes to Downloads. The app shows a message each time | The export was already asked for in the chat, so a second question gets in the way. Text hidden in a diagram could steer Claude, so the app limits what it can write | In `electron/place.ts` |
 | **Read-only is not protection.** The diagram is readable inside the file | Anyone who can view it can also copy it | Hiding parts would have to happen before exporting |
 
 A small diagram takes about 230 KB, mostly fonts. The 102,051-box speed test takes 13 MB.

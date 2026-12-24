@@ -9,6 +9,7 @@ import { openConnect } from './link';
 import { forgetPictures, toPng, toSvg } from './paint';
 import { addIcons, field, toast } from './panels';
 import sample from './sample.json';
+import { fileName, toHtml } from './share';
 import { guard, load, onChange, real, redo, store, undo } from './store';
 import { tidy } from './edit';
 import { $, el, prefs } from './util';
@@ -19,10 +20,6 @@ let downloads: { save(f: { filename: string; data: string | Blob }): Promise<unk
 const dialog = (id: string) => $<HTMLDialogElement>(id);
 const message = (err: unknown, or: string) =>
   ((err as Error)?.message || or).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
-const fileName = () =>
-  real()
-    .root.name.replace(/[^\p{L}\p{N}_\- ]+/gu, '')
-    .trim() || 'Diagram';
 
 // ---------- keeping a copy ----------
 let timer = 0,
@@ -127,15 +124,6 @@ function download(b: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   return true;
-}
-/** The whole diagram as one page that anyone can open and explore, but not change. */
-async function toHtml() {
-  const [{ page }, { fontCss }, { default: viewer }] = await Promise.all([
-    import('./page'),
-    import('./fontcss'),
-    import('virtual:viewer'),
-  ]);
-  return page(real(), viewer, fontCss);
 }
 async function exportAs(kind: 'svg' | 'png' | 'html') {
   try {

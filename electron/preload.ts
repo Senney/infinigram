@@ -7,6 +7,7 @@ const api: Desktop = {
   open: (path) => r.invoke('open', path),
   save: (text, name, as) => r.invoke('save', text, name, as),
   export: (bytes, name) => r.invoke('export', bytes, name),
+  place: (html, name, path, replace) => r.invoke('place', html, name, path, replace),
   draft: (text) => r.invoke('draft', text),
   dirty: (d) => r.send('dirty', d),
   forget: () => r.send('forget'),

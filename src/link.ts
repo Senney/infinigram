@@ -7,10 +7,12 @@ import { toast } from './panels';
 import { pointer } from './pointer';
 import type { Edit } from './propose';
 import { decided, latest, pending, suggest } from './review';
+import { fileName, toHtml } from './share';
 import { real, store } from './store';
 import { $ } from './util';
 
 const NAMES: Record<string, string> = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude Desktop' };
+const who = (client: string) => NAMES[client] ?? (client.slice(0, 40) || 'An AI app');
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
 function status(): string {
@@ -60,11 +62,7 @@ async function answer({ tool, args, client }: Ask): Promise<Answer> {
         throw new Error(
           'A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer.',
         );
-      const s = suggest(
-        args.changes as Edit[],
-        text(args.summary),
-        NAMES[client] ?? (client.slice(0, 40) || 'An AI app'),
-      );
+      const s = suggest(args.changes as Edit[], text(args.summary), who(client));
       return {
         text: `Suggestion ${s.id} is now shown in the app. The diagram has not changed: the person has to accept it.\n${s.plan.lines.map((l) => '- ' + l).join('\n')}\n\nUse picture to check how it looks, and suggestion_status to see what the person decides.`,
       };
@@ -72,6 +70,18 @@ async function answer({ tool, args, client }: Ask): Promise<Answer> {
     case 'suggestion_status':
       await decided(Math.min(Math.max(Number(args.wait_seconds) || 0, 0), 50));
       return { text: status() };
+    case 'export_html': {
+      const file = await window.desktop!.place(
+        await toHtml(),
+        fileName(),
+        text(args.path).trim(),
+        args.replace === true,
+      );
+      toast(`${who(client)} saved this diagram as ${file}`);
+      return {
+        text: `Saved the whole diagram as ${file}. It opens in any browser, offline, and cannot be edited.${pending() ? ' The suggestion that is waiting is not in it.' : ''}`,
+      };
+    }
     default:
       throw new Error('This version of the app does not know that request. Update the app or the MCP server.');
   }
@@ -82,7 +92,13 @@ export function initLink() {
     try {
       return await answer(a);
     } catch (err) {
-      return { text: (err as Error).message || 'That did not work.', error: true };
+      return {
+        text: ((err as Error).message || 'That did not work.').replace(
+          /^Error invoking remote method '\w+': (Error: )?/,
+          '',
+        ),
+        error: true,
+      };
     }
   });
 }

@@ -30,7 +30,7 @@ With the app open, choose **Menu**, then **Connect Claude…**
 - **Claude Desktop:** press "Add to Claude Desktop", then Install in the window that opens. Or drag `infinigram.mcpb` into Claude Desktop.
 - **Claude Code:** copy the command shown and run it once in a terminal. It needs Node.js 20 or later.
 
-Then ask things like "what talks to the orders database in my open diagram?" or "add a cache next to Checkout". The app has to be open. Changes show up in the app as a suggestion, and nothing changes until you press Accept. Other AI apps that support MCP can run the same server: `node server.cjs`, with the path that the Claude Code command shows.
+Then ask things like "what talks to the orders database in my open diagram?" or "add a cache next to Checkout". The app has to be open. Changes show up in the app as a suggestion, and nothing changes until you press Accept. You can also ask Claude to "export my diagram as HTML", to your Downloads folder or a place you name. Other AI apps that support MCP can run the same server: `node server.cjs`, with the path that the Claude Code command shows.
 
 ## Where things are
 

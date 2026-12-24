@@ -263,5 +263,25 @@ serveStdio(() => {
     },
     (a, ctx) => call('suggestion_status', a, ctx),
   );
+  server.registerTool(
+    'export_html',
+    {
+      title: 'Export as interactive HTML',
+      description:
+        'Saves the whole open diagram, at every level, as one read-only HTML file that anyone can explore in a browser, offline. Use it only when the person asks for an export. Gives back the path. A waiting suggestion is not included.',
+      inputSchema: z.object({
+        path: z
+          .string()
+          .max(1000)
+          .optional()
+          .describe(
+            'Full path of the file on this computer, ending in .html, in a folder that exists. If left out, a new file in the Downloads folder',
+          ),
+        replace: z.boolean().optional().describe('Export over an earlier export at that path. Other files are never replaced'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    (a, ctx) => call('export_html', a, ctx),
+  );
   return server;
 });

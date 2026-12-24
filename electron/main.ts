@@ -13,6 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AiSetup, Answer, Ask, Command, Opened, Recent } from '../src/desktop';
 import { startLink, stopLink } from './link';
+import { placePage } from './place';
 
 const TYPES = [{ name: 'Infinigram diagram', extensions: ['izd', 'json'] }];
 let win: BrowserWindow | null = null;
@@ -183,6 +184,9 @@ ipcMain.handle('export', async (_, bytes: Uint8Array, name: string) => {
   await write(r.filePath, bytes);
   return path.basename(r.filePath);
 });
+ipcMain.handle('place', (_, html: string, name: string, wanted: string, replace: boolean) =>
+  placePage(String(html), path.basename(String(name)), app.getPath('downloads'), String(wanted), replace === true),
+);
 ipcMain.handle('draft', async (_, text: string) => {
   await write(home('draft.json'), String(text));
   remember();
