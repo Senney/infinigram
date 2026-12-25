@@ -1,0 +1,503 @@
+{
+ "version": 3,
+ "root": {
+  "id": "root",
+  "kind": "system",
+  "name": "Arrows",
+  "desc": "",
+  "code": "",
+  "x": 0,
+  "y": 0,
+  "w": 1000,
+  "h": 940,
+  "kids": [
+   {
+    "id": "a",
+    "kind": "service",
+    "name": "A",
+    "desc": "",
+    "code": "",
+    "x": 40,
+    "y": 40,
+    "w": 150,
+    "h": 110,
+    "kids": []
+   },
+   {
+    "id": "b",
+    "kind": "service",
+    "name": "B",
+    "desc": "",
+    "code": "",
+    "x": 420,
+    "y": 40,
+    "w": 150,
+    "h": 110,
+    "kids": []
+   },
+   {
+    "id": "c",
+    "kind": "service",
+    "name": "C",
+    "desc": "",
+    "code": "",
+    "x": 800,
+    "y": 40,
+    "w": 150,
+    "h": 110,
+    "kids": []
+   },
+   {
+    "id": "d",
+    "kind": "component",
+    "name": "D",
+    "desc": "",
+    "code": "",
+    "x": 40,
+    "y": 320,
+    "w": 150,
+    "h": 110,
+    "kids": []
+   },
+   {
+    "id": "wall",
+    "kind": "component",
+    "name": "In the way",
+    "desc": "",
+    "code": "",
+    "x": 420,
+    "y": 260,
+    "w": 150,
+    "h": 230,
+    "kids": [],
+    "color": "plum"
+   },
+   {
+    "id": "e",
+    "kind": "component",
+    "name": "E",
+    "desc": "",
+    "code": "",
+    "x": 800,
+    "y": 320,
+    "w": 150,
+    "h": 110,
+    "kids": []
+   },
+   {
+    "id": "f",
+    "kind": "database",
+    "name": "F",
+    "desc": "",
+    "code": "",
+    "x": 420,
+    "y": 560,
+    "w": 150,
+    "h": 110,
+    "kids": [],
+    "shape": "cylinder"
+   },
+   {
+    "id": "l0",
+    "kind": "state",
+    "name": "none",
+    "desc": "",
+    "code": "",
+    "x": 40,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r0",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 40,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l1",
+    "kind": "state",
+    "name": "arrow",
+    "desc": "",
+    "code": "",
+    "x": 145,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r1",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 145,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l2",
+    "kind": "state",
+    "name": "open",
+    "desc": "",
+    "code": "",
+    "x": 250,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r2",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 250,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l3",
+    "kind": "state",
+    "name": "triangle",
+    "desc": "",
+    "code": "",
+    "x": 355,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r3",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 355,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l4",
+    "kind": "state",
+    "name": "diamond",
+    "desc": "",
+    "code": "",
+    "x": 460,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r4",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 460,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l5",
+    "kind": "state",
+    "name": "one",
+    "desc": "",
+    "code": "",
+    "x": 565,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r5",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 565,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l6",
+    "kind": "state",
+    "name": "zero-one",
+    "desc": "",
+    "code": "",
+    "x": 670,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r6",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 670,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l7",
+    "kind": "state",
+    "name": "many",
+    "desc": "",
+    "code": "",
+    "x": 775,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r7",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 775,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   },
+   {
+    "id": "l8",
+    "kind": "state",
+    "name": "zero-many",
+    "desc": "",
+    "code": "",
+    "x": 880,
+    "y": 740,
+    "w": 80,
+    "h": 40,
+    "kids": [],
+    "shape": "pill"
+   },
+   {
+    "id": "r8",
+    "kind": "state",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 880,
+    "y": 860,
+    "w": 80,
+    "h": 40,
+    "kids": []
+   }
+  ]
+ },
+ "edges": [
+  {
+   "id": "call0",
+   "from": "a",
+   "to": "b",
+   "label": "call 1"
+  },
+  {
+   "id": "call1",
+   "from": "b",
+   "to": "a",
+   "label": "call 2"
+  },
+  {
+   "id": "call2",
+   "from": "a",
+   "to": "b",
+   "label": "call 3"
+  },
+  {
+   "id": "call3",
+   "from": "b",
+   "to": "a",
+   "label": "call 4"
+  },
+  {
+   "id": "event0",
+   "from": "b",
+   "to": "c",
+   "label": "event 1"
+  },
+  {
+   "id": "event1",
+   "from": "c",
+   "to": "b",
+   "label": "event 2"
+  },
+  {
+   "id": "x1",
+   "from": "a",
+   "to": "c",
+   "label": "over the top"
+  },
+  {
+   "id": "x2",
+   "from": "d",
+   "to": "e",
+   "label": "around the wall"
+  },
+  {
+   "id": "x3",
+   "from": "d",
+   "to": "e",
+   "label": "also around",
+   "dash": 1
+  },
+  {
+   "id": "x4",
+   "from": "a",
+   "to": "e",
+   "label": "down and across",
+   "color": "red"
+  },
+  {
+   "id": "x5",
+   "from": "c",
+   "to": "d",
+   "label": "back",
+   "heads": "both"
+  },
+  {
+   "id": "s1",
+   "from": "d",
+   "to": "f",
+   "label": "steered",
+   "via": [
+    [
+     300,
+     375
+    ],
+    [
+     300,
+     700
+    ],
+    [
+     495,
+     700
+    ]
+   ]
+  },
+  {
+   "id": "s2",
+   "from": "e",
+   "to": "f",
+   "label": "",
+   "via": [
+    [
+     875,
+     615
+    ]
+   ],
+   "color": "blue"
+  },
+  {
+   "id": "k0",
+   "from": "l0",
+   "to": "r0",
+   "label": "",
+   "tail": "none",
+   "head": "none"
+  },
+  {
+   "id": "k1",
+   "from": "l1",
+   "to": "r1",
+   "label": "",
+   "tail": "arrow",
+   "head": "arrow"
+  },
+  {
+   "id": "k2",
+   "from": "l2",
+   "to": "r2",
+   "label": "",
+   "tail": "open",
+   "head": "open"
+  },
+  {
+   "id": "k3",
+   "from": "l3",
+   "to": "r3",
+   "label": "",
+   "tail": "triangle",
+   "head": "triangle"
+  },
+  {
+   "id": "k4",
+   "from": "l4",
+   "to": "r4",
+   "label": "",
+   "tail": "diamond",
+   "head": "diamond"
+  },
+  {
+   "id": "k5",
+   "from": "l5",
+   "to": "r5",
+   "label": "",
+   "tail": "one",
+   "head": "one"
+  },
+  {
+   "id": "k6",
+   "from": "l6",
+   "to": "r6",
+   "label": "",
+   "tail": "zero-one",
+   "head": "zero-one"
+  },
+  {
+   "id": "k7",
+   "from": "l7",
+   "to": "r7",
+   "label": "",
+   "tail": "many",
+   "head": "many"
+  },
+  {
+   "id": "k8",
+   "from": "l8",
+   "to": "r8",
+   "label": "",
+   "tail": "zero-many",
+   "head": "zero-many"
+  }
+ ]
+}

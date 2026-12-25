@@ -2,31 +2,13 @@
 // Every change goes through apply(ops), which returns the ops that undo it. The editor and the importers use it,
 // and a command line tool or an MCP server can use the same calls later.
 
+import type { Kind } from './kinds';
+import type { Shape } from './shapes';
+
 /** The inside of any box is always this many units wide, so depth costs no precision. */
 export const UNIT = 1000;
 
-export type Kind =
-  | 'app'
-  | 'service'
-  | 'component'
-  | 'class'
-  | 'field'
-  | 'method'
-  | 'step'
-  | 'state'
-  | 'database'
-  | 'table'
-  | 'column'
-  | 'queue'
-  | 'external'
-  | 'actor'
-  | 'group'
-  | 'note'
-  | 'text'
-  | 'ink'
-  | 'system';
-
-export type Shape = 'pill' | 'ellipse' | 'diamond' | 'hexagon' | 'slant' | 'cylinder' | 'icon';
+export type { Kind, Shape };
 
 export interface Box {
   id: string;
@@ -99,7 +81,8 @@ export type Op =
 /** Height of the inside of a box, in its own units. */
 export const interiorH = (n: Box) => (UNIT * n.h) / n.w;
 
-function swap<T extends object>(target: T, values: Partial<T>): Partial<T> {
+/** Puts these values in, and gives back the ones that were there. */
+export function swap<T extends object>(target: T, values: Partial<T>): Partial<T> {
   const was: Partial<T> = {};
   for (const key in values) {
     was[key] = target[key];

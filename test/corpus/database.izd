@@ -1,0 +1,533 @@
+{
+ "version": 3,
+ "root": {
+  "id": "root",
+  "kind": "system",
+  "name": "Untitled",
+  "desc": "",
+  "code": "",
+  "x": 0,
+  "y": 0,
+  "w": 1000,
+  "h": 640,
+  "kids": [
+   {
+    "id": "w1",
+    "kind": "database",
+    "name": "Warehouse",
+    "desc": "7 tables",
+    "code": "",
+    "kids": [
+     {
+      "id": "w2",
+      "kind": "table",
+      "name": "customers",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w3",
+        "kind": "column",
+        "name": "id",
+        "desc": "uuid, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 78.8,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w4",
+        "kind": "column",
+        "name": "email",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 153.86666666666667,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w5",
+        "kind": "column",
+        "name": "name",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 228.93333333333334,
+        "w": 920,
+        "h": 67.06666666666666
+       }
+      ],
+      "x": 40,
+      "y": 842.608799342533,
+      "w": 418.71908370740636,
+      "h": 135.66498312119967
+     },
+     {
+      "id": "w6",
+      "kind": "table",
+      "name": "addresses",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w7",
+        "kind": "column",
+        "name": "id",
+        "desc": "uuid, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 84,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w8",
+        "kind": "column",
+        "name": "customer_id",
+        "desc": "uuid, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 156.8,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w9",
+        "kind": "column",
+        "name": "street",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 229.6,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w10",
+        "kind": "column",
+        "name": "city",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 302.4,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w11",
+        "kind": "column",
+        "name": "postcode",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 375.2,
+        "w": 920,
+        "h": 64.8
+       }
+      ],
+      "x": 541.2809162925936,
+      "y": 740.9626481771415,
+      "w": 418.71908370740636,
+      "h": 195.96053117506617
+     },
+     {
+      "id": "w12",
+      "kind": "table",
+      "name": "products",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w13",
+        "kind": "column",
+        "name": "sku",
+        "desc": "text, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 78.8,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w14",
+        "kind": "column",
+        "name": "title",
+        "desc": "text",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 153.86666666666667,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w15",
+        "kind": "column",
+        "name": "price",
+        "desc": "numeric(12,2)",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 228.93333333333334,
+        "w": 920,
+        "h": 67.06666666666666
+       }
+      ],
+      "x": 541.2809162925936,
+      "y": 216.84898024998307,
+      "w": 418.71908370740636,
+      "h": 135.66498312119967
+     },
+     {
+      "id": "w16",
+      "kind": "table",
+      "name": "orders",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w17",
+        "kind": "column",
+        "name": "id",
+        "desc": "uuid, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 84,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w18",
+        "kind": "column",
+        "name": "customer_id",
+        "desc": "uuid, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 156.8,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w19",
+        "kind": "column",
+        "name": "ship_to",
+        "desc": "uuid, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 229.6,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w20",
+        "kind": "column",
+        "name": "status",
+        "desc": "text",
+        "code": "",
+        "kids": [
+         {
+          "id": "w21",
+          "kind": "state",
+          "name": "new",
+          "desc": "",
+          "code": "",
+          "kids": [],
+          "shape": "pill",
+          "x": 20,
+          "y": 22.086956521739133,
+          "w": 225,
+          "h": 44.34782608695652
+         },
+         {
+          "id": "w22",
+          "kind": "state",
+          "name": "paid",
+          "desc": "",
+          "code": "",
+          "kids": [],
+          "shape": "pill",
+          "x": 265,
+          "y": 22.086956521739133,
+          "w": 225,
+          "h": 44.34782608695652
+         },
+         {
+          "id": "w23",
+          "kind": "state",
+          "name": "shipped",
+          "desc": "",
+          "code": "",
+          "kids": [],
+          "shape": "pill",
+          "x": 510,
+          "y": 22.086956521739133,
+          "w": 225,
+          "h": 44.34782608695652
+         },
+         {
+          "id": "w24",
+          "kind": "state",
+          "name": "returned",
+          "desc": "",
+          "code": "",
+          "kids": [],
+          "shape": "pill",
+          "x": 755,
+          "y": 22.086956521739133,
+          "w": 225,
+          "h": 44.34782608695652
+         }
+        ],
+        "x": 40,
+        "y": 302.4,
+        "w": 920,
+        "h": 64.8
+       },
+       {
+        "id": "w25",
+        "kind": "column",
+        "name": "placed_at",
+        "desc": "timestamp with time zone",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 375.2,
+        "w": 920,
+        "h": 64.8
+       }
+      ],
+      "x": 541.2809162925936,
+      "y": 400.6750323792087,
+      "w": 418.71908370740636,
+      "h": 195.96053117506617
+     },
+     {
+      "id": "w26",
+      "kind": "table",
+      "name": "order_lines",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w27",
+        "kind": "column",
+        "name": "order_id",
+        "desc": "uuid, PK, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 78.8,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w28",
+        "kind": "column",
+        "name": "sku",
+        "desc": "text, PK, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 153.86666666666667,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w29",
+        "kind": "column",
+        "name": "qty",
+        "desc": "int",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 228.93333333333334,
+        "w": 920,
+        "h": 67.06666666666666
+       }
+      ],
+      "x": 40,
+      "y": 522.7358324707548,
+      "w": 418.71908370740636,
+      "h": 135.66498312119967
+     },
+     {
+      "id": "w30",
+      "kind": "table",
+      "name": "payments",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w31",
+        "kind": "column",
+        "name": "id",
+        "desc": "uuid, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 78.8,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w32",
+        "kind": "column",
+        "name": "order_id",
+        "desc": "uuid, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 153.86666666666667,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w33",
+        "kind": "column",
+        "name": "amount",
+        "desc": "numeric(12,2)",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 228.93333333333334,
+        "w": 920,
+        "h": 67.06666666666666
+       }
+      ],
+      "x": 40,
+      "y": 302.8999391426921,
+      "w": 418.71908370740636,
+      "h": 135.66498312119967
+     },
+     {
+      "id": "w34",
+      "kind": "table",
+      "name": "stock",
+      "desc": "",
+      "code": "",
+      "kids": [
+       {
+        "id": "w35",
+        "kind": "column",
+        "name": "id",
+        "desc": "int, PK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 78.8,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w36",
+        "kind": "column",
+        "name": "sku",
+        "desc": "text, FK",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 153.86666666666667,
+        "w": 920,
+        "h": 67.06666666666666
+       },
+       {
+        "id": "w37",
+        "kind": "column",
+        "name": "on_hand",
+        "desc": "int",
+        "code": "",
+        "kids": [],
+        "x": 40,
+        "y": 228.93333333333334,
+        "w": 920,
+        "h": 67.06666666666666
+       }
+      ],
+      "x": 40,
+      "y": 104,
+      "w": 418.71908370740636,
+      "h": 135.66498312119967
+     }
+    ],
+    "shape": "cylinder",
+    "x": 309.5755306352953,
+    "y": 128,
+    "w": 380.8489387294094,
+    "h": 384
+   }
+  ]
+ },
+ "edges": [
+  {
+   "id": "w38",
+   "from": "w8",
+   "to": "w3",
+   "label": "",
+   "tail": "zero-many",
+   "head": "one"
+  },
+  {
+   "id": "w39",
+   "from": "w18",
+   "to": "w3",
+   "label": "",
+   "tail": "zero-many",
+   "head": "one"
+  },
+  {
+   "id": "w40",
+   "from": "w19",
+   "to": "w7",
+   "label": "",
+   "tail": "zero-many",
+   "head": "zero-one"
+  },
+  {
+   "id": "w41",
+   "from": "w27",
+   "to": "w17",
+   "label": "",
+   "tail": "zero-many",
+   "head": "one"
+  },
+  {
+   "id": "w42",
+   "from": "w28",
+   "to": "w13",
+   "label": "",
+   "tail": "zero-many",
+   "head": "one"
+  },
+  {
+   "id": "w43",
+   "from": "w32",
+   "to": "w17",
+   "label": "",
+   "tail": "zero-one",
+   "head": "one"
+  },
+  {
+   "id": "w44",
+   "from": "w36",
+   "to": "w13",
+   "label": "",
+   "tail": "zero-many",
+   "head": "one"
+  }
+ ],
+ "assets": {}
+}

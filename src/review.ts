@@ -1,6 +1,5 @@
 // Changes suggested by an AI app: shown in place, then accepted or rejected by the person. Nothing else can apply them.
 import { fly, frame, stop, view } from './camera';
-import { suggested } from './paint';
 import { closeEdit, toast } from './panels';
 import { pointer } from './pointer';
 import { propose, type Edit, type Proposal } from './propose';
@@ -89,8 +88,7 @@ function swap(to: typeof store.D, truth: typeof store.D | null) {
     view.cam = { f: same, x: 0, y: 0, k: 1 };
   }
   const lost = view.cam.k === 1 && view.cam.x === 0 && view.cam.y === 0;
-  suggested.marks = truth ? pending()!.marks : null;
-  swapTo(to, truth);
+  swapTo(to, truth, truth && pending()!.marks);
   if (lost) {
     view.cam = frame(same);
     view.draw();
@@ -124,7 +122,6 @@ function finish(state: State, why?: string) {
   last.why = why;
   $('review').hidden = true;
   view.foot = 0;
-  suggested.marks = null;
   heard.splice(0).forEach((f) => f());
 }
 function accept() {

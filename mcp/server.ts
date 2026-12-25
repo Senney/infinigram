@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import * as z from 'zod/v4';
 import type { Answer } from '../src/desktop';
-import { COLORS, KINDS, LIBRARY } from '../src/library';
+import { KIND_NAMES, isSuggestable, labelOf } from '../src/kinds';
+import { COLORS, LIBRARY } from '../src/library';
 
 declare const VERSION: string;
 
@@ -66,9 +67,7 @@ const box = z
   .max(2000)
   .describe('A box: "#id" as other tools print it, a name, or the end of a path such as "Orders service / Checkout"');
 const shapes = LIBRARY.flatMap(([, rows]) => rows.map((r) => r[0]));
-const types = [
-  ...new Set([...shapes, ...Object.entries(KINDS).flatMap(([k, v]) => (k === 'text' || k === 'ink' ? [] : [v]))]),
-];
+const types = [...new Set([...shapes, ...KIND_NAMES.filter(isSuggestable).map(labelOf)])];
 const type = z
   .string()
   .max(60)

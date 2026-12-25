@@ -1,8 +1,9 @@
-// The built-in shapes. Vendor-neutral on purpose.
+// What the shapes panel offers, and the colours to pick from. Vendor-neutral on purpose.
+// kinds.ts and shapes.ts say what each type and shape is.
 import type { Kind, Shape } from './model';
 
 /** Label, icon, what it becomes, then optionally shape, colour and height over width. */
-export type LibraryRow = [string, string, string, string?, string?, number?];
+export type LibraryRow = [string, string, Kind, (Shape | '')?, string?, number?];
 /** Something that can be placed on the canvas. */
 export interface LibraryItem {
   name: string;
@@ -16,46 +17,6 @@ export interface LibraryItem {
   /** Shown with an icon in the list, but placed without one. */
   plain?: boolean;
 }
-export const KINDS: Record<Kind, string> = {
-  system: 'System',
-  app: 'App',
-  service: 'Service',
-  component: 'Component',
-  class: 'Class',
-  field: 'Field',
-  method: 'Method',
-  step: 'Step',
-  state: 'State',
-  database: 'Database',
-  table: 'Table',
-  column: 'Column',
-  queue: 'Queue',
-  external: 'External system',
-  actor: 'Person',
-  group: 'Boundary',
-  note: 'Sticky note',
-  text: 'Text',
-  ink: 'Drawing',
-};
-/** What a box drawn inside each kind starts out as. */
-export const NEXT: Partial<Record<Kind, Kind>> = {
-  system: 'service',
-  group: 'service',
-  app: 'component',
-  service: 'component',
-  component: 'class',
-  class: 'method',
-  method: 'step',
-  step: 'step',
-  database: 'table',
-  table: 'column',
-  column: 'state',
-  state: 'state',
-};
-/** Drawn as one line: name on the left, type on the right. */
-export const isRow = (k: Kind) => k === 'field' || k === 'method' || k === 'column';
-/** These hold nothing, so they never open. */
-export const isLeaf = (k: Kind) => k === 'note' || k === 'text' || k === 'ink';
 export const plural = (w: string, n: number) =>
   n === 1
     ? w

@@ -1,6 +1,7 @@
+import { isFrame, kindOf } from './kinds';
 import { COLORS } from './library';
 import type { Box } from './model';
-import { isRoot, up } from './store';
+import { store } from './store';
 import { el, prefs } from './util';
 
 export interface Look {
@@ -33,7 +34,9 @@ const BASE = {
   note: ['#ffe08a', '#5c4710'],
   queue: ['#f7d9a0', '#4f3b16'],
 };
-export let P = {} as Record<keyof typeof BASE, string> & {
+/** The name of a colour in the theme. */
+export type Tone = keyof typeof BASE;
+export let P = {} as Record<Tone, string> & {
   fill: Record<string, string>;
   pen: Record<string, string>;
   /** For lines on a dark fill, whatever the theme. */
@@ -61,38 +64,24 @@ export function setTheme(t: string) {
   prefs.set('zoom-theme', t);
 }
 
-export function look(n: Box): Look {
-  const plain = n.kind !== 'note' && n.kind !== 'text' && n.kind !== 'ink' && n.kind !== 'group';
-  if (n.color && plain) {
-    const d = n.color === 'dark';
-    return { fill: P.fill[n.color], ink: d ? '#f6f2ec' : P.ink, dim: d ? '#c9c2b8' : P.ink, dark: d };
+export function look(n: Box, D = store.D): Look {
+  const { leaf, frame, colors = {} } = kindOf(n.kind),
+    onDark = n.color === 'dark';
+  if (frame) {
+    // The colour of what is behind it.
+    let q = D.up(n)!;
+    while (isFrame(q.kind)) q = D.up(q)!;
+    const s = look(q, D);
+    return { fill: s.fill, ink: s.ink, dim: s.dim, dash: true, clear: true, dark: s.dark };
   }
-  switch (n.kind) {
-    case 'database':
-      return { fill: P.deep, ink: P.deepInk, dim: P.deepDim, dark: true };
-    case 'component':
-      return { fill: P.stone, ink: P.ink, dim: P.dim };
-    case 'field':
-    case 'method':
-    case 'column':
-      return { fill: P.row, ink: P.ink, dim: P.dim };
-    case 'external':
-      return { fill: P.ext, ink: P.ink, dim: P.dim, dash: true };
-    case 'queue':
-      return { fill: P.queue, ink: P.ink, dim: P.ink };
-    case 'state':
-      return { fill: P.state, ink: P.ink, dim: P.ink };
-    case 'note':
-      return { fill: n.color ? P.fill[n.color] : P.note, ink: n.color === 'dark' ? '#f6f2ec' : P.ink, dim: P.dim };
-    case 'system':
-      return { fill: isRoot(n) ? P.bg : P.white, ink: P.ink, dim: P.dim };
-    case 'group': {
-      let q = up(n)!;
-      while (q.kind === 'group') q = up(q)!;
-      const s = look(q);
-      return { fill: s.fill, ink: s.ink, dim: s.dim, dash: true, clear: true, dark: s.dark };
-    }
-    default:
-      return { fill: P.white, ink: P.ink, dim: P.dim };
-  }
+  if (n.color && !leaf)
+    return {
+      fill: P.fill[n.color],
+      ink: onDark ? '#f6f2ec' : P.ink,
+      dim: onDark ? '#c9c2b8' : P.ink,
+      dark: onDark,
+    };
+  if (n.color && leaf === 'card') return { fill: P.fill[n.color], ink: onDark ? '#f6f2ec' : P.ink, dim: P.dim };
+  const { fill = n === D.root ? 'bg' : 'white', ink = 'ink', dim = 'dim', dash, dark } = colors;
+  return { fill: P[fill], ink: P[ink], dim: P[dim], dash, dark };
 }

@@ -1,5 +1,6 @@
 // The open diagram, what is selected, and the undo history. Other modules listen for changes with onChange.
 import { Diagram, type Box, type DiagramData, type Edge, type Op } from './model';
+import type { Mark } from './propose';
 
 interface Step {
   tag?: string;
@@ -11,6 +12,8 @@ export const store = {
   D: null as unknown as Diagram,
   /** The person's own diagram, set only while suggested changes are shown. Nothing can be edited meanwhile. */
   truth: null as Diagram | null,
+  /** What the suggested changes do, by box or arrow id, while they are shown. */
+  marks: null as ReadonlyMap<string, Mark> | null,
   /** Selected boxes. */
   S: [] as Box[],
   /** Selected arrow. */
@@ -71,6 +74,7 @@ export const redo = () => step(store.future, store.past);
 export function load(data: DiagramData, dirty = false) {
   store.D = new Diagram(data); // throws on a bad file, before anything is lost
   store.truth = null;
+  store.marks = null;
   store.past = [];
   store.future = [];
   store.S = [];
@@ -80,9 +84,10 @@ export function load(data: DiagramData, dirty = false) {
 }
 
 /** Puts another copy of the diagram on screen (see store.truth). */
-export function swapTo(shown: Diagram, truth: Diagram | null) {
+export function swapTo(shown: Diagram, truth: Diagram | null, marks: typeof store.marks) {
   store.D = shown;
   store.truth = truth;
+  store.marks = marks;
   store.S = [];
   store.edge = null;
   tell('swap');

@@ -1,6 +1,6 @@
 // Tidying one level: works out where its boxes go, as changes to apply. No screen or browser code.
 import { arrange, type Item } from './layout';
-import { isLeaf, isRow } from './library';
+import { isLeaf, isRow, kindOf } from './kinds';
 import { UNIT, interiorH, type Box, type Diagram, type Op } from './model';
 import { clamp } from './util';
 
@@ -37,7 +37,7 @@ export function tidyOps(D: Diagram, p: Box, ns: Box[], partial = false): Op[] {
       ns.map((n): Item => ({ id: n.id, w: n.w, h: n.h })),
       links,
       area.w / Math.max(area.h, 1),
-      ns.every((n) => n.kind === 'table'),
+      ns.every((n) => !!kindOf(n.kind).across),
     );
     // On the open canvas and in a selection, sizes stay as they are. Inside a box, everything has to fit.
     const k = p === D.root || partial ? 1 : Math.min(area.w / plan.w, area.h / plan.h, 1.5);

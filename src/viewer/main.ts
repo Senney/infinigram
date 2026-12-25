@@ -5,7 +5,7 @@ import './style.css';
 import { countLinks, forgetPlaces, listTree, openFind, popOpen, reveal, search, toggle, tour } from '../browse';
 import { fly, frame, isFitted, look, pan, stop, view, wheel, zoomAt } from '../camera';
 import { here, hit, hitEdge, movable, openness, rect } from '../geometry';
-import { KINDS, isLeaf } from '../library';
+import { isInk, isLeaf, labelOf } from '../kinds';
 import { linksOf } from '../links';
 import type { Box, DiagramData } from '../model';
 import { ICONS } from '../paint';
@@ -36,12 +36,12 @@ function details() {
     e = store.edge;
   $('panel').hidden = !n && !e;
   if (n) {
-    $('kind').textContent = KINDS[n.kind];
+    $('kind').textContent = labelOf(n.kind);
     $('name').textContent = n.name;
     $('desc').textContent = n.desc;
     $('code').textContent = n.code;
   } else if (e) {
-    const [a, b] = store.D.ends(e).map((q) => q.name || KINDS[q.kind]);
+    const [a, b] = store.D.ends(e).map((q) => q.name || labelOf(q.kind));
     $('kind').textContent = 'Arrow';
     $('name').textContent = e.label ?? '';
     $('desc').textContent = `From ${a} to ${b}`;
@@ -86,7 +86,7 @@ function clicked(x: number, y: number) {
   }
   const edge = !up(n) || openness(n) >= 0.5 ? hitEdge(x, y) : null;
   if (edge) select([], edge);
-  else select(movable(n) && n.kind !== 'ink' ? n : []);
+  else select(movable(n) && !isInk(n.kind) ? n : []);
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button > 1) return;

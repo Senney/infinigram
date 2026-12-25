@@ -1,0 +1,167 @@
+{
+ "version": 3,
+ "root": {
+  "id": "root",
+  "kind": "system",
+  "name": "Whiteboard",
+  "desc": "",
+  "code": "",
+  "x": 0,
+  "y": 0,
+  "w": 1000,
+  "h": 640,
+  "kids": [
+   {
+    "id": "p1",
+    "kind": "component",
+    "name": "Imported picture",
+    "desc": "",
+    "code": "",
+    "x": 60,
+    "y": 60,
+    "w": 200,
+    "h": 180,
+    "kids": [],
+    "shape": "icon",
+    "img": "one"
+   },
+   {
+    "id": "p2",
+    "kind": "service",
+    "name": "With a picture",
+    "desc": "Instead of an icon",
+    "code": "",
+    "x": 340,
+    "y": 60,
+    "w": 220,
+    "h": 170,
+    "kids": [],
+    "img": "two"
+   },
+   {
+    "id": "n1",
+    "kind": "note",
+    "name": "Ask about this",
+    "desc": "",
+    "code": "",
+    "x": 640,
+    "y": 60,
+    "w": 180,
+    "h": 150,
+    "kids": []
+   },
+   {
+    "id": "n2",
+    "kind": "note",
+    "name": "A longer note that has to be wrapped, and made smaller because there is so much of it to fit in here",
+    "desc": "",
+    "code": "",
+    "x": 640,
+    "y": 240,
+    "w": 180,
+    "h": 150,
+    "kids": [],
+    "color": "green"
+   },
+   {
+    "id": "t1",
+    "kind": "text",
+    "name": "Large words\non two lines",
+    "desc": "",
+    "code": "",
+    "x": 60,
+    "y": 330,
+    "w": 300,
+    "h": 90,
+    "kids": [],
+    "fs": 34,
+    "color": "plum"
+   },
+   {
+    "id": "i1",
+    "kind": "ink",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 360,
+    "y": 300,
+    "w": 220,
+    "h": 190,
+    "kids": [],
+    "sw": 4,
+    "color": "red",
+    "pts": [
+     0,
+     300,
+     120,
+     60,
+     300,
+     20,
+     520,
+     140,
+     700,
+     400,
+     640,
+     700,
+     400,
+     820,
+     180,
+     740,
+     60,
+     520,
+     0,
+     300
+    ]
+   },
+   {
+    "id": "i2",
+    "kind": "ink",
+    "name": "",
+    "desc": "",
+    "code": "",
+    "x": 60,
+    "y": 460,
+    "w": 500,
+    "h": 120,
+    "kids": [],
+    "sw": 2.5,
+    "pts": [
+     0,
+     120,
+     150,
+     20,
+     300,
+     200,
+     450,
+     30,
+     600,
+     210,
+     750,
+     40,
+     1000,
+     230
+    ]
+   }
+  ]
+ },
+ "edges": [
+  {
+   "id": "e1",
+   "from": "p1",
+   "to": "p2",
+   "label": "looks like"
+  }
+ ],
+ "assets": {
+  "one": {
+   "name": "One",
+   "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22120%22%20viewBox%3D%220%200%20200%20120%22%3E%3Crect%20width%3D%22200%22%20height%3D%22120%22%20rx%3D%2220%22%20fill%3D%22%230f6b76%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2260%22%20r%3D%2235%22%20fill%3D%22white%22%2F%3E%3Cpath%20d%3D%22M110%2030h60v60z%22%20fill%3D%22%23222%22%2F%3E%3C%2Fsvg%3E",
+   "ratio": 0.6
+  },
+  "two": {
+   "name": "Two",
+   "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22120%22%20viewBox%3D%220%200%20200%20120%22%3E%3Crect%20width%3D%22200%22%20height%3D%22120%22%20rx%3D%2220%22%20fill%3D%22%23c8371e%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2260%22%20r%3D%2235%22%20fill%3D%22white%22%2F%3E%3Cpath%20d%3D%22M110%2030h60v60z%22%20fill%3D%22%23222%22%2F%3E%3C%2Fsvg%3E",
+   "ratio": 0.6
+  }
+ }
+}

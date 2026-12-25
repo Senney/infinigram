@@ -1,21 +1,9 @@
-// The camera is held in the units of one box (cam.f). Crossing into or out of a box re-bases it there,
-// so the numbers stay small and zoom has no numeric floor.
-import { isLeaf } from './library';
-import { UNIT, interiorH, type Box } from './model';
-import { isRoot, store, up } from './store';
+// What the person is looking at: zoom, pan and flying. The working out is in where.ts.
+import { isLeaf } from './kinds';
+import type { Box } from './model';
+import { isRoot, store } from './store';
 import { clamp } from './util';
-
-export interface Camera {
-  f: Box;
-  x: number;
-  y: number;
-  k: number;
-}
-interface Space {
-  x: number;
-  y: number;
-  k: number;
-}
+import { Where, extentOf, fit, outOf, settle, type Camera } from './where';
 
 export const view = {
   W: 800,
@@ -29,83 +17,26 @@ export const view = {
   draw: () => {},
   touring: 0,
 };
-let memo = new Map<Box, Space>(); // screen positions worked out for this view
-export const forget = () => void (memo = new Map());
-
-function outOf(c: Camera): Camera {
-  const n = c.f,
-    s = n.w / UNIT;
-  return { f: up(n)!, x: n.x + c.x * s, y: n.y + c.y * s, k: c.k / s };
+let known: Where | null = null;
+/** Something moved, so screen positions have to be worked out again. */
+export const forget = () => void (known = null);
+/** Where everything is in the window now. */
+export function where(): Where {
+  const { cam, W, H } = view;
+  if (!known || known.D !== store.D || known.cam !== cam || known.W !== W || known.H !== H)
+    known = new Where(store.D, cam, W, H);
+  return known;
 }
-function into(c: Camera, n: Box): Camera {
-  const s = n.w / UNIT;
-  return { f: n, x: (c.x - n.x) / s, y: (c.y - n.y) / s, k: c.k * s };
-}
+/** Where the inside of n starts on screen, and pixels per unit there. */
+export const space = (n: Box) => where().space(n);
 
 export function rebase() {
   forget();
-  let c = view.cam;
-  for (;;) {
-    const hw = view.W / 2 / c.k,
-      hh = view.H / 2 / c.k;
-    if (up(c.f) && (c.x - hw < 0 || c.y - hh < 0 || c.x + hw > UNIT || c.y + hh > interiorH(c.f))) c = outOf(c);
-    else break;
-  }
-  for (;;) {
-    const hw = view.W / 2 / c.k,
-      hh = view.H / 2 / c.k;
-    const n = c.f.kids.find(
-      (q) => !isLeaf(q.kind) && c.x - hw >= q.x && c.y - hh >= q.y && c.x + hw <= q.x + q.w && c.y + hh <= q.y + q.h,
-    );
-    if (!n) break;
-    c = into(c, n);
-  }
-  if (isRoot(c.f)) {
-    const b = extent(c.f);
-    c = {
-      ...c,
-      k: Math.max(c.k, Math.min(view.W / b.w, view.H / b.h) * 0.3),
-      x: clamp(c.x, b.x - b.w * 0.6, b.x + b.w * 1.6),
-      y: clamp(c.y, b.y - b.h * 0.6, b.y + b.h * 1.6),
-    };
-  }
-  view.cam = c;
+  view.cam = settle(store.D, view.cam, view.W, view.H);
 }
-
-// The outermost canvas has no walls: its extent is wherever its boxes are.
-let extRev = -1,
-  extOf: unknown,
-  ext = { x: 0, y: 0, w: UNIT, h: UNIT };
-export function extent(n: Box) {
-  if (!isRoot(n)) return { x: 0, y: 0, w: UNIT, h: interiorH(n) };
-  if (extRev === store.D.rev && extOf === store.D) return ext;
-  extRev = store.D.rev;
-  extOf = store.D;
-  let x0 = 0,
-    y0 = 0,
-    x1 = UNIT,
-    y1 = interiorH(n);
-  for (const k of n.kids) {
-    x0 = Math.min(x0, k.x - 40);
-    y0 = Math.min(y0, k.y - 40);
-    x1 = Math.max(x1, k.x + k.w + 40);
-    y1 = Math.max(y1, k.y + k.h + 40);
-  }
-  return (ext = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-}
-
+export const extent = (n: Box) => extentOf(store.D, n);
 /** The camera that fits a box in the window. */
-export function frame(n: Box): Camera {
-  if (isLeaf(n.kind)) n = up(n)!;
-  const top = 64,
-    bottom = 76 + view.foot,
-    L = view.inset,
-    b = extent(n),
-    m = isRoot(n) ? 0.98 : 0.93;
-  // A very small window has no room left over, and a zoom of zero or less could never recover.
-  const k = Math.min((Math.max(40, view.W - L) * m) / b.w, (Math.max(40, view.H - top - bottom) * m) / b.h);
-  return { f: n, x: b.x + b.w / 2 - L / 2 / k, y: b.y + b.h / 2 - (top - bottom) / 2 / k, k };
-}
+export const frame = (n: Box): Camera => fit(store.D, n, view);
 export const isFitted = () => isRoot(view.cam.f) && Math.abs(view.cam.k / frame(store.D.root).k - 1) < 0.01;
 
 export function look(at: Camera) {
@@ -158,7 +89,7 @@ export function stop() {
 /** Long trips go in stages, so each stage is worked out close to where it happens. */
 export async function fly(n: Box): Promise<boolean> {
   land();
-  if (isLeaf(n.kind)) n = up(n)!;
+  if (isLeaf(n.kind)) n = store.D.up(n)!;
   const { D } = store,
     MAX = 5;
   const a = D.path(view.cam.f),
@@ -184,7 +115,7 @@ function hop(n: Box) {
     }
     const a = store.D.shared(view.cam.f, n);
     const bring = (c: Camera) => {
-      while (c.f !== a) c = outOf(c);
+      while (c.f !== a) c = outOf(store.D, c);
       return c;
     };
     const p = bring({ ...view.cam }),
@@ -231,28 +162,4 @@ function hop(n: Box) {
     };
     flight = { done, raf: requestAnimationFrame(tick) };
   });
-}
-
-/** Where the inside of n starts on screen, and pixels per unit there. */
-export function space(n: Box): Space {
-  let r = memo.get(n);
-  if (r) return r;
-  let c = view.cam.f,
-    s = memo.get(c);
-  if (!s)
-    memo.set(
-      c,
-      (s = { x: view.W / 2 - view.cam.x * view.cam.k, y: view.H / 2 - view.cam.y * view.cam.k, k: view.cam.k }),
-    );
-  if (n === c) return s;
-  if (!memo.has(store.D.root))
-    for (let p = up(c); p; c = p, p = up(c)) {
-      const k: number = s.k / (c.w / UNIT);
-      memo.set(p, (s = { k, x: s.x - c.x * k, y: s.y - c.y * k }));
-    }
-  r = memo.get(n);
-  if (r) return r;
-  const p = space(up(n)!);
-  memo.set(n, (r = { x: p.x + n.x * p.k, y: p.y + n.y * p.k, k: (p.k * n.w) / UNIT }));
-  return r;
 }

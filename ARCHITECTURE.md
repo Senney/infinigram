@@ -2,6 +2,23 @@
 
 The diagram (`src/model.ts`) knows nothing about drawing, and the page knows nothing about the desktop beyond the calls in `src/desktop.d.ts`. That is what lets drawing move to the GPU, or AI be added, without a rewrite.
 
+## Adding a type of box or a shape
+
+`src/kinds.ts` has one entry for each type of box: what it holds, when it opens, its size and its colours. `src/shapes.ts` has one for each shape: its outline, where arrows meet it, and where its name goes. Everything else asks them, so no other file should compare a box's type or shape with a name. Add an entry there and a row in `src/library.ts`, and the panel, drawing, arrows, tidying and AI apps all know it. The tests save how each one looks and behaves.
+
+## From a diagram to a picture
+
+1. **Working it out.** `layout()` in `src/arrows.ts` takes a scene: a diagram, where it is looked at from, what is selected and which suggested changes to point out. It gives back every box on screen, how far open it is, the path of each arrow and the place of each label. It changes nothing, remembers nothing between calls, and needs no browser, so `npm test` can check it.
+2. **Drawing it.** `src/paint.ts` draws that result and decides nothing about where things go. The window, PNG and SVG export and the pictures for AI apps differ only in the scene they ask for.
+
+What was worked out for the last frame in the window is in `screen.layout`. Clicks on arrows and the dots for steering read it, so they always agree with what is on screen. Drawing on the GPU would mean another step 2.
+
+## Adding something to do on the canvas
+
+Each kind of drag is one function in `src/gestures.ts`: panning, framing, moving, resizing, steering, drawing, inking, linking and writing. It gives an object that says what happens on each move, at the end and when it is called off, and what to draw meanwhile. `START` in `src/pointer.ts` says which one a press starts, by tool and by what is under the pointer. Nothing else needs to know about it.
+
+A gesture that changes what is there shows the change through a `Preview`: `show()` for how it would be now, `keep()` to make it one step to undo, `takeBack()` to leave no trace. Add the gesture to the list in `test/gestures.mjs`, which records it step by step.
+
 ## Speed
 
 Measured by `npm run test:ui` on a made-up system of 102,051 boxes, flying between levels at 1280 by 800, on a Linux machine with no graphics card:

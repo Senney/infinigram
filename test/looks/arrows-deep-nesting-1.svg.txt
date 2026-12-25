@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800">
+<rect x="0" y="0" width="1280" height="800" fill="#e7e4df"/>
+<path d="M367 222.2H913A10 10 0 0 1 923 232.2V596.2A10 10 0 0 1 913 606.2H367A10 10 0 0 1 357 596.2V232.2A10 10 0 0 1 367 222.2Z" fill="#ffffff"/>
+<path d="M367 222.2H913A10 10 0 0 1 923 232.2V596.2A10 10 0 0 1 913 606.2H367A10 10 0 0 1 357 596.2V232.2A10 10 0 0 1 367 222.2Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="372.9" y="246" font-size="16.6" font-weight="700" fill="#171513">Level 1</text>
+<text x="439.6" y="247.3" font-size="11" font-weight="400" fill="#5f5a54">One step further in</text>
+<path d="M479.7 307.1H777.6A9.5 9.5 0 0 1 787.1 316.6V512.6A9.5 9.5 0 0 1 777.6 522.1H479.7A9.5 9.5 0 0 1 470.2 512.6V316.6A9.5 9.5 0 0 1 479.7 307.1Z" fill="#ffffff"/>
+<path d="M479.7 307.1H777.6A9.5 9.5 0 0 1 787.1 316.6V512.6A9.5 9.5 0 0 1 777.6 522.1H479.7A9.5 9.5 0 0 1 470.2 512.6V316.6A9.5 9.5 0 0 1 479.7 307.1Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="483.3" y="336.5" font-size="17.1" font-weight="700" fill="#171513">Level 2</text>
+<text x="492.4" y="401.5" font-size="16.6" font-weight="400" fill="#5f5a54" opacity="0.3">One step further in</text>
+<text x="492.4" y="494.2" font-size="16.6" font-weight="400" fill="#5f5a54" opacity="0.3">1 service inside</text>
+<text x="552" y="337.5" font-size="8.6" font-weight="400" fill="#5f5a54" opacity="0.7">One step further in</text>
+<path d="M785.2 335.4H902.3A3.7 3.7 0 0 1 906 339.1V427.9A3.7 3.7 0 0 1 902.3 431.6H785.2A3.7 3.7 0 0 1 781.5 427.9V339.1A3.7 3.7 0 0 1 785.2 335.4Z" fill="#f3f1ed"/>
+<path d="M785.2 335.4H902.3A3.7 3.7 0 0 1 906 339.1V427.9A3.7 3.7 0 0 1 902.3 431.6H785.2A3.7 3.7 0 0 1 781.5 427.9V339.1A3.7 3.7 0 0 1 785.2 335.4Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="790.2" y="364.3" font-size="11.8" font-weight="700" fill="#171513">Beside it</text>
+</svg>

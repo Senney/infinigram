@@ -1,0 +1,13 @@
+e1: 
+e2: 
+e3: pull 0 at 305,603
+e4: 
+e5: pull 0 at -2236,713
+e6: 
+e7: pull 0 at 1425,701; pull 0 at 1190,4304
+e8: pull 0 at 1246,603; pull 0 at 1449,701
+e9: 
+e10: pull 0 at -984,79; pull 0 at 320,21; pull 0 at 640,54
+e11: 
+e12: 
+e13: pull 0 at -293,591; pull 0 at 39,4300

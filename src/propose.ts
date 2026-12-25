@@ -2,8 +2,10 @@
 // It works on a copy, so nothing here touches the person's diagram. No screen or browser code.
 import { label, locate, locateArrow, pathOf, tag } from './ask';
 import iconData from './icons.json';
-import { COLORS, KINDS, LIBRARY, NEXT, isLeaf, isRow } from './library';
+import { KIND_NAMES, isLeaf, isRow, isSolid, isSuggestable, kindOf, labelOf, nextIn } from './kinds';
+import { COLORS, LIBRARY } from './library';
 import { Diagram, UNIT, interiorH, type Box, type Edge, type End, type Kind, type Op, type Shape } from './model';
+import { shapeOf } from './shapes';
 import { behind } from './steer';
 import { tidyOps } from './tidy';
 import { clamp, uid } from './util';
@@ -74,16 +76,15 @@ function lookOf(type: string): Look {
       if (name.toLowerCase() === t) {
         const basic = rows === LIBRARY[0][1]; // basic shapes are placed without their icon
         return {
-          kind: kind as Kind,
+          kind,
           ...(basic ? {} : { icon }),
-          ...(shape ? { shape: shape as Shape } : {}),
+          ...(shape ? { shape } : {}),
           ...(color ? { color } : {}),
           ratio,
         };
       }
-  const kind = (Object.entries(KINDS) as [Kind, string][]).find(([k, v]) => k === t || v.toLowerCase() === t)?.[0];
-  if (!kind || kind === 'text' || kind === 'ink')
-    throw new Error(`"${type}" is not a type of box. The tool lists them.`);
+  const kind = KIND_NAMES.find((k) => k === t || labelOf(k).toLowerCase() === t);
+  if (!kind || !isSuggestable(kind)) throw new Error(`"${type}" is not a type of box. The tool lists them.`);
   return { kind };
 }
 const colour = (c: string) => {
@@ -136,7 +137,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
   };
   const home = (ref: string) => {
     const p = get(ref);
-    if (isLeaf(p.kind)) throw new Error(`${tag(p)} is a ${KINDS[p.kind].toLowerCase()}, which cannot hold boxes.`);
+    if (isLeaf(p.kind)) throw new Error(`${tag(p)} is a ${labelOf(p.kind).toLowerCase()}, which cannot hold boxes.`);
     return p;
   };
   const mark = (n: { id: string }, m: Mark) => {
@@ -158,11 +159,11 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     if (isRow(kind)) return 920;
     const fresh = loose.get(p),
       ws = p.kids
-        .filter((k) => !fresh?.has(k) && !isLeaf(k.kind) && !isRow(k.kind) && k.kind !== 'group' && k.shape !== 'icon')
+        .filter((k) => !fresh?.has(k) && isSolid(k.kind) && !isRow(k.kind) && !shapeOf(k).bare)
         .map((k) => k.w)
         .sort((a, b) => a - b);
     const w = ws.length ? ws[ws.length >> 1] : 240;
-    return Math.min(kind === 'group' ? w * 1.6 : kind === 'note' ? w * 0.7 : shape === 'icon' ? w * 0.5 : w, 600);
+    return Math.min(w * (kindOf(kind).scale ?? shapeOf({ shape }).scale ?? 1), 600);
   };
 
   /** Rows keep their order from top to bottom, so a new one starts below the others, or below the one it goes next to. */
@@ -182,11 +183,11 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     switch (e.do) {
       case 'add': {
         const p = home(e.in),
-          look: Look = e.type ? lookOf(e.type) : { kind: NEXT[p.kind] ?? 'component' },
+          look: Look = e.type ? lookOf(e.type) : { kind: nextIn(p.kind) },
           name = str(e.name, 2000);
         if (!name.trim()) throw new Error('Every new box needs a name.');
         const w = width(p, look.kind, look.shape),
-          h = w * (look.ratio ?? (isRow(look.kind) ? 0.1 : look.kind === 'note' ? 0.9 : 0.76));
+          h = w * (look.ratio ?? kindOf(look.kind).ratio ?? 0.76);
         const n: Box = {
           id: id(),
           kind: look.kind,
@@ -213,13 +214,13 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
         run([{ t: 'add', p: p.id, n }]);
         mark(n, 'add');
         visit(p);
-        lines.push(`Add ${tag(n)} (${KINDS[n.kind].toLowerCase()}) in ${pathOf(D, p)}`);
+        lines.push(`Add ${tag(n)} (${labelOf(n.kind).toLowerCase()}) in ${pathOf(D, p)}`);
         return;
       }
       case 'set': {
         const n = get(e.box),
           v: Partial<Box> = {};
-        if (isLeaf(n.kind) && n.kind !== 'note') throw new Error(`${tag(n)} cannot be changed this way.`);
+        if (!isSuggestable(n.kind)) throw new Error(`${tag(n)} cannot be changed this way.`);
         if (e.name !== undefined) {
           if (!e.name.trim()) throw new Error('A name cannot be empty.');
           v.name = str(e.name, 2000);
@@ -231,7 +232,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
           if (n === D.root || isLeaf(look.kind) !== isLeaf(n.kind))
             throw new Error(`${tag(n)} cannot become a ${e.type}.`);
           v.kind = look.kind;
-          if (n.shape !== 'icon' && look.shape !== 'icon') v.shape = look.shape;
+          if (!shapeOf(n).bare && !shapeOf(look).bare) v.shape = look.shape;
           if (look.icon) v.icon = look.icon;
         }
         if (e.icon !== undefined) v.icon = iconName(e.icon);
@@ -373,7 +374,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
   // ---------- where the new boxes go ----------
   // A new table or class is as tall as its rows need.
   for (const n of D.byId.values())
-    if (marks.get(n.id) === 'add' && (n.kind === 'table' || n.kind === 'class')) {
+    if (marks.get(n.id) === 'add' && kindOf(n.kind).list) {
       const rows = n.kids.filter((k) => isRow(k.kind)).length;
       if (rows && rows === n.kids.length)
         run([{ t: 'set', id: n.id, v: { h: (n.w * Math.max(108 + 72 * rows, 300)) / UNIT } }]);
@@ -414,7 +415,8 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     const list = p.kids.filter((k) => !isLeaf(k.kind) && !gone.has(k));
     if (list.length > 1 && list.every((k) => isRow(k.kind))) {
       // The same height for every row, and in a class, fields above methods.
-      const after = (k: Box) => (p.kind === 'class' && k.kind !== 'field' ? 1 : 0);
+      const { first } = kindOf(p.kind),
+        after = (k: Box) => (first && k.kind !== first ? 1 : 0);
       list.sort((a, b) => after(a) - after(b) || a.y - b.y);
       run(list.map((k, i): Op => ({ t: 'set', id: k.id, v: { y: i * 72, h: 72 } })));
     }

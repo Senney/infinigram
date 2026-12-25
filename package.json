@@ -13,7 +13,7 @@
     "build": "vite build && node build/electron.mjs",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "test:ui": "node test/ui.mjs",
+    "test:ui": "node test/ui.mjs && node test/looks.mjs && node test/arrows.mjs && node test/boxes.mjs && node test/pictures.mjs && node test/gestures.mjs",
     "test:desktop": "node test/desktop.mjs",
     "format": "prettier --write src electron test build",
     "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version -DNUMBERS=${npm_package_version%%-*} build/windows.nsi",

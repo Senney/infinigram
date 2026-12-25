@@ -1,0 +1,22 @@
+call0: pull 0 at 372,-105
+call1: pull 0 at 372,-151
+call2: pull 0 at 372,-120
+call3: pull 0 at 372,-136
+event0: pull 0 at 895,-120
+event1: pull 0 at 895,-136
+x1: pull 0 at 633,-240
+x2: pull 0 at 103,534; pull 0 at 345,735; pull 0 at 1186,534
+x3: pull 0 at 118,526; pull 0 at 359,720; pull 0 at 1171,526
+x4: pull 0 at 633,-9; pull 0 at 1156,56
+x5: pull 0 at 633,-24; pull 0 at 110,56
+s1: point 0 at 365,257; point 1 at 365,705; point 2 at 633,705; pull 0 at 289,257; pull 1 at 365,597; pull 2 at 499,705
+s2: point 0 at 1156,588; pull 0 at 1156,460; pull 1 at 946,588
+k0: 
+k1: 
+k2: 
+k3: 
+k4: 
+k5: 
+k6: 
+k7: 
+k8: 
