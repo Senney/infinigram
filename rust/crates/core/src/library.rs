@@ -1,63 +1,31 @@
 //! The built-in shapes and colours. Vendor-neutral on purpose.
 
+use crate::kinds;
 use crate::model::{Color, Kind, Shape};
 
 /// Every kind with the name people see, in the order they are listed.
-pub const KINDS: [(Kind, &str); 19] = [
-    (Kind::System, "System"),
-    (Kind::App, "App"),
-    (Kind::Service, "Service"),
-    (Kind::Component, "Component"),
-    (Kind::Class, "Class"),
-    (Kind::Field, "Field"),
-    (Kind::Method, "Method"),
-    (Kind::Step, "Step"),
-    (Kind::State, "State"),
-    (Kind::Database, "Database"),
-    (Kind::Table, "Table"),
-    (Kind::Column, "Column"),
-    (Kind::Queue, "Queue"),
-    (Kind::External, "External system"),
-    (Kind::Actor, "Person"),
-    (Kind::Group, "Boundary"),
-    (Kind::Note, "Sticky note"),
-    (Kind::Text, "Text"),
-    (Kind::Ink, "Drawing"),
-];
+pub const KINDS: [(Kind, &str); 19] = {
+    let mut all = [(Kind::Other, ""); 19];
+    let mut i = 0;
+    while i < all.len() {
+        let kind = Kind::ALL[i];
+        all[i] = (kind, kinds::def(kind).label);
+        i += 1;
+    }
+    all
+};
 
 /// The name people see for a kind. "Box" for one this version does not know.
 pub fn kind_name(kind: Kind) -> &'static str {
-    KINDS
-        .iter()
-        .find(|(k, _)| *k == kind)
-        .map_or("Box", |(_, name)| name)
+    kinds::label_of(kind)
 }
 
 /// What a box drawn inside each kind starts out as.
 pub fn next_kind(kind: Kind) -> Option<Kind> {
-    use Kind::*;
-    Some(match kind {
-        System | Group => Service,
-        App | Service => Component,
-        Component => Class,
-        Class => Method,
-        Method | Step => Step,
-        Database => Table,
-        Table => Column,
-        Column | State => State,
-        _ => return None,
-    })
+    kinds::kind_of(kind).next
 }
 
-/// Drawn as one line: name on the left, type on the right.
-pub fn is_row(kind: Kind) -> bool {
-    matches!(kind, Kind::Field | Kind::Method | Kind::Column)
-}
-
-/// These hold nothing, so they never open.
-pub fn is_leaf(kind: Kind) -> bool {
-    matches!(kind, Kind::Note | Kind::Text | Kind::Ink)
-}
+pub use crate::kinds::{is_leaf, is_row};
 
 /// The word for `n` of something.
 pub fn plural(word: &str, n: usize) -> String {

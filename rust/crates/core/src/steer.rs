@@ -1,20 +1,275 @@
-//! Takes an arrow through the points it has to pass. Ported from `src/steer.ts`.
-use crate::model::{BoxId, Diagram, EdgeId};
-use crate::routes::{Anchor, Walls};
-use infinigram_draw::Pt;
+//! Takes an arrow through the points it has to pass, with level and upright pieces only. Ported from `src/steer.ts`.
 
-pub fn steer(
-    _a: &Anchor,
-    _b: &Anchor,
-    _via: &[Pt],
-    _walls: &Walls,
-    _skip: [Option<usize>; 2],
-    _gap: f64,
-) -> Option<Vec<Pt>> {
-    todo!()
+use crate::kinds::{is_row, is_solid};
+use crate::model::{BoxId, Diagram, EdgeId, UNIT};
+use crate::routes::{Anchor, Path, Walls, crossings, direct, route};
+use crate::shapes::shape_of;
+use infinigram_draw::{Pt, Rect, pt, rect};
+use smallvec::SmallVec;
+
+fn inside(r: Rect, p: Pt) -> bool {
+    p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 }
 
-/// The boxes that an arrow passes behind.
-pub fn behind(_d: &Diagram, _e: EdgeId) -> Vec<BoxId> {
-    todo!()
+/// The ways from a box to a point: at most four for leaving sideways and four for up or down.
+type Leaves = SmallVec<[Path; 8]>;
+
+/// Ways from a box to a point: straight, with one corner, and with a short stub first.
+fn leave(a: &Anchor, p: Pt, gap: f64) -> Leaves {
+    let r = a.rect;
+    let mut out = Leaves::new();
+    let ways: &[bool] = if a.flat { &[true] } else { &[true, false] };
+    for &flat in ways {
+        // Worked out for leaving sideways. Leaving up or down is the same with x and y swapped.
+        let turn = |x: f64, y: f64| if flat { pt(x, y) } else { pt(y, x) };
+        let (x, y) = if flat { (p.x, p.y) } else { (p.y, p.x) };
+        let (lo, size, side, long) = if flat {
+            (r.x, r.w, r.y, r.h)
+        } else {
+            (r.y, r.h, r.x, r.w)
+        };
+        let hi = lo + size;
+        let mid = side + long / 2.0;
+        let edge = long * if a.mid { 0.2 } else { 0.1 };
+        let from = if x > hi { hi } else { lo };
+        if (x < lo || x > hi) && y >= side + edge && y <= side + long - edge {
+            out.push(Path::from_slice(&[turn(from, y), p]));
+        }
+        if x <= lo - gap / 2.0 || x >= hi + gap / 2.0 {
+            out.push(Path::from_slice(&[turn(from, mid), turn(x, mid), p]));
+        }
+        for (at, stub) in [(lo, lo - gap), (hi, hi + gap)] {
+            out.push(Path::from_buf([
+                turn(at, mid),
+                turn(stub, mid),
+                turn(stub, y),
+                p,
+            ]));
+        }
+    }
+    out
+}
+
+const NONE: u32 = u32::MAX;
+
+#[derive(Clone, Copy)]
+struct Way {
+    /// Its last point, by place in `Walk::points`.
+    end: u32,
+    cost: f64,
+    /// The way it is heading: 0 right, 1 down, 2 left, 3 up, -1 nowhere yet.
+    dir: i8,
+}
+
+/// What all ways share.
+struct Walk<'a> {
+    /// The points of all ways, each with the place of the one before it.
+    points: SmallVec<[(Pt, u32); 64]>,
+    walls: &'a Walls,
+    skip: [Option<usize>; 2],
+    ends: [Rect; 2],
+    tiny: f64,
+    bend: f64,
+}
+
+impl Walk<'_> {
+    fn last(&self, w: Way) -> Pt {
+        self.points[w.end as usize].0
+    }
+
+    /// How many boxes a piece runs through, those at its ends included.
+    fn through(&self, piece: [Pt; 2]) -> usize {
+        self.walls.count(&piece, self.skip, |_| true).unwrap_or(0) + crossings(&piece, &self.ends)
+    }
+
+    fn walk(&mut self, mut w: Way, pts: impl IntoIterator<Item = Pt>) -> Way {
+        for to in pts {
+            if w.end == NONE {
+                w.end = self.points.len() as u32;
+                self.points.push((to, NONE));
+                continue;
+            }
+            let p = self.last(w);
+            let (dx, dy) = (to.x - p.x, to.y - p.y);
+            if dx.abs() <= self.tiny && dy.abs() <= self.tiny {
+                continue;
+            }
+            let flat = dx.abs() > dy.abs();
+            let now = if flat {
+                if dx > 0.0 { 0 } else { 2 }
+            } else if dy > 0.0 {
+                1
+            } else {
+                3
+            };
+            let q = if flat { pt(to.x, p.y) } else { pt(p.x, to.y) };
+            w.cost += dx.abs() + dy.abs() + self.through([p, q]) as f64 * self.bend * 1e3;
+            if w.dir >= 0 && w.dir != now {
+                // Doubling back hides a piece.
+                w.cost += if (w.dir + now) % 2 != 0 {
+                    self.bend
+                } else {
+                    self.bend * 100.0
+                };
+            }
+            w.dir = now;
+            self.points.push((q, w.end));
+            w.end = self.points.len() as u32 - 1;
+        }
+        w
+    }
+}
+
+/// Only the best way to be heading in each direction can be part of the best path. Earlier ones win ties.
+#[derive(Default)]
+struct Best([Option<Way>; 5]);
+
+impl Best {
+    fn add(&mut self, w: Way) {
+        // In the order 0, 1, 2, 3, -1.
+        let slot = &mut self.0[if w.dir < 0 { 4 } else { w.dir as usize }];
+        if slot.is_none_or(|a| w.cost < a.cost) {
+            *slot = Some(w);
+        }
+    }
+}
+
+fn flat_at(p: Pt, q: Pt) -> bool {
+    (p.x - q.x).abs() >= (p.y - q.y).abs()
+}
+
+/// The path through the points, in order. Where it needs a corner between two of them, it takes the one that runs
+/// through the fewest boxes, and then the one that gives the fewest bends. Points inside the box at either end are left
+/// out. `None` when no points remain. `skip` is as for `route`.
+pub fn steer(
+    a: &Anchor,
+    b: &Anchor,
+    via: &[Pt],
+    walls: &Walls,
+    skip: [Option<usize>; 2],
+    gap: f64,
+) -> Option<Path> {
+    let (mut i, mut j) = (0, via.len());
+    while i < j && inside(a.rect, via[i]) {
+        i += 1;
+    }
+    while j > i && inside(b.rect, via[j - 1]) {
+        j -= 1;
+    }
+    let stops = &via[i..j];
+    let (&first, &last) = (stops.first()?, stops.last()?);
+    let bend = gap * 1e3;
+    let mut walk = Walk {
+        points: SmallVec::new(),
+        walls,
+        skip,
+        ends: [a.rect, b.rect],
+        tiny: gap * 1e-6,
+        bend,
+    };
+    // When it makes no other difference, it leaves and arrives the way it would by itself.
+    let plain = direct(a, b);
+    let taste = |pts: &[Pt], end: Option<(Pt, Pt)>| match end {
+        Some((p, q)) if flat_at(pts[0], pts[1]) != flat_at(p, q) => bend * 0.4,
+        _ => 0.0,
+    };
+    let start = plain.as_ref().map(|p| (p[0], p[1]));
+    let mut ways = Best::default();
+    for pts in leave(a, first, gap) {
+        let way = Way {
+            end: NONE,
+            cost: taste(&pts, start),
+            dir: -1,
+        };
+        ways.add(walk.walk(way, pts.iter().copied()));
+    }
+    for &q in &stops[1..] {
+        let mut next = Best::default();
+        for w in ways.0.into_iter().flatten() {
+            let p = walk.last(w);
+            next.add(walk.walk(w, [pt(q.x, p.y), q]));
+            next.add(walk.walk(w, [pt(p.x, q.y), q]));
+        }
+        ways = next;
+    }
+    let ends = leave(b, last, gap);
+    let arrive = plain.as_ref().map(|p| (p[p.len() - 1], p[p.len() - 2]));
+    let mut best: Option<Way> = None;
+    for mut w in ways.0.into_iter().flatten() {
+        let so_far = w.cost;
+        for pts in &ends {
+            w.cost = so_far + taste(pts, arrive);
+            let done = walk.walk(w, pts.iter().rev().skip(1).copied());
+            if best.is_none_or(|a| done.cost < a.cost) {
+                best = Some(done);
+            }
+        }
+    }
+    let mut pts: SmallVec<[Pt; 16]> = SmallVec::new();
+    let mut at = best?.end;
+    while at != NONE {
+        let (p, before) = walk.points[at as usize];
+        pts.push(p);
+        at = before;
+    }
+    // Pieces have to take turns between level and upright, so points along a straight piece go.
+    let mut out = Path::new();
+    for &p in pts.iter().rev() {
+        let flat = |a: Pt, b: Pt| a.y == b.y;
+        while out.len() > 1
+            && flat(out[out.len() - 2], out[out.len() - 1]) == flat(out[out.len() - 1], p)
+        {
+            out.pop();
+        }
+        if out.last() == Some(&p) {
+            continue;
+        }
+        out.push(p);
+    }
+    (out.len() > 1).then_some(out)
+}
+
+/// The boxes that an arrow passes behind, seen from the box that holds both its ends, with everything closed.
+pub fn behind(d: &Diagram, e: EdgeId) -> Vec<BoxId> {
+    let (Some((a, b)), Some(edge)) = (d.ends(e), d.edge(e)) else {
+        return Vec::new();
+    };
+    let top = d.shared(a, b);
+    // There is none when an end is the box that holds the other.
+    let (Some(p), Some(q)) = (d.child_toward(top, a), d.child_toward(top, b)) else {
+        return Vec::new();
+    };
+    let others: Vec<BoxId> = d
+        .kids(top)
+        .iter()
+        .copied()
+        .filter(|&k| k != p && k != q && is_solid(d[k].kind))
+        .collect();
+    let gap = UNIT * 0.026;
+    let area = |n: BoxId| rect(d[n].x, d[n].y, d[n].w, d[n].h);
+    let anchor = |n: BoxId| Anchor {
+        rect: area(n),
+        mid: shape_of(d[n].shape).mid,
+        shape: None,
+        flat: is_row(d[n].kind),
+    };
+    let rects: Vec<Rect> = others.iter().map(|&k| area(k)).collect();
+    let walls = Walls::new(&rects);
+    let via: Vec<Pt> = edge
+        .via
+        .as_deref()
+        .map_or_else(Vec::new, |v| v.iter().map(|&[x, y]| pt(x, y)).collect());
+    let none = [None, None];
+    let (from, to) = (anchor(p), anchor(q));
+    let pts = steer(&from, &to, &via, &walls, none, gap)
+        .or_else(|| route(&from, &to, &walls, none, gap, None));
+    let Some(pts) = pts else {
+        return Vec::new();
+    };
+    others
+        .iter()
+        .zip(&rects)
+        .filter(|&(_, &r)| crossings(&pts, &[r]) > 0)
+        .map(|(&k, _)| k)
+        .collect()
 }

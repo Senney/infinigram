@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod dagre;
 mod json;
 
 pub mod icons;
@@ -16,10 +17,16 @@ pub mod util;
 pub fn sample() -> &'static str {
     include_str!("../../../../src/sample.json")
 }
+pub mod ask;
+pub mod convert;
 pub mod kinds;
 pub mod lanes;
 pub mod layout;
+pub mod place;
+pub mod propose;
 pub mod routes;
+pub mod schema;
 pub mod shapes;
+pub mod sql;
 pub mod steer;
 pub mod tidy;

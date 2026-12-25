@@ -1,0 +1,120 @@
+//! What each type and shape is.
+
+use infinigram_core::kinds::{
+    Tone, is_leaf, is_row, is_solid, is_suggestable, kind_of, label_of, next_in,
+};
+use infinigram_core::library::{KINDS, LIBRARY};
+use infinigram_core::model::{Kind, Shape};
+use infinigram_core::shapes::{Outline, RectSide, shape_of};
+use infinigram_draw::{Pt, Rect, Seg, pt, rect};
+
+#[test]
+fn every_kind_has_its_entry() {
+    for (&k, (listed, label)) in Kind::ALL.iter().zip(KINDS) {
+        assert_eq!((k, label_of(k)), (listed, label));
+        assert_ne!(label, "Box");
+    }
+    assert_eq!(Kind::ALL.len(), KINDS.len());
+    assert_eq!(label_of(Kind::External), "External system");
+    assert_eq!(label_of(Kind::Other), "Box");
+    assert_eq!(next_in(Kind::Database), Kind::Table);
+    assert_eq!(next_in(Kind::Queue), Kind::Component);
+    assert!(is_row(Kind::Column) && !is_row(Kind::Table));
+    assert!(is_leaf(Kind::Note) && !is_leaf(Kind::Group));
+    assert!(!is_solid(Kind::Group) && !is_solid(Kind::Text) && is_solid(Kind::Other));
+    assert!(is_suggestable(Kind::Note) && !is_suggestable(Kind::Ink));
+    assert_eq!(kind_of(Kind::Field).fill, Some(Tone::Row));
+    assert_eq!(kind_of(Kind::Method).next, Some(Kind::Step));
+    assert_eq!(kind_of(Kind::Class).opens, (165.0, 45.0, true));
+    assert_eq!(kind_of(Kind::Service).opens, (250.0, 170.0, false));
+}
+
+const R: Rect = rect(10.0, 20.0, 300.0, 100.0);
+
+/// The corners of an outline made of straight lines.
+fn corners(shape: Shape) -> Vec<Pt> {
+    let Outline::Path(segs) = (shape_of(Some(shape)).outline)(R) else {
+        panic!("{shape:?} has no path");
+    };
+    segs.iter()
+        .filter_map(|s| match *s {
+            Seg::Move(p) | Seg::Line(p) => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The point of the outline that `inset` speaks of.
+fn met(shape: Shape, side: RectSide, at: f64) -> Pt {
+    let inset = shape_of(Some(shape)).inset.expect("an inset")(R, side, at);
+    let along = |start: f64, size: f64| start + size / 2.0 * (1.0 + at);
+    match side {
+        RectSide::Left => pt(R.x + inset, along(R.y, R.h)),
+        RectSide::Right => pt(R.right() - inset, along(R.y, R.h)),
+        RectSide::Top => pt(along(R.x, R.w), R.y + inset),
+        RectSide::Bottom => pt(along(R.x, R.w), R.bottom() - inset),
+    }
+}
+
+const SIDES: [RectSide; 4] = [
+    RectSide::Left,
+    RectSide::Right,
+    RectSide::Top,
+    RectSide::Bottom,
+];
+
+#[test]
+fn arrows_go_on_to_the_outline() {
+    for at in [-0.9, -0.5, 0.0, 0.3, 0.8] {
+        for side in SIDES {
+            // On one of the straight lines of the outline.
+            for shape in [Shape::Diamond, Shape::Hexagon, Shape::Slant] {
+                // The level sides of these two are shorter than their rectangle.
+                let level = matches!(side, RectSide::Top | RectSide::Bottom);
+                if level && shape != Shape::Diamond && f64::abs(at) > 0.7 {
+                    continue;
+                }
+                let c = corners(shape);
+                let p = met(shape, side, at);
+                let off = (0..c.len())
+                    .map(|i| {
+                        let (a, b) = (c[i], c[(i + 1) % c.len()]);
+                        let (dx, dy) = (b.x - a.x, b.y - a.y);
+                        let t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))
+                            .clamp(0.0, 1.0);
+                        (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                assert!(off < 1e-9, "{shape:?} {side:?} {at}: {off}");
+            }
+            let p = met(Shape::Ellipse, side, at);
+            let c = R.center();
+            let on = ((p.x - c.x) / (R.w / 2.0)).powi(2) + ((p.y - c.y) / (R.h / 2.0)).powi(2);
+            assert!((on - 1.0).abs() < 1e-9);
+            // A pill is a rectangle with round ends: its points are half its height from the middle line.
+            let p = met(Shape::Pill, side, at);
+            let spine = p.x.clamp(R.x + R.h / 2.0, R.right() - R.h / 2.0);
+            assert!(((p.x - spine).hypot(p.y - c.y) - R.h / 2.0).abs() < 1e-9);
+        }
+    }
+}
+
+#[test]
+fn what_is_not_known_is_a_rectangle() {
+    for s in [None, Some(Shape::Other)] {
+        let plain = shape_of(s);
+        assert!(!plain.mid && plain.inset.is_none() && !plain.center);
+        assert_eq!((plain.outline)(R), Outline::Round(R, 9.0));
+        let icon = (plain.icon)(R, 20.0);
+        assert!((icon.x - 31.0).abs() < 1e-9 && (icon.y - 31.0).abs() < 1e-9);
+    }
+    assert!(shape_of(Some(Shape::Icon)).bare);
+    assert_eq!(shape_of(Some(Shape::Icon)).placed, Some(96.0));
+    assert!(shape_of(Some(Shape::Cylinder)).detail.is_some());
+    for (_, rows) in LIBRARY {
+        for row in *rows {
+            let shape = shape_of(row.shape);
+            assert_eq!(shape.name.len(), 3);
+        }
+    }
+}
