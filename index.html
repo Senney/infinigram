@@ -54,7 +54,7 @@
       <input id="lq" aria-label="Search shapes and icons" placeholder="Search 2,000+ icons" autocomplete="off" />
       <div id="shapes"></div>
     </aside>
-    <aside id="tree" class="side" aria-label="Outline" hidden><div id="rows" role="tree"></div></aside>
+    <aside id="tree" class="side" aria-label="Outline" hidden><div id="rows" role="tree"></div><div id="links" role="group" aria-label="Links" hidden></div></aside>
 
     <aside id="panel" hidden aria-label="Selection">
       <div id="one">
@@ -76,6 +76,7 @@
         <div id="aligns" role="group" aria-label="Line up"></div>
       </div>
       <div id="swatches" role="group" aria-label="Colour"></div>
+      <div class="row"><button id="blinks" title="List them in the outline, to jump to what they join"></button></div>
       <div class="row"><button id="fly">Zoom in</button><button id="bicon">Icon</button></div>
       <div class="row"><button id="bdup">Duplicate</button><button id="del">Delete</button></div>
       <div class="row"><button id="bgroup">Wrap in a box</button></div>

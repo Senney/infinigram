@@ -2,6 +2,18 @@
 
 Choices made while building the app, newest first. Each can be changed.
 
+## Following lines from a box, 25 December 2026
+
+Selecting a box colours the lines that run into it and out of it, and the outline lists them.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Inbound lines are blue, outbound ones keep the orange highlight** | The two are easy to tell apart, also with the common kinds of colour blindness. Databases have a dark fill, so lines there use the lighter dark-theme colours | `hot` and `inward` in `theme.ts` and `style.css` |
+| **Lines of everything inside the box count too.** Lines that stay inside it do not | Zoomed out, a line that joins a class deep in a service looks like a line of the service | In `links.ts` |
+| **The arrowheads decide the direction.** Two heads or none count as both ways, and are orange. Foreign keys run from the key to the table it points at | It matches what you see | In `links.ts` |
+| **The list sits below the outline**, and a button in the selection panel opens it | The outline is already the place to jump from. After a jump the list shows the links of the new box, so you can keep going or go back | In `browse.ts` |
+| **Following a link to a column, field or method stops at the table or class around it** | One row filling the window says little. The row is selected | In `browse.ts` |
+
 ## Steering lines, 25 December 2026
 
 A line can be given points that it has to pass, by hand or by Claude.

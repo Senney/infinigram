@@ -1,7 +1,8 @@
 // Finding your way around: outline, breadcrumbs, find and the tour. Used by the editor and by exported pages, so nothing here changes the diagram.
 import { fly, frame, stop, view } from './camera';
 import { here } from './geometry';
-import { KINDS, isLeaf } from './library';
+import { KINDS, isLeaf, isRow, plural } from './library';
+import { linksOf, type Link, type Way } from './links';
 import { UNIT, type Box } from './model';
 import { select, store, up } from './store';
 import { $, el } from './util';
@@ -65,7 +66,77 @@ export function listTree() {
       top = box.scrollTop;
     box.replaceChildren(...out);
     box.scrollTop = top;
+    if (follow) box.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+    follow = false;
+    listLinks();
   });
+}
+
+// ---------- links in the outline ----------
+const WAYS: [Way, string, string][] = [
+  ['in', 'Inbound', 'to'],
+  ['out', 'Outbound', 'from'],
+  ['both', 'Both ways', 'at'],
+];
+/** Such as "3 inbound, 2 outbound". */
+export const countLinks = (links: Link[]) =>
+  WAYS.map(([way, title]) => [links.filter((l) => l.way === way).length, title.toLowerCase()] as const)
+    .filter(([n]) => n)
+    .map(([n, title]) => `${n} ${title}`)
+    .join(', ');
+const called = (n: Box) => n.name || KINDS[n.kind];
+/** Set after following a link, to bring its box into view in the outline. */
+let follow = false;
+function followLink({ other }: Link) {
+  stop();
+  const p = up(other)!;
+  reveal(p);
+  follow = true;
+  select(other);
+  // One column or method says little on its own, so stay with the table or class around it.
+  void fly(isRow(other.kind) ? p : other);
+}
+/** What the selected box is joined to, below the outline. */
+function listLinks() {
+  const n = store.S.length === 1 ? store.S[0] : null,
+    links = n ? linksOf(store.D, n) : [],
+    box = $('links'),
+    MAX = 200,
+    focused = box.contains(document.activeElement);
+  box.hidden = !n || !up(n);
+  if (!n || box.hidden) return box.replaceChildren();
+  const out: Node[] = [el('h2', { textContent: `Links of ${called(n)}` })];
+  for (const [way, title, side] of WAYS) {
+    const some = links.filter((l) => l.way === way);
+    if (!some.length) continue;
+    out.push(el('h3', { className: way, textContent: `${title} (${some.length})` }));
+    for (const l of some.slice(0, MAX)) {
+      const path = store.D.path(l.other).slice(1, -1).map(called),
+        about = [
+          l.e.label && `“${l.e.label}”`,
+          path.length && `in ${path[path.length - 1]}`,
+          l.own !== n && `${side} ${called(l.own)}`,
+        ];
+      out.push(
+        el(
+          'button',
+          {
+            type: 'button',
+            title: [...path, called(l.other)].join(' / '),
+            onclick: () => followLink(l),
+          },
+          called(l.other),
+          el('small', { textContent: about.filter(Boolean).join(', ') }),
+        ),
+      );
+    }
+    if (some.length > MAX)
+      out.push(el('p', { textContent: `${some.length - MAX} more ${plural('link', some.length - MAX)}.` }));
+  }
+  if (!links.length) out.push(el('p', { textContent: 'No lines go in or out.' }));
+  box.replaceChildren(...out);
+  box.scrollTop = 0;
+  if (focused) (box.querySelector('button') ?? $('c')).focus();
 }
 
 // ---------- breadcrumbs and zoom level ----------
