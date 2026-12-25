@@ -4,8 +4,13 @@ import { label, locate, locateArrow, pathOf, tag } from './ask';
 import iconData from './icons.json';
 import { COLORS, KINDS, LIBRARY, NEXT, isLeaf, isRow } from './library';
 import { Diagram, UNIT, interiorH, type Box, type Edge, type End, type Kind, type Op, type Shape } from './model';
+import { behind } from './steer';
 import { tidyOps } from './tidy';
 import { clamp, uid } from './util';
+
+export type Side = 'above' | 'below' | 'left' | 'right';
+/** A place that a line has to pass: a position in the box that holds both its ends, or a side of some box in there. */
+export type Stop = { x: number; y: number } | { beside: string; side: Side };
 
 export type Edit =
   | {
@@ -31,8 +36,8 @@ export type Edit =
       icon?: string;
     }
   | { do: 'move'; box: string; in: string; near?: string }
-  | { do: 'connect'; from: string; to: string; label?: string; dashed?: boolean; tail?: End; head?: End }
-  | { do: 'set_arrow'; arrow: string; label?: string; dashed?: boolean; tail?: End; head?: End }
+  | { do: 'connect'; from: string; to: string; label?: string; dashed?: boolean; tail?: End; head?: End; path?: Stop[] }
+  | { do: 'set_arrow'; arrow: string; label?: string; dashed?: boolean; tail?: End; head?: End; path?: Stop[] }
   | { do: 'delete'; box?: string; arrow?: string }
   | { do: 'tidy'; in: string };
 
@@ -48,6 +53,8 @@ export interface Proposal {
   places: string[];
   /** One line for each change. */
   lines: string[];
+  /** Things worth knowing about the result, for the model. */
+  notes: string[];
 }
 
 const ENDS: End[] = ['none', 'arrow', 'open', 'triangle', 'diamond', 'one', 'zero-one', 'many', 'zero-many'];
@@ -112,8 +119,11 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     /** Boxes that need a position, by the box they are in, and what they should be next to. */
     loose = new Map<Box, Map<Box, Box | null>>(),
     tidied = new Set<Box>(),
-    places = new Set<string>();
-  let made = 0;
+    places = new Set<string>(),
+    /** Paths wait until every box has its place. */
+    paths = new Map<Edge, { path: Stop[]; change: number }>();
+  let made = 0,
+    at = 0;
   const id = () => (ids[made++] ??= uid());
   const run = (list: Op[]) => {
     ops.push(...structuredClone(list)); // a clean copy, because applying them goes on to change the boxes in them
@@ -281,6 +291,7 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
           edge.head = end(e.head ?? 'arrow');
         }
         run([{ t: 'eadd', e: edge }]);
+        if (e.path?.length) paths.set(D.edgeById.get(edge.id)!, { path: e.path, change: at });
         mark(edge, 'add');
         visit(D.shared(a, b));
         lines.push(`Connect ${tag(a)} to ${tag(b)}${text ? `: "${text}"` : ''}`);
@@ -296,7 +307,12 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
           v.head = end(e.head ?? a.head ?? (a.heads === 'none' ? 'none' : 'arrow'));
           v.heads = undefined;
         }
-        if (!Object.keys(v).length) throw new Error('Nothing to change on that arrow.');
+        if (!Object.keys(v).length && !e.path) throw new Error('Nothing to change on that arrow.');
+        if (e.path) {
+          paths.delete(a);
+          if (e.path.length) paths.set(a, { path: e.path, change: at });
+          else v.via = undefined;
+        }
         run([{ t: 'eset', id: a.id, v }]);
         mark(a, 'change');
         const [x, y] = D.ends(a);
@@ -340,12 +356,18 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
         throw new Error(`"${(e as { do: string }).do}" is not a kind of change.`);
     }
   };
-  edits.forEach((e, i) => {
+  const attempt = (i: number, f: () => void) => {
     try {
-      one(e);
+      f();
     } catch (err) {
-      throw new Error(`Change ${i + 1} (${e?.do}) does not work, so nothing was suggested. ${(err as Error).message}`);
+      throw new Error(
+        `Change ${i + 1} (${edits[i]?.do}) does not work, so nothing was suggested. ${(err as Error).message}`,
+      );
     }
+  };
+  edits.forEach((e, i) => {
+    at = i;
+    attempt(i, () => one(e));
   });
 
   // ---------- where the new boxes go ----------
@@ -399,6 +421,17 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     run(tidyOps(D, p, list));
   }
 
+  // ---------- where the lines go ----------
+  const notes: string[] = [];
+  for (const [e, { path, change }] of paths) {
+    if (goneArrows.has(e.id) || D.ends(e).some((n) => D.path(n).some((q) => gone.has(q)))) continue;
+    attempt(change, () => run([{ t: 'eset', id: e.id, v: { via: path.map((s) => stopAt(D, e, s, get)) } }]));
+    const over = behind(D, e).filter((n) => !gone.has(n)),
+      [a, b] = D.ends(e);
+    if (over.length)
+      notes.push(`The arrow from ${tag(a)} to ${tag(b)} still passes behind ${over.map(tag).join(', ')}.`);
+  }
+
   // Deletions come last, and are left out of D so that the person can see what would go.
   const top = [...gone].filter((n) => !D.path(D.up(n)).some((q) => gone.has(q)));
   for (const e of D.touching(top)) goneArrows.add(e.id);
@@ -410,7 +443,36 @@ export function propose(truth: Diagram, edits: Edit[], ids: string[] = []): Prop
     marks.set(n.id, 'delete');
     ops.push({ t: 'del', id: n.id });
   }
-  return { ops, D, marks, places: [...places], lines };
+  return { ops, D, marks, places: [...places], lines, notes };
+}
+
+/** A place on the way of an arrow, in the units its points are in. */
+function stopAt(D: Diagram, e: Edge, s: Stop, get: (ref: string) => Box): [number, number] {
+  const top = D.shared(...D.ends(e));
+  if (!('beside' in s)) {
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.y))
+      throw new Error('A point on a path needs either x and y, or beside and side.');
+    return [s.x, s.y];
+  }
+  const n = get(s.beside),
+    p = D.up(n);
+  if (!p || n === top || !D.inside(n, top))
+    throw new Error(
+      `${tag(n)} is not in ${tag(top)}, which holds both ends of the arrow, so it cannot pass beside it.`,
+    );
+  const away = { above: [0, -1], below: [0, 1], left: [-1, 0], right: [1, 0] }[s.side];
+  if (!away) throw new Error(`"${s.side}" is not a side. Use above, below, left or right.`);
+  // Halfway to whatever is next to it on that side, or a little way off.
+  let room = UNIT * 0.026;
+  for (const k of p.kids) {
+    if (k === n || isLeaf(k.kind)) continue;
+    const [gap, apart] = away[0]
+      ? [away[0] > 0 ? k.x - n.x - n.w : n.x - k.x - k.w, k.y >= n.y + n.h || n.y >= k.y + k.h]
+      : [away[1] > 0 ? k.y - n.y - n.h : n.y - k.y - k.h, k.x >= n.x + n.w || n.x >= k.x + k.w];
+    if (!apart && gap > 0) room = Math.min(room, gap / 2);
+  }
+  const at: [number, number] = [n.x + n.w / 2 + away[0] * (n.w / 2 + room), n.y + n.h / 2 + away[1] * (n.h / 2 + room)];
+  return D.convert(at, p, top).map((v) => +v.toFixed(3)) as [number, number];
 }
 
 /** A free place for a box, close to the ones it belongs with. Null when there is no room. */

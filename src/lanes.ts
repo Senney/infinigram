@@ -7,6 +7,8 @@ export interface Strand {
   pts: Pt[];
   a: Anchor;
   b: Anchor;
+  /** Points the person chose. The pieces through them keep their place, and others make room. */
+  via?: Pt[];
 }
 /** One straight piece of a path. */
 interface Piece {
@@ -20,6 +22,7 @@ interface Piece {
   to: number;
   /** Where it has been moved to. */
   x: number;
+  held: boolean;
 }
 
 /** True when the first piece is level. Pieces take turns, so this settles the rest, even ones of no length. */
@@ -178,10 +181,23 @@ function spread(set: Piece[], strands: Strand[], flat: boolean, walls: Rect[], g
       const half = (step * (b.n - 1)) / 2;
       mid = Math.min(Math.max(mid, min + half), max - half);
     }
+    const held = mine.flatMap((l, k) => (l.set.some((p) => p.held) ? [k] : []));
+    let first = (b.n - 1) / 2;
+    if (held.length) {
+      // Lines that were given the same place share it evenly. The rest go beside them, as far as there is room.
+      first = held.reduce((s, k) => s + k, 0) / held.length;
+      mid = held.reduce((s, k) => s + mine[k].c, 0) / held.length;
+      step = gap;
+      mine.forEach((l, k) => {
+        if (k === first || held.includes(k)) return;
+        for (const p of l.set) step = Math.min(step, (own.get(p)![k > first ? 1 : 0] - mid) / (k - first));
+      });
+      step = Math.max(step, gap * 0.3);
+    }
     mine.forEach((l, k) => {
       for (const p of l.set) {
         const m = own.get(p)!;
-        p.x = Math.min(Math.max(mid + (k - (b.n - 1) / 2) * step, m[0]), m[1]);
+        p.x = Math.min(Math.max(mid + (k - first) * step, m[0]), m[1]);
       }
     });
   }
@@ -247,13 +263,19 @@ function inset(r: Anchor, flat: boolean, t: number): number {
 export function separate(strands: Strand[], walls: Rect[], gap: number, eps: number): Pt[][] {
   const level: Piece[] = [],
     upright: Piece[] = [];
-  const flats = strands.map(({ pts }, s) => {
+  const flats = strands.map(({ pts, via }, s) => {
     const first = startsFlat(pts);
     for (let i = 1; i < pts.length; i++) {
       const flat = first === (i % 2 === 1),
         [along, across] = flat ? [0, 1] : [1, 0],
         c = pts[i][across];
-      (flat ? level : upright).push({ s, i, c, from: pts[i - 1][along], to: pts[i][along], x: c });
+      const from = pts[i - 1][along],
+        to = pts[i][along],
+        held = !!via?.some(
+          (v) =>
+            Math.abs(v[across] - c) < eps && v[along] > Math.min(from, to) - eps && v[along] < Math.max(from, to) + eps,
+        );
+      (flat ? level : upright).push({ s, i, c, from, to, x: c, held });
     }
     return first;
   });

@@ -66,6 +66,9 @@ export interface Edge {
   /** What is drawn at each end. Without these, `heads` applies. */
   tail?: End;
   head?: End;
+  /** Points the line has to pass, in order, in the units of the smallest box that holds both ends. Without them it finds
+   *  its own way. Replace this list rather than changing it, because copies share it. */
+  via?: [number, number][];
   /** Used by files from version 0.1. */
   heads?: 'both' | 'none';
 }
@@ -123,7 +126,13 @@ export class Diagram {
     this.assets = data.assets ?? {};
     this.link(this.root, null);
     this.edges = (data.edges ?? []).filter((e) => this.byId.has(e.from) && this.byId.has(e.to) && e.from !== e.to);
-    for (const e of this.edges) this.edgeById.set(e.id, e);
+    for (const e of this.edges) {
+      this.edgeById.set(e.id, e);
+      if (!e.via) continue;
+      const good =
+        Array.isArray(e.via) && e.via.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+      if (!good || !e.via.length) delete e.via;
+    }
   }
 
   toJSON(): DiagramData {
@@ -219,13 +228,43 @@ export class Diagram {
   apply(ops: Op[]): Op[] {
     const back: Op[] = [];
     try {
-      for (const op of ops) back.unshift(this.one(op));
+      for (const op of ops) {
+        const bent = op.t === 'mv' ? this.bent(op.id) : [];
+        back.unshift(this.one(op));
+        // These come after the move when it is undone, so the points return to exactly where they were.
+        back.splice(1, 0, ...this.keepBends(bent));
+      }
     } catch (err) {
       for (const op of back) this.one(op);
       throw err;
     }
     this.rev++;
     return back;
+  }
+
+  /** A point in the units of one box, in the units of another. */
+  convert([x, y]: [number, number], from: Box, to: Box): [number, number] {
+    const top = this.shared(from, to);
+    for (let n = from; n !== top; n = this.up(n)!) [x, y] = [n.x + (x * n.w) / UNIT, n.y + (y * n.w) / UNIT];
+    for (const n of this.path(to).slice(this.path(top).length))
+      [x, y] = [((x - n.x) * UNIT) / n.w, ((y - n.y) * UNIT) / n.w];
+    return [x, y];
+  }
+
+  /** Arrows with points on the way, with an end in this box, and the box that those points are measured in. */
+  private bent(id: string): [Edge, Box][] {
+    const n = this.box(id);
+    return this.edges
+      .filter((e) => e.via && this.ends(e).some((end) => this.inside(end, n)))
+      .map((e) => [e, this.shared(...this.ends(e))]);
+  }
+  /** After a move, keeps those points in the same place when they are now measured in another box. */
+  private keepBends(bent: [Edge, Box][]): Op[] {
+    return bent.flatMap(([e, was]) => {
+      const now = this.shared(...this.ends(e));
+      if (now === was) return [];
+      return [this.one({ t: 'eset', id: e.id, v: { via: e.via!.map((p) => this.convert(p, was, now)) } })];
+    });
   }
 
   private box(id: string): Box {

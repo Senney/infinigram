@@ -1,5 +1,6 @@
 import './fonts.css';
 import './style.css';
+import { dots } from './bend';
 import { fly, frame, look as lookFrom, rebase, stop, view, zoomAt } from './camera';
 import * as edit from './edit';
 import { canLink, handles, hit, movable, rect, showsHandles } from './geometry';
@@ -39,6 +40,17 @@ function marks() {
       g.ellipse(x, y, 5, 5, 0, 0, 2 * Math.PI);
       g.fill();
     }
+  if (store.edge && (!d || !d.moved || d.mode === 'bend' || d.mode === 'pan'))
+    for (const { at, solid } of dots(store.edge)) {
+      g.beginPath();
+      g.ellipse(...at, solid ? 6 : 4.5, solid ? 6 : 4.5, 0, 0, 2 * Math.PI);
+      g.lineWidth = solid ? 2 : 1.75;
+      g.fillStyle = solid ? P.hot : P.white;
+      g.strokeStyle = solid ? P.white : P.hot;
+      g.fill();
+      g.stroke();
+    }
+  g.strokeStyle = g.fillStyle = P.hot;
   if (!d) return;
   if (d.box) {
     g.lineWidth = 2;
@@ -151,6 +163,7 @@ window.__zoom = {
   change,
   undo,
   redo,
+  dots,
   edit,
   stress,
   svg: () => toSvg(''),

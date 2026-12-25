@@ -2,6 +2,20 @@
 
 Choices made while building the app, newest first. Each can be changed.
 
+## Steering lines, 25 December 2026
+
+A line can be given points that it has to pass, by hand or by Claude.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Select a line, then pull it anywhere.** Every pull adds a point | Nothing to learn first, and lines do not bend by accident while you pan | In `bend.ts` and `pointer.ts` |
+| **Steered lines keep level and upright pieces**, with a corner where two points are not in line | They look like all the others, and can still be drawn side by side. A path with every corner given is drawn exactly like that | Slanted or curved lines would need changes in `lanes.ts` too |
+| **The app only picks the corners between points.** It does not add detours of its own to a steered line | You stay in control. The cost is that a steered line can pass behind a box that is moved into its way later | In `steer.ts` |
+| **A steered line keeps its place, and automatic ones make room.** Two steered along the same way still come apart | You chose the place. Lines on top of each other cannot be read | In `lanes.ts` |
+| **Points stay where they are when one box moves, and come along when both do** | The first keeps the way you chose, the second keeps the shape | In `bend.ts` |
+| **Tidy makes the lines it affects automatic again**, and says so | The points made sense for the old places. One undo brings all of it back | In `tidy.ts` |
+| **Claude can give a side of a box or exact positions**, and is told when a line still passes behind a box | "Below Billing" needs no arithmetic and works for boxes that have no place yet. Positions give full control | In `propose.ts` |
+
 ## Automatic updates, 24 December 2026
 
 New releases on GitHub are found, downloaded in the background and installed when the app closes.
@@ -58,7 +72,7 @@ Adds MCP, for Claude Code and Claude Desktop.
 | --- | --- | --- |
 | **Claude suggests, you accept.** A suggestion is one set: accept or reject all of it. One undo takes it back | You stay in charge of the diagram, and text hidden in a diagram from someone else cannot trick Claude into changing yours | An "accept without asking" switch would be small, but removes that protection |
 | **Suggestions appear on the diagram straight away**, unless you are dragging, typing or have a window open. You can look around but not edit until you accept, reject or press Hide | You see exactly what you would get | Easy |
-| **Claude never gives positions.** It says what goes where, and the app finds a spot. Only a full box gets rearranged | Models are poor at coordinates | In `propose.ts` |
+| **Claude never gives positions for boxes** (since then, it can for lines). It says what goes where, and the app finds a spot. Only a full box gets rearranged | Models are poor at coordinates | In `propose.ts` |
 | **It works on the diagram that is open in the app**, not on files | No clashes between two copies, and you can watch | A larger job |
 | **On by default, with a switch** in Menu, then Connect Claude | Nothing is sent anywhere until you add the app to Claude yourself. After that, what Claude reads goes to Anthropic | One line |
 | **A private line on this computer, not a network port** | Web pages and other computers cannot reach it. The password file is readable by your account only | None needed |

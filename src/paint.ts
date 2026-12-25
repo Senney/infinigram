@@ -6,7 +6,8 @@ import { separate, type Strand } from './lanes';
 import { KINDS, isLeaf, isRow, plural } from './library';
 import { UNIT, interiorH, type Box, type Edge, type End, type Shape } from './model';
 import type { Mark } from './propose';
-import { route, type Pt, type Rect } from './routes';
+import { route, type Anchor, type Pt, type Rect } from './routes';
+import { steer } from './steer';
 import { isRoot, store, up } from './store';
 import { SvgSurface, onCanvas, type Surface } from './svg';
 import { P, look, type Look } from './theme';
@@ -455,6 +456,8 @@ interface Path {
   top: Box;
   wide: number;
   labelled: boolean;
+  /** Where its label is. */
+  spot?: Rect;
 }
 let routes = new Map<Edge, Path | null>();
 let walls = new Map<Box, [Box, Rect][]>();
@@ -479,13 +482,25 @@ function neighbours(top: Box): [Edge, Pt[]][] {
     if (all.length <= 80)
       for (const e of all) {
         const [a, b] = store.D.ends(e),
-          p = store.D.shared(a, b) === top && route(anchor(a, top), anchor(b, top));
+          A = store.D.shared(a, b) === top && anchor(a, top),
+          B = A && anchor(b, top),
+          p = A && B && (steered(e, top, A, B, []) ?? route(A, B));
         if (p) list.push([e, p]);
       }
     plain.set(top, list);
   }
   return list;
 }
+/** Points of an arrow on screen. */
+export function viaOf(e: Edge, top = store.D.shared(...store.D.ends(e))): Pt[] {
+  const s = space(top);
+  return (e.via ?? []).map(([x, y]) => [s.x + x * s.k, s.y + y * s.k]);
+}
+/** The path of an arrow that was given points to pass, or null for one that finds its own way. */
+const steered = (e: Edge, top: Box, A: Anchor, B: Anchor, boxes: Rect[]) =>
+  e.via ? steer(A, B, viaOf(e, top), boxes, rect(top).w * 0.026) : null;
+/** The path of an arrow as it was last drawn, and the place of its label. */
+export const drawn = (e: Edge): { pts: Pt[]; spot?: Rect } | null => routes.get(e) ?? null;
 /** How far apart arrows that share a way are drawn. It grows as you zoom in, up to room for a label on each. */
 const LANE = 24;
 
@@ -500,14 +515,18 @@ function findPaths(top: Box) {
     if (store.D.shared(a, b) !== top) continue;
     const A = anchor(a, top),
       B = anchor(b, top),
-      pts = route(A, B, obstacles(top, a, b), wide * 0.026, () =>
-        neighbours(top)
-          .filter(([o]) => o !== e)
-          .map(([, p]) => p),
-      );
+      around = obstacles(top, a, b),
+      own = steered(e, top, A, B, around),
+      pts =
+        own ??
+        route(A, B, around, wide * 0.026, () =>
+          neighbours(top)
+            .filter(([o]) => o !== e)
+            .map(([, p]) => p),
+        );
     if (pts) {
       edges.push(e);
-      strands.push({ pts, a: A, b: B });
+      strands.push({ pts, a: A, b: B, ...(own ? { via: viaOf(e, top) } : {}) });
     } else routes.set(e, null);
   }
   const apart = separate(
@@ -679,6 +698,7 @@ function paintNames(names: Name[], n: Box, alpha: number, s: Look, clip: Rect | 
     const spot = place(e, seen, g.measureText(e.label!).width + px * 0.9, px, near, cut || null, on);
     if (!spot) continue;
     R.labelled = true;
+    R.spot = spot;
     taken.push(spot);
     g.globalAlpha = alpha;
     if (cut) {

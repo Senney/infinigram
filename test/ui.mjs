@@ -652,6 +652,81 @@ await Promise.all([
       }
     });
     await ok(
+      'a selected line can be pulled, its dots dragged and removed, and it moves along with its boxes',
+      async () => {
+        const load = () =>
+          Z(() => {
+            const kid = (id, x, y) => ({ id, kind: 'service', name: id, x, y, w: 160, h: 120, kids: [] });
+            const root = { id: 'root', kind: 'system', name: 'Test', x: 0, y: 0, w: 1000, h: 700 };
+            const kids = [kid('left', 50, 200), kid('mid', 420, 200), kid('right', 790, 200)];
+            __zoom.load({ root: { ...root, kids }, edges: [{ id: 'e', from: 'left', to: 'right', label: 'calls' }] });
+            __zoom.go('root');
+            __zoom.select([], __zoom.D.edgeById.get('e'));
+            __zoom.render();
+          });
+        const c = await p.locator('canvas').first().boundingBox();
+        const spot = (x, y) =>
+          Z(
+            ([x, y]) => {
+              const r = __zoom.rect(__zoom.D.root);
+              return [r.x + (x * r.w) / 1000, r.y + (y * r.w) / 1000];
+            },
+            [x, y],
+          );
+        const via = () => Z(() => __zoom.D.edgeById.get('e').via);
+        const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1);
+        const dot = (solid, i = 0) =>
+          Z(([s, i]) => __zoom.dots(__zoom.edge).filter((d) => d.solid === s)[i].at, [solid, i]);
+        const pull = async (a, b) => {
+          await drag([c.x + a[0], c.y + a[1]], [c.x + b[0], c.y + b[1]]);
+          await p.waitForTimeout(60);
+        };
+        await load();
+        const was = await plain();
+        await pull(await dot(false), await spot(480, 450));
+        let v = await via();
+        assert(v.length === 1 && near(v[0], [480, 450]), JSON.stringify(v));
+        await shot('steered');
+        await pull(await dot(true), await spot(480, 550));
+        v = await via();
+        assert(v.length === 1 && near(v[0], [480, 550]), JSON.stringify(v));
+        // A second point, further along the line.
+        await pull(await spot(700, 550), await spot(700, 420));
+        v = await via();
+        assert(
+          v.length === 2 && near(v[0], [480, 550]) && Math.abs(v[1][0] - 700) < 12 && Math.abs(v[1][1] - 420) < 12,
+          JSON.stringify(v),
+        );
+        const both = await plain(),
+          [x2, y2] = v[1];
+        await Z(() => __zoom.select([__zoom.id('left'), __zoom.id('right')]));
+        const l = await center('left');
+        await p.keyboard.down('Alt');
+        await pull(l, [l[0] + 20, l[1] + 30]);
+        await p.keyboard.up('Alt');
+        const k = await Z(() => __zoom.rect(__zoom.D.root).w / 1000);
+        v = await via();
+        assert(near(v[0], [480 + 20 / k, 550 + 30 / k]) && near(v[1], [x2 + 20 / k, y2 + 30 / k]), JSON.stringify(v));
+        await p.keyboard.press('Control+z');
+        assert.equal(await plain(), both);
+        await p.keyboard.press('Control+d');
+        const copy = await Z(() => __zoom.D.edges.at(-1).via);
+        assert(near(copy[0], [480 + 18 / k, 550 + 18 / k]), JSON.stringify(copy));
+        await p.keyboard.press('Control+z');
+        await Z(() => (__zoom.select([], __zoom.D.edgeById.get('e')), __zoom.render()));
+        const at = await dot(true, 1);
+        await p.mouse.dblclick(c.x + at[0], c.y + at[1]);
+        v = await via();
+        assert(v.length === 1 && near(v[0], [480, 550]), JSON.stringify(v));
+        assert.equal(await Z(() => __zoom.edge?.id), 'e');
+        await p.click('#eauto');
+        assert.equal(await via(), undefined);
+        assert.equal(await p.isVisible('#eauto'), false);
+        for (let i = 0; i < 5; i++) await p.keyboard.press('Control+z');
+        assert.equal(await plain(), was);
+      },
+    );
+    await ok(
       'arrows between the same two boxes come apart, each with its own label, and each can be clicked',
       async () => {
         const spots = await Z(() => {

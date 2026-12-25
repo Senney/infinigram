@@ -1,10 +1,11 @@
 // The editing commands. Each one is a single undo step.
+import { carried, shifted } from './bend';
 import { extent, fly, rebase, space, stop, view } from './camera';
 import { boundsOf, covers, here, openness, rect, room } from './geometry';
 import { arrange } from './layout';
-import { KINDS, isLeaf, isRow, type LibraryItem } from './library';
+import { KINDS, isLeaf, isRow, plural, type LibraryItem } from './library';
 import { UNIT, interiorH, type Asset, type Box, type Edge, type Kind, type Op, type Shape } from './model';
-import { measure } from './paint';
+import { measure, viaOf } from './paint';
 import { change, isRoot, select, store, up } from './store';
 import { parseSql } from './sql';
 import { span, tidyOps } from './tidy';
@@ -73,7 +74,9 @@ function copyOf(ns: Box[]) {
 export function duplicate() {
   const ns = roots();
   if (!ns.length) return;
-  const c = copyOf(ns);
+  const loose = new Map(carried(ns).map(({ e, via, k }) => [via, shifted(via, 18, 18, k)])),
+    c = copyOf(ns);
+  for (const e of c.edges) if (e.via) e.via = loose.get(e.via) ?? e.via;
   change([
     ...c.boxes.map((n, i): Op => {
       const p = up(ns[i])!,
@@ -96,8 +99,15 @@ export function toClip(): string | null {
   const ns = roots();
   if (!ns.length) return null;
   const b = boundsOf(ns),
+    onScreen = new Map(
+      carried(ns).map(({ e, via }) => [
+        via,
+        viaOf(e).map(([x, y]): [number, number] => [x - b.x - b.w / 2, y - b.y - b.h / 2]),
+      ]),
+    ),
     copy = copyOf(ns),
     c: Clip = { boxes: [], edges: copy.edges, assets: {} };
+  for (const e of c.edges) if (e.via) e.via = onScreen.get(e.via) ?? e.via;
   copy.boxes.forEach((n, i) => {
     const r = rect(ns[i]),
       k = space(up(ns[i])!).k;
@@ -115,13 +125,21 @@ export function toClip(): string | null {
 export function fromClip(c: Clip, x: number, y: number) {
   const p = room(x, y),
     s = space(p),
-    ids = new Map<string, string>();
-  const again = (n: Box): Box => {
+    ids = new Map<string, string>(),
+    /** Which of the copied boxes each one is in. */
+    root = new Map<string, number>();
+  const again = (n: Box, i: number): Box => {
     const id = uid();
     ids.set(n.id, id);
-    return { ...n, id, kids: (n.kids ?? []).map(again) };
+    root.set(n.id, i);
+    return { ...n, id, kids: (n.kids ?? []).map((k) => again(k, i)) };
   };
   const boxes = c.boxes.map(again);
+  /** Points between two copied boxes are screen pixels too. Those inside one box are in its own units. */
+  const bends = ({ via, from, to }: Edge): Partial<Edge> =>
+    via && root.get(from) !== root.get(to)
+      ? { via: via.map(([a, b]) => [(x + a - s.x) / s.k, (y + b - s.y) / s.k]) }
+      : {};
   for (const n of boxes)
     Object.assign(n, scaled(n, { k: 1 / s.k, x: (v) => (x + v - s.x) / s.k, y: (v) => (y + v - s.y) / s.k }));
   change([
@@ -131,7 +149,7 @@ export function fromClip(c: Clip, x: number, y: number) {
     ...boxes.map((n): Op => ({ t: 'add', p: p.id, n })),
     ...(c.edges ?? [])
       .filter((e) => ids.has(e.from) && ids.has(e.to))
-      .map((e): Op => ({ t: 'eadd', e: { ...e, id: uid(), from: ids.get(e.from)!, to: ids.get(e.to)! } })),
+      .map((e): Op => ({ t: 'eadd', e: { ...e, ...bends(e), id: uid(), from: ids.get(e.from)!, to: ids.get(e.to)! } })),
   ]);
   select(boxes);
 }
@@ -230,7 +248,12 @@ export function tidy() {
     chosen.length > 1,
   );
   if (!ops.length) return hooks.toast('There is nothing to tidy here. Zoom into a box with something in it first.');
+  const lines = ops.filter((o) => o.t === 'eset').length;
   change(ops);
+  if (lines)
+    hooks.toast(
+      `Tidied. ${lines} steered ${plural('line', lines)} went back to an automatic path. Undo restores everything.`,
+    );
 }
 export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'across' | 'down';
 export function align(how: Align) {

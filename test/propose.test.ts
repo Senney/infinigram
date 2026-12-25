@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { find, locate, outline, read } from '../src/ask';
 import { Diagram, UNIT, interiorH, type Box, type DiagramData } from '../src/model';
-import { propose, type Edit } from '../src/propose';
+import { propose, type Edit, type Stop } from '../src/propose';
 import sample from '../src/sample.json';
 import { stress } from '../src/stress';
 
@@ -202,5 +202,43 @@ describe('what a model suggests', () => {
     expect(order()).toEqual(['a2', 'b', 'a', 'c()', 'd()']);
     expect(overlaps(locate(D, 'Thing'))).toEqual([]);
     expect(fits(locate(D, 'Thing'))).toBe(true);
+  });
+  test('a line can be sent past the side of a box, through points, and back to automatic', () => {
+    const D = shop(),
+      top = D.byId.get('orders')!,
+      check = D.byId.get('checkout')!;
+    const p = accepted(D, [
+      { do: 'connect', from: '#ordersapi', to: '#outbox', label: 'x', path: [{ beside: '#checkout', side: 'below' }] },
+      { do: 'set_arrow', arrow: 'e7', path: [{ x: 320, y: 60 }] },
+    ]);
+    const e = D.edges.find((q) => q.label === 'x')!;
+    expect(e.via).toHaveLength(1);
+    expect(e.via![0][0]).toBeCloseTo(check.x + check.w / 2);
+    expect(e.via![0][1]).toBeGreaterThan(check.y + check.h);
+    expect(D.edgeById.get('e7')!.via).toEqual([[320, 60]]);
+    expect(p.notes).toEqual([]);
+    expect(read(D, top)).toMatch(/arrow #e7\), path in Orders service #orders: \(320, 60\)/);
+    accepted(D, [{ do: 'set_arrow', arrow: 'e7', path: [] }]);
+    expect('via' in D.edgeById.get('e7')!).toBe(false);
+  });
+  test('a path beside a box that the same suggestion places uses its final position', () => {
+    const D = shop();
+    accepted(D, [
+      { do: 'add', in: '#orders', name: 'Gate', key: 'g', near: '#history' },
+      { do: 'connect', from: '#ordersapi', to: '#outbox', label: 'x', path: [{ beside: 'g', side: 'above' }] },
+      { do: 'tidy', in: '#orders' },
+    ]);
+    const g = locate(D, 'Gate'),
+      [x, y] = D.edges.find((q) => q.label === 'x')!.via![0];
+    expect(x).toBeCloseTo(g.x + g.w / 2);
+    expect(y).toBeLessThan(g.y);
+    expect(y).toBeGreaterThan(g.y - 30);
+  });
+  test('a path that cannot work is refused, and one behind a box is pointed out', () => {
+    const D = shop(),
+      go = (path: Stop[]) => propose(D, [{ do: 'set_arrow', arrow: 'e8', path }]);
+    expect(() => go([{ beside: '#pay', side: 'above' }])).toThrow(/Change 1 \(set_arrow\).*Payments.* is not in/);
+    expect(() => go([{ x: NaN, y: 1 }])).toThrow(/either x and y/);
+    expect(go([{ x: 500, y: 200 }]).notes[0]).toMatch(/still passes behind Checkout #checkout/);
   });
 });

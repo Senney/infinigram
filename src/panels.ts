@@ -1,4 +1,5 @@
 // Everything around the canvas: toolbar, shapes, outline, properties, find, menus and the text box for typing on the canvas.
+import { removeDot, setVia, toUnits, type Dot } from './bend';
 import { forgetPlaces, listTree, openFind, outline, reveal, search, toggle, tour } from './browse';
 import { fly, frame, isFitted, look as lookFrom, space, stop, view } from './camera';
 import { excalidrawIcons, pictureAsset, readFile } from './convert';
@@ -83,15 +84,18 @@ function hint() {
     t: 'Click where the text should go.',
     p: 'Draw freehand, at any depth. Press V when done.',
   };
+  const { edge } = store;
   $('hint').textContent =
     tools[ui.tool] ??
     (S.length > 1
       ? 'Drag to move them together.'
       : S.length
         ? 'Pull a dot to draw an arrow. Double-click to zoom in.'
-        : ui.wheelPans
-          ? `Scroll to pan, pinch or ${mod}scroll to zoom. Double-click to fly in.`
-          : 'Scroll to zoom, drag to pan, double-click to fly in.');
+        : edge
+          ? 'Pull the line to steer it.' + (edge.via ? ' Double-click a dot to remove it.' : '')
+          : ui.wheelPans
+            ? `Scroll to pan, pinch or ${mod}scroll to zoom. Double-click to fly in.`
+            : 'Scroll to zoom, drag to pan, double-click to fly in.');
 }
 
 // ---------- typing straight onto the canvas ----------
@@ -196,6 +200,7 @@ export function refresh() {
     const { tail, head } = endsOf(edge),
       [a, b] = D.ends(edge);
     put('elabel', edge.label ?? '');
+    $('eauto').hidden = !edge.via;
     put('eline', edge.dash ? '1' : '');
     put('etail', tail);
     put('ehead', head);
@@ -426,7 +431,7 @@ export function copySelection(cut = false) {
   );
 }
 /** The menu for a right-click. */
-export function contextMenu(x: number, y: number) {
+export function contextMenu(x: number, y: number, dot: Dot | null = null) {
   const { S, edge } = store,
     n = S.length === 1 ? S[0] : null,
     items: ([string, string, () => void] | null)[] = [];
@@ -465,6 +470,13 @@ export function contextMenu(x: number, y: number) {
       ],
       ['Add a level above', '', levelAbove],
     );
+  if (edge && dot)
+    items.push(
+      dot.solid
+        ? ['Remove this point', '', () => removeDot(edge, dot.i)]
+        : ['Add a point here', '', () => setVia(edge, (edge.via ?? []).toSpliced(dot.i, 0, toUnits(edge, dot.at)))],
+    );
+  if (edge?.via) items.push(['Automatic path', '', () => setVia(edge, undefined)]);
   if (edge) items.push(['Swap direction', '', () => swapEdge(edge)]);
   if (S.length || edge) items.push(null, ['Delete', 'Del', remove]);
   $('ctx').replaceChildren(
@@ -496,7 +508,9 @@ export function contextMenu(x: number, y: number) {
 }
 function swapEdge(e: Edge) {
   const { tail, head } = endsOf(e);
-  change([{ t: 'eset', id: e.id, v: { from: e.to, to: e.from, tail, head, heads: undefined } }]);
+  change([
+    { t: 'eset', id: e.id, v: { from: e.to, to: e.from, tail, head, heads: undefined, via: e.via?.toReversed() } },
+  ]);
 }
 
 const ALIGN: [Align, string, string][] = [
@@ -524,6 +538,7 @@ const KEYS: [string, string][] = [
   ['[ / ]', 'Send to back, bring to front'],
   [mod + 'S / O / N', 'Save, open, new'],
   ['Shift+drag', 'Select several'],
+  ['Pull a line', 'Steer it, once it is selected'],
   ['Space+drag', 'Pan from anywhere'],
   ['Arrow keys', 'Nudge, or pan'],
   ['+  −  0', 'Zoom in, out, fit all'],
@@ -593,6 +608,7 @@ export function initPanels() {
           v: { tail: field('etail').value as End, head: field('ehead').value as End, heads: undefined },
         },
       ]);
+  $('eauto').onclick = () => store.edge && setVia(store.edge, undefined);
   $('eswap').onclick = () => store.edge && swapEdge(store.edge);
   $('dname').addEventListener('input', () =>
     change([{ t: 'set', id: store.D.root.id, v: { name: field('dname').value } }], 'dname'),

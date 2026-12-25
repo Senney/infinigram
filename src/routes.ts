@@ -17,7 +17,8 @@ export interface Anchor extends Rect {
 }
 export type Pt = [number, number];
 
-function direct(A: Anchor, B: Anchor): Pt[] | null {
+/** The path if nothing were in the way. Null when the boxes overlap. */
+export function direct(A: Anchor, B: Anchor): Pt[] | null {
   const y0 = Math.max(A.y, B.y),
     y1 = Math.min(A.y + A.h, B.y + B.h);
   const x0 = Math.max(A.x, B.x),

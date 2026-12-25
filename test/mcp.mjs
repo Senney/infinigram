@@ -173,6 +173,22 @@ try {
   assert.deepEqual(JSON.parse(await plain()), JSON.parse(before));
   ok('hidden, edited around, accepted while Claude waits, and undone in one step');
 
+  const bend = (path) =>
+    call('suggest_changes', { summary: 'x', replace: true, changes: [{ do: 'set_arrow', arrow: 'e8', path }] });
+  assert.match((await bend([{ x: 500, y: 200 }])).text, /still passes behind Checkout/);
+  assert((await bend([{ beside: '#pay', side: 'above' }])).error);
+  assert((await bend([{ beside: '#checkout', side: 'under' }])).error);
+  const steered = await bend([
+    { x: 320, y: 195 },
+    { beside: '#history', side: 'right' },
+  ]);
+  assert(!steered.error && !/passes behind/.test(steered.text), steered.text);
+  await p.click('#ryes');
+  assert.match((await call('read', { box: '#orders' })).text, /path in Orders service #orders: \(320, 195\) \(\d/);
+  await Z(() => __zoom.undo());
+  assert.deepEqual(JSON.parse(await plain()), JSON.parse(before));
+  ok('an arrow can be given a path, and is told when it still passes behind a box');
+
   const { call: desk } = await connect('claude-ai', file, 'legacy');
   await desk('suggest_changes', {
     summary: '<img src=x onerror=alert(1)>',
