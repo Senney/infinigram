@@ -1,0 +1,507 @@
+//! Imported pictures: read from their data addresses on another thread, so that a frame never waits for one.
+
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use image::ImageDecoder as _;
+use resvg::{tiny_skia, usvg};
+use rustc_hash::FxHashMap;
+
+/// Told that something arrived that was not ready when asked for, so that another frame is worth drawing.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+/// SVG pictures are never drawn larger than this, in either direction.
+const MAX_SVG: u32 = 4096;
+
+/// One size of a picture: premultiplied RGBA.
+pub(crate) struct Level {
+    pub w: u32,
+    pub h: u32,
+    pub data: Vec<u8>,
+}
+
+struct Source {
+    id: Arc<str>,
+    sig: u64,
+    max: u32,
+}
+
+enum Job {
+    Read(Source, String),
+    Draw(Source, Arc<usvg::Tree>, u32, u32),
+}
+
+struct Done {
+    source: Source,
+    result: Option<Made>,
+}
+
+struct Made {
+    /// Width and height as the file gives them.
+    size: (f64, f64),
+    levels: Vec<Level>,
+    tree: Option<Arc<usvg::Tree>>,
+}
+
+pub(crate) struct Picture {
+    sig: u64,
+    pub size: Option<(f64, f64)>,
+    tree: Option<Arc<usvg::Tree>>,
+    /// The largest size made, or being made.
+    asked: (u32, u32),
+    drawing: bool,
+    /// The size of what `pending` or `texture` holds.
+    pub raster: (u32, u32),
+    pending: Option<Vec<Level>>,
+    pub texture: Option<wgpu::BindGroup>,
+}
+
+pub(crate) struct Pictures {
+    slots: Vec<Picture>,
+    ids: FxHashMap<Arc<str>, u32>,
+    notify: Notify,
+    jobs: Option<Sender<Job>>,
+    done: Option<Mutex<Receiver<Done>>>,
+    /// Do the work on the calling thread, for pictures that are wanted now.
+    pub blocking: bool,
+    max: u32,
+}
+
+fn signature(src: &str) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    // Some of it, so that a large picture is not read through for every frame.
+    let b = src.as_bytes();
+    let mut h = rustc_hash::FxHasher::default();
+    b.len().hash(&mut h);
+    b[..b.len().min(64)].hash(&mut h);
+    b[b.len().saturating_sub(64)..].hash(&mut h);
+    for i in 1..32 {
+        b.get(b.len() * i / 32).hash(&mut h);
+    }
+    h.finish()
+}
+
+impl Pictures {
+    pub fn new(notify: Notify, max: u32) -> Self {
+        Self {
+            slots: Vec::new(),
+            ids: FxHashMap::default(),
+            notify,
+            jobs: None,
+            done: None,
+            blocking: false,
+            max,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.slots.clear();
+        self.ids.clear();
+    }
+
+    pub fn get(&self, slot: u32) -> &Picture {
+        &self.slots[slot as usize]
+    }
+
+    /// The slot for a picture, asking for it to be read if it is new or has changed.
+    pub fn slot(&mut self, id: &str, src: &str) -> u32 {
+        let sig = signature(src);
+        let slot = self.ids.get(id).copied();
+        if let Some(i) = slot
+            && self.slots[i as usize].sig == sig
+        {
+            return i;
+        }
+        let fresh = Picture {
+            sig,
+            size: None,
+            tree: None,
+            asked: (0, 0),
+            drawing: true,
+            raster: (0, 0),
+            pending: None,
+            texture: None,
+        };
+        let id: Arc<str> = id.into();
+        let i = match slot {
+            Some(i) => {
+                self.slots[i as usize] = fresh;
+                i
+            }
+            None => {
+                self.slots.push(fresh);
+                let i = self.slots.len() as u32 - 1;
+                self.ids.insert(id.clone(), i);
+                i
+            }
+        };
+        let source = Source {
+            id,
+            sig,
+            max: self.max,
+        };
+        self.run(Job::Read(source, src.to_owned()));
+        i
+    }
+
+    fn run(&mut self, job: Job) {
+        if self.blocking {
+            let done = work(job);
+            self.apply(done);
+            return;
+        }
+        if self.jobs.is_none() {
+            let (jobs, todo) = channel::<Job>();
+            let (ready, done) = channel();
+            let notify = self.notify.clone();
+            let thread = std::thread::Builder::new().name("pictures".into());
+            let started = thread.spawn(move || {
+                for job in todo {
+                    if ready.send(work(job)).is_err() {
+                        break;
+                    }
+                    notify();
+                }
+            });
+            if started.is_err() {
+                self.blocking = true;
+                return self.run(job);
+            }
+            self.jobs = Some(jobs);
+            self.done = Some(Mutex::new(done));
+        }
+        if let Some(jobs) = &self.jobs {
+            let _ = jobs.send(job);
+        }
+    }
+
+    /// Takes in what the other thread has finished.
+    pub fn collect(&mut self) {
+        loop {
+            let next = self
+                .done
+                .as_ref()
+                .and_then(|d| d.lock().ok()?.try_recv().ok());
+            match next {
+                Some(done) => self.apply(done),
+                None => break,
+            }
+        }
+    }
+
+    fn apply(&mut self, done: Done) {
+        let Some(&i) = self.ids.get(&done.source.id) else {
+            return;
+        };
+        let p = &mut self.slots[i as usize];
+        if p.sig != done.source.sig {
+            return;
+        }
+        p.drawing = false;
+        let Some(made) = done.result else {
+            return;
+        };
+        p.size = Some(made.size);
+        if made.tree.is_some() {
+            p.tree = made.tree;
+        }
+        if let Some(top) = made.levels.first() {
+            p.raster = (top.w, top.h);
+            p.asked = (p.asked.0.max(top.w), p.asked.1.max(top.h));
+            p.pending = Some(made.levels);
+        }
+    }
+
+    /// Asks for an SVG picture to be drawn again if it is shown larger than it was drawn.
+    pub fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
+        let max = self.max.min(MAX_SVG);
+        let p = &mut self.slots[slot as usize];
+        let (Some(tree), Some((tw, th))) = (p.tree.clone(), p.size) else {
+            return;
+        };
+        if p.drawing || (w <= f64::from(p.asked.0) * 1.05 && h <= f64::from(p.asked.1) * 1.05) {
+            return;
+        }
+        // Steps, so that zooming does not draw it again every frame.
+        let k = (w / tw).max(h / th);
+        let step = 2f64.powf((k.log2() * 2.0).ceil() / 2.0);
+        let step = step.min(f64::from(max) / tw.max(th));
+        let size = (
+            (tw * step).ceil().max(1.0) as u32,
+            (th * step).ceil().max(1.0) as u32,
+        );
+        if size.0 <= p.asked.0 && size.1 <= p.asked.1 {
+            return;
+        }
+        p.asked = size;
+        p.drawing = true;
+        let source = Source {
+            id: id.into(),
+            sig: p.sig,
+            max,
+        };
+        self.run(Job::Draw(source, tree, size.0, size.1));
+    }
+
+    /// Puts what has arrived on the graphics card.
+    pub fn upload(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
+    ) {
+        for p in &mut self.slots {
+            let Some(levels) = p.pending.take() else {
+                continue;
+            };
+            let Some(top) = levels.first() else {
+                continue;
+            };
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("picture"),
+                size: wgpu::Extent3d {
+                    width: top.w,
+                    height: top.h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: levels.len() as u32,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            for (i, level) in levels.iter().enumerate() {
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: i as u32,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &level.data,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(level.w * 4),
+                        rows_per_image: Some(level.h),
+                    },
+                    wgpu::Extent3d {
+                        width: level.w,
+                        height: level.h,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            p.texture = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("picture"),
+                layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                }],
+            }));
+        }
+    }
+}
+
+fn work(job: Job) -> Done {
+    match job {
+        Job::Read(source, src) => {
+            let max = source.max;
+            // A broken picture must not take the thread with it.
+            let result = std::panic::catch_unwind(|| read(&src, max)).ok().flatten();
+            Done { source, result }
+        }
+        Job::Draw(source, tree, w, h) => {
+            let max = source.max;
+            let again = std::panic::AssertUnwindSafe(|| draw(&tree, w, h, max));
+            let result = std::panic::catch_unwind(again)
+                .ok()
+                .flatten()
+                .map(|levels| Made {
+                    size: size_of(&tree),
+                    levels,
+                    tree: None,
+                });
+            Done { source, result }
+        }
+    }
+}
+
+/// The type and the bytes of a `data:` address.
+fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
+    let rest = src.strip_prefix("data:")?;
+    let (head, body) = rest.split_once(',')?;
+    let mime = head.split(';').next().unwrap_or("");
+    let mut bytes = percent_decode(body.as_bytes());
+    if head
+        .split(';')
+        .any(|p| p.trim().eq_ignore_ascii_case("base64"))
+    {
+        bytes.retain(|b| !b.is_ascii_whitespace() && *b != b'=');
+        let engine = base64::engine::GeneralPurpose::new(
+            &base64::alphabet::STANDARD,
+            base64::engine::GeneralPurposeConfig::new()
+                .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent)
+                .with_decode_allow_trailing_bits(true),
+        );
+        bytes = engine.decode(&bytes).ok()?;
+    }
+    Some((mime, bytes))
+}
+
+fn percent_decode(b: &[u8]) -> Vec<u8> {
+    let hex = |c: u8| (c as char).to_digit(16);
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn read(src: &str, max: u32) -> Option<Made> {
+    let (mime, bytes) = data_address(src)?;
+    if mime.eq_ignore_ascii_case("image/svg+xml") {
+        return read_svg(&bytes, max);
+    }
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    // Photos say which way up they are, and browsers listen.
+    let turned = decoder.orientation().ok();
+    let mut img = image::DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(o) = turned {
+        img.apply_orientation(o);
+    }
+    let size = (f64::from(img.width()), f64::from(img.height()));
+    if img.width() > max || img.height() > max {
+        img = img.resize(max, max, image::imageops::FilterType::Triangle);
+    }
+    let mut rgba = img.into_rgba8();
+    for p in rgba.pixels_mut() {
+        let a = u32::from(p[3]);
+        for c in 0..3 {
+            p[c] = ((u32::from(p[c]) * a + 127) / 255) as u8;
+        }
+    }
+    let (w, h) = rgba.dimensions();
+    Some(Made {
+        size,
+        levels: with_smaller(Level {
+            w,
+            h,
+            data: rgba.into_raw(),
+        }),
+        tree: None,
+    })
+}
+
+fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
+    // As in a browser, a picture cannot bring in other files.
+    let image_href = usvg::ImageHrefResolver {
+        resolve_string: Box::new(|_, _, _| None),
+        ..Default::default()
+    };
+    // The system's fonts are read only when a picture has text.
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+        std::sync::LazyLock::new(usvg::FontdbResolver::system);
+    let resolvers = usvg::Resolvers {
+        image_href,
+        font: &*FONTS,
+    };
+    let tree = Arc::new(usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers).ok()?);
+    let size = size_of(&tree);
+    let k = (f64::from(max.min(MAX_SVG)) / size.0.max(size.1)).min(1.0);
+    let (w, h) = ((size.0 * k).ceil() as u32, (size.1 * k).ceil() as u32);
+    Some(Made {
+        size,
+        levels: draw(&tree, w.max(1), h.max(1), max)?,
+        tree: Some(tree),
+    })
+}
+
+fn size_of(tree: &usvg::Tree) -> (f64, f64) {
+    (
+        f64::from(tree.size().width()),
+        f64::from(tree.size().height()),
+    )
+}
+
+fn draw(tree: &usvg::Tree, w: u32, h: u32, max: u32) -> Option<Vec<Level>> {
+    let (w, h) = (w.min(max), h.min(max));
+    let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
+    let (tw, th) = size_of(tree);
+    let fit = tiny_skia::Transform::from_scale(w as f32 / tw as f32, h as f32 / th as f32);
+    resvg::render(tree, fit, &mut pixmap.as_mut());
+    Some(with_smaller(Level {
+        w,
+        h,
+        data: pixmap.take(),
+    }))
+}
+
+/// Adds each half size, so that a picture shown small stays smooth.
+fn with_smaller(first: Level) -> Vec<Level> {
+    let mut levels = vec![first];
+    loop {
+        let last = levels.last().expect("never empty");
+        if last.w <= 1 && last.h <= 1 {
+            return levels;
+        }
+        let (w, h) = ((last.w / 2).max(1), (last.h / 2).max(1));
+        let mut data = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            let rows = [(y * 2).min(last.h - 1), (y * 2 + 1).min(last.h - 1)];
+            for x in 0..w {
+                let cols = [(x * 2).min(last.w - 1), (x * 2 + 1).min(last.w - 1)];
+                for c in 0..4 {
+                    let sum: u32 = rows
+                        .iter()
+                        .flat_map(|&r| cols.iter().map(move |&col| (r, col)))
+                        .map(|(r, col)| u32::from(last.data[((r * last.w + col) * 4 + c) as usize]))
+                        .sum();
+                    data.push(((sum + 2) / 4) as u8);
+                }
+            }
+        }
+        levels.push(Level { w, h, data });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_addresses() {
+        let (mime, bytes) = data_address("data:text/plain;base64,aGk=").unwrap();
+        assert_eq!((mime, bytes.as_slice()), ("text/plain", &b"hi"[..]));
+        let (_, bytes) = data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").unwrap();
+        assert_eq!(bytes, b"<svg> 100%");
+        assert!(data_address("https://example.com/a.png").is_none());
+    }
+
+    #[test]
+    fn svg_has_its_own_size() {
+        let src =
+            "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
+        let made = read(src, 4096).unwrap();
+        assert_eq!(made.size, (30.0, 20.0));
+        assert_eq!((made.levels[0].w, made.levels[0].h), (30, 20));
+        assert_eq!(made.levels.len(), 5);
+    }
+}

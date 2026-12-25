@@ -1,0 +1,189 @@
+//! Drawing without a window, for picture export, pictures for AI apps, and tests.
+
+use crate::{Canvas, Error};
+
+/// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl Image {
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * self.width + x) * 4) as usize;
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
+    }
+}
+
+/// A device of its own and a canvas that draws into memory.
+pub struct Offscreen {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pub canvas: Canvas,
+    adapter: String,
+}
+
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+impl Offscreen {
+    /// Opens any adapter there is, a software one if need be, asking for as little of it as will do.
+    pub fn new() -> Result<Self, Error> {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
+            .or_else(|_| {
+                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    force_fallback_adapter: true,
+                    ..Default::default()
+                }))
+            })
+            .map_err(|e| Error::NoAdapter(e.to_string()))?;
+        let info = adapter.get_info();
+        // What GL from 2015 can do, but textures as large as the adapter has.
+        let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("offscreen"),
+            required_limits: limits,
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        }))
+        .map_err(|e| Error::Device(e.to_string()))?;
+        let mut canvas = Canvas::new(&device, FORMAT, 1, || {});
+        canvas.set_blocking_pictures(true);
+        Ok(Self {
+            device,
+            queue,
+            canvas,
+            adapter: format!("{} ({:?})", info.name, info.backend),
+        })
+    }
+
+    /// The name of the adapter and how it is reached.
+    pub fn adapter(&self) -> &str {
+        &self.adapter
+    }
+
+    /// Draws `width` by `height` points at `scale` pixels per point, on nothing: what is not painted stays clear.
+    pub fn render(
+        &mut self,
+        width: f64,
+        height: f64,
+        scale: f64,
+        draw: impl FnOnce(&mut Canvas),
+    ) -> Result<Image, Error> {
+        self.canvas.begin(width, height, scale, false);
+        draw(&mut self.canvas);
+        self.canvas.finish();
+        self.read_back()
+    }
+
+    /// The picture of the frame the canvas holds.
+    pub fn read_back(&mut self) -> Result<Image, Error> {
+        let (w, h) = self.canvas.pixel_size();
+        let max = self.device.limits().max_texture_dimension_2d;
+        if w > max || h > max {
+            return Err(Error::TooLarge {
+                width: w,
+                height: h,
+                max,
+            });
+        }
+        let errors = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let size = wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        };
+        let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("picture out"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("picture out"),
+            size: u64::from(row) * u64::from(h),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        if let Some(e) = pollster::block_on(errors.pop()) {
+            return Err(Error::Lost(e.to_string()));
+        }
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.canvas.prepare(&self.device, &self.queue, &mut encoder);
+        {
+            let view = target.create_view(&Default::default());
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("picture out"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.canvas.paint(&mut pass);
+        }
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(h),
+                },
+            },
+            size,
+        );
+        self.queue.submit([encoder.finish()]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        buffer.map_async(wgpu::MapMode::Read, .., move |r| {
+            let _ = tx.send(r);
+        });
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| Error::Lost(e.to_string()))?;
+        rx.recv()
+            .map_err(|e| Error::Lost(e.to_string()))?
+            .map_err(|e| Error::Lost(e.to_string()))?;
+        let data = buffer
+            .get_mapped_range(..)
+            .map_err(|e| Error::Lost(e.to_string()))?;
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for line in data.chunks_exact(row as usize) {
+            rgba.extend_from_slice(&line[..(w * 4) as usize]);
+        }
+        for p in rgba.as_chunks_mut::<4>().0 {
+            let a = u32::from(p[3]);
+            if a > 0 && a < 255 {
+                for c in &mut p[..3] {
+                    *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+        }
+        Ok(Image {
+            width: w,
+            height: h,
+            rgba,
+        })
+    }
+}
