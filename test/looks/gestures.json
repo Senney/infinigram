@@ -1,0 +1,470 @@
+{
+ "move a closed box": [
+  "then: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move, lined up with another box": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 60,130,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 60,130,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move with Alt, not lined up": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 63,133,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 63,133,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move into an open box": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 740,370,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in big at 321.4,517.9,285.7,178.6",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move out of an open box": [
+  "then: selected D; cursor default; tool tv; root at 0,0,1000; D: component \"D\" in big at -346.4,503.6,260,160",
+  "in the end: selected D; cursor default; tool tv; root at 0,0,1000; D: component \"D\" in root at 366,362,145.6,89.6",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move two boxes, and the arrow between them": [
+  "then: selected A C; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,180,160,100; C: database \"C\" in root at 100,500,140,120; ac: arrow A to C through 60,410",
+  "in the end: selected A C; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,180,160,100; C: database \"C\" in root at 100,500,140,120; ac: arrow A to C through 60,410",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move words": [
+  "then: selected words; cursor default; tool tv; root at 0,0,1000; words: text \"Some words\" in root at 330,520,160,40 size 24.0",
+  "in the end: selected words; cursor default; tool tv; root at 0,0,1000; words: text \"Some words\" in root at 330,520,160,40 size 24.0",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "move a line drawn by hand": [
+  "then: selected line; cursor default; tool tv; root at 0,0,1000; line: ink \"line\" in root at 710,604,200,80 with 8 numbers",
+  "in the end: selected line; cursor default; tool tv; root at 0,0,1000; line: ink \"line\" in root at 710,604,200,80 with 8 numbers",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "an open box pans until it is selected": [
+  "then: selected nothing; cursor grabbing; tool tv; root at 40,30,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 40,30,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "an open box moves once selected": [
+  "then: selected big; cursor default; tool tv; root at 0,0,1000; big: app \"big\" in root at 600,110,560,420",
+  "in the end: selected big; cursor default; tool tv; root at 0,0,1000; big: app \"big\" in root at 600,110,560,420",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "a box in a selected one moves the selected one": [
+  "then: selected big; cursor default; tool tv; root at 0,0,1000; big: app \"big\" in root at 580,120,560,420",
+  "in the end: selected big; cursor default; tool tv; root at 0,0,1000; big: app \"big\" in root at 580,120,560,420",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize": [
+  "then: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,220,200",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,220,200",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize with Shift, keeping its shape": [
+  "then: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,220,137.5",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,220,137.5",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize, never smaller than what is inside": [
+  "then: selected big; cursor default; tool tv; root at -300,0,1000; big: app \"big\" in root at 560,80,340,217.6",
+  "in the end: selected big; cursor default; tool tv; root at -300,0,1000; big: app \"big\" in root at 560,80,340,217.6",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize to almost nothing": [
+  "then: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,12,12",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,12,12",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize words": [
+  "then: selected words; cursor default; tool tv; root at 0,0,1000; words: text \"Some words\" in root at 280,470,240,60 size 36.0",
+  "in the end: selected words; cursor default; tool tv; root at 0,0,1000; words: text \"Some words\" in root at 280,470,240,60 size 36.0",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "resize an icon": [
+  "then: selected person; cursor default; tool tv; root at 0,0,1000; person: actor \"person\" in root at 480,560,140,100",
+  "in the end: selected person; cursor default; tool tv; root at 0,0,1000; person: actor \"person\" in root at 480,560,140,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "Shift drag selects what is in the frame": [
+  "then: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected A B C words; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "Shift drag in an open box": [
+  "then: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected D F; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "Shift click adds and takes away": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "then: selected A B; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "arrow with the tool": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected arrow new1; cursor default; tool tv; root at 0,0,1000; typing the label; new1: arrow C to B",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "arrow into an open box": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected arrow new1; cursor default; tool tv; root at 0,0,1000; typing the label; new1: arrow B to F",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "arrow to the box it starts from": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "arrow to empty space makes a box": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New service\"; new1: service \"New service\" in root at 250,290,160,100; new2: arrow A to new1",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "arrow to empty space, straightened": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New database\"; new1: database \"New database\" in root at 60,630,140,120; new2: arrow C to new1",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "arrow to empty space, too close": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "arrow from an icon to empty space": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New person\"; new1: actor \"New person\" in root at 660,655,80,90; new2: arrow person to new1",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "arrow tool on the empty canvas pans": [
+  "then: selected nothing; cursor grabbing; tool ta; root at 40,20,1000",
+  "in the end: selected nothing; cursor crosshair; tool ta; root at 40,20,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "arrow from a dot beside a selected box": [
+  "then: selected B; cursor crosshair; tool tv; root at 0,0,1000",
+  "then: selected B; cursor crosshair; tool tv; root at 0,0,1000",
+  "in the end: selected arrow new1; cursor default; tool tv; root at 0,0,1000; typing the label; new1: arrow B to F",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "draw a box": [
+  "then: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "then: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New service\"; new1: service \"New service\" in root at 240,280,90,120",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "draw a box backwards, in an open one": [
+  "then: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New component\"; new1: component \"New component\" in big at 357.1,589.3,160.7,125",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "draw a box over the edge of an open one": [
+  "then: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "in the end: selected new1; cursor default; tool tv; root at 0,0,1000; typing \"New service\"; new1: service \"New service\" in root at 500,300,500,180",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "draw a box that is too small": [
+  "in the end: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click with the box tool": [
+  "in the end: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "pen": [
+  "then: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "then: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "then: selected nothing; cursor crosshair; tool tp; root at 0,0,1000; new1: ink \"\" in root at 240,280,90,100 with 8 numbers",
+  "in the end: selected nothing; cursor crosshair; tool tp; root at 0,0,1000; new1: ink \"\" in root at 240,280,90,100 with 8 numbers",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "pen in an open box": [
+  "then: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool tp; root at 0,0,1000; new1: ink \"\" in big at 392.9,392.9,71.4,267.9 with 6 numbers",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "click with the pen": [
+  "in the end: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "text": [
+  "then: selected nothing; cursor text; tool tt; root at 0,0,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 0,0,1000; typing \"\"",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "text on words changes them": [
+  "in the end: selected words; cursor default; tool tv; root at 0,0,1000; typing \"Some words\"",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "text with a drag": [
+  "then: selected nothing; cursor text; tool tt; root at 0,0,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 0,0,1000; typing \"\"",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "steer an arrow by its middle": [
+  "then: selected arrow ac; cursor move; tool tv; root at 0,0,1000; ac: arrow A to C through 40,360",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000; ac: arrow A to C through 40,360",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "steer an arrow by its line": [
+  "then: selected arrow de; cursor default; tool tv; root at 0,0,1000",
+  "then: selected arrow de; cursor move; tool tv; root at 0,0,1000; de: arrow D to E through 499,379",
+  "in the end: selected arrow de; cursor default; tool tv; root at 0,0,1000; de: arrow D to E through 499,379",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "steer with Alt": [
+  "then: selected arrow ac; cursor move; tool tv; root at 0,0,1000; ac: arrow A to C through 141,331",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000; ac: arrow A to C through 141,331",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "steer, lined up with an end": [
+  "then: selected arrow ac; cursor move; tool tv; root at 0,0,1000; ac: arrow A to C through 138,331",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000; ac: arrow A to C through 138,331",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "double-click a dot to remove it": [
+  "then: selected arrow ac; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000; ac: arrow A to C",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "double-click a place to pull does nothing": [
+  "in the end: selected arrow de; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click an arrow": [
+  "in the end: selected arrow ab; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "pan": [
+  "then: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "then: selected nothing; cursor grabbing; tool tv; root at 20,10,1000",
+  "then: selected nothing; cursor grabbing; tool tv; root at 50,-10,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 50,-10,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "pan with the middle button, over a box": [
+  "then: selected nothing; cursor grabbing; tool tb; root at 40,20,1000",
+  "in the end: selected nothing; cursor crosshair; tool tb; root at 40,20,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click with the middle button": [
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "the right button does not drag": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "pan with Space": [
+  "then: selected nothing; cursor grab; tool tv; root at 0,0,1000",
+  "then: selected nothing; cursor grabbing; tool tv; root at 40,20,1000",
+  "then: selected nothing; cursor default; tool tv; root at 40,20,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 40,20,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click a box, then empty space": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click a line drawn by hand": [
+  "in the end: selected line; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "click in an open box": [
+  "in the end: selected big; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "double-click words": [
+  "in the end: selected words; cursor default; tool tv; root at 0,0,1000; typing \"Some words\"",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "double-click a box": [
+  "in the end: selected nothing; cursor default; tool tv; root at -219,-527,6138",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "pointer shapes": [
+  "then: selected A; cursor crosshair; tool tv; root at 0,0,1000",
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "then: selected arrow ac; cursor move; tool tv; root at 0,0,1000",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "choose another tool halfway": [
+  "then: selected A; cursor crosshair; tool tb; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "in the end: selected A; cursor crosshair; tool tb; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "let go of the selection halfway": [
+  "then: selected nothing; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "in the end: selected nothing; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,250,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "zoom halfway": [
+  "then: selected nothing; cursor grabbing; tool tv; root at -34,-56,1246",
+  "in the end: selected nothing; cursor default; tool tv; root at -34,-56,1246",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "right-click a box": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "suggested changes can be looked at, not moved": [
+  "then: selected nothing; cursor grabbing; tool tv; root at 40,20,1000; C: database \"Archive\" in root at 60,420,140,120",
+  "then: selected nothing; cursor default; tool tv; root at 40,20,1000; C: database \"Archive\" in root at 60,420,140,120",
+  "then: selected nothing; cursor default; tool tv; root at 40,20,1000; C: database \"Archive\" in root at 60,420,140,120",
+  "then: selected nothing; cursor default; tool tv; root at -11,-383,4650; C: database \"Archive\" in root at 60,420,140,120",
+  "in the end: selected nothing; cursor default; tool tv; root at -11,-383,4650",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "a finger moves a box": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,240,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 100,240,160,100",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "a finger holds a corner from further off": [
+  "then: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,214,185",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,214,185",
+  "one undo takes it back",
+  "more to undo: false"
+ ],
+ "pinch": [
+  "then: selected nothing; cursor default; tool tv; root at -282,-264,1768",
+  "then: selected nothing; cursor default; tool tv; root at -282,-264,1768",
+  "in the end: selected nothing; cursor default; tool tv; root at -282,-264,1768",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "a second finger calls off a move": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 120,250,160,100",
+  "then: selected A; cursor default; tool tv; root at 0,0,1000",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "a second finger calls off a line": [
+  "then: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool tp; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "move, interrupted": [
+  "then: selected A; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 740,370,160,100",
+  "in the end: selected A; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "move with an arrow, interrupted": [
+  "then: selected A C; cursor default; tool tv; root at 0,0,1000; A: service \"A\" in root at 120,180,160,100; C: database \"C\" in root at 120,500,140,120; ac: arrow A to C through 80,410",
+  "in the end: selected A C; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "resize, interrupted": [
+  "then: selected B; cursor default; tool tv; root at 0,0,1000; B: service \"B\" in root at 340,130,220,170",
+  "in the end: selected B; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "steer, interrupted": [
+  "then: selected arrow ac; cursor move; tool tv; root at 0,0,1000; ac: arrow A to C through 50,370",
+  "in the end: selected arrow ac; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "steer by the line, interrupted": [
+  "then: selected arrow ab; cursor move; tool tv; root at 0,0,1000; ab: arrow A to B through 260,230",
+  "in the end: selected arrow ab; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "box, interrupted": [
+  "then: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool tb; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "arrow, interrupted": [
+  "then: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "in the end: selected nothing; cursor crosshair; tool ta; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "text, interrupted": [
+  "in the end: selected nothing; cursor text; tool tt; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ],
+ "tap, interrupted": [
+  "in the end: selected nothing; cursor default; tool tv; root at 0,0,1000",
+  "nothing changed",
+  "more to undo: false"
+ ]
+}

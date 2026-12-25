@@ -58,7 +58,8 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `src/links.ts` | Which lines run into and out of a box |
 | `src/sql.ts` | Reads a database schema |
 | `src/edit.ts` | Every editing command |
-| `src/panels.ts`, `src/pointer.ts`, `src/keys.ts`, `src/files.ts` | Panels, mouse, keyboard, files |
+| `src/gestures.ts`, `src/preview.ts`, `src/pointer.ts` | What can be done by dragging on the canvas, showing a change before it is made, and which one a press starts |
+| `src/panels.ts`, `src/keys.ts`, `src/files.ts` | Panels, keyboard, files |
 | `src/browse.ts`, `src/stage.ts` | Outline, breadcrumbs, find and the canvas in its window. Shared by the editor and exported pages |
 | `src/page.ts`, `src/viewer/`, `build/viewer.ts` | The interactive HTML export: puts the file together, the page inside it, and the step that bundles that page |
 | `src/ask.ts`, `src/propose.ts`, `src/review.ts`, `src/link.ts` | What AI apps can read, how a suggestion gets its layout, the Accept and Reject bar, and the answers |
@@ -73,7 +74,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | Command | What it does |
 | --- | --- |
 | `npm run typecheck`, `npm test` | Types, and tests for the model, layout, arrows and SQL reader |
-| `npm run build`, then `npm run test:ui` | Drives the editor in a real browser, and compares what is drawn, and what each type of box does, with what was saved in `test/looks/` and `test/pictures/`. Run `npx playwright install chromium` once first |
+| `npm run build`, then `npm run test:ui` | Drives the editor in a real browser, and compares what is drawn, what each type of box does, and every gesture on the canvas, with what was saved in `test/looks/` and `test/pictures/`. Run `npx playwright install chromium` once first |
 | `UPDATE=1 npm run test:ui` | After a change that is meant to show: saves the new look and behaviour in `test/looks/` and `test/pictures/`. Look through what changed there before committing it |
 | `npm run test:desktop` | Drives the real desktop app off screen, so no window opens and nothing takes focus |
 | `npm run test:mcp` | Talks to the real app through the real MCP server, also off screen |
