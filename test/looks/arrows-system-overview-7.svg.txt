@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800">
+<rect x="0" y="0" width="1280" height="800" fill="#e7e4df"/>
+<text x="-1807.1" y="-1100.1" font-size="30" font-weight="700" fill="#171513">Library network</text>
+<clipPath id="clip1"><path d="M-60 -60H1340A0 0 0 0 1 1340 -60V860A0 0 0 0 1 1340 860H-60A0 0 0 0 1 -60 860V-60A0 0 0 0 1 -60 -60Z"/></clipPath><g clip-path="url(#clip1)">
+<path d="M-3015.3 602.6L1773.4 602.6" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M1773.4 602.6L1763.4 607L1763.4 598.2Z" fill="#171513"/>
+</g>
+<path d="M1773.4 602.6L1434.9 602.6A10 10 0 0 0 1424.9 612.6L1424.9 4294.3A10 10 0 0 1 1414.9 4304.3L1100.3 4304.3" fill="none" stroke="#171513" stroke-width="1.6" stroke-dasharray="7 5"/>
+<path d="M1100.3 4304.3L1110.3 4299.9L1110.3 4308.7Z" fill="#171513"/>
+<path d="M1100.3 602.6L1438.9 602.6A10 10 0 0 1 1448.9 612.6L1448.9 4790A10 10 0 0 0 1458.9 4800L1773.4 4800" fill="none" stroke="#0f6b76" stroke-width="1.6"/>
+<path d="M1773.4 4800L1763.4 4804.4L1763.4 4795.6Z" fill="#0f6b76"/>
+<path d="M-664.3 381.2L-303.5 381.2A10 10 0 0 1 -293.5 391.2L-293.5 4290.2A10 10 0 0 0 -283.5 4300.2L77.3 4300.2" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M77.3 4300.2L67.3 4304.6L67.3 4295.8Z" fill="#171513"/>
+<path d="M-50 -60H1090.3A10 10 0 0 1 1100.3 -50V850A10 10 0 0 1 1090.3 860H-50A10 10 0 0 1 -60 850V-50A10 10 0 0 1 -50 -60Z" fill="#ffffff"/>
+<path d="M-50 -60H1090.3A10 10 0 0 1 1100.3 -50V850A10 10 0 0 1 1090.3 860H-50A10 10 0 0 1 -60 850V-50A10 10 0 0 1 -50 -60Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="-1385.5" y="-265.8" font-size="30" font-weight="700" fill="#171513">Lending</text>
+<text x="-1245.1" y="-263.4" font-size="19.8" font-weight="400" fill="#5f5a54">Who has which book</text>
+<path d="M-984 138.3L-984 30.6A10 10 0 0 1 -974 20.6L630 20.6A10 10 0 0 1 640 30.6L640 87.1" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M640 87.1L635.6 77.1L644.4 77.1Z" fill="#171513"/>
+<path d="M205.2 381.2L333.1 381.2" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M333.1 381.2L323.1 385.6L323.1 376.8Z" fill="#171513"/>
+<clipPath id="clip2"><path d="M-60 -60H1100.3A0 0 0 0 1 1100.3 -60V860A0 0 0 0 1 1100.3 860H-60A0 0 0 0 1 -60 860V-60A0 0 0 0 1 -60 -60Z"/></clipPath><g clip-path="url(#clip2)">
+<path d="M-664.3 381.2L-303.5 381.2A10 10 0 0 1 -293.5 391.2L-293.5 4290.2A10 10 0 0 0 -283.5 4300.2L77.3 4300.2" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M77.3 4300.2L67.3 4304.6L67.3 4295.8Z" fill="#171513"/>
+</g>
+<path d="M245 373.2H293.4A4 4 0 0 1 297.4 377.2V385.3A4 4 0 0 1 293.4 389.3H245A4 4 0 0 1 241 385.3V377.2A4 4 0 0 1 245 373.2Z" fill="#ffffff"/>
+<text x="269.2" y="381.2" font-size="14" font-weight="500" fill="#171513" text-anchor="middle">late by</text>
+<path d="M-50 138.3H195.2A10 10 0 0 1 205.2 148.3V614.2A10 10 0 0 1 195.2 624.2H-50A10 10 0 0 1 -60 614.2V148.3A10 10 0 0 1 -50 138.3Z" fill="#ffe08a"/>
+<path d="M-50 138.3H195.2A10 10 0 0 1 205.2 148.3V614.2A10 10 0 0 1 195.2 624.2H-50A10 10 0 0 1 -60 614.2V148.3A10 10 0 0 1 -50 138.3Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="-416.3" y="165.1" font-size="18.8" font-weight="700" fill="#171513">Fines</text>
+<text x="-114.5" y="405.5" font-size="14.1" font-weight="400" fill="#171513" text-anchor="middle">Empty so far. Draw in here, or drag a shape in.</text>
+<path d="M343.1 87.1H936.9A10 10 0 0 1 946.9 97.1V690.9A10 10 0 0 1 936.9 700.9H343.1A10 10 0 0 1 333.1 690.9V97.1A10 10 0 0 1 343.1 87.1Z" fill="#ffffff"/>
+<path d="M343.1 87.1H936.9A10 10 0 0 1 946.9 97.1V690.9A10 10 0 0 1 936.9 700.9H343.1A10 10 0 0 1 333.1 690.9V97.1A10 10 0 0 1 343.1 87.1Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="350.3" y="112.9" font-size="25.8" font-weight="700" fill="#171513">DueDate</text>
+<path d="M367.6 240.6H912.4A10 10 0 0 1 922.4 250.6V298.1A10 10 0 0 1 912.4 308.1H367.6A10 10 0 0 1 357.6 298.1V250.6A10 10 0 0 1 367.6 240.6Z" fill="#f0ede8"/>
+<path d="M367.6 240.6H912.4A10 10 0 0 1 922.4 250.6V298.1A10 10 0 0 1 912.4 308.1H367.6A10 10 0 0 1 357.6 298.1V250.6A10 10 0 0 1 367.6 240.6Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="371.8" y="274.3" mono font-size="25.4" font-weight="600" fill="#171513">days</text>
+<text x="908.2" y="274.3" mono font-size="22.9" font-weight="400" fill="#5f5a54" text-anchor="end">number</text>
+<path d="M367.6 326.5H912.4A10 10 0 0 1 922.4 336.5V384A10 10 0 0 1 912.4 394H367.6A10 10 0 0 1 357.6 384V336.5A10 10 0 0 1 367.6 326.5Z" fill="#f0ede8"/>
+<path d="M367.6 326.5H912.4A10 10 0 0 1 922.4 336.5V384A10 10 0 0 1 912.4 394H367.6A10 10 0 0 1 357.6 384V336.5A10 10 0 0 1 367.6 326.5Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="371.8" y="360.2" mono font-size="25.4" font-weight="600" fill="#171513">extend()</text>
+<text x="908.2" y="360.2" mono font-size="22.9" font-weight="400" fill="#5f5a54" text-anchor="end">Date</text>
+</svg>

@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800">
+<rect x="0" y="0" width="1280" height="800" fill="#e7e4df"/>
+<path d="M372.9 160.4L432.9 160.4" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M432.9 160.4L424.9 163.9L424.9 156.9Z" fill="#171513"/>
+<path d="M372.9 417.6L432.9 417.6" fill="none" stroke="#c8371e" stroke-width="2" stroke-dasharray="5.6 4" opacity="0.6"/>
+<path d="M432.9 417.6L424.9 421.1L424.9 414.1Z" fill="#c8371e" opacity="0.6"/>
+<path d="M561.4 167.1L729.1 167.1" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M729.1 167.1L721.2 170.6L721.2 163.6Z" fill="#171513"/>
+<path d="M561.4 159.3L616 159.3" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M616 159.3L608.1 162.7L608.1 155.8Z" fill="#171513"/>
+<path d="M561.4 415.4L580.8 415.4A7.9 7.9 0 0 0 588.7 407.5L588.7 182.9A7.9 7.9 0 0 1 596.6 175L616 175" fill="none" stroke="#c8371e" stroke-width="2" stroke-dasharray="5.6 4" opacity="0.6"/>
+<path d="M616 175L608.1 178.5L608.1 171.5Z" fill="#c8371e" opacity="0.6"/>
+<path d="M808.9 384L875.7 384" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M875.7 384L867.8 387.5L867.8 380.5Z" fill="#171513"/>
+<text x="402.9" y="149.8" font-size="9.6" font-weight="500" fill="#171513" text-anchor="middle">searches</text>
+<path d="M389.2 412H416.5A4 4 0 0 1 420.5 416V419.1A4 4 0 0 1 416.5 423.1H389.2A4 4 0 0 1 385.2 419.1V416A4 4 0 0 1 389.2 412Z" fill="#e7e4df"/>
+<text x="402.9" y="417.6" font-size="9.6" font-weight="500" fill="#c8371e" text-anchor="middle">scans</text>
+<path d="M628 161.6H662.5A4 4 0 0 1 666.5 165.6V168.7A4 4 0 0 1 662.5 172.7H628A4 4 0 0 1 624 168.7V165.6A4 4 0 0 1 628 161.6Z" fill="#e7e4df"/>
+<text x="645.3" y="167.1" font-size="9.6" font-weight="500" fill="#171513" text-anchor="middle">queries</text>
+<text x="588.7" y="148.6" font-size="9.6" font-weight="500" fill="#171513" text-anchor="middle">reserves</text>
+<path d="M576.1 289.6H601.4A4 4 0 0 1 605.4 293.6V296.7A4 4 0 0 1 601.4 300.7H576.1A4 4 0 0 1 572.1 296.7V293.6A4 4 0 0 1 576.1 289.6Z" fill="#e7e4df"/>
+<text x="588.7" y="295.2" font-size="9.6" font-weight="500" fill="#c8371e" text-anchor="middle">lends</text>
+<path d="M828.4 378.4H856.2A4 4 0 0 1 860.2 382.4V385.5A4 4 0 0 1 856.2 389.5H828.4A4 4 0 0 1 824.4 385.5V382.4A4 4 0 0 1 828.4 378.4Z" fill="#e7e4df"/>
+<text x="842.3" y="384" font-size="9.6" font-weight="500" fill="#171513" text-anchor="middle">sends</text>
+<text x="322.8" y="185.1" font-size="8.9" font-weight="700" fill="#171513">Reader</text>
+<icon d="M19 21v-2a4 " transform="translate(315.9 130.3) scale(1.9)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<text x="318.8" y="442.3" font-size="8.9" font-weight="700" fill="#171513">Librarian</text>
+<icon d="M16 21v-2a4 " transform="translate(315.9 387.4) scale(1.9)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<path d="M436.7 111.9H557.6A3.9 3.9 0 0 1 561.4 115.7V200.9A3.9 3.9 0 0 1 557.6 204.7H436.7A3.9 3.9 0 0 1 432.9 200.9V115.7A3.9 3.9 0 0 1 436.7 111.9Z" fill="#ffffff"/>
+<path d="M436.7 111.9H557.6A3.9 3.9 0 0 1 561.4 115.7V200.9A3.9 3.9 0 0 1 557.6 204.7H436.7A3.9 3.9 0 0 1 432.9 200.9V115.7A3.9 3.9 0 0 1 436.7 111.9Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="441.9" y="153.6" font-size="12.2" font-weight="700" fill="#171513">Catalogue site</text>
+<icon d="M4 4h16a2 2 " transform="translate(441.9 122.1) scale(0.9)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<text x="441.9" y="167.7" font-size="7.8" font-weight="400" fill="#5f5a54">Now also on phones</text>
+<path d="M436.7 369H557.6A3.9 3.9 0 0 1 561.4 372.9V458A3.9 3.9 0 0 1 557.6 461.9H436.7A3.9 3.9 0 0 1 432.9 458V372.9A3.9 3.9 0 0 1 436.7 369Z" fill="#ffffff" opacity="0.4"/>
+<path d="M436.7 369H557.6A3.9 3.9 0 0 1 561.4 372.9V458A3.9 3.9 0 0 1 557.6 461.9H436.7A3.9 3.9 0 0 1 432.9 458V372.9A3.9 3.9 0 0 1 436.7 369Z" fill="none" stroke="#a39d94" stroke-width="1.3" opacity="0.4"/>
+<text x="441.9" y="410.8" font-size="12.2" font-weight="700" fill="#171513" opacity="0.4">Desk app</text>
+<icon d="M4 3h16a2 2 " transform="translate(441.9 379.2) scale(0.9)" fill="none" stroke="#171513" stroke-width="1.8" opacity="0.4"/>
+<text x="441.9" y="424.8" font-size="7.8" font-weight="400" fill="#5f5a54" opacity="0.4">Lend and take back</text>
+<path d="M604.2 97.6H825.8A7.1 7.1 0 0 1 832.9 104.6V504.8A7.1 7.1 0 0 1 825.8 511.9H604.2A7.1 7.1 0 0 1 597.1 504.8V104.6A7.1 7.1 0 0 1 604.2 97.6Z" fill="none" stroke="#5f5a54" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="603.7" y="107.5" font-size="13" font-weight="700" fill="#171513">Library network</text>
+<clipPath id="clip1"><path d="M597.1 97.6H832.9A0 0 0 0 1 832.9 97.6V511.9A0 0 0 0 1 832.9 511.9H597.1A0 0 0 0 1 597.1 511.9V97.6A0 0 0 0 1 597.1 97.6Z"/></clipPath><g clip-path="url(#clip1)">
+<path d="M561.4 167.1L729.1 167.1" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M729.1 167.1L721.2 170.6L721.2 163.6Z" fill="#171513"/>
+</g>
+<clipPath id="clip2"><path d="M597.1 97.6H832.9A0 0 0 0 1 832.9 97.6V511.9A0 0 0 0 1 832.9 511.9H597.1A0 0 0 0 1 597.1 511.9V97.6A0 0 0 0 1 597.1 97.6Z"/></clipPath><g clip-path="url(#clip2)">
+<path d="M561.4 159.3L616 159.3" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M616 159.3L608.1 162.7L608.1 155.8Z" fill="#171513"/>
+</g>
+<clipPath id="clip3"><path d="M597.1 97.6H832.9A0 0 0 0 1 832.9 97.6V511.9A0 0 0 0 1 832.9 511.9H597.1A0 0 0 0 1 597.1 511.9V97.6A0 0 0 0 1 597.1 97.6Z"/></clipPath><g clip-path="url(#clip3)">
+<path d="M561.4 415.4L580.8 415.4A7.9 7.9 0 0 0 588.7 407.5L588.7 182.9A7.9 7.9 0 0 1 596.6 175L616 175" fill="none" stroke="#c8371e" stroke-width="2" stroke-dasharray="5.6 4" opacity="0.6"/>
+<path d="M616 175L608.1 178.5L608.1 171.5Z" fill="#c8371e" opacity="0.6"/>
+</g>
+<path d="M659.5 201.3L659.5 262.6" fill="none" stroke="#171513" stroke-width="0.4"/>
+<path d="M659.5 262.6L658.3 259.9L660.6 259.9Z" fill="#171513"/>
+<path d="M729.1 168.4L718.7 168.4A2.6 2.6 0 0 0 716.1 171L716.1 294.1A2.6 2.6 0 0 1 713.4 296.8L705.6 296.8" fill="none" stroke="#171513" stroke-width="0.4" stroke-dasharray="1.8 1.3"/>
+<path d="M705.6 296.8L708.2 295.6L708.2 297.9Z" fill="#171513"/>
+<path d="M705.6 168.4L716 168.4A2.6 2.6 0 0 1 718.6 171L718.6 381.4A2.6 2.6 0 0 0 721.3 384L734.2 384" fill="none" stroke="#2257c4" stroke-width="0.7"/>
+<path d="M734.2 384L731.6 385.1L731.6 382.8Z" fill="#2257c4"/>
+<clipPath id="clip4"><path d="M597.1 97.6H832.9A0 0 0 0 1 832.9 97.6V511.9A0 0 0 0 1 832.9 511.9H597.1A0 0 0 0 1 597.1 511.9V97.6A0 0 0 0 1 597.1 97.6Z"/></clipPath><g clip-path="url(#clip4)">
+<path d="M808.9 384L875.7 384" fill="none" stroke="#171513" stroke-width="1.3"/>
+<path d="M875.7 384L867.8 387.5L867.8 380.5Z" fill="#171513"/>
+</g>
+<path d="M729.1 165.8L705.6 165.8" fill="none" stroke="#171513" stroke-width="0.4"/>
+<path d="M705.6 165.8L708.2 164.7L708.2 167Z" fill="#171513"/>
+<path d="M662.1 201.3L662.1 262.6" fill="none" stroke="#171513" stroke-width="0.4"/>
+<path d="M662.1 262.6L660.9 259.9L663.2 259.9Z" fill="#171513"/>
+<path d="M771.6 201.3L771.6 231.9" fill="none" stroke="#2f7a1f" stroke-width="0.7"/>
+<path d="M771.6 231.9L770.4 229.3L772.7 229.3Z" fill="#2f7a1f"/>
+<path d="M618.7 132.9H702.9A2.7 2.7 0 0 1 705.6 135.6V198.6A2.7 2.7 0 0 1 702.9 201.3H618.7A2.7 2.7 0 0 1 616 198.6V135.6A2.7 2.7 0 0 1 618.7 132.9Z" fill="#ffffff"/>
+<path d="M618.7 132.9H702.9A2.7 2.7 0 0 1 705.6 135.6V198.6A2.7 2.7 0 0 1 702.9 201.3H618.7A2.7 2.7 0 0 1 616 198.6V135.6A2.7 2.7 0 0 1 618.7 132.9Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="622.3" y="163.7" font-size="8.5" font-weight="700" fill="#171513">Lending</text>
+<icon d="M4 2h16a2 2 " transform="translate(622.3 140.4) scale(0.7)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<text x="622.3" y="173.5" font-size="5.4" font-weight="400" fill="#5f5a54">Who has which book</text>
+<text x="622.3" y="192.4" font-size="5.4" font-weight="400" fill="#5f5a54">1 component inside</text>
+<path d="M731.7 132.9H811.5A2.5 2.5 0 0 1 814 135.5V198.7A2.5 2.5 0 0 1 811.5 201.3H731.7A2.5 2.5 0 0 1 729.1 198.7V135.5A2.5 2.5 0 0 1 731.7 132.9Z" fill="#ffffff"/>
+<path d="M731.7 132.9H811.5A2.5 2.5 0 0 1 814 135.5V198.7A2.5 2.5 0 0 1 811.5 201.3H731.7A2.5 2.5 0 0 1 729.1 198.7V135.5A2.5 2.5 0 0 1 731.7 132.9Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="735.1" y="163.7" font-size="8.1" font-weight="700" fill="#171513">Search</text>
+<icon d="M0 0m21 21-4" transform="translate(735.1 140.4) scale(0.7)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<text x="735.1" y="192.4" font-size="5.2" font-weight="400" fill="#5f5a54">1 component inside</text>
+<path d="M616 268.7A44.8 6.2 0 0 1 705.6 268.7L705.6 324.8L705.6 324.8A44.8 6.2 0 0 1 616 324.8Z" fill="#12444d"/>
+<path d="M616 268.7A44.8 6.2 0 0 1 705.6 268.7L705.6 324.8L705.6 324.8A44.8 6.2 0 0 1 616 324.8Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<path d="M705.6 268.7A44.8 6.2 0 0 1 616 268.7" fill="none" stroke="#b5d3d8" stroke-width="1.3"/>
+<text x="622.3" y="293.3" font-size="8.5" font-weight="700" fill="#ffffff">Books database</text>
+<icon d="M3 5a9 3 0 1" transform="translate(682.9 279) scale(0.7)" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+<text x="622.3" y="303.1" font-size="5.4" font-weight="400" fill="#b5d3d8">Titles, copies, loans</text>
+<text x="622.3" y="322" font-size="5.4" font-weight="400" fill="#b5d3d8">2 tables inside</text>
+<path d="M739.3 356.9L814 356.9L803.8 411.1L729.1 411.1Z" fill="#f7d9a0"/>
+<path d="M739.3 356.9L814 356.9L803.8 411.1L729.1 411.1Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="750.2" y="387.2" font-size="8.1" font-weight="700" fill="#171513">Reminders</text>
+<icon d="M11 5h10M11 " transform="translate(765.1 367.7) scale(0.5)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<path d="M726.8 238.1A44.8 6.1 0 0 1 816.4 238.1L816.4 293.9L816.4 293.9A44.8 6.1 0 0 1 726.8 293.9Z" fill="#12444d"/>
+<path d="M726.8 238.1A44.8 6.1 0 0 1 816.4 238.1L816.4 293.9L816.4 293.9A44.8 6.1 0 0 1 726.8 293.9Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<path d="M816.4 238.1A44.8 6.1 0 0 1 726.8 238.1" fill="none" stroke="#b5d3d8" stroke-width="1.3"/>
+<text x="733.1" y="262.6" font-size="8.5" font-weight="700" fill="#ffffff">Archive</text>
+<icon d="M3 5a9 3 0 1" transform="translate(793.8 248.3) scale(0.7)" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+<path d="M878.7 361.9H972.7A3 3 0 0 1 975.7 364.9V437.4A3 3 0 0 1 972.7 440.4H878.7A3 3 0 0 1 875.7 437.4V364.9A3 3 0 0 1 878.7 361.9Z" fill="#d3cec6"/>
+<path d="M878.7 361.9H972.7A3 3 0 0 1 975.7 364.9V437.4A3 3 0 0 1 972.7 440.4H878.7A3 3 0 0 1 875.7 437.4V364.9A3 3 0 0 1 878.7 361.9Z" fill="none" stroke="#a39d94" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="882.7" y="397.2" font-size="9.5" font-weight="700" fill="#171513">Mail provider</text>
+<icon d="M0 0m22 7-8." transform="translate(882.7 370.5) scale(0.8)" fill="none" stroke="#171513" stroke-width="1.8"/>
+<text x="597.1" y="524.1" font-size="10" font-weight="500" fill="#171513">Everything in the box runs in the cellar</text>
+<path d="M438.3 107.9H556A9.4 9.4 0 0 1 565.4 117.3V199.3A9.4 9.4 0 0 1 556 208.7H438.3A9.4 9.4 0 0 1 428.9 199.3V117.3A9.4 9.4 0 0 1 438.3 107.9Z" fill="none" stroke="#2257c4" stroke-width="2.5" stroke-dasharray="8 5"/>
+<path d="M571.4 111.9A10 10 0 0 1 551.4 111.9A10 10 0 0 1 571.4 111.9" fill="#2257c4"/>
+<text x="561.4" y="112.9" font-size="15" font-weight="700" fill="#e7e4df" text-anchor="middle">~</text>
+<path d="M438.3 365H556A9.4 9.4 0 0 1 565.4 374.4V456.4A9.4 9.4 0 0 1 556 465.9H438.3A9.4 9.4 0 0 1 428.9 456.4V374.4A9.4 9.4 0 0 1 438.3 365Z" fill="none" stroke="#c8371e" stroke-width="2.5" stroke-dasharray="8 5"/>
+<path d="M571.4 369A10 10 0 0 1 551.4 369A10 10 0 0 1 571.4 369" fill="#c8371e"/>
+<text x="561.4" y="370" font-size="15" font-weight="700" fill="#e7e4df" text-anchor="middle">×</text>
+<path d="M730.3 227.9H812.9A7.5 7.5 0 0 1 820.4 235.4V296.5A7.5 7.5 0 0 1 812.9 304H730.3A7.5 7.5 0 0 1 722.8 296.5V235.4A7.5 7.5 0 0 1 730.3 227.9Z" fill="none" stroke="#2f7a1f" stroke-width="2.5" stroke-dasharray="8 5"/>
+<path d="M826.4 231.9A10 10 0 0 1 806.4 231.9A10 10 0 0 1 826.4 231.9" fill="#2f7a1f"/>
+<text x="816.4" y="232.9" font-size="15" font-weight="700" fill="#e7e4df" text-anchor="middle">+</text>
+</svg>

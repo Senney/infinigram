@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800">
+<rect x="0" y="0" width="1280" height="800" fill="#e7e4df"/>
+<path d="M-73.7 1247.7L112.3 1247.7A10 10 0 0 0 122.3 1237.7L122.3 -502.1A10 10 0 0 1 132.3 -512.1L318.3 -512.1" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M318.3 -512.1L308.3 -507.7L308.3 -516.5Z" fill="#171513"/>
+<path d="M102 386.9H142.5A4 4 0 0 1 146.5 390.9V399.1A4 4 0 0 1 142.5 403.1H102A4 4 0 0 1 98 399.1V390.9A4 4 0 0 1 102 386.9Z" fill="#e7e4df"/>
+<text x="122.3" y="395" font-size="14" font-weight="500" fill="#171513" text-anchor="middle">lends</text>
+<path d="M192.8 -60H1330A10 10 0 0 1 1340 -50V850A10 10 0 0 1 1330 860H192.8A10 10 0 0 1 182.8 850V-50A10 10 0 0 1 192.8 -60Z" fill="none" stroke="#5f5a54" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="230.2" y="-964.5" font-size="30" font-weight="700" fill="#171513">Library network</text>
+<clipPath id="clip1"><path d="M182.8 -60H1340A0 0 0 0 1 1340 -60V860A0 0 0 0 1 1340 860H182.8A0 0 0 0 1 182.8 860V-60A0 0 0 0 1 182.8 -60Z"/></clipPath><g clip-path="url(#clip1)">
+<path d="M-73.7 1247.7L112.3 1247.7A10 10 0 0 0 122.3 1237.7L122.3 -502.1A10 10 0 0 1 132.3 -512.1L318.3 -512.1" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M318.3 -512.1L308.3 -507.7L308.3 -516.5Z" fill="#171513"/>
+</g>
+<path d="M640 -290.6L640 149.7" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M640 149.7L635.6 139.7L644.4 139.7Z" fill="#171513"/>
+<path d="M1131 -536.1L1047.1 -536.1A10 10 0 0 0 1037.1 -526.1L1037.1 385.2A10 10 0 0 1 1027.1 395.2L961.7 395.2" fill="none" stroke="#171513" stroke-width="1.6" stroke-dasharray="7 5"/>
+<path d="M961.7 395.2L971.7 390.8L971.7 399.6Z" fill="#171513"/>
+<path d="M961.7 -536.1L1045.7 -536.1A10 10 0 0 1 1055.7 -526.1L1055.7 1011.7A10 10 0 0 0 1065.7 1021.7L1131 1021.7" fill="none" stroke="#0f6b76" stroke-width="1.6"/>
+<path d="M1131 1021.7L1121 1026.1L1121 1017.3Z" fill="#0f6b76"/>
+<path d="M517.8 -591.8L601 -591.8A10 10 0 0 1 611 -581.8L611 384.2A10 10 0 0 0 621 394.2L704.3 394.2" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M704.3 394.2L694.3 398.6L694.3 389.8Z" fill="#171513"/>
+<path d="M1033 195.8H1041.1A4 4 0 0 1 1045.1 199.8V255.4A4 4 0 0 1 1041.1 259.4H1033A4 4 0 0 1 1029 255.4V199.8A4 4 0 0 1 1033 195.8Z" fill="#e7e4df"/>
+<g transform="rotate(-90 1037.1 227.6)">
+<text x="1037.1" y="227.6" font-size="14" font-weight="500" fill="#171513" text-anchor="middle">indexes</text>
+</g>
+<path d="M1037.4 485H1074A4 4 0 0 1 1078 489V497.1A4 4 0 0 1 1074 501.1H1037.4A4 4 0 0 1 1033.4 497.1V489A4 4 0 0 1 1037.4 485Z" fill="#e7e4df"/>
+<text x="1055.7" y="493.1" font-size="14" font-weight="500" fill="#0f6b76" text-anchor="middle">adds</text>
+<path d="M607 73.7H615.1A4 4 0 0 1 619.1 77.7V129.5A4 4 0 0 1 615.1 133.5H607A4 4 0 0 1 603 129.5V77.7A4 4 0 0 1 607 73.7Z" fill="#e7e4df"/>
+<g transform="rotate(-90 611 103.6)">
+<text x="611" y="103.6" font-size="14" font-weight="500" fill="#171513" text-anchor="middle">checks</text>
+</g>
+<path d="M328.3 149.7H951.7A10 10 0 0 1 961.7 159.7V630.7A10 10 0 0 1 951.7 640.7H328.3A10 10 0 0 1 318.3 630.7V159.7A10 10 0 0 1 328.3 149.7Z" fill="#12444d"/>
+<path d="M328.3 149.7H951.7A10 10 0 0 1 961.7 159.7V630.7A10 10 0 0 1 951.7 640.7H328.3A10 10 0 0 1 318.3 630.7V159.7A10 10 0 0 1 328.3 149.7Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="336.3" y="176.7" font-size="18.9" font-weight="700" fill="#ffffff">Books database</text>
+<text x="499.2" y="178.2" font-size="12.5" font-weight="400" fill="#b5d3d8">Titles, copies, loans</text>
+<path d="M712.6 416.6L647.1 416.6A7.2 7.2 0 0 1 640 409.4L640 386.7A7.2 7.2 0 0 0 632.9 379.5L567.4 379.5" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<path d="M571.7 375.2L571.7 383.8" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<path d="M574.6 375.2L574.6 383.8" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<path d="M712.6 420.9L704.7 416.6L712.6 412.3" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="#12444d"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<clipPath id="clip2"><path d="M318.3 149.7H961.7A0 0 0 0 1 961.7 149.7V640.7A0 0 0 0 1 961.7 640.7H318.3A0 0 0 0 1 318.3 640.7V149.7A0 0 0 0 1 318.3 149.7Z"/></clipPath><g clip-path="url(#clip2)">
+<path d="M517.8 -591.8L601 -591.8A10 10 0 0 1 611 -581.8L611 384.2A10 10 0 0 0 621 394.2L704.3 394.2" fill="none" stroke="#ffffff" stroke-width="1.6"/>
+<path d="M704.3 394.2L694.3 398.6L694.3 389.8Z" fill="#ffffff"/>
+</g>
+<path d="M375.9 310.5H569.5A6.2 6.2 0 0 1 575.7 316.7V471.6A6.2 6.2 0 0 1 569.5 477.8H375.9A6.2 6.2 0 0 1 369.8 471.6V316.7A6.2 6.2 0 0 1 375.9 310.5Z" fill="#ffffff"/>
+<path d="M375.9 310.5H569.5A6.2 6.2 0 0 1 575.7 316.7V471.6A6.2 6.2 0 0 1 569.5 477.8H375.9A6.2 6.2 0 0 1 369.8 471.6V316.7A6.2 6.2 0 0 1 375.9 310.5Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="375.5" y="319.2" font-size="10" font-weight="700" fill="#171513">books</text>
+<clipPath id="clip3"><path d="M369.8 310.5H575.7A0 0 0 0 1 575.7 310.5V477.8A0 0 0 0 1 575.7 477.8H369.8A0 0 0 0 1 369.8 477.8V310.5A0 0 0 0 1 369.8 310.5Z"/></clipPath><g clip-path="url(#clip3)">
+<path d="M712.6 416.6L647.1 416.6A7.2 7.2 0 0 1 640 409.4L640 386.7A7.2 7.2 0 0 0 632.9 379.5L567.4 379.5" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M571.7 375.2L571.7 383.8" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M574.6 375.2L574.6 383.8" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M712.6 420.9L704.7 416.6L712.6 412.3" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="#ffffff"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="none" stroke="#171513" stroke-width="1.1"/>
+</g>
+<path d="M383.7 364.1H561.7A5.7 5.7 0 0 1 567.4 369.8V389.3A5.7 5.7 0 0 1 561.7 395H383.7A5.7 5.7 0 0 1 378 389.3V369.8A5.7 5.7 0 0 1 383.7 364.1Z" fill="#f0ede8"/>
+<path d="M383.7 364.1H561.7A5.7 5.7 0 0 1 567.4 369.8V389.3A5.7 5.7 0 0 1 561.7 395H383.7A5.7 5.7 0 0 1 378 389.3V369.8A5.7 5.7 0 0 1 383.7 364.1Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="382.7" y="379.5" mono font-size="8.5" font-weight="600" fill="#171513">id</text>
+<text x="562.7" y="379.5" mono font-size="7.7" font-weight="400" fill="#5f5a54" text-anchor="end">bigint, PK</text>
+<path d="M383.7 401.1H561.7A5.7 5.7 0 0 1 567.4 406.8V426.3A5.7 5.7 0 0 1 561.7 432H383.7A5.7 5.7 0 0 1 378 426.3V406.8A5.7 5.7 0 0 1 383.7 401.1Z" fill="#f0ede8"/>
+<path d="M383.7 401.1H561.7A5.7 5.7 0 0 1 567.4 406.8V426.3A5.7 5.7 0 0 1 561.7 432H383.7A5.7 5.7 0 0 1 378 426.3V406.8A5.7 5.7 0 0 1 383.7 401.1Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="382.7" y="416.6" mono font-size="8.5" font-weight="600" fill="#171513">title</text>
+<text x="562.7" y="416.6" mono font-size="7.7" font-weight="400" fill="#5f5a54" text-anchor="end">text</text>
+<path d="M710.5 310.5H904.1A6.2 6.2 0 0 1 910.2 316.7V471.6A6.2 6.2 0 0 1 904.1 477.8H710.5A6.2 6.2 0 0 1 704.3 471.6V316.7A6.2 6.2 0 0 1 710.5 310.5Z" fill="#ffffff"/>
+<path d="M710.5 310.5H904.1A6.2 6.2 0 0 1 910.2 316.7V471.6A6.2 6.2 0 0 1 904.1 477.8H710.5A6.2 6.2 0 0 1 704.3 471.6V316.7A6.2 6.2 0 0 1 710.5 310.5Z" fill="none" stroke="#a39d94" stroke-width="1.3"/>
+<text x="710.1" y="319.2" font-size="10" font-weight="700" fill="#171513">loans</text>
+<clipPath id="clip4"><path d="M704.3 310.5H910.2A0 0 0 0 1 910.2 310.5V477.8A0 0 0 0 1 910.2 477.8H704.3A0 0 0 0 1 704.3 477.8V310.5A0 0 0 0 1 704.3 310.5Z"/></clipPath><g clip-path="url(#clip4)">
+<path d="M712.6 416.6L647.1 416.6A7.2 7.2 0 0 1 640 409.4L640 386.7A7.2 7.2 0 0 0 632.9 379.5L567.4 379.5" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M571.7 375.2L571.7 383.8" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M574.6 375.2L574.6 383.8" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M712.6 420.9L704.7 416.6L712.6 412.3" fill="none" stroke="#171513" stroke-width="1.1"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="#ffffff"/>
+<path d="M704.6 416.6A2.7 2.7 0 0 1 699.1 416.6A2.7 2.7 0 0 1 704.6 416.6Z" fill="none" stroke="#171513" stroke-width="1.1"/>
+</g>
+<path d="M718.3 364.1H896.3A5.7 5.7 0 0 1 902 369.8V389.3A5.7 5.7 0 0 1 896.3 395H718.3A5.7 5.7 0 0 1 712.6 389.3V369.8A5.7 5.7 0 0 1 718.3 364.1Z" fill="#f0ede8"/>
+<path d="M718.3 364.1H896.3A5.7 5.7 0 0 1 902 369.8V389.3A5.7 5.7 0 0 1 896.3 395H718.3A5.7 5.7 0 0 1 712.6 389.3V369.8A5.7 5.7 0 0 1 718.3 364.1Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="717.3" y="379.5" mono font-size="8.5" font-weight="600" fill="#171513">id</text>
+<text x="897.3" y="379.5" mono font-size="7.7" font-weight="400" fill="#5f5a54" text-anchor="end">bigint, PK</text>
+<path d="M718.3 401.1H896.3A5.7 5.7 0 0 1 902 406.8V426.3A5.7 5.7 0 0 1 896.3 432H718.3A5.7 5.7 0 0 1 712.6 426.3V406.8A5.7 5.7 0 0 1 718.3 401.1Z" fill="#f0ede8"/>
+<path d="M718.3 401.1H896.3A5.7 5.7 0 0 1 902 406.8V426.3A5.7 5.7 0 0 1 896.3 432H718.3A5.7 5.7 0 0 1 712.6 426.3V406.8A5.7 5.7 0 0 1 718.3 401.1Z" fill="none" stroke="#a39d94" stroke-width="0.5"/>
+<text x="717.3" y="416.6" mono font-size="8.5" font-weight="600" fill="#171513">book_id</text>
+<text x="897.3" y="416.6" mono font-size="7.7" font-weight="400" fill="#5f5a54" text-anchor="end">bigint, FK</text>
+</svg>
