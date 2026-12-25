@@ -66,6 +66,10 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `npm run dist:win` | Windows installer. Needs [NSIS](https://nsis.sourceforge.io) |
 | `npm run dist:mac`, `npm run dist:linux` | Mac and Linux packages. The Mac one has to be made on a Mac |
 
+## Pull requests
+
+A pull request that changes how something looks must include one or more screenshots in its description that show the change working. Put the pictures in `docs/screenshots/` and link them from the description.
+
 ## Publish a new version
 
 Push to `main`. GitHub Actions tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page. The last number of the version goes up by one each time, so 0.4.1 follows 0.4.0.
