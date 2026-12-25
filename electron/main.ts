@@ -14,6 +14,8 @@ import path from 'node:path';
 import type { AiSetup, Answer, Ask, Command, Opened, Recent } from '../src/desktop';
 import { startLink, stopLink } from './link';
 import { placePage } from './place';
+import { REPO } from './release';
+import * as update from './update';
 
 const TYPES = [{ name: 'Infinigram diagram', extensions: ['izd', 'json'] }];
 let win: BrowserWindow | null = null;
@@ -171,6 +173,7 @@ ipcMain.handle('save', async (_, text: string, name: string, as: boolean) => {
     return path.basename(to);
   } finally {
     closing = false;
+    if (win) update.stay(); // the save was called off, so the window is still here
   }
 });
 ipcMain.handle('export', async (_, bytes: Uint8Array, name: string) => {
@@ -249,6 +252,17 @@ ipcMain.handle('add-to-claude', async (_, how: 'open' | 'show') => {
 });
 app.on('will-quit', stopLink);
 
+// ---------- updates ----------
+ipcMain.handle('update', () => update.current());
+ipcMain.handle('update-check', async () => {
+  await update.check();
+  return update.current();
+});
+ipcMain.on('update-auto', (_, on) => update.setAuto(!!on));
+ipcMain.on('update-restart', update.restart);
+ipcMain.on('update-page', () => void shell.openExternal(`${REPO}/releases/latest`));
+app.on('will-quit', update.install);
+
 // ---------- window and menus ----------
 /** For tests: draws off screen, so nothing appears, takes focus or waits for an answer. */
 const hidden = app.commandLine.hasSwitch('hidden');
@@ -287,7 +301,13 @@ function create() {
   win.webContents.session.setPermissionRequestHandler((_, permission, done) =>
     done(permission === 'clipboard-sanitized-write'),
   );
-  win.on('closed', () => (win = null));
+  win.on('closed', () => {
+    win = null;
+    if (update.isRestarting()) app.quit(); // a Mac app would stay open without a window
+  });
+  win.on('query-session-end', () => update.shutdown(true));
+  win.on('session-end', () => update.shutdown(true));
+  win.on('focus', () => update.shutdown(false)); // the shutdown was called off
   win.on('close', (e) => {
     if (!dirty || !win) return;
     if (hidden) return;
@@ -307,7 +327,7 @@ function create() {
     } else if (choice === 0) {
       closing = true;
       send('save')();
-    }
+    } else update.stay();
   });
 }
 const send = (c: Command) => () => win?.webContents.send('command', c);
@@ -360,7 +380,10 @@ function menus() {
         label: 'View',
         submenu: [item('Fit everything', '0', 'fit'), { role: 'togglefullscreen' }, { role: 'toggleDevTools' }],
       },
-      { label: 'Help', submenu: [item('Keyboard shortcuts', undefined, 'keys')] },
+      {
+        label: 'Help',
+        submenu: [item('Keyboard shortcuts', undefined, 'keys'), item('Check for updates', undefined, 'update')],
+      },
     ]),
   );
 }
@@ -389,11 +412,12 @@ else {
     if (p) openPath(path.resolve(cwd, p));
   });
   void app.whenReady().then(() => {
-    // The app stays offline. Turning spell-check off for the window is not enough: Electron still fetches a dictionary
+    // Nothing goes online except the check for updates. Turning spell-check off for the window is not enough: Electron still fetches a dictionary
     // from Google at launch unless the list of languages is empty too.
     browser.defaultSession.setSpellCheckerLanguages([]);
     menus();
     create();
+    void update.startUpdates((u) => win?.webContents.send('update', u));
     app.on('activate', () => {
       if (!win) create();
     });

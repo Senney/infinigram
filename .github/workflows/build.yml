@@ -41,6 +41,7 @@ jobs:
       - run: command -v xvfb-run || sudo apt-get install -y xvfb
       - run: xvfb-run -a npm run test:desktop
       - run: xvfb-run -a npm run test:mcp
+      - run: xvfb-run -a npm run test:update
       - name: Pick the version
         id: version
         env:
@@ -89,8 +90,11 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\Infinigram\Infinigram.exe"
           if (-not (Test-Path $app)) { throw 'The app was not installed' }
           "APP=$app" >> $env:GITHUB_ENV
+          "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
       - name: Test the installed app
         run: node test/desktop.mjs && node test/mcp.mjs
+      - name: Let the installed app update itself
+        run: node test/update.mjs
       - name: Remove it
         shell: pwsh
         run: |
@@ -133,8 +137,11 @@ jobs:
           lipo -archs "$app/Contents/MacOS/Infinigram"
           lipo "$app/Contents/MacOS/Infinigram" -verify_arch arm64 x86_64
           echo "APP=$app/Contents/MacOS/Infinigram" >> "$GITHUB_ENV"
+          echo "SETUP=$(ls "$PWD"/release/Infinigram-*.dmg)" >> "$GITHUB_ENV"
       - name: Test the installed app
         run: node test/desktop.mjs && node test/mcp.mjs
+      - name: Let the installed app update itself
+        run: node test/update.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: mac

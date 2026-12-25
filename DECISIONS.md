@@ -2,6 +2,23 @@
 
 Choices made while building the app, newest first. Each can be changed.
 
+## Automatic updates, 24 December 2026
+
+New releases on GitHub are found, downloaded in the background and installed when the app closes.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Installed when the app closes**, or straight away with "Restart now" | The next start is as fast as always, and work is never interrupted. After closing the app, Windows needs some seconds to install. Opening it again sooner opens the old version, and the update waits for the next time | In `electron/update.ts` |
+| **One small notice in the top bar**, only once the update is ready. It can be dismissed, and the update still installs | Failed checks and downloads stay silent unless asked for from the menu | In `src/update.ts` |
+| **The app now goes online for this one thing.** It asks GitHub for the newest release and downloads it. Nothing from a diagram is sent, but GitHub sees the internet address, as with any website. A switch in the menu turns it off | Updates cannot be found without asking | One line to make it off by default |
+| **Own code instead of electron-updater** | That library needs a paid Apple certificate on a Mac, and electron-builder's own Windows installer, which this project does not use | A certificate and a different installer |
+| **A download must match the checksum GitHub lists**, and come from this repository | Catches damaged files. It does not protect against someone who takes over the GitHub account; signing would | A signing key, or paid certificates |
+| **Nothing is installed while the computer shuts down** | Being cut off half-way could damage the app. The update waits for the next time | None needed |
+| **After three tries that did not work, the notice offers the download page instead** | It cannot get stuck in a loop | One number |
+| **The single-file Windows version, Linux, and copies run from source only point to the download page** | They were not installed, so there is nothing to replace | A larger job |
+
+On a Mac, the system could refuse to let an app without a paid certificate replace itself. The test on GitHub's Mac passes, but a personal Mac may be stricter. If so, the old version stays and the download page is offered.
+
 ## Interactive HTML export, 23 December 2026
 
 Exports a diagram as one read-only HTML file.
@@ -44,7 +61,7 @@ Adds MCP, for Claude Code and Claude Desktop.
 | **It works on the diagram that is open in the app**, not on files | No clashes between two copies, and you can watch | A larger job |
 | **On by default, with a switch** in Menu, then Connect Claude | Nothing is sent anywhere until you add the app to Claude yourself. After that, what Claude reads goes to Anthropic | One line |
 | **A private line on this computer, not a network port** | Web pages and other computers cannot reach it. The password file is readable by your account only | None needed |
-| **The app itself still never goes online** | Only Claude does | None needed |
+| **The app itself still never goes online** (since then it does look for updates) | Only Claude does | None needed |
 | **An extension file for Claude Desktop, one command for Claude Code** | Claude Desktop includes what the extension needs. Claude Code needs Node.js | None needed |
 
 **Not built:** opening or saving files from Claude, drawing by hand or adding pictures from Claude, accepting part of a suggestion, and an assistant inside the app.
@@ -58,7 +75,7 @@ Turns the prototype into an app that can be installed and used for real systems.
 | **Same look, zoom and file format, new code underneath** | The prototype's design worked. Its code was too tangled to build on, so it is now TypeScript in separate parts, with tests. Prototype files still open | None needed |
 | **Windows installer first** | The first users are on Windows | Linux and Mac use the same code. The Mac package must be made on a Mac |
 | **The installer is not signed** | Signing needs a paid certificate. Windows warns on first run | Buy a certificate, then a small change |
-| **Nothing goes online** | Architecture diagrams are sensitive. Spell-check is off, and its language list is empty, because Electron would otherwise download a dictionary from Google. The desktop test checks this | One line |
+| **Nothing goes online** (since then, only the check for updates does) | Architecture diagrams are sensitive. Spell-check is off, and its language list is empty, because Electron would otherwise download a dictionary from Google. The desktop test checks this | One line |
 | **The app never overwrites your file until you save.** Unsaved work is kept separately | A crash loses nothing, and a stray edit cannot damage a saved file | Easy to add automatic saving |
 | **Files end in `.izd`** | So double-clicking opens the app. Inside it is still plain JSON, good for Git | Easy |
 | **Tidy only works on the level you are looking at** | Rearranging levels you cannot see would be a nasty surprise. It is one undo step | Easy |
@@ -69,7 +86,7 @@ Turns the prototype into an app that can be installed and used for real systems.
 | **Arrows go around boxes** when a clear way exists | Before, they passed behind | In `routes.ts` |
 | **Still no AI or MCP code** (now built, see 0.3) | Left for a later version. Tidy and the edit commands are the parts it was waiting for | Design is in `ARCHITECTURE.md` |
 
-**Not built:** automatic updates, importing code into classes, PDF export, editing with other people, a hand-drawn style.
+**Not built:** automatic updates (now built), importing code into classes, PDF export, editing with other people, a hand-drawn style.
 
 **Tests stay out of the way:** they never open a window, take focus or show a message box. The desktop test starts the app with `--hidden`, which draws off screen.
 

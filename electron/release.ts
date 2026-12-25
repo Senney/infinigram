@@ -1,0 +1,36 @@
+// Reads what GitHub says about the newest release. No Electron code, so that it can be tested by itself.
+export const REPO = 'https://github.com/Senney/infinigram';
+export const FEED = 'https://api.github.com/repos/Senney/infinigram/releases/latest';
+
+export interface Release {
+  version: string;
+  /** The page people can download it from. */
+  page: string;
+  /** The file for this computer, if there is one. */
+  file?: { name: string; url: string; size: number; sha256: string };
+}
+
+const parse = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+export function newer(a: string, b: string) {
+  const x = parse(a),
+    y = parse(b);
+  if (!x || !y) return false;
+  const i = x.findIndex((n, i) => n !== y[i]);
+  return i >= 0 && x[i] > y[i];
+}
+
+/** Files are only accepted from `from`, and only with a checksum. */
+export function readRelease(data: unknown, platform: string, from = REPO + '/releases/download/'): Release {
+  const r = data as { tag_name?: unknown; assets?: Record<string, unknown>[] },
+    version = String(r?.tag_name ?? '').replace(/^v/, '');
+  if (!parse(version)) throw new Error('GitHub gave an answer that could not be read.');
+  const release: Release = { version, page: `${REPO}/releases/tag/v${version}` },
+    name = { win32: `Infinigram-Setup-${version}.exe`, darwin: `Infinigram-${version}.dmg` }[platform],
+    a = name && Array.isArray(r.assets) ? r.assets.find((a) => a?.name === name) : undefined;
+  if (!name || !a) return release;
+  const url = String(a.browser_download_url),
+    sha256 = /^sha256:([0-9a-f]{64})$/.exec(String(a.digest))?.[1],
+    size = Number(a.size);
+  if (sha256 && size > 0 && url.startsWith(from)) release.file = { name, url, size, sha256 };
+  return release;
+}
