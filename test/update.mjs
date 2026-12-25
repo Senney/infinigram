@@ -36,8 +36,15 @@ const server = http.createServer((q, r) => {
     const at = `http://127.0.0.1:${server.address().port}/`,
       asset = (name) => ({ name, size: file.length, digest: 'sha256:' + digest, browser_download_url: at + name });
     r.writeHead(status, { 'content-type': 'application/json' });
-    const assets = [asset(`Infinigram-Setup-${version}.exe`), asset(`Infinigram-${version}.dmg`)];
-    r.end(JSON.stringify({ tag_name: 'v' + version, assets }));
+    const assets = [asset(`Infinigram-Setup-${version}.exe`), asset(`Infinigram-${version}.dmg`)],
+      list = [{ tag_name: 'v' + version, assets }];
+    // The newest one is only out for the other system so far.
+    if (real)
+      list.unshift({
+        tag_name: 'v99.0.1',
+        assets: [asset(win ? 'Infinigram-99.0.1.dmg' : 'Infinigram-Setup-99.0.1.exe')],
+      });
+    r.end(JSON.stringify(list));
   } else r.end(file);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -138,7 +145,8 @@ try {
     p = await launch();
     await p.waitForSelector('#update');
     assert.match(await p.innerText('#update'), /Update ready[\s\S]*Restart now/);
-    ok('downloads in the background and shows the notice');
+    assert.equal((await p.evaluate(() => window.desktop.update())).version, '99.0.0');
+    ok('downloads in the background, past a version that has no file for this system, and shows the notice');
     fs.rmSync(mark);
     await app.close();
     await until('the new version', () => fs.existsSync(mark));

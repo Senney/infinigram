@@ -1,5 +1,5 @@
 # Every push is tested. Every push to main is also built for Windows and Mac and published as a release, with the next
-# free version number. To build a branch without publishing, run this by hand from the Actions page.
+# free version number. Each system's file is published as soon as it is ready. To build a branch without publishing, run this by hand from the Actions page.
 name: Build
 
 on:
@@ -49,10 +49,11 @@ jobs:
         run: |
           refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[] | .ref + " " + .object.sha')
           version=$(node build/next-version.ts $(sed -E 's|^refs/tags/([^ ]+) .*|\1|' <<< "$refs"))
+          # Running the same commit again adds what is missing to its release, instead of making another one.
+          same=$(sed -nE "s|^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+) $GITHUB_SHA$|\1|p" <<< "$refs" | tail -1)
+          if [ -n "$same" ]; then version=$same; fi
           release=false
           if [ "$GITHUB_REF" = refs/heads/main ]; then release=true; fi
-          # Running the same commit again must not publish it twice.
-          if grep -q " $GITHUB_SHA$" <<< "$refs"; then release=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version $version, release: $release"
@@ -150,32 +151,52 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  publish:
-    needs: [test, windows, mac]
+  # Neither system waits for the other: the first one done creates the release, and the other adds its file.
+  publish-windows:
+    needs: [test, windows]
     if: needs.test.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    concurrency:
+      group: publish-${{ github.run_id }}
+      cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: windows
           path: files
-          merge-multiple: true
-      - name: Publish the release
+      - name: Publish the release, or add to it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.test.outputs.version }}
-        run: |
-          cat > notes.md <<END
-          **Windows:** run \`Infinigram-Setup-$VERSION.exe\`. At the warning, choose "More info", then "Run anyway".
+        run: build/publish.sh files/*
 
-          **Mac** (Apple and Intel chips): open \`Infinigram-$VERSION.dmg\` and drag Infinigram to Applications. Open it once and dismiss the warning, then go to System Settings, Privacy & Security, and choose "Open Anyway".
-
-          The warnings appear because the app is not signed with a paid certificate yet.
-          END
-          gh release create "v$VERSION" files/* --target "$GITHUB_SHA" --title "Infinigram $VERSION" --notes-file notes.md --generate-notes
+  publish-mac:
+    needs: [test, mac]
+    if: needs.test.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac
+          path: files
+      - name: Publish the release, or add to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.test.outputs.version }}
+        run: build/publish.sh files/*
 
   # If GitHub had no machine free, retry.yml starts the missing builds again.
   retry:

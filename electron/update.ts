@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Update } from '../src/desktop';
-import { FEED, newer, readRelease, type Release } from './release';
+import { FEED, newer, newest, REPO, type Release } from './release';
 
 const run = promisify(execFile);
 const FIRST = 10_000, // after launch, so that it does not slow the start down
@@ -65,6 +65,8 @@ export function current(): Update {
     auto: saved.auto,
   };
 }
+/** Where to download the version that the notice is about. */
+export const page = () => `${REPO}/releases/tag/v${saved.ready?.version ?? found?.version ?? app.getVersion()}`;
 function set(p: Update['phase']) {
   phase = p;
   tell(current());
@@ -133,8 +135,9 @@ async function look() {
   });
   if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
   const from = testFeed ? new URL('/', testFeed).href : undefined;
-  found = readRelease(await r.json(), process.platform, from);
-  if (!newer(found.version, saved.ready?.version ?? app.getVersion())) return set(saved.ready ? phase : 'newest');
+  found = newest(await r.json(), process.platform, from);
+  if (!found || !newer(found.version, saved.ready?.version ?? app.getVersion()))
+    return set(saved.ready ? phase : 'newest');
   const { file, version } = found;
   if (!file || !(await replaceable())) return set('manual');
   set('downloading');
