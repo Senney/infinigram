@@ -209,5 +209,6 @@ await Promise.all([
     });
   }),
 ]);
-if (process.env.UPDATE) writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(now).sort()), null, 1) + '\n');
+if (process.env.UPDATE)
+  writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(now).sort()), null, 1) + '\n');
 await finish();
