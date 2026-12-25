@@ -2,10 +2,11 @@
 // outline code with the editor, and has none of the editing code. build/viewer.ts turns it into one script.
 import '../style.css';
 import './style.css';
-import { forgetPlaces, listTree, openFind, popOpen, reveal, search, toggle, tour } from '../browse';
+import { countLinks, forgetPlaces, listTree, openFind, popOpen, reveal, search, toggle, tour } from '../browse';
 import { fly, frame, isFitted, look, pan, stop, view, wheel, zoomAt } from '../camera';
 import { here, hit, hitEdge, movable, openness, rect } from '../geometry';
 import { KINDS, isLeaf } from '../library';
+import { linksOf } from '../links';
 import type { Box, DiagramData } from '../model';
 import { ICONS } from '../paint';
 import { load, onChange, select, store, up } from '../store';
@@ -46,6 +47,9 @@ function details() {
     $('desc').textContent = `From ${a} to ${b}`;
     $('code').textContent = '';
   }
+  const links = n ? linksOf(store.D, n) : [];
+  $('blinks').hidden = !links.length;
+  $('blinks').textContent = countLinks(links);
   $('fly').hidden = !n || isLeaf(n.kind);
 }
 
@@ -170,6 +174,10 @@ $('btree').onclick = () => showTree(!!$('tree').hidden);
 $('rows').addEventListener('click', (e) => {
   if (view.W <= 900 && (e.target as Element).closest('.name')) showTree(false);
 });
+$('links').addEventListener('click', (e) => {
+  if (view.W <= 900 && (e.target as Element).closest('button')) showTree(false);
+});
+$('blinks').onclick = () => showTree(true);
 $('bfind').onclick = openFind;
 $('btour').onclick = () => void tour();
 $('q').oninput = search;

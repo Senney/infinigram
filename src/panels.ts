@@ -1,6 +1,6 @@
 // Everything around the canvas: toolbar, shapes, outline, properties, find, menus and the text box for typing on the canvas.
 import { removeDot, setVia, toUnits, type Dot } from './bend';
-import { forgetPlaces, listTree, openFind, outline, reveal, search, toggle, tour } from './browse';
+import { countLinks, forgetPlaces, listTree, openFind, outline, reveal, search, toggle, tour } from './browse';
 import { fly, frame, isFitted, look as lookFrom, space, stop, view } from './camera';
 import { excalidrawIcons, pictureAsset, readFile } from './convert';
 import {
@@ -23,7 +23,8 @@ import {
 import { here, rect } from './geometry';
 import { COLORS, KINDS, LIBRARY, isLeaf, plural, type LibraryItem } from './library';
 import type { Box, Edge, End, Kind, Op, Shape } from './model';
-import { ICONS, endsOf, typing } from './paint';
+import { endsOf, linksOf } from './links';
+import { ICONS, typing } from './paint';
 import { change, guard, onChange, select, store } from './store';
 import { P } from './theme';
 import { $, clamp, el, mod, prefs, uid } from './util';
@@ -207,6 +208,9 @@ export function refresh() {
     $('etailfor').textContent = `At ${a.name || 'the start'}`;
     $('eheadfor').textContent = `At ${b.name || 'the end'}`;
   }
+  const links = n ? linksOf(D, n) : [];
+  $('blinks').hidden = !links.length;
+  $('blinks').textContent = countLinks(links);
   $('fly').hidden = $('bicon').hidden = !n || leafy;
   $('bdup').hidden = $('bgroup').parentElement!.hidden = !!edge;
   $('bgroup').textContent = n?.kind === 'group' && n.kids.length ? 'Remove this boundary' : 'Wrap in a box';
@@ -635,6 +639,7 @@ export function initPanels() {
 
   $('blib').onclick = () => showSide($('lib').hidden ? 'lib' : null);
   $('btree').onclick = () => showSide($('tree').hidden ? 'tree' : null);
+  $('blinks').onclick = () => showSide('tree');
   $('btidy').onclick = tidy;
   $('bmenu').onclick = () => toggle('menu');
   $('bfind').onclick = openFind;

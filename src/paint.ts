@@ -4,6 +4,7 @@ import { anchor, covers, edgeHits, openAt, openness, rect } from './geometry';
 import iconData from './icons.json';
 import { separate, type Strand } from './lanes';
 import { KINDS, isLeaf, isRow, plural } from './library';
+import { endsOf, wayOf } from './links';
 import { UNIT, interiorH, type Box, type Edge, type End, type Shape } from './model';
 import type { Mark } from './propose';
 import { route, type Anchor, type Pt, type Rect } from './routes';
@@ -549,12 +550,6 @@ function findPath(e: Edge): Path | null {
   if (!routes.has(e)) findPaths(store.D.shared(...store.D.ends(e)));
   return routes.get(e) ?? null;
 }
-export function endsOf(e: Edge): { tail: End; head: End } {
-  return {
-    tail: e.tail ?? (e.heads === 'both' ? 'arrow' : 'none'),
-    head: e.head ?? (e.heads === 'none' ? 'none' : 'arrow'),
-  };
-}
 
 /** Draws the end of an arrow at z, coming from y. fill is the background, for hollow shapes. */
 function tip(kind: End, z: Pt, y: Pt, size: number, color: string, fill: string) {
@@ -625,9 +620,19 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
     xs = pts.map((p) => p[0]),
     ys = pts.map((p) => p[1]);
   if (Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) return;
-  const on = store.edge === e || store.S.some((q) => q.id === e.from || q.id === e.to);
-  const note = noteOnEdge(e);
-  const color = note ? P.pen[MARK[note][0]] : on ? P.hot : e.color ? P.pen[e.color] : s.ink,
+  const way = wayOf(store.D, e, chosen),
+    on = store.edge === e || !!way;
+  const note = noteOnEdge(e),
+    hot = s.dark ? P.dark : P;
+  const color = note
+      ? P.pen[MARK[note][0]]
+      : on
+        ? way === 'in' && store.edge !== e
+          ? hot.inward
+          : hot.hot
+        : e.color
+          ? P.pen[e.color]
+          : s.ink,
     size = clamp((n === top ? T.w : R.wide) / 900, 0.25, 1);
   const clipped = n !== top && clip;
   if (clipped) {
@@ -662,7 +667,11 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
     lines.push([e, p, q]);
     seen.push([p, q]);
   }
-  if (e.label && seen.length && !R.labelled) names.push({ e, R, seen, color, on });
+  if (e.label && seen.length && !R.labelled) {
+    // Labels of arrows that join something deeper inside the selection still wait for room.
+    const must = store.edge === e || store.S.some((q) => q.id === e.from || q.id === e.to);
+    names.push({ e, R, seen, color, on, must });
+  }
   if (clipped) g.restore();
 }
 
@@ -673,6 +682,8 @@ interface Name {
   seen: [Pt, Pt][];
   color: string;
   on: boolean;
+  /** Shown even where there is no clear place for it. */
+  must: boolean;
 }
 interface Spot extends Rect {
   /** Reads from bottom to top. */
@@ -683,19 +694,21 @@ interface Spot extends Rect {
 /** The arrow pieces on screen, and the places taken by labels, in this frame. */
 let lines: [Edge, Pt, Pt][] = [];
 let taken: Rect[] = [];
+/** The selected boxes, in this frame. */
+let chosen: ReadonlySet<Box> = new Set();
 const touch = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Labels go on after all the arrows of a box, so that no arrow runs through the text of another. */
 function paintNames(names: Name[], n: Box, alpha: number, s: Look, clip: Rect | null) {
   const boxes = n.kids.filter((k) => !isLeaf(k.kind) && k.kind !== 'group').map(rect);
   const near = boxes.filter((r) => r.x < view.W && r.y < view.H && r.x + r.w > 0 && r.y + r.h > 0);
-  // The selected arrow gets the first pick.
-  for (const { e, R, seen, color, on } of [...names].sort((a, b) => +b.on - +a.on)) {
+  // What is selected gets the first pick.
+  for (const { e, R, seen, color, must } of [...names].sort((a, b) => +b.must - +a.must || +b.on - +a.on)) {
     const px = clamp(R.wide * 0.0135, 0, 14),
       cut = n !== R.top && clip;
     if (px <= 6) continue;
     font(px, 500);
-    const spot = place(e, seen, g.measureText(e.label!).width + px * 0.9, px, near, cut || null, on);
+    const spot = place(e, seen, g.measureText(e.label!).width + px * 0.9, px, near, cut || null, must);
     if (!spot) continue;
     R.labelled = true;
     R.spot = spot;
@@ -813,6 +826,7 @@ export function paintScene(surface: Surface) {
   edgeHits.length = 0;
   lines = [];
   taken = [];
+  chosen = new Set(store.S);
   badges = [];
   shown = 0;
   g.globalAlpha = 1;

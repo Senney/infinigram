@@ -6,6 +6,7 @@
   --panel: light-dark(#fff, #26231f);
   --line: light-dark(#c9c4bc, #443f39);
   --hot: light-dark(#c8371e, #ff7a5e);
+  --inward: light-dark(#1a5fc4, #6db3ff);
   --onhot: light-dark(#fff, #1c0f0b);
 }
 :root[data-theme='light'] {
@@ -492,6 +493,63 @@ dd {
 }
 #rows p {
   margin: 4px 8px;
+  font-size: 14px;
+  color: var(--dim);
+}
+#links {
+  flex: none;
+  max-height: 50%;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font-size: 15px;
+}
+#links h2 {
+  margin: 0 4px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+#links h3 {
+  margin: 8px 4px 2px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+/* The same colour as the lines on the canvas. */
+#links h3::before {
+  content: '';
+  width: 18px;
+  border-top: 3px solid var(--hot);
+}
+#links h3.in::before {
+  border-color: var(--inward);
+}
+#links button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  min-height: 34px;
+  padding: 5px 8px;
+}
+#links button:hover {
+  background: var(--bg);
+}
+#links button:focus-visible {
+  outline-offset: -3px;
+}
+#links small {
+  display: block;
+  font-size: 13px;
+  color: var(--dim);
+}
+#links p {
+  margin: 4px;
   font-size: 14px;
   color: var(--dim);
 }

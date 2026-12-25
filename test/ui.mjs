@@ -558,6 +558,53 @@ await Promise.all([
       await shot('outline');
       await p.click('#blib');
     });
+    await ok('lines into and out of the selected box get their own colours, also from deep inside it', async () => {
+      await go('root');
+      const colours = () =>
+          Z(() => [...new Set(__zoom.svg().match(/stroke="#[0-9a-f]{6}"/g))].map((s) => s.slice(8, -1))),
+        lit = async (id) => {
+          await Z((i) => __zoom.select(__zoom.id(i)), id);
+          await p.waitForTimeout(60);
+          // The picture is read back, because exports leave the selection out.
+          return Z(() => {
+            const c = document.querySelector('#c'),
+              { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height),
+              n = { in: 0, out: 0 };
+            for (let i = 0; i < data.length; i += 4) {
+              if (data[i] === 0x1a && data[i + 1] === 0x5f && data[i + 2] === 0xc4) n.in++;
+              if (data[i] === 0xc8 && data[i + 1] === 0x37 && data[i + 2] === 0x1e) n.out++;
+            }
+            return n;
+          });
+        };
+      assert.equal((await lit('stripe')).in > 100, true);
+      assert.equal((await lit('shopper')).in, 0);
+      const orders = await lit('orders');
+      assert(orders.in > 100 && orders.out > 100);
+      assert(!(await colours()).includes('#1a5fc4'));
+      await shot('links');
+    });
+    await ok('the outline lists the links of a box and follows them', async () => {
+      await Z(() => __zoom.select(__zoom.id('orders')));
+      assert.equal(await p.innerText('#blinks'), '1 inbound, 2 outbound');
+      await p.click('#blinks');
+      await p.waitForTimeout(100);
+      assert.match(await p.innerText('#links'), /Links of Orders service[^]*Inbound \(1\)[^]*Outbound \(2\)/);
+      await shot('links-outline');
+      await p.locator('#links button').first().click();
+      await p.waitForTimeout(2600);
+      const there = await Z(() => __zoom.S[0].id);
+      assert.equal(there, 'web_checkout');
+      assert.equal(await p.locator('#rows [aria-selected=true]').count(), 1);
+      // And back again, along the same line.
+      await p.locator('#links button', { hasText: 'places orders' }).first().click();
+      await p.waitForTimeout(2600);
+      assert.equal(await Z(() => __zoom.S[0].id), 'OrdersCtl');
+      await Z(() => __zoom.select([]));
+      await p.waitForTimeout(60);
+      assert.equal(await p.isVisible('#links'), false);
+      await p.click('#blib');
+    });
     await ok('right-click menu', async () => {
       await Z(() => __zoom.select([]));
       await go('root');
@@ -850,6 +897,10 @@ await Promise.all([
       await v.locator('#rows .name', { hasText: 'Orders service' }).click();
       await v.waitForTimeout(1800);
       assert.match(await v.innerText('#crumbs'), /Orders service/);
+      assert.match(await v.innerText('#links'), /Inbound/);
+      await v.locator('#links button').first().click();
+      await v.waitForTimeout(2600);
+      assert.equal(await V(() => __zoom.store.S[0].id), 'web_checkout');
       await v.click('#theme');
       await v.waitForTimeout(100);
       await shot('html-outline');

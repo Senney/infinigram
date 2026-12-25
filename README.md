@@ -21,6 +21,10 @@ npm start
 
 `npm run dev` runs it in a browser instead, and reloads as you change the code.
 
+## Follow the lines
+
+Click a box to see its lines: blue ones run into it, orange ones run out of it. Lines that join something deeper inside the box count too. The button that counts them, in the panel on the right, opens a list below the outline. Click a name there to fly to that box and see its links in turn.
+
 ## Steer a line
 
 Lines find their own way around boxes. To choose the way yourself, click a line, then pull it where you want it. Each pull leaves a dot that the line has to pass. Drag a dot to move it, or double-click it to remove it. **Automatic path** in the panel on the right forgets all the dots.
@@ -47,6 +51,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `src/paint.ts`, `src/svg.ts` | Drawing, to the screen and to SVG |
 | `src/routes.ts`, `src/lanes.ts`, `src/layout.ts` | Arrow paths, keeping arrows apart, and automatic layout |
 | `src/steer.ts`, `src/bend.ts` | Lines that were given points to pass: working out the path, and the dots to drag |
+| `src/links.ts` | Which lines run into and out of a box |
 | `src/sql.ts` | Reads a database schema |
 | `src/edit.ts` | Every editing command |
 | `src/panels.ts`, `src/pointer.ts`, `src/keys.ts`, `src/files.ts` | Panels, mouse, keyboard, files |
