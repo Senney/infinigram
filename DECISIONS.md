@@ -47,7 +47,8 @@ The app got its new name, moved to GitHub, and got Windows and Mac builds made b
 | **A build that GitHub had no machine for starts again by itself**, up to 11 times. Every second try uses an Intel Mac | GitHub gives up after 15 minutes when Macs are scarce. Builds that fail their tests, or that someone cancels, are not retried | In `.github/workflows/retry.yml` |
 | **One Mac download for Apple and Intel chips** | Nobody has to know which chip they have. It is about twice the size | One line in `package.json` |
 | **Not signed with paid certificates.** The Mac app has a free "ad-hoc" signature | Without any signature, a Mac with an Apple chip refuses to run it. People still get a warning the first time | Certificates from Apple and a Windows certificate seller, then a small change |
-| **A release is published only if the packaged apps pass the tests** on Windows and on a Mac | The app had never run on a Mac before this | None needed |
+| **A packaged app is published only if it passes the tests** on its own system | The app had never run on a Mac before this | None needed |
+| **Windows and Mac do not wait for each other** (changed 24 December). The first one done creates the release, and the other adds its file | Macs can be scarce on GitHub. The cost is that a release can have a file for one system only, for a while, or for good if the other build fails. The app skips a version that has no file for its system | In `build/publish.sh` |
 
 ## Version 0.3, Claude can read and suggest, 22 December 2026
 

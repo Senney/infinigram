@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { newer, readRelease, REPO } from '../electron/release';
+import { newer, newest, readRelease, REPO } from '../electron/release';
 
 const sha = 'a'.repeat(64),
   asset = (name: string, more = {}) => ({
@@ -33,4 +33,22 @@ test('refuses files without a checksum or from somewhere else', () => {
 test('refuses an answer that is not a release', () => {
   expect(() => readRelease({ message: 'rate limit' }, 'win32')).toThrow();
   expect(() => readRelease({ tag_name: 'v1/../../x' }, 'win32')).toThrow();
+});
+
+test('a release without a file for this system does not count', () => {
+  const at = (v: string, ...names: string[]) => ({
+      tag_name: 'v' + v,
+      assets: names.map((n) => asset(n, { browser_download_url: `${REPO}/releases/download/v${v}/${n}` })),
+    }),
+    list = [
+      at('0.5.10', 'Infinigram-0.5.10.dmg'),
+      at('0.5.9', 'Infinigram-0.5.9.dmg', 'Infinigram-Setup-0.5.9.exe'),
+      at('0.5.8', 'Infinigram-Setup-0.5.8.exe'),
+    ];
+  expect(newest(list, 'darwin')?.version).toBe('0.5.10');
+  expect(newest(list, 'win32')?.version).toBe('0.5.9');
+  expect(newest(list, 'linux')?.version).toBe('0.5.10');
+  expect(newest([list[0]], 'win32')).toBeNull();
+  expect(newest([{ ...list[1], draft: true }, list[2]], 'win32')?.version).toBe('0.5.8');
+  expect(() => newest({ message: 'rate limit' }, 'win32')).toThrow();
 });

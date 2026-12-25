@@ -14,7 +14,6 @@ import path from 'node:path';
 import type { AiSetup, Answer, Ask, Command, Opened, Recent } from '../src/desktop';
 import { startLink, stopLink } from './link';
 import { placePage } from './place';
-import { REPO } from './release';
 import * as update from './update';
 
 const TYPES = [{ name: 'Infinigram diagram', extensions: ['izd', 'json'] }];
@@ -260,7 +259,7 @@ ipcMain.handle('update-check', async () => {
 });
 ipcMain.on('update-auto', (_, on) => update.setAuto(!!on));
 ipcMain.on('update-restart', update.restart);
-ipcMain.on('update-page', () => void shell.openExternal(`${REPO}/releases/latest`));
+ipcMain.on('update-page', () => void shell.openExternal(update.page()));
 app.on('will-quit', update.install);
 
 // ---------- window and menus ----------
