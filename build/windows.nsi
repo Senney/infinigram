@@ -1,5 +1,5 @@
 ; The Windows installer. For the current user only, so it needs no administrator rights.
-; Built with "npm run dist:win", on any system that has NSIS 3.
+; Built with "npm run dist:win", on any system that has NSIS 3. VERSION can be 1.2.3-dev.456, and NUMBERS is then 1.2.3.
 ; The app updates itself by running this with /S /UPDATE as it closes, and /RELAUNCH to be opened again afterwards.
 Unicode true
 SetCompressor /SOLID lzma
@@ -16,7 +16,7 @@ OutFile "..\release\Infinigram-Setup-${VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 RequestExecutionLevel user
 ManifestDPIAware true
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMBERS}.0"
 VIAddVersionKey ProductName "${NAME}"
 VIAddVersionKey FileDescription "${NAME} setup"
 VIAddVersionKey FileVersion "${VERSION}"

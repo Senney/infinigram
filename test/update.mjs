@@ -17,7 +17,10 @@ const { APP, SETUP } = process.env,
   root = path.resolve(fileURLToPath(new URL('..', import.meta.url))),
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'update-')),
   win = process.platform === 'win32',
-  real = !!(APP && SETUP);
+  real = !!(APP && SETUP),
+  // The app only follows its own kind of version, and package.json has the version that it was built with.
+  dev = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version.includes('-dev.'),
+  named = (n, d = dev) => (d ? n + '-dev.1798192800000' : n);
 const ok = (t) => console.log('ok   ' + t);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, seconds = 120) {
@@ -28,21 +31,29 @@ async function until(what, f, seconds = 120) {
 // ---------- the pretend release page ----------
 const file = real ? fs.readFileSync(SETUP) : Buffer.from('not used'),
   sha = createHash('sha256').update(file).digest('hex');
-let version = '99.0.0',
+let version = named('99.0.0'),
   digest = sha,
   status = 200;
 const server = http.createServer((q, r) => {
-  if (q.url === '/latest') {
+  const url = new URL(q.url, 'http://localhost');
+  if (url.pathname === '/latest') {
     const at = `http://127.0.0.1:${server.address().port}/`,
       asset = (name) => ({ name, size: file.length, digest: 'sha256:' + digest, browser_download_url: at + name });
     r.writeHead(status, { 'content-type': 'application/json' });
-    const assets = [asset(`Infinigram-Setup-${version}.exe`), asset(`Infinigram-${version}.dmg`)],
-      list = [{ tag_name: 'v' + version, assets }];
+    const release = (v) => ({
+      tag_name: 'v' + v,
+      prerelease: v.includes('-dev.'),
+      assets: [asset(`Infinigram-Setup-${v}.exe`), asset(`Infinigram-${v}.dmg`)],
+    });
+    // The first page only has higher versions of the other kind, which must not be offered.
+    if (url.searchParams.get('page') === '1')
+      return r.end(JSON.stringify(Array.from({ length: 100 }, (_, i) => release(named(`100.0.${i}`, !dev)))));
+    const list = [release(version)];
     // The newest one is only out for the other system so far.
     if (real)
       list.unshift({
-        tag_name: 'v99.0.1',
-        assets: [asset(win ? 'Infinigram-99.0.1.dmg' : 'Infinigram-Setup-99.0.1.exe')],
+        tag_name: 'v' + named('99.0.1'),
+        assets: [asset(win ? `Infinigram-${named('99.0.1')}.dmg` : `Infinigram-Setup-${named('99.0.1')}.exe`)],
       });
     r.end(JSON.stringify(list));
   } else r.end(file);
@@ -70,7 +81,7 @@ async function launch(data = `data${runs++}`) {
 const phase = (p) => p.evaluate(async () => (await window.desktop.update()).phase);
 
 try {
-  version = '0.0.1';
+  version = named('0.0.1');
   let p = await launch();
   await until('the check', async () => (await phase(p)) === 'newest');
   assert.equal(await p.isVisible('#update'), false);
@@ -90,7 +101,7 @@ try {
   await p.uncheck('#mauto');
   await wait(300);
   await app.close();
-  version = '99.0.0';
+  version = named('99.0.0');
   p = await launch('data0');
   await wait(1500);
   assert.equal(await phase(p), 'idle');
@@ -101,16 +112,19 @@ try {
   if (!real) {
     p = await launch();
     await p.waitForSelector('#update');
-    assert.match(await p.innerText('#update'), /Version 99\.0\.0 is out[\s\S]*Download/);
+    const text = await p.innerText('#update');
+    assert(text.includes(`Version ${version} is out`) && text.includes('Download'), text);
     ok('a copy that cannot update itself points to the download');
     await p.evaluate(() => document.querySelector('#start').close());
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.send('update', {
-        phase: 'ready',
-        version: '99.0.0',
-        current: '0.4.0',
-        auto: true,
-      }),
+    await app.evaluate(
+      ({ BrowserWindow }, version) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('update', {
+          phase: 'ready',
+          version,
+          current: '0.4.0',
+          auto: true,
+        }),
+      version,
     );
     await p.waitForFunction(() => /Update ready/.test(document.querySelector('#update').textContent));
     if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
@@ -145,8 +159,10 @@ try {
     p = await launch();
     await p.waitForSelector('#update');
     assert.match(await p.innerText('#update'), /Update ready[\s\S]*Restart now/);
-    assert.equal((await p.evaluate(() => window.desktop.update())).version, '99.0.0');
-    ok('downloads in the background, past a version that has no file for this system, and shows the notice');
+    assert.equal((await p.evaluate(() => window.desktop.update())).version, version);
+    ok(
+      'downloads in the background, past versions of the other kind and one that has no file for this system, and shows the notice',
+    );
     fs.rmSync(mark);
     await app.close();
     await until('the new version', () => fs.existsSync(mark));

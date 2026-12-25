@@ -4,13 +4,15 @@ System diagrams you can zoom into without end: architecture, service, component,
 
 ## Use it
 
-Download the newest version from the [Releases page](https://github.com/Senney/infinigram/releases). It is not signed with a paid certificate, so your computer will warn you the first time.
+Download the [newest stable version](https://github.com/Senney/infinigram/releases/latest). It is not signed with a paid certificate, so your computer will warn you the first time.
 
 **Windows:** run `Infinigram-Setup-….exe`. At the warning, choose "More info", then "Run anyway".
 
 **Mac:** open `Infinigram-….dmg` and drag Infinigram to Applications. Open it once and dismiss the warning, then go to System Settings, Privacy & Security, and choose "Open Anyway".
 
 **Updates:** the app looks for a newer version when it opens and every four hours, downloads it in the background, and installs it the next time you close the app. A small notice at the top says when one is ready. **Menu** has "Check for updates", and a switch to turn automatic updates off. Versions up to 0.4.1 cannot do this, so install a newer one by hand once.
+
+**Dev versions:** every change is also released straight away, as a version such as `0.4.5-dev.1798192800000`. They are marked "Pre-release" on the [Releases page](https://github.com/Senney/infinigram/releases). A dev version updates itself to the newest dev version, and a stable version only to newer stable ones. To switch from one to the other, download the other kind and install it over the one you have.
 
 **From source, on any system:** install [Node.js](https://nodejs.org) 22 or later, then:
 
@@ -77,6 +79,8 @@ A pull request that changes how something looks must include one or more screens
 
 ## Publish a new version
 
-Push to `main`. GitHub Actions tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page. The system that is done first creates the release, and the other adds its file, so a release can have one file for a while. The last number of the version goes up by one each time, so 0.4.1 follows 0.4.0.
+**Dev:** merge a pull request, or push to `main`. GitHub Actions tests the app, builds it for Windows and Mac, runs the same tests on the built apps, and puts them on the Releases page as a pre-release. The version is the next patch after the newest stable one, then `-dev.` and the time of the push in milliseconds.
 
-For a bigger step, such as 0.5.0, run `npm version minor --no-git-tag-version` and include that change in the push. Pushes to other branches only run the tests. `.github/workflows/build.yml` has the details.
+**Stable:** open [the Build workflow](https://github.com/Senney/infinigram/actions/workflows/build.yml) and choose "Run workflow". Keep the branch on `main`, and choose the step from the newest stable version: patch (0.4.4 to 0.4.5), minor (0.4.4 to 0.5.0) or major (0.4.4 to 1.0.0). This builds and tests what is on `main` at that moment, and publishes it as the latest release. The version in `package.json` plays no part.
+
+The system that is done first creates the release, and the other adds its file, so a release can have one file for a while. Pushes to other branches only run the tests. `.github/workflows/build.yml` has the details.

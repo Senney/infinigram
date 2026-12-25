@@ -1,4 +1,5 @@
-// Updates: looks for a newer release on GitHub, downloads it in the background and installs it when the app closes.
+// Updates: looks for a newer release on GitHub, of the same kind (stable or dev) as this one, downloads it in the
+// background and installs it when the app closes.
 // Nothing about the person or their diagrams is sent.
 import { app, net, powerMonitor } from 'electron';
 import { execFile, spawn } from 'node:child_process';
@@ -8,13 +9,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Update } from '../src/desktop';
-import { FEED, newer, newest, REPO, type Release } from './release';
+import { FEED, newer, newest, PER_PAGE, REPO, type Release } from './release';
 
 const run = promisify(execFile);
 const FIRST = 10_000, // after launch, so that it does not slow the start down
   EVERY = 4 * 3600_000,
   STALLED = 60_000,
-  TRIES = 3;
+  TRIES = 3,
+  PAGES = 10;
 
 /** An update that is downloaded and checked: the installer on Windows, the new app itself on a Mac. */
 interface Ready {
@@ -126,16 +128,31 @@ async function tidy() {
       await fs.rm(path.join(folder(), n), { recursive: true, force: true }).catch(() => {});
 }
 
-async function look() {
-  if (!saved.ready) set('checking');
-  const r = await net.fetch(testFeed || FEED, {
+/** GitHub lists the latest releases first. Many dev versions can come after the last stable one, so it may be pages down. */
+async function latest() {
+  const from = testFeed ? new URL('/', testFeed).href : undefined;
+  for (let page = 1; page <= PAGES; page++) {
+    const list = await releases(page),
+      best = newest(list, process.platform, app.getVersion(), from);
+    if (best || (list as unknown[]).length < PER_PAGE) return best;
+  }
+  return null;
+}
+async function releases(page: number): Promise<unknown> {
+  const url = new URL(testFeed || FEED);
+  url.searchParams.set('page', String(page));
+  const r = await net.fetch(url.href, {
     headers: { accept: 'application/vnd.github+json' },
     cache: 'no-store',
     signal: AbortSignal.timeout(30_000),
   });
   if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
-  const from = testFeed ? new URL('/', testFeed).href : undefined;
-  found = newest(await r.json(), process.platform, from);
+  return r.json();
+}
+
+async function look() {
+  if (!saved.ready) set('checking');
+  found = await latest();
   if (!found || !newer(found.version, saved.ready?.version ?? app.getVersion()))
     return set(saved.ready ? phase : 'newest');
   const { file, version } = found;

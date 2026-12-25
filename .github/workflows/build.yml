@@ -1,17 +1,26 @@
-# Every push is tested. Every push to main is also built for Windows and Mac and published as a release, with the next
-# free version number. Each system's file is published as soon as it is ready. To build a branch without publishing, run this by hand from the Actions page.
+# Every push is tested. Every push to main, such as a merged pull request, is also built for Windows and Mac and published
+# as a dev version. A stable version is only made by running this by hand on main, from the Actions page, and choosing the
+# step. Each system's file is published as soon as it is ready. Run by hand without a step, it builds and does not publish.
 name: Build
 
 on:
   push:
     branches: ['**']
   workflow_dispatch:
+    inputs:
+      stable:
+        description: Publish a stable version? patch is 0.4.4 to 0.4.5, minor is 0.4.4 to 0.5.0, major is 0.4.4 to 1.0.0
+        type: choice
+        options: ['no', patch, minor, major]
+        default: 'no'
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  # Every push to main gets its own dev version, so those never wait for each other or replace each other. Stable versions
+  # are made one at a time. On other branches only the newest push matters.
+  group: build-${{ inputs.stable != '' && inputs.stable != 'no' && 'stable' || github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   # Never stop a release half-way.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -23,10 +32,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
     steps:
+      - name: Stable versions are only made from main
+        if: github.event_name == 'workflow_dispatch' && inputs.stable != 'no' && github.ref != 'refs/heads/main'
+        run: echo '::error::Choose the branch main to publish a stable version' && exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -46,14 +61,25 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ inputs.stable }}
         run: |
           refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[] | .ref + " " + .object.sha')
-          version=$(node build/next-version.ts $(sed -E 's|^refs/tags/([^ ]+) .*|\1|' <<< "$refs"))
-          # Running the same commit again adds what is missing to its release, instead of making another one.
-          same=$(sed -nE "s|^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+) $GITHUB_SHA$|\1|p" <<< "$refs" | tail -1)
-          if [ -n "$same" ]; then version=$same; fi
+          tags=$(sed -E 's|^refs/tags/([^ ]+) .*|\1|' <<< "$refs")
           release=false
-          if [ "$GITHUB_REF" = refs/heads/main ]; then release=true; fi
+          if [ -n "$STABLE" ] && [ "$STABLE" != no ]; then
+            release=true
+            version=$(node build/next-version.ts "$STABLE" 0 $tags)
+            # Running all of a run again adds what is missing to its release, instead of making another one.
+            if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+              same=$(sed -nE "s|^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+) $GITHUB_SHA$|\1|p" <<< "$refs" | sort -V | tail -1)
+              if [ -n "$same" ]; then version=$same; fi
+            fi
+          else
+            # The time this run was made, which stays the same when it is run again.
+            made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdate')
+            version=$(node build/next-version.ts dev "${made}000" $tags)
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then release=true; fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version $version, release: $release"
@@ -198,10 +224,11 @@ jobs:
           VERSION: ${{ needs.test.outputs.version }}
         run: build/publish.sh files/*
 
-  # If GitHub had no machine free, retry.yml starts the missing builds again.
+  # If GitHub had no machine free, retry.yml starts the missing builds again. Such a build can count as cancelled or failed.
+  # retry.yml leaves real failures alone.
   retry:
     needs: [test, windows, mac]
-    if: always() && contains(needs.*.result, 'cancelled') && github.run_attempt < 12
+    if: always() && (contains(needs.*.result, 'cancelled') || needs.windows.result == 'failure' || needs.mac.result == 'failure') && github.run_attempt < 12
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
