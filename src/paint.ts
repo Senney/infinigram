@@ -190,7 +190,9 @@ function outline(s: Look, width: number, color: string) {
 
 function paint(n: Box, alpha: number, host: Look) {
   const r = rect(n);
-  if (r.x > view.W || r.y > view.H || r.x + r.w < 0 || r.y + r.h < 0 || (r.w < 2 && r.h < 2)) return;
+  // The outermost canvas has no walls, so its own rectangle says nothing about where its boxes are.
+  const away = r.x > view.W || r.y > view.H || r.x + r.w < 0 || r.y + r.h < 0 || (r.w < 2 && r.h < 2);
+  if (away && !isRoot(n)) return;
   shown++;
   const note = noteOn(n);
   if (note === 'delete') alpha *= 0.4;
