@@ -1,68 +1,13 @@
 // Drives the editor in a real browser: node test/ui.mjs [folder for screenshots]. Build first.
 // The groups do not depend on each other, so they run side by side. The speed measurement runs alone at the end.
 import assert from 'node:assert';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright';
-import { preview } from 'vite';
+import { browser, finish, group, out } from './harness.mjs';
 
-const out = process.argv[2];
-if (out) mkdirSync(out, { recursive: true });
 const tmp = mkdtempSync(path.join(tmpdir(), 'zoom-'));
-const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
-const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
-let n = 0,
-  bad = 0;
-
-async function group(tests, { sample = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }),
-    p = await ctx.newPage(),
-    errs = [];
-  p.setDefaultTimeout(6000);
-  p.on('pageerror', (e) => errs.push(e.message));
-  const ready = () => p.waitForSelector('html[data-ready]', { state: 'attached' });
-  await p.goto(url);
-  await ready();
-  if (sample) await p.click('#ssample');
-  await p.waitForTimeout(150);
-  const ok = async (name, f) => {
-    n++;
-    try {
-      await f();
-      console.log('ok   ' + name);
-    } catch (e) {
-      bad++;
-      console.log(`FAIL ${name}: ${e.message.split('\n').slice(0, 12).join(' ')}`);
-    }
-  };
-  const Z = (f, a) => p.evaluate(f, a);
-  const center = (id) =>
-    Z((i) => {
-      const r = __zoom.rect(__zoom.id(i));
-      return [r.x + r.w / 2, r.y + r.h / 2];
-    }, id);
-  const go = (id) =>
-    Z((i) => {
-      __zoom.select([]);
-      __zoom.go(i);
-    }, id);
-  const drag = async (a, c, o = {}) => {
-    await p.mouse.move(...a);
-    await p.mouse.down();
-    await p.mouse.move((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, { steps: 4 });
-    await p.mouse.move(...c, { steps: 4 });
-    if (!o.hold) await p.mouse.up();
-  };
-  const count = () => Z(() => __zoom.D.byId.size),
-    plain = () => Z(() => JSON.stringify(__zoom.D));
-  const shot = (x) => out && p.screenshot({ path: `${out}/${x}.png` });
-  await tests({ ctx, p, ok, Z, center, go, drag, count, plain, shot, ready });
-  await ok('no errors on the page', async () => assert.deepEqual(errs, []));
-  await ctx.close();
-}
 await Promise.all([
   group(
     async ({ ctx, p, ok, Z, center, go, drag, count, plain, shot, ready }) => {
@@ -966,8 +911,4 @@ await group(async ({ ctx, p, ok, Z, center, go, drag, count, plain, shot, ready 
     assert(v.draw95 < 33);
   });
 });
-console.log(`${n - bad} of ${n} passed`);
-await browser.close();
-await server.close();
-rmSync(tmp, { recursive: true, force: true });
-process.exit(bad ? 1 : 0);
+await finish(() => rmSync(tmp, { recursive: true, force: true }));

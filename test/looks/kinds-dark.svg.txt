@@ -1,0 +1,507 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 2720" width="1260" height="2720">
+<rect x="0" y="0" width="1260" height="2720" fill="#171513"/>
+<path d="M25.1 20H184.9A5.1 5.1 0 0 1 190 25.1V137.3A5.1 5.1 0 0 1 184.9 142.4H25.1A5.1 5.1 0 0 1 20 137.3V25.1A5.1 5.1 0 0 1 25.1 20Z" fill="#26231f"/>
+<path d="M25.1 20H184.9A5.1 5.1 0 0 1 190 25.1V137.3A5.1 5.1 0 0 1 184.9 142.4H25.1A5.1 5.1 0 0 1 20 137.3V25.1A5.1 5.1 0 0 1 25.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="56.7" font-size="16.1" font-weight="700" fill="#f1eeea">A system</text>
+<path d="M225.1 20H384.9A5.1 5.1 0 0 1 390 25.1V137.3A5.1 5.1 0 0 1 384.9 142.4H225.1A5.1 5.1 0 0 1 220 137.3V25.1A5.1 5.1 0 0 1 225.1 20Z" fill="#26231f"/>
+<path d="M225.1 20H384.9A5.1 5.1 0 0 1 390 25.1V137.3A5.1 5.1 0 0 1 384.9 142.4H225.1A5.1 5.1 0 0 1 220 137.3V25.1A5.1 5.1 0 0 1 225.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="75.1" font-size="16.1" font-weight="700" fill="#f1eeea">A system</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 33.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="93.7" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 20H584.9A5.1 5.1 0 0 1 590 25.1V137.3A5.1 5.1 0 0 1 584.9 142.4H425.1A5.1 5.1 0 0 1 420 137.3V25.1A5.1 5.1 0 0 1 425.1 20Z" fill="#5c4710"/>
+<path d="M425.1 20H584.9A5.1 5.1 0 0 1 590 25.1V137.3A5.1 5.1 0 0 1 584.9 142.4H425.1A5.1 5.1 0 0 1 420 137.3V25.1A5.1 5.1 0 0 1 425.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="56.7" font-size="16.1" font-weight="700" fill="#f1eeea">A system</text>
+<text x="431.9" y="75.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 20H784.9A5.1 5.1 0 0 1 790 25.1V137.3A5.1 5.1 0 0 1 784.9 142.4H625.1A5.1 5.1 0 0 1 620 137.3V25.1A5.1 5.1 0 0 1 625.1 20Z" fill="#0b0a09"/>
+<path d="M625.1 20H784.9A5.1 5.1 0 0 1 790 25.1V137.3A5.1 5.1 0 0 1 784.9 142.4H625.1A5.1 5.1 0 0 1 620 137.3V25.1A5.1 5.1 0 0 1 625.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="75.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A system</text>
+<icon d="M15.9 4a1." transform="translate(631.9 33.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="93.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 20H984.9A5.1 5.1 0 0 1 990 25.1V137.3A5.1 5.1 0 0 1 984.9 142.4H825.1A5.1 5.1 0 0 1 820 137.3V25.1A5.1 5.1 0 0 1 825.1 20Z" fill="#26231f"/>
+<path d="M825.1 20H984.9A5.1 5.1 0 0 1 990 25.1V137.3A5.1 5.1 0 0 1 984.9 142.4H825.1A5.1 5.1 0 0 1 820 137.3V25.1A5.1 5.1 0 0 1 825.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="56.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="75.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="88.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="101.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 20H1184.9A5.1 5.1 0 0 1 1190 25.1V137.3A5.1 5.1 0 0 1 1184.9 142.4H1025.1A5.1 5.1 0 0 1 1020 137.3V25.1A5.1 5.1 0 0 1 1025.1 20Z" fill="#26231f"/>
+<path d="M1025.1 20H1184.9A5.1 5.1 0 0 1 1190 25.1V137.3A5.1 5.1 0 0 1 1184.9 142.4H1025.1A5.1 5.1 0 0 1 1020 137.3V25.1A5.1 5.1 0 0 1 1025.1 20Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="56.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="75.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="88.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="101.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="126.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 160H184.9A5.1 5.1 0 0 1 190 165.1V277.3A5.1 5.1 0 0 1 184.9 282.4H25.1A5.1 5.1 0 0 1 20 277.3V165.1A5.1 5.1 0 0 1 25.1 160Z" fill="#26231f"/>
+<path d="M25.1 160H184.9A5.1 5.1 0 0 1 190 165.1V277.3A5.1 5.1 0 0 1 184.9 282.4H25.1A5.1 5.1 0 0 1 20 277.3V165.1A5.1 5.1 0 0 1 25.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="196.7" font-size="16.1" font-weight="700" fill="#f1eeea">A app</text>
+<path d="M225.1 160H384.9A5.1 5.1 0 0 1 390 165.1V277.3A5.1 5.1 0 0 1 384.9 282.4H225.1A5.1 5.1 0 0 1 220 277.3V165.1A5.1 5.1 0 0 1 225.1 160Z" fill="#26231f"/>
+<path d="M225.1 160H384.9A5.1 5.1 0 0 1 390 165.1V277.3A5.1 5.1 0 0 1 384.9 282.4H225.1A5.1 5.1 0 0 1 220 277.3V165.1A5.1 5.1 0 0 1 225.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="215.1" font-size="16.1" font-weight="700" fill="#f1eeea">A app</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 173.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="233.7" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 160H584.9A5.1 5.1 0 0 1 590 165.1V277.3A5.1 5.1 0 0 1 584.9 282.4H425.1A5.1 5.1 0 0 1 420 277.3V165.1A5.1 5.1 0 0 1 425.1 160Z" fill="#5c4710"/>
+<path d="M425.1 160H584.9A5.1 5.1 0 0 1 590 165.1V277.3A5.1 5.1 0 0 1 584.9 282.4H425.1A5.1 5.1 0 0 1 420 277.3V165.1A5.1 5.1 0 0 1 425.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="196.7" font-size="16.1" font-weight="700" fill="#f1eeea">A app</text>
+<text x="431.9" y="215.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 160H784.9A5.1 5.1 0 0 1 790 165.1V277.3A5.1 5.1 0 0 1 784.9 282.4H625.1A5.1 5.1 0 0 1 620 277.3V165.1A5.1 5.1 0 0 1 625.1 160Z" fill="#0b0a09"/>
+<path d="M625.1 160H784.9A5.1 5.1 0 0 1 790 165.1V277.3A5.1 5.1 0 0 1 784.9 282.4H625.1A5.1 5.1 0 0 1 620 277.3V165.1A5.1 5.1 0 0 1 625.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="215.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A app</text>
+<icon d="M15.9 4a1." transform="translate(631.9 173.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="233.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 160H984.9A5.1 5.1 0 0 1 990 165.1V277.3A5.1 5.1 0 0 1 984.9 282.4H825.1A5.1 5.1 0 0 1 820 277.3V165.1A5.1 5.1 0 0 1 825.1 160Z" fill="#26231f"/>
+<path d="M825.1 160H984.9A5.1 5.1 0 0 1 990 165.1V277.3A5.1 5.1 0 0 1 984.9 282.4H825.1A5.1 5.1 0 0 1 820 277.3V165.1A5.1 5.1 0 0 1 825.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="196.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="215.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="228.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="241.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 160H1184.9A5.1 5.1 0 0 1 1190 165.1V277.3A5.1 5.1 0 0 1 1184.9 282.4H1025.1A5.1 5.1 0 0 1 1020 277.3V165.1A5.1 5.1 0 0 1 1025.1 160Z" fill="#26231f"/>
+<path d="M1025.1 160H1184.9A5.1 5.1 0 0 1 1190 165.1V277.3A5.1 5.1 0 0 1 1184.9 282.4H1025.1A5.1 5.1 0 0 1 1020 277.3V165.1A5.1 5.1 0 0 1 1025.1 160Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="196.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="215.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="228.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="241.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="266.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 300H184.9A5.1 5.1 0 0 1 190 305.1V417.3A5.1 5.1 0 0 1 184.9 422.4H25.1A5.1 5.1 0 0 1 20 417.3V305.1A5.1 5.1 0 0 1 25.1 300Z" fill="#26231f"/>
+<path d="M25.1 300H184.9A5.1 5.1 0 0 1 190 305.1V417.3A5.1 5.1 0 0 1 184.9 422.4H25.1A5.1 5.1 0 0 1 20 417.3V305.1A5.1 5.1 0 0 1 25.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="336.7" font-size="16.1" font-weight="700" fill="#f1eeea">A service</text>
+<path d="M225.1 300H384.9A5.1 5.1 0 0 1 390 305.1V417.3A5.1 5.1 0 0 1 384.9 422.4H225.1A5.1 5.1 0 0 1 220 417.3V305.1A5.1 5.1 0 0 1 225.1 300Z" fill="#26231f"/>
+<path d="M225.1 300H384.9A5.1 5.1 0 0 1 390 305.1V417.3A5.1 5.1 0 0 1 384.9 422.4H225.1A5.1 5.1 0 0 1 220 417.3V305.1A5.1 5.1 0 0 1 225.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="355.1" font-size="16.1" font-weight="700" fill="#f1eeea">A service</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 313.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="373.6" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 300H584.9A5.1 5.1 0 0 1 590 305.1V417.3A5.1 5.1 0 0 1 584.9 422.4H425.1A5.1 5.1 0 0 1 420 417.3V305.1A5.1 5.1 0 0 1 425.1 300Z" fill="#5c4710"/>
+<path d="M425.1 300H584.9A5.1 5.1 0 0 1 590 305.1V417.3A5.1 5.1 0 0 1 584.9 422.4H425.1A5.1 5.1 0 0 1 420 417.3V305.1A5.1 5.1 0 0 1 425.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="336.7" font-size="16.1" font-weight="700" fill="#f1eeea">A service</text>
+<text x="431.9" y="355.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 300H784.9A5.1 5.1 0 0 1 790 305.1V417.3A5.1 5.1 0 0 1 784.9 422.4H625.1A5.1 5.1 0 0 1 620 417.3V305.1A5.1 5.1 0 0 1 625.1 300Z" fill="#0b0a09"/>
+<path d="M625.1 300H784.9A5.1 5.1 0 0 1 790 305.1V417.3A5.1 5.1 0 0 1 784.9 422.4H625.1A5.1 5.1 0 0 1 620 417.3V305.1A5.1 5.1 0 0 1 625.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="355.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A service</text>
+<icon d="M15.9 4a1." transform="translate(631.9 313.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="373.6" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 300H984.9A5.1 5.1 0 0 1 990 305.1V417.3A5.1 5.1 0 0 1 984.9 422.4H825.1A5.1 5.1 0 0 1 820 417.3V305.1A5.1 5.1 0 0 1 825.1 300Z" fill="#26231f"/>
+<path d="M825.1 300H984.9A5.1 5.1 0 0 1 990 305.1V417.3A5.1 5.1 0 0 1 984.9 422.4H825.1A5.1 5.1 0 0 1 820 417.3V305.1A5.1 5.1 0 0 1 825.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="336.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="355.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="368.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="381.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 300H1184.9A5.1 5.1 0 0 1 1190 305.1V417.3A5.1 5.1 0 0 1 1184.9 422.4H1025.1A5.1 5.1 0 0 1 1020 417.3V305.1A5.1 5.1 0 0 1 1025.1 300Z" fill="#26231f"/>
+<path d="M1025.1 300H1184.9A5.1 5.1 0 0 1 1190 305.1V417.3A5.1 5.1 0 0 1 1184.9 422.4H1025.1A5.1 5.1 0 0 1 1020 417.3V305.1A5.1 5.1 0 0 1 1025.1 300Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="336.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="355.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="368.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="381.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="406.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 440H184.9A5.1 5.1 0 0 1 190 445.1V557.3A5.1 5.1 0 0 1 184.9 562.4H25.1A5.1 5.1 0 0 1 20 557.3V445.1A5.1 5.1 0 0 1 25.1 440Z" fill="#1e1b18"/>
+<path d="M25.1 440H184.9A5.1 5.1 0 0 1 190 445.1V557.3A5.1 5.1 0 0 1 184.9 562.4H25.1A5.1 5.1 0 0 1 20 557.3V445.1A5.1 5.1 0 0 1 25.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="476.7" font-size="16.1" font-weight="700" fill="#f1eeea">A component</text>
+<path d="M225.1 440H384.9A5.1 5.1 0 0 1 390 445.1V557.3A5.1 5.1 0 0 1 384.9 562.4H225.1A5.1 5.1 0 0 1 220 557.3V445.1A5.1 5.1 0 0 1 225.1 440Z" fill="#1e1b18"/>
+<path d="M225.1 440H384.9A5.1 5.1 0 0 1 390 445.1V557.3A5.1 5.1 0 0 1 384.9 562.4H225.1A5.1 5.1 0 0 1 220 557.3V445.1A5.1 5.1 0 0 1 225.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="495.1" font-size="16.1" font-weight="700" fill="#f1eeea">A component</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 453.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="513.6" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 440H584.9A5.1 5.1 0 0 1 590 445.1V557.3A5.1 5.1 0 0 1 584.9 562.4H425.1A5.1 5.1 0 0 1 420 557.3V445.1A5.1 5.1 0 0 1 425.1 440Z" fill="#5c4710"/>
+<path d="M425.1 440H584.9A5.1 5.1 0 0 1 590 445.1V557.3A5.1 5.1 0 0 1 584.9 562.4H425.1A5.1 5.1 0 0 1 420 557.3V445.1A5.1 5.1 0 0 1 425.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="476.7" font-size="16.1" font-weight="700" fill="#f1eeea">A component</text>
+<text x="431.9" y="495.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 440H784.9A5.1 5.1 0 0 1 790 445.1V557.3A5.1 5.1 0 0 1 784.9 562.4H625.1A5.1 5.1 0 0 1 620 557.3V445.1A5.1 5.1 0 0 1 625.1 440Z" fill="#0b0a09"/>
+<path d="M625.1 440H784.9A5.1 5.1 0 0 1 790 445.1V557.3A5.1 5.1 0 0 1 784.9 562.4H625.1A5.1 5.1 0 0 1 620 557.3V445.1A5.1 5.1 0 0 1 625.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="495.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A component</text>
+<icon d="M15.9 4a1." transform="translate(631.9 453.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="513.6" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 440H984.9A5.1 5.1 0 0 1 990 445.1V557.3A5.1 5.1 0 0 1 984.9 562.4H825.1A5.1 5.1 0 0 1 820 557.3V445.1A5.1 5.1 0 0 1 825.1 440Z" fill="#1e1b18"/>
+<path d="M825.1 440H984.9A5.1 5.1 0 0 1 990 445.1V557.3A5.1 5.1 0 0 1 984.9 562.4H825.1A5.1 5.1 0 0 1 820 557.3V445.1A5.1 5.1 0 0 1 825.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="476.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="495.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="508.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="521.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 440H1184.9A5.1 5.1 0 0 1 1190 445.1V557.3A5.1 5.1 0 0 1 1184.9 562.4H1025.1A5.1 5.1 0 0 1 1020 557.3V445.1A5.1 5.1 0 0 1 1025.1 440Z" fill="#1e1b18"/>
+<path d="M1025.1 440H1184.9A5.1 5.1 0 0 1 1190 445.1V557.3A5.1 5.1 0 0 1 1184.9 562.4H1025.1A5.1 5.1 0 0 1 1020 557.3V445.1A5.1 5.1 0 0 1 1025.1 440Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="476.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="495.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="508.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="521.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="546.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 580H184.9A5.1 5.1 0 0 1 190 585.1V697.3A5.1 5.1 0 0 1 184.9 702.4H25.1A5.1 5.1 0 0 1 20 697.3V585.1A5.1 5.1 0 0 1 25.1 580Z" fill="#26231f"/>
+<path d="M25.1 580H184.9A5.1 5.1 0 0 1 190 585.1V697.3A5.1 5.1 0 0 1 184.9 702.4H25.1A5.1 5.1 0 0 1 20 697.3V585.1A5.1 5.1 0 0 1 25.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.4" y="614.7" font-size="15.7" font-weight="700" fill="#f1eeea">A class</text>
+<path d="M225.1 580H384.9A5.1 5.1 0 0 1 390 585.1V697.3A5.1 5.1 0 0 1 384.9 702.4H225.1A5.1 5.1 0 0 1 220 697.3V585.1A5.1 5.1 0 0 1 225.1 580Z" fill="#26231f"/>
+<path d="M225.1 580H384.9A5.1 5.1 0 0 1 390 585.1V697.3A5.1 5.1 0 0 1 384.9 702.4H225.1A5.1 5.1 0 0 1 220 697.3V585.1A5.1 5.1 0 0 1 225.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.4" y="631.8" font-size="15.7" font-weight="700" fill="#f1eeea">A class</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 593.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8" opacity="0.9"/>
+<text x="231.9" y="653.6" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">What it is for</text>
+<text x="294.6" y="632.6" font-size="6.6" font-weight="400" fill="#aaa39b" opacity="0.1">What it is for</text>
+<path d="M425.1 580H584.9A5.1 5.1 0 0 1 590 585.1V697.3A5.1 5.1 0 0 1 584.9 702.4H425.1A5.1 5.1 0 0 1 420 697.3V585.1A5.1 5.1 0 0 1 425.1 580Z" fill="#5c4710"/>
+<path d="M425.1 580H584.9A5.1 5.1 0 0 1 590 585.1V697.3A5.1 5.1 0 0 1 584.9 702.4H425.1A5.1 5.1 0 0 1 420 697.3V585.1A5.1 5.1 0 0 1 425.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.4" y="614.7" font-size="15.7" font-weight="700" fill="#f1eeea">A class</text>
+<text x="431.9" y="635.3" font-size="10.3" font-weight="400" fill="#f1eeea" opacity="0.9">Yellow</text>
+<text x="494.6" y="615.5" font-size="6.6" font-weight="400" fill="#f1eeea" opacity="0.1">Yellow</text>
+<path d="M625.1 580H784.9A5.1 5.1 0 0 1 790 585.1V697.3A5.1 5.1 0 0 1 784.9 702.4H625.1A5.1 5.1 0 0 1 620 697.3V585.1A5.1 5.1 0 0 1 625.1 580Z" fill="#0b0a09"/>
+<path d="M625.1 580H784.9A5.1 5.1 0 0 1 790 585.1V697.3A5.1 5.1 0 0 1 784.9 702.4H625.1A5.1 5.1 0 0 1 620 697.3V585.1A5.1 5.1 0 0 1 625.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.4" y="631.8" font-size="15.7" font-weight="700" fill="#f6f2ec">A class</text>
+<icon d="M15.9 4a1." transform="translate(631.9 593.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8" opacity="0.9"/>
+<text x="631.9" y="653.6" font-size="10.3" font-weight="400" fill="#c9c2b8" opacity="0.9">Dark</text>
+<text x="694.6" y="632.6" font-size="6.6" font-weight="400" fill="#c9c2b8" opacity="0.1">Dark</text>
+<path d="M825.1 580H984.9A5.1 5.1 0 0 1 990 585.1V697.3A5.1 5.1 0 0 1 984.9 702.4H825.1A5.1 5.1 0 0 1 820 697.3V585.1A5.1 5.1 0 0 1 825.1 580Z" fill="#26231f"/>
+<path d="M825.1 580H984.9A5.1 5.1 0 0 1 990 585.1V697.3A5.1 5.1 0 0 1 984.9 702.4H825.1A5.1 5.1 0 0 1 820 697.3V585.1A5.1 5.1 0 0 1 825.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.4" y="614.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="635.3" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">A longer description that has</text>
+<text x="831.9" y="648.5" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">to be wrapped over some</text>
+<text x="831.9" y="661.8" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">lines, and cut off when there</text>
+<path d="M1025.1 580H1184.9A5.1 5.1 0 0 1 1190 585.1V697.3A5.1 5.1 0 0 1 1184.9 702.4H1025.1A5.1 5.1 0 0 1 1020 697.3V585.1A5.1 5.1 0 0 1 1025.1 580Z" fill="#26231f"/>
+<path d="M1025.1 580H1184.9A5.1 5.1 0 0 1 1190 585.1V697.3A5.1 5.1 0 0 1 1184.9 702.4H1025.1A5.1 5.1 0 0 1 1020 697.3V585.1A5.1 5.1 0 0 1 1025.1 580Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.4" y="614.7" font-size="15.7" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="635.3" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">A longer description that has</text>
+<text x="1031.9" y="648.5" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">to be wrapped over some</text>
+<text x="1031.9" y="661.8" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">lines, and cut off when there</text>
+<text x="1031.9" y="686.5" font-size="10.3" font-weight="400" fill="#aaa39b" opacity="0.9">1 field inside</text>
+<text x="1108.6" y="615.5" font-size="6.6" font-weight="400" fill="#aaa39b" opacity="0.1">A longer description tha…</text>
+<path d="M25.1 720H184.9A5.1 5.1 0 0 1 190 725.1V742.1A5.1 5.1 0 0 1 184.9 747.2H25.1A5.1 5.1 0 0 1 20 742.1V725.1A5.1 5.1 0 0 1 25.1 720Z" fill="#312d28"/>
+<path d="M25.1 720H184.9A5.1 5.1 0 0 1 190 725.1V742.1A5.1 5.1 0 0 1 184.9 747.2H25.1A5.1 5.1 0 0 1 20 742.1V725.1A5.1 5.1 0 0 1 25.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="24.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A field</text>
+<path d="M225.1 720H384.9A5.1 5.1 0 0 1 390 725.1V742.1A5.1 5.1 0 0 1 384.9 747.2H225.1A5.1 5.1 0 0 1 220 742.1V725.1A5.1 5.1 0 0 1 225.1 720Z" fill="#312d28"/>
+<path d="M225.1 720H384.9A5.1 5.1 0 0 1 390 725.1V742.1A5.1 5.1 0 0 1 384.9 747.2H225.1A5.1 5.1 0 0 1 220 742.1V725.1A5.1 5.1 0 0 1 225.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="224.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A field</text>
+<text x="385.8" y="733.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">What it is for</text>
+<path d="M425.1 720H584.9A5.1 5.1 0 0 1 590 725.1V742.1A5.1 5.1 0 0 1 584.9 747.2H425.1A5.1 5.1 0 0 1 420 742.1V725.1A5.1 5.1 0 0 1 425.1 720Z" fill="#5c4710"/>
+<path d="M425.1 720H584.9A5.1 5.1 0 0 1 590 725.1V742.1A5.1 5.1 0 0 1 584.9 747.2H425.1A5.1 5.1 0 0 1 420 742.1V725.1A5.1 5.1 0 0 1 425.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="424.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A field</text>
+<text x="585.8" y="733.6" mono font-size="6.9" font-weight="400" fill="#f1eeea" text-anchor="end">Yellow</text>
+<path d="M625.1 720H784.9A5.1 5.1 0 0 1 790 725.1V742.1A5.1 5.1 0 0 1 784.9 747.2H625.1A5.1 5.1 0 0 1 620 742.1V725.1A5.1 5.1 0 0 1 625.1 720Z" fill="#0b0a09"/>
+<path d="M625.1 720H784.9A5.1 5.1 0 0 1 790 725.1V742.1A5.1 5.1 0 0 1 784.9 747.2H625.1A5.1 5.1 0 0 1 620 742.1V725.1A5.1 5.1 0 0 1 625.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="624.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f6f2ec">A field</text>
+<text x="785.8" y="733.6" mono font-size="6.9" font-weight="400" fill="#c9c2b8" text-anchor="end">Dark</text>
+<path d="M825.1 720H984.9A5.1 5.1 0 0 1 990 725.1V742.1A5.1 5.1 0 0 1 984.9 747.2H825.1A5.1 5.1 0 0 1 820 742.1V725.1A5.1 5.1 0 0 1 825.1 720Z" fill="#312d28"/>
+<path d="M825.1 720H984.9A5.1 5.1 0 0 1 990 725.1V742.1A5.1 5.1 0 0 1 984.9 747.2H825.1A5.1 5.1 0 0 1 820 742.1V725.1A5.1 5.1 0 0 1 825.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="824.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A rather long name t…</text>
+<text x="985.8" y="733.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M1025.1 720H1184.9A5.1 5.1 0 0 1 1190 725.1V742.1A5.1 5.1 0 0 1 1184.9 747.2H1025.1A5.1 5.1 0 0 1 1020 742.1V725.1A5.1 5.1 0 0 1 1025.1 720Z" fill="#312d28"/>
+<path d="M1025.1 720H1184.9A5.1 5.1 0 0 1 1190 725.1V742.1A5.1 5.1 0 0 1 1184.9 747.2H1025.1A5.1 5.1 0 0 1 1020 742.1V725.1A5.1 5.1 0 0 1 1025.1 720Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="1024.3" y="733.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">two
+lines</text>
+<text x="1185.8" y="733.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M25.1 860H184.9A5.1 5.1 0 0 1 190 865.1V882.1A5.1 5.1 0 0 1 184.9 887.2H25.1A5.1 5.1 0 0 1 20 882.1V865.1A5.1 5.1 0 0 1 25.1 860Z" fill="#312d28"/>
+<path d="M25.1 860H184.9A5.1 5.1 0 0 1 190 865.1V882.1A5.1 5.1 0 0 1 184.9 887.2H25.1A5.1 5.1 0 0 1 20 882.1V865.1A5.1 5.1 0 0 1 25.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="24.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A method</text>
+<path d="M225.1 860H384.9A5.1 5.1 0 0 1 390 865.1V882.1A5.1 5.1 0 0 1 384.9 887.2H225.1A5.1 5.1 0 0 1 220 882.1V865.1A5.1 5.1 0 0 1 225.1 860Z" fill="#312d28"/>
+<path d="M225.1 860H384.9A5.1 5.1 0 0 1 390 865.1V882.1A5.1 5.1 0 0 1 384.9 887.2H225.1A5.1 5.1 0 0 1 220 882.1V865.1A5.1 5.1 0 0 1 225.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="224.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A method</text>
+<text x="385.8" y="873.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">What it is for</text>
+<path d="M425.1 860H584.9A5.1 5.1 0 0 1 590 865.1V882.1A5.1 5.1 0 0 1 584.9 887.2H425.1A5.1 5.1 0 0 1 420 882.1V865.1A5.1 5.1 0 0 1 425.1 860Z" fill="#5c4710"/>
+<path d="M425.1 860H584.9A5.1 5.1 0 0 1 590 865.1V882.1A5.1 5.1 0 0 1 584.9 887.2H425.1A5.1 5.1 0 0 1 420 882.1V865.1A5.1 5.1 0 0 1 425.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="424.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A method</text>
+<text x="585.8" y="873.6" mono font-size="6.9" font-weight="400" fill="#f1eeea" text-anchor="end">Yellow</text>
+<path d="M625.1 860H784.9A5.1 5.1 0 0 1 790 865.1V882.1A5.1 5.1 0 0 1 784.9 887.2H625.1A5.1 5.1 0 0 1 620 882.1V865.1A5.1 5.1 0 0 1 625.1 860Z" fill="#0b0a09"/>
+<path d="M625.1 860H784.9A5.1 5.1 0 0 1 790 865.1V882.1A5.1 5.1 0 0 1 784.9 887.2H625.1A5.1 5.1 0 0 1 620 882.1V865.1A5.1 5.1 0 0 1 625.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="624.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f6f2ec">A method</text>
+<text x="785.8" y="873.6" mono font-size="6.9" font-weight="400" fill="#c9c2b8" text-anchor="end">Dark</text>
+<path d="M825.1 860H984.9A5.1 5.1 0 0 1 990 865.1V882.1A5.1 5.1 0 0 1 984.9 887.2H825.1A5.1 5.1 0 0 1 820 882.1V865.1A5.1 5.1 0 0 1 825.1 860Z" fill="#312d28"/>
+<path d="M825.1 860H984.9A5.1 5.1 0 0 1 990 865.1V882.1A5.1 5.1 0 0 1 984.9 887.2H825.1A5.1 5.1 0 0 1 820 882.1V865.1A5.1 5.1 0 0 1 825.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="824.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A rather long name t…</text>
+<text x="985.8" y="873.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M1025.1 860H1184.9A5.1 5.1 0 0 1 1190 865.1V882.1A5.1 5.1 0 0 1 1184.9 887.2H1025.1A5.1 5.1 0 0 1 1020 882.1V865.1A5.1 5.1 0 0 1 1025.1 860Z" fill="#312d28"/>
+<path d="M1025.1 860H1184.9A5.1 5.1 0 0 1 1190 865.1V882.1A5.1 5.1 0 0 1 1184.9 887.2H1025.1A5.1 5.1 0 0 1 1020 882.1V865.1A5.1 5.1 0 0 1 1025.1 860Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="1024.3" y="873.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">two
+lines</text>
+<text x="1185.8" y="873.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M25.1 1000H184.9A5.1 5.1 0 0 1 190 1005.1V1117.3A5.1 5.1 0 0 1 184.9 1122.4H25.1A5.1 5.1 0 0 1 20 1117.3V1005.1A5.1 5.1 0 0 1 25.1 1000Z" fill="#26231f"/>
+<path d="M25.1 1000H184.9A5.1 5.1 0 0 1 190 1005.1V1117.3A5.1 5.1 0 0 1 184.9 1122.4H25.1A5.1 5.1 0 0 1 20 1117.3V1005.1A5.1 5.1 0 0 1 25.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="1044.1" font-size="16.1" font-weight="700" fill="#f1eeea">A step</text>
+<path d="M225.1 1000H384.9A5.1 5.1 0 0 1 390 1005.1V1117.3A5.1 5.1 0 0 1 384.9 1122.4H225.1A5.1 5.1 0 0 1 220 1117.3V1005.1A5.1 5.1 0 0 1 225.1 1000Z" fill="#26231f"/>
+<path d="M225.1 1000H384.9A5.1 5.1 0 0 1 390 1005.1V1117.3A5.1 5.1 0 0 1 384.9 1122.4H225.1A5.1 5.1 0 0 1 220 1117.3V1005.1A5.1 5.1 0 0 1 225.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="1044.1" font-size="16.1" font-weight="700" fill="#f1eeea">A step</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1013.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="1062.6" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 1000H584.9A5.1 5.1 0 0 1 590 1005.1V1117.3A5.1 5.1 0 0 1 584.9 1122.4H425.1A5.1 5.1 0 0 1 420 1117.3V1005.1A5.1 5.1 0 0 1 425.1 1000Z" fill="#5c4710"/>
+<path d="M425.1 1000H584.9A5.1 5.1 0 0 1 590 1005.1V1117.3A5.1 5.1 0 0 1 584.9 1122.4H425.1A5.1 5.1 0 0 1 420 1117.3V1005.1A5.1 5.1 0 0 1 425.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="1044.1" font-size="16.1" font-weight="700" fill="#f1eeea">A step</text>
+<text x="431.9" y="1062.6" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1000H784.9A5.1 5.1 0 0 1 790 1005.1V1117.3A5.1 5.1 0 0 1 784.9 1122.4H625.1A5.1 5.1 0 0 1 620 1117.3V1005.1A5.1 5.1 0 0 1 625.1 1000Z" fill="#0b0a09"/>
+<path d="M625.1 1000H784.9A5.1 5.1 0 0 1 790 1005.1V1117.3A5.1 5.1 0 0 1 784.9 1122.4H625.1A5.1 5.1 0 0 1 620 1117.3V1005.1A5.1 5.1 0 0 1 625.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="1044.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A step</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1013.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="1062.6" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1000H984.9A5.1 5.1 0 0 1 990 1005.1V1117.3A5.1 5.1 0 0 1 984.9 1122.4H825.1A5.1 5.1 0 0 1 820 1117.3V1005.1A5.1 5.1 0 0 1 825.1 1000Z" fill="#26231f"/>
+<path d="M825.1 1000H984.9A5.1 5.1 0 0 1 990 1005.1V1117.3A5.1 5.1 0 0 1 984.9 1122.4H825.1A5.1 5.1 0 0 1 820 1117.3V1005.1A5.1 5.1 0 0 1 825.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="1044.1" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="1062.6" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="1075.9" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<path d="M1025.1 1000H1184.9A5.1 5.1 0 0 1 1190 1005.1V1117.3A5.1 5.1 0 0 1 1184.9 1122.4H1025.1A5.1 5.1 0 0 1 1020 1117.3V1005.1A5.1 5.1 0 0 1 1025.1 1000Z" fill="#26231f"/>
+<path d="M1025.1 1000H1184.9A5.1 5.1 0 0 1 1190 1005.1V1117.3A5.1 5.1 0 0 1 1184.9 1122.4H1025.1A5.1 5.1 0 0 1 1020 1117.3V1005.1A5.1 5.1 0 0 1 1025.1 1000Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="1044.1" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="1062.6" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="1075.9" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<path d="M25.1 1140H184.9A5.1 5.1 0 0 1 190 1145.1V1257.3A5.1 5.1 0 0 1 184.9 1262.4H25.1A5.1 5.1 0 0 1 20 1257.3V1145.1A5.1 5.1 0 0 1 25.1 1140Z" fill="#5a2417"/>
+<path d="M25.1 1140H184.9A5.1 5.1 0 0 1 190 1145.1V1257.3A5.1 5.1 0 0 1 184.9 1262.4H25.1A5.1 5.1 0 0 1 20 1257.3V1145.1A5.1 5.1 0 0 1 25.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="1176.7" font-size="16.1" font-weight="700" fill="#f1eeea">A state</text>
+<path d="M225.1 1140H384.9A5.1 5.1 0 0 1 390 1145.1V1257.3A5.1 5.1 0 0 1 384.9 1262.4H225.1A5.1 5.1 0 0 1 220 1257.3V1145.1A5.1 5.1 0 0 1 225.1 1140Z" fill="#5a2417"/>
+<path d="M225.1 1140H384.9A5.1 5.1 0 0 1 390 1145.1V1257.3A5.1 5.1 0 0 1 384.9 1262.4H225.1A5.1 5.1 0 0 1 220 1257.3V1145.1A5.1 5.1 0 0 1 225.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="1195.1" font-size="16.1" font-weight="700" fill="#f1eeea">A state</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1153.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="1213.7" font-size="10.3" font-weight="400" fill="#f1eeea">What it is for</text>
+<path d="M425.1 1140H584.9A5.1 5.1 0 0 1 590 1145.1V1257.3A5.1 5.1 0 0 1 584.9 1262.4H425.1A5.1 5.1 0 0 1 420 1257.3V1145.1A5.1 5.1 0 0 1 425.1 1140Z" fill="#5c4710"/>
+<path d="M425.1 1140H584.9A5.1 5.1 0 0 1 590 1145.1V1257.3A5.1 5.1 0 0 1 584.9 1262.4H425.1A5.1 5.1 0 0 1 420 1257.3V1145.1A5.1 5.1 0 0 1 425.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="1176.7" font-size="16.1" font-weight="700" fill="#f1eeea">A state</text>
+<text x="431.9" y="1195.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1140H784.9A5.1 5.1 0 0 1 790 1145.1V1257.3A5.1 5.1 0 0 1 784.9 1262.4H625.1A5.1 5.1 0 0 1 620 1257.3V1145.1A5.1 5.1 0 0 1 625.1 1140Z" fill="#0b0a09"/>
+<path d="M625.1 1140H784.9A5.1 5.1 0 0 1 790 1145.1V1257.3A5.1 5.1 0 0 1 784.9 1262.4H625.1A5.1 5.1 0 0 1 620 1257.3V1145.1A5.1 5.1 0 0 1 625.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="1195.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A state</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1153.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="1213.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1140H984.9A5.1 5.1 0 0 1 990 1145.1V1257.3A5.1 5.1 0 0 1 984.9 1262.4H825.1A5.1 5.1 0 0 1 820 1257.3V1145.1A5.1 5.1 0 0 1 825.1 1140Z" fill="#5a2417"/>
+<path d="M825.1 1140H984.9A5.1 5.1 0 0 1 990 1145.1V1257.3A5.1 5.1 0 0 1 984.9 1262.4H825.1A5.1 5.1 0 0 1 820 1257.3V1145.1A5.1 5.1 0 0 1 825.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="1176.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="1195.3" font-size="10.3" font-weight="400" fill="#f1eeea">A longer description that has</text>
+<text x="831.9" y="1208.5" font-size="10.3" font-weight="400" fill="#f1eeea">to be wrapped over some</text>
+<text x="831.9" y="1221.8" font-size="10.3" font-weight="400" fill="#f1eeea">lines, and cut off when there</text>
+<path d="M1025.1 1140H1184.9A5.1 5.1 0 0 1 1190 1145.1V1257.3A5.1 5.1 0 0 1 1184.9 1262.4H1025.1A5.1 5.1 0 0 1 1020 1257.3V1145.1A5.1 5.1 0 0 1 1025.1 1140Z" fill="#5a2417"/>
+<path d="M1025.1 1140H1184.9A5.1 5.1 0 0 1 1190 1145.1V1257.3A5.1 5.1 0 0 1 1184.9 1262.4H1025.1A5.1 5.1 0 0 1 1020 1257.3V1145.1A5.1 5.1 0 0 1 1025.1 1140Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="1176.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="1195.3" font-size="10.3" font-weight="400" fill="#f1eeea">A longer description that has</text>
+<text x="1031.9" y="1208.5" font-size="10.3" font-weight="400" fill="#f1eeea">to be wrapped over some</text>
+<text x="1031.9" y="1221.8" font-size="10.3" font-weight="400" fill="#f1eeea">lines, and cut off when there</text>
+<text x="1031.9" y="1246.5" font-size="10.3" font-weight="400" fill="#f1eeea">2 components inside</text>
+<path d="M25.1 1280H184.9A5.1 5.1 0 0 1 190 1285.1V1397.3A5.1 5.1 0 0 1 184.9 1402.4H25.1A5.1 5.1 0 0 1 20 1397.3V1285.1A5.1 5.1 0 0 1 25.1 1280Z" fill="#0e363e"/>
+<path d="M25.1 1280H184.9A5.1 5.1 0 0 1 190 1285.1V1397.3A5.1 5.1 0 0 1 184.9 1402.4H25.1A5.1 5.1 0 0 1 20 1397.3V1285.1A5.1 5.1 0 0 1 25.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="1316.7" font-size="16.1" font-weight="700" fill="#eafcff">A database</text>
+<path d="M225.1 1280H384.9A5.1 5.1 0 0 1 390 1285.1V1397.3A5.1 5.1 0 0 1 384.9 1402.4H225.1A5.1 5.1 0 0 1 220 1397.3V1285.1A5.1 5.1 0 0 1 225.1 1280Z" fill="#0e363e"/>
+<path d="M225.1 1280H384.9A5.1 5.1 0 0 1 390 1285.1V1397.3A5.1 5.1 0 0 1 384.9 1402.4H225.1A5.1 5.1 0 0 1 220 1397.3V1285.1A5.1 5.1 0 0 1 225.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="1335.1" font-size="16.1" font-weight="700" fill="#eafcff">A database</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1293.5) scale(1.2)" fill="none" stroke="#eafcff" stroke-width="1.8"/>
+<text x="231.9" y="1353.7" font-size="10.3" font-weight="400" fill="#a5c9cf">What it is for</text>
+<path d="M425.1 1280H584.9A5.1 5.1 0 0 1 590 1285.1V1397.3A5.1 5.1 0 0 1 584.9 1402.4H425.1A5.1 5.1 0 0 1 420 1397.3V1285.1A5.1 5.1 0 0 1 425.1 1280Z" fill="#5c4710"/>
+<path d="M425.1 1280H584.9A5.1 5.1 0 0 1 590 1285.1V1397.3A5.1 5.1 0 0 1 584.9 1402.4H425.1A5.1 5.1 0 0 1 420 1397.3V1285.1A5.1 5.1 0 0 1 425.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="1316.7" font-size="16.1" font-weight="700" fill="#f1eeea">A database</text>
+<text x="431.9" y="1335.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1280H784.9A5.1 5.1 0 0 1 790 1285.1V1397.3A5.1 5.1 0 0 1 784.9 1402.4H625.1A5.1 5.1 0 0 1 620 1397.3V1285.1A5.1 5.1 0 0 1 625.1 1280Z" fill="#0b0a09"/>
+<path d="M625.1 1280H784.9A5.1 5.1 0 0 1 790 1285.1V1397.3A5.1 5.1 0 0 1 784.9 1402.4H625.1A5.1 5.1 0 0 1 620 1397.3V1285.1A5.1 5.1 0 0 1 625.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="1335.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A database</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1293.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="1353.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1280H984.9A5.1 5.1 0 0 1 990 1285.1V1397.3A5.1 5.1 0 0 1 984.9 1402.4H825.1A5.1 5.1 0 0 1 820 1397.3V1285.1A5.1 5.1 0 0 1 825.1 1280Z" fill="#0e363e"/>
+<path d="M825.1 1280H984.9A5.1 5.1 0 0 1 990 1285.1V1397.3A5.1 5.1 0 0 1 984.9 1402.4H825.1A5.1 5.1 0 0 1 820 1397.3V1285.1A5.1 5.1 0 0 1 825.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="1316.7" font-size="6.9" font-weight="700" fill="#eafcff">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="1335.3" font-size="10.3" font-weight="400" fill="#a5c9cf">A longer description that has</text>
+<text x="831.9" y="1348.5" font-size="10.3" font-weight="400" fill="#a5c9cf">to be wrapped over some</text>
+<text x="831.9" y="1361.8" font-size="10.3" font-weight="400" fill="#a5c9cf">lines, and cut off when there</text>
+<path d="M1025.1 1280H1184.9A5.1 5.1 0 0 1 1190 1285.1V1397.3A5.1 5.1 0 0 1 1184.9 1402.4H1025.1A5.1 5.1 0 0 1 1020 1397.3V1285.1A5.1 5.1 0 0 1 1025.1 1280Z" fill="#0e363e"/>
+<path d="M1025.1 1280H1184.9A5.1 5.1 0 0 1 1190 1285.1V1397.3A5.1 5.1 0 0 1 1184.9 1402.4H1025.1A5.1 5.1 0 0 1 1020 1397.3V1285.1A5.1 5.1 0 0 1 1025.1 1280Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="1316.7" font-size="16.1" font-weight="700" fill="#eafcff">two
+lines</text>
+<text x="1031.9" y="1335.3" font-size="10.3" font-weight="400" fill="#a5c9cf">A longer description that has</text>
+<text x="1031.9" y="1348.5" font-size="10.3" font-weight="400" fill="#a5c9cf">to be wrapped over some</text>
+<text x="1031.9" y="1361.8" font-size="10.3" font-weight="400" fill="#a5c9cf">lines, and cut off when there</text>
+<text x="1031.9" y="1386.5" font-size="10.3" font-weight="400" fill="#a5c9cf">2 components inside</text>
+<path d="M25.1 1420H184.9A5.1 5.1 0 0 1 190 1425.1V1537.3A5.1 5.1 0 0 1 184.9 1542.4H25.1A5.1 5.1 0 0 1 20 1537.3V1425.1A5.1 5.1 0 0 1 25.1 1420Z" fill="#26231f"/>
+<path d="M25.1 1420H184.9A5.1 5.1 0 0 1 190 1425.1V1537.3A5.1 5.1 0 0 1 184.9 1542.4H25.1A5.1 5.1 0 0 1 20 1537.3V1425.1A5.1 5.1 0 0 1 25.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="24.8" y="1427.1" font-size="10" font-weight="700" fill="#f1eeea">A table</text>
+<path d="M225.1 1420H384.9A5.1 5.1 0 0 1 390 1425.1V1537.3A5.1 5.1 0 0 1 384.9 1542.4H225.1A5.1 5.1 0 0 1 220 1537.3V1425.1A5.1 5.1 0 0 1 225.1 1420Z" fill="#26231f"/>
+<path d="M225.1 1420H384.9A5.1 5.1 0 0 1 390 1425.1V1537.3A5.1 5.1 0 0 1 384.9 1542.4H225.1A5.1 5.1 0 0 1 220 1537.3V1425.1A5.1 5.1 0 0 1 225.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="224.8" y="1427.1" font-size="10" font-weight="700" fill="#f1eeea">A table</text>
+<text x="267.2" y="1427.9" font-size="6.6" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 1420H584.9A5.1 5.1 0 0 1 590 1425.1V1537.3A5.1 5.1 0 0 1 584.9 1542.4H425.1A5.1 5.1 0 0 1 420 1537.3V1425.1A5.1 5.1 0 0 1 425.1 1420Z" fill="#5c4710"/>
+<path d="M425.1 1420H584.9A5.1 5.1 0 0 1 590 1425.1V1537.3A5.1 5.1 0 0 1 584.9 1542.4H425.1A5.1 5.1 0 0 1 420 1537.3V1425.1A5.1 5.1 0 0 1 425.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="424.8" y="1427.1" font-size="10" font-weight="700" fill="#f1eeea">A table</text>
+<text x="467.2" y="1427.9" font-size="6.6" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1420H784.9A5.1 5.1 0 0 1 790 1425.1V1537.3A5.1 5.1 0 0 1 784.9 1542.4H625.1A5.1 5.1 0 0 1 620 1537.3V1425.1A5.1 5.1 0 0 1 625.1 1420Z" fill="#0b0a09"/>
+<path d="M625.1 1420H784.9A5.1 5.1 0 0 1 790 1425.1V1537.3A5.1 5.1 0 0 1 784.9 1542.4H625.1A5.1 5.1 0 0 1 620 1537.3V1425.1A5.1 5.1 0 0 1 625.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="624.8" y="1427.1" font-size="10" font-weight="700" fill="#f6f2ec">A table</text>
+<text x="667.2" y="1427.9" font-size="6.6" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1420H984.9A5.1 5.1 0 0 1 990 1425.1V1537.3A5.1 5.1 0 0 1 984.9 1542.4H825.1A5.1 5.1 0 0 1 820 1537.3V1425.1A5.1 5.1 0 0 1 825.1 1420Z" fill="#26231f"/>
+<path d="M825.1 1420H984.9A5.1 5.1 0 0 1 990 1425.1V1537.3A5.1 5.1 0 0 1 984.9 1542.4H825.1A5.1 5.1 0 0 1 820 1537.3V1425.1A5.1 5.1 0 0 1 825.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="824.8" y="1427.1" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<path d="M1025.1 1420H1184.9A5.1 5.1 0 0 1 1190 1425.1V1537.3A5.1 5.1 0 0 1 1184.9 1542.4H1025.1A5.1 5.1 0 0 1 1020 1537.3V1425.1A5.1 5.1 0 0 1 1025.1 1420Z" fill="#26231f"/>
+<path d="M1025.1 1420H1184.9A5.1 5.1 0 0 1 1190 1425.1V1537.3A5.1 5.1 0 0 1 1184.9 1542.4H1025.1A5.1 5.1 0 0 1 1020 1537.3V1425.1A5.1 5.1 0 0 1 1025.1 1420Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1024.8" y="1427.1" font-size="10" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1076.8" y="1427.9" font-size="6.6" font-weight="400" fill="#aaa39b">A longer description that has to …</text>
+<path d="M1031.5 1454H1178.5A4.7 4.7 0 0 1 1183.2 1458.7V1464.6A4.7 4.7 0 0 1 1178.5 1469.3H1031.5A4.7 4.7 0 0 1 1026.8 1464.6V1458.7A4.7 4.7 0 0 1 1031.5 1454Z" fill="#312d28" opacity="0.8"/>
+<path d="M1031.5 1454H1178.5A4.7 4.7 0 0 1 1183.2 1458.7V1464.6A4.7 4.7 0 0 1 1178.5 1469.3H1031.5A4.7 4.7 0 0 1 1026.8 1464.6V1458.7A4.7 4.7 0 0 1 1031.5 1454Z" fill="none" stroke="#5b554e" stroke-width="0.5" opacity="0.8"/>
+<text x="1030.7" y="1461.7" mono font-size="6.4" font-weight="600" fill="#f1eeea" opacity="0.8">id</text>
+<text x="1179.3" y="1461.7" mono font-size="5.8" font-weight="400" fill="#aaa39b" text-anchor="end" opacity="0.8">bigint</text>
+<path d="M1031.5 1474.4H1178.5A4.7 4.7 0 0 1 1183.2 1479.1V1485A4.7 4.7 0 0 1 1178.5 1489.7H1031.5A4.7 4.7 0 0 1 1026.8 1485V1479.1A4.7 4.7 0 0 1 1031.5 1474.4Z" fill="#312d28" opacity="0.8"/>
+<path d="M1031.5 1474.4H1178.5A4.7 4.7 0 0 1 1183.2 1479.1V1485A4.7 4.7 0 0 1 1178.5 1489.7H1031.5A4.7 4.7 0 0 1 1026.8 1485V1479.1A4.7 4.7 0 0 1 1031.5 1474.4Z" fill="none" stroke="#5b554e" stroke-width="0.5" opacity="0.8"/>
+<text x="1030.7" y="1482" mono font-size="6.4" font-weight="600" fill="#f1eeea" opacity="0.8">total</text>
+<text x="1179.3" y="1482" mono font-size="5.8" font-weight="400" fill="#aaa39b" text-anchor="end" opacity="0.8">money</text>
+<path d="M25.1 1560H184.9A5.1 5.1 0 0 1 190 1565.1V1582.1A5.1 5.1 0 0 1 184.9 1587.2H25.1A5.1 5.1 0 0 1 20 1582.1V1565.1A5.1 5.1 0 0 1 25.1 1560Z" fill="#312d28"/>
+<path d="M25.1 1560H184.9A5.1 5.1 0 0 1 190 1565.1V1582.1A5.1 5.1 0 0 1 184.9 1587.2H25.1A5.1 5.1 0 0 1 20 1582.1V1565.1A5.1 5.1 0 0 1 25.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="24.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A column</text>
+<path d="M225.1 1560H384.9A5.1 5.1 0 0 1 390 1565.1V1582.1A5.1 5.1 0 0 1 384.9 1587.2H225.1A5.1 5.1 0 0 1 220 1582.1V1565.1A5.1 5.1 0 0 1 225.1 1560Z" fill="#312d28"/>
+<path d="M225.1 1560H384.9A5.1 5.1 0 0 1 390 1565.1V1582.1A5.1 5.1 0 0 1 384.9 1587.2H225.1A5.1 5.1 0 0 1 220 1582.1V1565.1A5.1 5.1 0 0 1 225.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="224.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A column</text>
+<text x="385.8" y="1573.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">What it is for</text>
+<path d="M425.1 1560H584.9A5.1 5.1 0 0 1 590 1565.1V1582.1A5.1 5.1 0 0 1 584.9 1587.2H425.1A5.1 5.1 0 0 1 420 1582.1V1565.1A5.1 5.1 0 0 1 425.1 1560Z" fill="#5c4710"/>
+<path d="M425.1 1560H584.9A5.1 5.1 0 0 1 590 1565.1V1582.1A5.1 5.1 0 0 1 584.9 1587.2H425.1A5.1 5.1 0 0 1 420 1582.1V1565.1A5.1 5.1 0 0 1 425.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="424.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A column</text>
+<text x="585.8" y="1573.6" mono font-size="6.9" font-weight="400" fill="#f1eeea" text-anchor="end">Yellow</text>
+<path d="M625.1 1560H784.9A5.1 5.1 0 0 1 790 1565.1V1582.1A5.1 5.1 0 0 1 784.9 1587.2H625.1A5.1 5.1 0 0 1 620 1582.1V1565.1A5.1 5.1 0 0 1 625.1 1560Z" fill="#0b0a09"/>
+<path d="M625.1 1560H784.9A5.1 5.1 0 0 1 790 1565.1V1582.1A5.1 5.1 0 0 1 784.9 1587.2H625.1A5.1 5.1 0 0 1 620 1582.1V1565.1A5.1 5.1 0 0 1 625.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="624.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f6f2ec">A column</text>
+<text x="785.8" y="1573.6" mono font-size="6.9" font-weight="400" fill="#c9c2b8" text-anchor="end">Dark</text>
+<path d="M825.1 1560H984.9A5.1 5.1 0 0 1 990 1565.1V1582.1A5.1 5.1 0 0 1 984.9 1587.2H825.1A5.1 5.1 0 0 1 820 1582.1V1565.1A5.1 5.1 0 0 1 825.1 1560Z" fill="#312d28"/>
+<path d="M825.1 1560H984.9A5.1 5.1 0 0 1 990 1565.1V1582.1A5.1 5.1 0 0 1 984.9 1587.2H825.1A5.1 5.1 0 0 1 820 1582.1V1565.1A5.1 5.1 0 0 1 825.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="824.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">A rather long name t…</text>
+<text x="985.8" y="1573.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M1025.1 1560H1184.9A5.1 5.1 0 0 1 1190 1565.1V1582.1A5.1 5.1 0 0 1 1184.9 1587.2H1025.1A5.1 5.1 0 0 1 1020 1582.1V1565.1A5.1 5.1 0 0 1 1025.1 1560Z" fill="#312d28"/>
+<path d="M1025.1 1560H1184.9A5.1 5.1 0 0 1 1190 1565.1V1582.1A5.1 5.1 0 0 1 1184.9 1587.2H1025.1A5.1 5.1 0 0 1 1020 1582.1V1565.1A5.1 5.1 0 0 1 1025.1 1560Z" fill="none" stroke="#5b554e" stroke-width="0.5"/>
+<text x="1024.3" y="1573.6" mono font-size="7.6" font-weight="600" fill="#f1eeea">two
+lines</text>
+<text x="1185.8" y="1573.6" mono font-size="6.9" font-weight="400" fill="#aaa39b" text-anchor="end">A longer desc…</text>
+<path d="M25.1 1700H184.9A5.1 5.1 0 0 1 190 1705.1V1817.3A5.1 5.1 0 0 1 184.9 1822.4H25.1A5.1 5.1 0 0 1 20 1817.3V1705.1A5.1 5.1 0 0 1 25.1 1700Z" fill="#4f3b16"/>
+<path d="M25.1 1700H184.9A5.1 5.1 0 0 1 190 1705.1V1817.3A5.1 5.1 0 0 1 184.9 1822.4H25.1A5.1 5.1 0 0 1 20 1817.3V1705.1A5.1 5.1 0 0 1 25.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="1736.7" font-size="16.1" font-weight="700" fill="#f1eeea">A queue</text>
+<path d="M225.1 1700H384.9A5.1 5.1 0 0 1 390 1705.1V1817.3A5.1 5.1 0 0 1 384.9 1822.4H225.1A5.1 5.1 0 0 1 220 1817.3V1705.1A5.1 5.1 0 0 1 225.1 1700Z" fill="#4f3b16"/>
+<path d="M225.1 1700H384.9A5.1 5.1 0 0 1 390 1705.1V1817.3A5.1 5.1 0 0 1 384.9 1822.4H225.1A5.1 5.1 0 0 1 220 1817.3V1705.1A5.1 5.1 0 0 1 225.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="1755.1" font-size="16.1" font-weight="700" fill="#f1eeea">A queue</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1713.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="1773.7" font-size="10.3" font-weight="400" fill="#f1eeea">What it is for</text>
+<path d="M425.1 1700H584.9A5.1 5.1 0 0 1 590 1705.1V1817.3A5.1 5.1 0 0 1 584.9 1822.4H425.1A5.1 5.1 0 0 1 420 1817.3V1705.1A5.1 5.1 0 0 1 425.1 1700Z" fill="#5c4710"/>
+<path d="M425.1 1700H584.9A5.1 5.1 0 0 1 590 1705.1V1817.3A5.1 5.1 0 0 1 584.9 1822.4H425.1A5.1 5.1 0 0 1 420 1817.3V1705.1A5.1 5.1 0 0 1 425.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="1736.7" font-size="16.1" font-weight="700" fill="#f1eeea">A queue</text>
+<text x="431.9" y="1755.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1700H784.9A5.1 5.1 0 0 1 790 1705.1V1817.3A5.1 5.1 0 0 1 784.9 1822.4H625.1A5.1 5.1 0 0 1 620 1817.3V1705.1A5.1 5.1 0 0 1 625.1 1700Z" fill="#0b0a09"/>
+<path d="M625.1 1700H784.9A5.1 5.1 0 0 1 790 1705.1V1817.3A5.1 5.1 0 0 1 784.9 1822.4H625.1A5.1 5.1 0 0 1 620 1817.3V1705.1A5.1 5.1 0 0 1 625.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="1755.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A queue</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1713.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="1773.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1700H984.9A5.1 5.1 0 0 1 990 1705.1V1817.3A5.1 5.1 0 0 1 984.9 1822.4H825.1A5.1 5.1 0 0 1 820 1817.3V1705.1A5.1 5.1 0 0 1 825.1 1700Z" fill="#4f3b16"/>
+<path d="M825.1 1700H984.9A5.1 5.1 0 0 1 990 1705.1V1817.3A5.1 5.1 0 0 1 984.9 1822.4H825.1A5.1 5.1 0 0 1 820 1817.3V1705.1A5.1 5.1 0 0 1 825.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="1736.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="1755.3" font-size="10.3" font-weight="400" fill="#f1eeea">A longer description that has</text>
+<text x="831.9" y="1768.5" font-size="10.3" font-weight="400" fill="#f1eeea">to be wrapped over some</text>
+<text x="831.9" y="1781.8" font-size="10.3" font-weight="400" fill="#f1eeea">lines, and cut off when there</text>
+<path d="M1025.1 1700H1184.9A5.1 5.1 0 0 1 1190 1705.1V1817.3A5.1 5.1 0 0 1 1184.9 1822.4H1025.1A5.1 5.1 0 0 1 1020 1817.3V1705.1A5.1 5.1 0 0 1 1025.1 1700Z" fill="#4f3b16"/>
+<path d="M1025.1 1700H1184.9A5.1 5.1 0 0 1 1190 1705.1V1817.3A5.1 5.1 0 0 1 1184.9 1822.4H1025.1A5.1 5.1 0 0 1 1020 1817.3V1705.1A5.1 5.1 0 0 1 1025.1 1700Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="1736.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="1755.3" font-size="10.3" font-weight="400" fill="#f1eeea">A longer description that has</text>
+<text x="1031.9" y="1768.5" font-size="10.3" font-weight="400" fill="#f1eeea">to be wrapped over some</text>
+<text x="1031.9" y="1781.8" font-size="10.3" font-weight="400" fill="#f1eeea">lines, and cut off when there</text>
+<text x="1031.9" y="1806.5" font-size="10.3" font-weight="400" fill="#f1eeea">2 components inside</text>
+<path d="M25.1 1840H184.9A5.1 5.1 0 0 1 190 1845.1V1957.3A5.1 5.1 0 0 1 184.9 1962.4H25.1A5.1 5.1 0 0 1 20 1957.3V1845.1A5.1 5.1 0 0 1 25.1 1840Z" fill="#2b2723"/>
+<path d="M25.1 1840H184.9A5.1 5.1 0 0 1 190 1845.1V1957.3A5.1 5.1 0 0 1 184.9 1962.4H25.1A5.1 5.1 0 0 1 20 1957.3V1845.1A5.1 5.1 0 0 1 25.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="31.9" y="1876.7" font-size="16.1" font-weight="700" fill="#f1eeea">A external</text>
+<path d="M225.1 1840H384.9A5.1 5.1 0 0 1 390 1845.1V1957.3A5.1 5.1 0 0 1 384.9 1962.4H225.1A5.1 5.1 0 0 1 220 1957.3V1845.1A5.1 5.1 0 0 1 225.1 1840Z" fill="#2b2723"/>
+<path d="M225.1 1840H384.9A5.1 5.1 0 0 1 390 1845.1V1957.3A5.1 5.1 0 0 1 384.9 1962.4H225.1A5.1 5.1 0 0 1 220 1957.3V1845.1A5.1 5.1 0 0 1 225.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="231.9" y="1895.1" font-size="16.1" font-weight="700" fill="#f1eeea">A external</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1853.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="1913.7" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 1840H584.9A5.1 5.1 0 0 1 590 1845.1V1957.3A5.1 5.1 0 0 1 584.9 1962.4H425.1A5.1 5.1 0 0 1 420 1957.3V1845.1A5.1 5.1 0 0 1 425.1 1840Z" fill="#5c4710"/>
+<path d="M425.1 1840H584.9A5.1 5.1 0 0 1 590 1845.1V1957.3A5.1 5.1 0 0 1 584.9 1962.4H425.1A5.1 5.1 0 0 1 420 1957.3V1845.1A5.1 5.1 0 0 1 425.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="1876.7" font-size="16.1" font-weight="700" fill="#f1eeea">A external</text>
+<text x="431.9" y="1895.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1840H784.9A5.1 5.1 0 0 1 790 1845.1V1957.3A5.1 5.1 0 0 1 784.9 1962.4H625.1A5.1 5.1 0 0 1 620 1957.3V1845.1A5.1 5.1 0 0 1 625.1 1840Z" fill="#0b0a09"/>
+<path d="M625.1 1840H784.9A5.1 5.1 0 0 1 790 1845.1V1957.3A5.1 5.1 0 0 1 784.9 1962.4H625.1A5.1 5.1 0 0 1 620 1957.3V1845.1A5.1 5.1 0 0 1 625.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="1895.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A external</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1853.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="1913.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1840H984.9A5.1 5.1 0 0 1 990 1845.1V1957.3A5.1 5.1 0 0 1 984.9 1962.4H825.1A5.1 5.1 0 0 1 820 1957.3V1845.1A5.1 5.1 0 0 1 825.1 1840Z" fill="#2b2723"/>
+<path d="M825.1 1840H984.9A5.1 5.1 0 0 1 990 1845.1V1957.3A5.1 5.1 0 0 1 984.9 1962.4H825.1A5.1 5.1 0 0 1 820 1957.3V1845.1A5.1 5.1 0 0 1 825.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="831.9" y="1876.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="1895.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="1908.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="1921.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 1840H1184.9A5.1 5.1 0 0 1 1190 1845.1V1957.3A5.1 5.1 0 0 1 1184.9 1962.4H1025.1A5.1 5.1 0 0 1 1020 1957.3V1845.1A5.1 5.1 0 0 1 1025.1 1840Z" fill="#2b2723"/>
+<path d="M1025.1 1840H1184.9A5.1 5.1 0 0 1 1190 1845.1V1957.3A5.1 5.1 0 0 1 1184.9 1962.4H1025.1A5.1 5.1 0 0 1 1020 1957.3V1845.1A5.1 5.1 0 0 1 1025.1 1840Z" fill="none" stroke="#5b554e" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1031.9" y="1876.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="1895.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="1908.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="1921.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="1946.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 1980H184.9A5.1 5.1 0 0 1 190 1985.1V2097.3A5.1 5.1 0 0 1 184.9 2102.4H25.1A5.1 5.1 0 0 1 20 2097.3V1985.1A5.1 5.1 0 0 1 25.1 1980Z" fill="#26231f"/>
+<path d="M25.1 1980H184.9A5.1 5.1 0 0 1 190 1985.1V2097.3A5.1 5.1 0 0 1 184.9 2102.4H25.1A5.1 5.1 0 0 1 20 2097.3V1985.1A5.1 5.1 0 0 1 25.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="31.9" y="2016.7" font-size="16.1" font-weight="700" fill="#f1eeea">A actor</text>
+<path d="M225.1 1980H384.9A5.1 5.1 0 0 1 390 1985.1V2097.3A5.1 5.1 0 0 1 384.9 2102.4H225.1A5.1 5.1 0 0 1 220 2097.3V1985.1A5.1 5.1 0 0 1 225.1 1980Z" fill="#26231f"/>
+<path d="M225.1 1980H384.9A5.1 5.1 0 0 1 390 1985.1V2097.3A5.1 5.1 0 0 1 384.9 2102.4H225.1A5.1 5.1 0 0 1 220 2097.3V1985.1A5.1 5.1 0 0 1 225.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="231.9" y="2035.1" font-size="16.1" font-weight="700" fill="#f1eeea">A actor</text>
+<icon d="M4 2h16a2 2 " transform="translate(231.9 1993.5) scale(1.2)" fill="none" stroke="#f1eeea" stroke-width="1.8"/>
+<text x="231.9" y="2053.7" font-size="10.3" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 1980H584.9A5.1 5.1 0 0 1 590 1985.1V2097.3A5.1 5.1 0 0 1 584.9 2102.4H425.1A5.1 5.1 0 0 1 420 2097.3V1985.1A5.1 5.1 0 0 1 425.1 1980Z" fill="#5c4710"/>
+<path d="M425.1 1980H584.9A5.1 5.1 0 0 1 590 1985.1V2097.3A5.1 5.1 0 0 1 584.9 2102.4H425.1A5.1 5.1 0 0 1 420 2097.3V1985.1A5.1 5.1 0 0 1 425.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="431.9" y="2016.7" font-size="16.1" font-weight="700" fill="#f1eeea">A actor</text>
+<text x="431.9" y="2035.3" font-size="10.3" font-weight="400" fill="#f1eeea">Yellow</text>
+<path d="M625.1 1980H784.9A5.1 5.1 0 0 1 790 1985.1V2097.3A5.1 5.1 0 0 1 784.9 2102.4H625.1A5.1 5.1 0 0 1 620 2097.3V1985.1A5.1 5.1 0 0 1 625.1 1980Z" fill="#0b0a09"/>
+<path d="M625.1 1980H784.9A5.1 5.1 0 0 1 790 1985.1V2097.3A5.1 5.1 0 0 1 784.9 2102.4H625.1A5.1 5.1 0 0 1 620 2097.3V1985.1A5.1 5.1 0 0 1 625.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="631.9" y="2035.1" font-size="16.1" font-weight="700" fill="#f6f2ec">A actor</text>
+<icon d="M15.9 4a1." transform="translate(631.9 1993.5) scale(1.2)" fill="none" stroke="#f6f2ec" stroke-width="1.8"/>
+<text x="631.9" y="2053.7" font-size="10.3" font-weight="400" fill="#c9c2b8">Dark</text>
+<path d="M825.1 1980H984.9A5.1 5.1 0 0 1 990 1985.1V2097.3A5.1 5.1 0 0 1 984.9 2102.4H825.1A5.1 5.1 0 0 1 820 2097.3V1985.1A5.1 5.1 0 0 1 825.1 1980Z" fill="#26231f"/>
+<path d="M825.1 1980H984.9A5.1 5.1 0 0 1 990 1985.1V2097.3A5.1 5.1 0 0 1 984.9 2102.4H825.1A5.1 5.1 0 0 1 820 2097.3V1985.1A5.1 5.1 0 0 1 825.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="831.9" y="2016.7" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="831.9" y="2035.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="831.9" y="2048.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="831.9" y="2061.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<path d="M1025.1 1980H1184.9A5.1 5.1 0 0 1 1190 1985.1V2097.3A5.1 5.1 0 0 1 1184.9 2102.4H1025.1A5.1 5.1 0 0 1 1020 2097.3V1985.1A5.1 5.1 0 0 1 1025.1 1980Z" fill="#26231f"/>
+<path d="M1025.1 1980H1184.9A5.1 5.1 0 0 1 1190 1985.1V2097.3A5.1 5.1 0 0 1 1184.9 2102.4H1025.1A5.1 5.1 0 0 1 1020 2097.3V1985.1A5.1 5.1 0 0 1 1025.1 1980Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1031.9" y="2016.7" font-size="16.1" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1031.9" y="2035.3" font-size="10.3" font-weight="400" fill="#aaa39b">A longer description that has</text>
+<text x="1031.9" y="2048.5" font-size="10.3" font-weight="400" fill="#aaa39b">to be wrapped over some</text>
+<text x="1031.9" y="2061.8" font-size="10.3" font-weight="400" fill="#aaa39b">lines, and cut off when there</text>
+<text x="1031.9" y="2086.5" font-size="10.3" font-weight="400" fill="#aaa39b">2 components inside</text>
+<path d="M25.1 2120H184.9A5.1 5.1 0 0 1 190 2125.1V2237.3A5.1 5.1 0 0 1 184.9 2242.4H25.1A5.1 5.1 0 0 1 20 2237.3V2125.1A5.1 5.1 0 0 1 25.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="24.8" y="2127.1" font-size="13" font-weight="700" fill="#f1eeea">A group</text>
+<path d="M225.1 2120H384.9A5.1 5.1 0 0 1 390 2125.1V2237.3A5.1 5.1 0 0 1 384.9 2242.4H225.1A5.1 5.1 0 0 1 220 2237.3V2125.1A5.1 5.1 0 0 1 225.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="224.8" y="2127.1" font-size="13" font-weight="700" fill="#f1eeea">A group</text>
+<text x="284.6" y="2128.2" font-size="8.6" font-weight="400" fill="#aaa39b">What it is for</text>
+<path d="M425.1 2120H584.9A5.1 5.1 0 0 1 590 2125.1V2237.3A5.1 5.1 0 0 1 584.9 2242.4H425.1A5.1 5.1 0 0 1 420 2237.3V2125.1A5.1 5.1 0 0 1 425.1 2120Z" fill="#5c4710" opacity="0.3"/>
+<path d="M425.1 2120H584.9A5.1 5.1 0 0 1 590 2125.1V2237.3A5.1 5.1 0 0 1 584.9 2242.4H425.1A5.1 5.1 0 0 1 420 2237.3V2125.1A5.1 5.1 0 0 1 425.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="424.8" y="2127.1" font-size="13" font-weight="700" fill="#f1eeea">A group</text>
+<text x="484.6" y="2128.2" font-size="8.6" font-weight="400" fill="#aaa39b">Yellow</text>
+<path d="M625.1 2120H784.9A5.1 5.1 0 0 1 790 2125.1V2237.3A5.1 5.1 0 0 1 784.9 2242.4H625.1A5.1 5.1 0 0 1 620 2237.3V2125.1A5.1 5.1 0 0 1 625.1 2120Z" fill="#0b0a09" opacity="0.3"/>
+<path d="M625.1 2120H784.9A5.1 5.1 0 0 1 790 2125.1V2237.3A5.1 5.1 0 0 1 784.9 2242.4H625.1A5.1 5.1 0 0 1 620 2237.3V2125.1A5.1 5.1 0 0 1 625.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="624.8" y="2127.1" font-size="13" font-weight="700" fill="#f1eeea">A group</text>
+<text x="684.6" y="2128.2" font-size="8.6" font-weight="400" fill="#aaa39b">Dark</text>
+<path d="M825.1 2120H984.9A5.1 5.1 0 0 1 990 2125.1V2237.3A5.1 5.1 0 0 1 984.9 2242.4H825.1A5.1 5.1 0 0 1 820 2237.3V2125.1A5.1 5.1 0 0 1 825.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="824.8" y="2127.1" font-size="6.9" font-weight="700" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<path d="M1025.1 2120H1184.9A5.1 5.1 0 0 1 1190 2125.1V2237.3A5.1 5.1 0 0 1 1184.9 2242.4H1025.1A5.1 5.1 0 0 1 1020 2237.3V2125.1A5.1 5.1 0 0 1 1025.1 2120Z" fill="none" stroke="#aaa39b" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1024.8" y="2127.1" font-size="13" font-weight="700" fill="#f1eeea">two
+lines</text>
+<text x="1092.5" y="2128.2" font-size="8.6" font-weight="400" fill="#aaa39b">A longer description…</text>
+<path d="M1035.1 2154H1083.1A1.5 1.5 0 0 1 1084.6 2155.5V2189.9A1.5 1.5 0 0 1 1083.1 2191.4H1035.1A1.5 1.5 0 0 1 1033.6 2189.9V2155.5A1.5 1.5 0 0 1 1035.1 2154Z" fill="#1e1b18"/>
+<path d="M1035.1 2154H1083.1A1.5 1.5 0 0 1 1084.6 2155.5V2189.9A1.5 1.5 0 0 1 1083.1 2191.4H1035.1A1.5 1.5 0 0 1 1033.6 2189.9V2155.5A1.5 1.5 0 0 1 1035.1 2154Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1037.2" y="2165.2" font-size="4.8" font-weight="700" fill="#f1eeea">First</text>
+<path d="M1123.5 2154H1171.5A1.5 1.5 0 0 1 1173 2155.5V2189.9A1.5 1.5 0 0 1 1171.5 2191.4H1123.5A1.5 1.5 0 0 1 1122 2189.9V2155.5A1.5 1.5 0 0 1 1123.5 2154Z" fill="#1e1b18"/>
+<path d="M1123.5 2154H1171.5A1.5 1.5 0 0 1 1173 2155.5V2189.9A1.5 1.5 0 0 1 1171.5 2191.4H1123.5A1.5 1.5 0 0 1 1122 2189.9V2155.5A1.5 1.5 0 0 1 1123.5 2154Z" fill="none" stroke="#5b554e" stroke-width="1.3"/>
+<text x="1125.6" y="2165.2" font-size="4.8" font-weight="700" fill="#f1eeea">Second</text>
+<path d="M25 2263H189A3 3 0 0 1 192 2266V2382.4A3 3 0 0 1 189 2385.4H25A3 3 0 0 1 22 2382.4V2266A3 3 0 0 1 25 2263Z" fill="#000" opacity="0.1"/>
+<path d="M23 2260H187A3 3 0 0 1 190 2263V2379.4A3 3 0 0 1 187 2382.4H23A3 3 0 0 1 20 2379.4V2263A3 3 0 0 1 23 2260Z" fill="#5c4710"/>
+<text x="31.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f1eeea">A note</text>
+<path d="M225 2263H389A3 3 0 0 1 392 2266V2382.4A3 3 0 0 1 389 2385.4H225A3 3 0 0 1 222 2382.4V2266A3 3 0 0 1 225 2263Z" fill="#000" opacity="0.1"/>
+<path d="M223 2260H387A3 3 0 0 1 390 2263V2379.4A3 3 0 0 1 387 2382.4H223A3 3 0 0 1 220 2379.4V2263A3 3 0 0 1 223 2260Z" fill="#5c4710"/>
+<text x="231.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f1eeea">A note</text>
+<path d="M425 2263H589A3 3 0 0 1 592 2266V2382.4A3 3 0 0 1 589 2385.4H425A3 3 0 0 1 422 2382.4V2266A3 3 0 0 1 425 2263Z" fill="#000" opacity="0.1"/>
+<path d="M423 2260H587A3 3 0 0 1 590 2263V2379.4A3 3 0 0 1 587 2382.4H423A3 3 0 0 1 420 2379.4V2263A3 3 0 0 1 423 2260Z" fill="#5c4710"/>
+<text x="431.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f1eeea">A note</text>
+<path d="M625 2263H789A3 3 0 0 1 792 2266V2382.4A3 3 0 0 1 789 2385.4H625A3 3 0 0 1 622 2382.4V2266A3 3 0 0 1 625 2263Z" fill="#000" opacity="0.1"/>
+<path d="M623 2260H787A3 3 0 0 1 790 2263V2379.4A3 3 0 0 1 787 2382.4H623A3 3 0 0 1 620 2379.4V2263A3 3 0 0 1 623 2260Z" fill="#0b0a09"/>
+<text x="631.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f6f2ec">A note</text>
+<path d="M825 2263H989A3 3 0 0 1 992 2266V2382.4A3 3 0 0 1 989 2385.4H825A3 3 0 0 1 822 2382.4V2266A3 3 0 0 1 825 2263Z" fill="#000" opacity="0.1"/>
+<path d="M823 2260H987A3 3 0 0 1 990 2263V2379.4A3 3 0 0 1 987 2382.4H823A3 3 0 0 1 820 2379.4V2263A3 3 0 0 1 823 2260Z" fill="#5c4710"/>
+<text x="831.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f1eeea">A rather long name</text>
+<text x="831.9" y="2300.1" font-size="16.1" font-weight="500" fill="#f1eeea">that cannot fit on</text>
+<text x="831.9" y="2321.1" font-size="16.1" font-weight="500" fill="#f1eeea">one line</text>
+<path d="M1025 2263H1189A3 3 0 0 1 1192 2266V2382.4A3 3 0 0 1 1189 2385.4H1025A3 3 0 0 1 1022 2382.4V2266A3 3 0 0 1 1025 2263Z" fill="#000" opacity="0.1"/>
+<path d="M1023 2260H1187A3 3 0 0 1 1190 2263V2379.4A3 3 0 0 1 1187 2382.4H1023A3 3 0 0 1 1020 2379.4V2263A3 3 0 0 1 1023 2260Z" fill="#5c4710"/>
+<text x="1031.9" y="2279.1" font-size="16.1" font-weight="500" fill="#f1eeea">two</text>
+<text x="1031.9" y="2300.1" font-size="16.1" font-weight="500" fill="#f1eeea">lines</text>
+<text x="20" y="2439.8" font-size="61.2" font-weight="500" fill="#f1eeea">A text</text>
+<text x="220" y="2439.8" font-size="61.2" font-weight="500" fill="#f1eeea">A text</text>
+<text x="420" y="2439.8" font-size="61.2" font-weight="500" fill="#f0c04a">A text</text>
+<text x="620" y="2439.8" font-size="61.2" font-weight="500" fill="#f1eeea">A text</text>
+<text x="820" y="2439.8" font-size="61.2" font-weight="500" fill="#f1eeea">A rather long name that cannot fit on one line</text>
+<text x="1020" y="2439.8" font-size="61.2" font-weight="500" fill="#f1eeea">two</text>
+<text x="1020" y="2519.3" font-size="61.2" font-weight="500" fill="#f1eeea">lines</text>
+<path d="M20 2540Q71 2650.2 96.5 2603.6Q122 2557 156 2609.7L190 2662.4" fill="none" stroke="#f1eeea" stroke-width="3"/>
+<path d="M220 2540Q271 2650.2 296.5 2603.6Q322 2557 356 2609.7L390 2662.4" fill="none" stroke="#f1eeea" stroke-width="3"/>
+<path d="M420 2540Q471 2650.2 496.5 2603.6Q522 2557 556 2609.7L590 2662.4" fill="none" stroke="#f0c04a" stroke-width="3"/>
+<path d="M620 2540Q671 2650.2 696.5 2603.6Q722 2557 756 2609.7L790 2662.4" fill="none" stroke="#f1eeea" stroke-width="3"/>
+<path d="M820 2540Q871 2650.2 896.5 2603.6Q922 2557 956 2609.7L990 2662.4" fill="none" stroke="#f1eeea" stroke-width="3"/>
+<path d="M1020 2540Q1071 2650.2 1096.5 2603.6Q1122 2557 1156 2609.7L1190 2662.4" fill="none" stroke="#f1eeea" stroke-width="3"/>
+</svg>

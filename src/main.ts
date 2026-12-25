@@ -166,6 +166,7 @@ window.__zoom = {
   dots,
   edit,
   stress,
+  look: lookFrom,
   svg: () => toSvg(''),
   load: (d: DiagramData) => {
     load(d);

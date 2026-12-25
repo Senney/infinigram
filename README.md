@@ -71,7 +71,8 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | Command | What it does |
 | --- | --- |
 | `npm run typecheck`, `npm test` | Types, and tests for the model, layout, arrows and SQL reader |
-| `npm run build`, then `npm run test:ui` | Drives the editor in a real browser. Run `npx playwright install chromium` once first |
+| `npm run build`, then `npm run test:ui` | Drives the editor in a real browser, and compares what is drawn, and what each type of box does, with `test/looks/`. Run `npx playwright install chromium` once first |
+| `UPDATE=1 node test/looks.mjs`, `UPDATE=1 node test/boxes.mjs` | After a change that is meant to show: records the new look and behaviour. Read through what changed in `test/looks/` before committing it |
 | `npm run test:desktop` | Drives the real desktop app off screen, so no window opens and nothing takes focus |
 | `npm run test:mcp` | Talks to the real app through the real MCP server, also off screen |
 | `npm run test:update` | Checks for updates against a pretend release page. On GitHub's Windows and Mac machines it also updates an installed app |
