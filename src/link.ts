@@ -64,7 +64,7 @@ async function answer({ tool, args, client }: Ask): Promise<Answer> {
         );
       const s = suggest(args.changes as Edit[], text(args.summary), who(client));
       return {
-        text: `Suggestion ${s.id} is now shown in the app. The diagram has not changed: the person has to accept it.\n${s.plan.lines.map((l) => '- ' + l).join('\n')}\n\nUse picture to check how it looks, and suggestion_status to see what the person decides.`,
+        text: `Suggestion ${s.id} is now shown in the app. The diagram has not changed: the person has to accept it.\n${s.plan.lines.map((l) => '- ' + l).join('\n')}\n${s.plan.notes.map((l) => l + '\n').join('')}\nUse picture to check how it looks, and suggestion_status to see what the person decides.`,
       };
     }
     case 'suggestion_status':

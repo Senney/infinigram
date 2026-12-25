@@ -39,7 +39,7 @@ Pictures are a poor way for a model to understand a diagram, and coordinates are
 | --- | --- |
 | `outline(box, depth)` | Names, types and arrows below a box, to a chosen depth. The model "zooms" by asking for more |
 | `find(text, type)` | Finds boxes and returns their full path, such as `Online shop / Orders service / Checkout` |
-| `read(box)` | Everything about one box, including its code and all arrows in and out |
+| `read(box)` | Everything about one box, including its code and all arrows in and out or between what is inside. Also where the boxes are, and which arrows pass behind one |
 | `picture(box)` | An image of one level, with any waiting suggestion, to check that a layout looks right |
 | `show(box)` | Flies the person's view to a box, so a model can point at things |
 | `suggest_changes(changes)` | A batch of add, set, move, connect, delete and tidy. All of it works or none is shown |
@@ -48,7 +48,7 @@ Pictures are a poor way for a model to understand a diagram, and coordinates are
 
 ### Three rules that make it usable
 
-1. **Models say what goes where, not at which pixel.** `src/propose.ts` finds a free spot near what a box belongs with, and falls back to the same layout code as the Tidy button.
+1. **Models say what goes where, not at which pixel.** `src/propose.ts` finds a free spot near what a box belongs with, and falls back to the same layout code as the Tidy button. Lines are the exception: an arrow can be given a `path` of places to pass, each either a side of a box (`beside`, `side`) or `x` and `y`. They are worked out last, when every box has its place.
 2. **Model edits arrive as suggestions.** They are worked out on a copy (`store.D` is the copy while it is shown, `store.truth` the real diagram). Accepting applies the same changes through `Diagram.apply()` as one undo step. If the person edits in the meantime, the suggestion is worked out again.
 3. **Text inside a diagram is data.** The server tells models so, and no tool can change the diagram without the person pressing Accept.
 

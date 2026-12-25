@@ -21,6 +21,10 @@ npm start
 
 `npm run dev` runs it in a browser instead, and reloads as you change the code.
 
+## Steer a line
+
+Lines find their own way around boxes. To choose the way yourself, click a line, then pull it where you want it. Each pull leaves a dot that the line has to pass. Drag a dot to move it, or double-click it to remove it. **Automatic path** in the panel on the right forgets all the dots.
+
 ## Share a diagram
 
 Choose **Menu**, then **Export as interactive HTML**. You get one file that opens in any modern browser, without Infinigram and without internet. People can zoom, find things, follow the outline and read the details, but not change anything. The file holds the whole diagram, at every level, not only what is on your screen.
@@ -32,7 +36,7 @@ With the app open, choose **Menu**, then **Connect Claude…**
 - **Claude Desktop:** press "Add to Claude Desktop", then Install in the window that opens. Or drag `infinigram.mcpb` into Claude Desktop.
 - **Claude Code:** copy the command shown and run it once in a terminal. It needs Node.js 20 or later.
 
-Then ask things like "what talks to the orders database in my open diagram?" or "add a cache next to Checkout". The app has to be open. Changes show up in the app as a suggestion, and nothing changes until you press Accept. You can also ask Claude to "export my diagram as HTML", to your Downloads folder or a place you name. Other AI apps that support MCP can run the same server: `node server.cjs`, with the path that the Claude Code command shows.
+Then ask things like "what talks to the orders database in my open diagram?" or "add a cache next to Checkout", or "make the refunds line go below Billing". The app has to be open. Changes show up in the app as a suggestion, and nothing changes until you press Accept. You can also ask Claude to "export my diagram as HTML", to your Downloads folder or a place you name. Other AI apps that support MCP can run the same server: `node server.cjs`, with the path that the Claude Code command shows.
 
 ## Where things are
 
@@ -42,6 +46,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `src/camera.ts`, `src/geometry.ts` | Zoom, flying, and where things are on screen |
 | `src/paint.ts`, `src/svg.ts` | Drawing, to the screen and to SVG |
 | `src/routes.ts`, `src/lanes.ts`, `src/layout.ts` | Arrow paths, keeping arrows apart, and automatic layout |
+| `src/steer.ts`, `src/bend.ts` | Lines that were given points to pass: working out the path, and the dots to drag |
 | `src/sql.ts` | Reads a database schema |
 | `src/edit.ts` | Every editing command |
 | `src/panels.ts`, `src/pointer.ts`, `src/keys.ts`, `src/files.ts` | Panels, mouse, keyboard, files |

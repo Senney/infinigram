@@ -1,4 +1,5 @@
 // Mouse, pen and touch on the canvas.
+import { carried, grab, removeDot, setVia, shifted, straighten, toUnits, type Dot } from './bend';
 import { toggle } from './browse';
 import { fly, forget, pan, space, stop, view, wheel, zoomAt } from './camera';
 import { between, make, roots, scaled } from './edit';
@@ -22,7 +23,7 @@ import type { Rect } from './routes';
 import { change, isRoot, select, store, up } from './store';
 import { $, clamp, uid } from './util';
 
-type Mode = 'pan' | 'draw' | 'band' | 'link' | 'ink' | 'text' | 'move' | 'size';
+type Mode = 'pan' | 'draw' | 'band' | 'link' | 'ink' | 'text' | 'move' | 'size' | 'bend';
 interface Was {
   x: number;
   y: number;
@@ -45,6 +46,10 @@ interface Drag {
   pts?: [number, number][];
   ns?: Box[];
   was?: Was[];
+  /** Arrows that move along with the boxes. */
+  along?: ReturnType<typeof carried>;
+  /** The arrow being steered, the dot in hand, and its points before that. */
+  bend?: { e: Edge; dot: Dot; via: Edge['via'] };
   /** A closed box that becomes selected once it moves. */
   pick?: Box | null;
   /** The open box that the moved ones would drop into. */
@@ -104,6 +109,12 @@ function down(e: PointerEvent) {
     d.mode = 'text';
     return;
   }
+  const dot = grab(x, y, e.pointerType === 'touch' ? 24 : 10);
+  if (dot && store.edge) {
+    d.mode = 'bend';
+    d.bend = { e: store.edge, dot, via: store.edge.via };
+    return;
+  }
   const one = single(),
     r = one && rect(one),
     near = e.pointerType === 'touch' ? 24 : 13,
@@ -128,6 +139,7 @@ function down(e: PointerEvent) {
     d.pick = n;
   }
   d.was = d.ns?.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, ...(s.fs ? { fs: s.fs } : {}), k: space(up(s)!).k }));
+  if (d.mode === 'move') d.along = carried(d.ns!);
 }
 
 /** Lines up edges and middles with the neighbours. Returns how far to shift, and the guide lines to show. */
@@ -169,7 +181,14 @@ function move(e: PointerEvent) {
   const [x, y] = at(e);
   pointer.at = [x, y];
   if (!touches.has(e.pointerId)) {
-    if (ui.tool === 'v') canvas.style.cursor = pointer.space ? 'grab' : onHandle(x, y, 13) ? 'crosshair' : 'default';
+    if (ui.tool === 'v')
+      canvas.style.cursor = pointer.space
+        ? 'grab'
+        : onHandle(x, y, 13)
+          ? 'crosshair'
+          : grab(x, y, 10)
+            ? 'move'
+            : 'default';
     return;
   }
   touches.set(e.pointerId, [x, y]);
@@ -217,6 +236,7 @@ function move(e: PointerEvent) {
             n.x = o.x + dx / o.k;
             n.y = o.y + dy / o.k;
           });
+          for (const { e, via, k } of d.along!) e.via = shifted(via, dx, dy, k);
           forget();
         };
       shift(x - d.x, y - d.y);
@@ -229,6 +249,17 @@ function move(e: PointerEvent) {
         shift(x - d.x + by[0], y - d.y + by[1]);
         d.guides = lines;
       }
+      break;
+    }
+    case 'bend': {
+      const { e: edge, dot, via } = d.bend!,
+        to: [number, number] = [dot.at[0] + x - d.x, dot.at[1] + y - d.y],
+        put = (at: [number, number]) => (edge.via = (via ?? []).toSpliced(dot.i, dot.solid ? 1 : 0, toUnits(edge, at)));
+      put(to);
+      const line = straighten(edge, dot.i, to);
+      d.guides = e.altKey ? null : line.guides;
+      if (!e.altKey) put(line.at);
+      canvas.style.cursor = 'move';
       break;
     }
     case 'size': {
@@ -258,6 +289,15 @@ function finish(cancel: boolean) {
   setTool(ui.tool);
   view.draw();
   if (!d) return;
+  if (d.bend && d.moved) {
+    // The points were changed directly while dragging. Put them back, then make the same change as one undo step.
+    const { e, via } = d.bend,
+      now = e.via;
+    if (via) e.via = via;
+    else delete e.via;
+    if (!cancel) setVia(e, now);
+    return;
+  }
   if (d.ns && d.moved && d.was) return dropped(d, d.ns, d.was, cancel);
   if (cancel) return;
   if (!d.moved) {
@@ -288,6 +328,11 @@ function finish(cancel: boolean) {
 /** The boxes were moved directly while dragging. Put them back, then make the same change as one undo step. */
 function dropped(d: Drag, ns: Box[], was: Was[], cancel: boolean) {
   forget();
+  const lines = (d.along ?? []).map(({ e, via }): Op => {
+    const now = e.via;
+    e.via = via;
+    return { t: 'eset', id: e.id, v: { via: now } };
+  });
   const ops = ns.map((n): Op =>
     d.into
       ? { t: 'mv', id: n.id, p: d.into.id, v: scaled(n, between(up(n)!, d.into)) }
@@ -298,7 +343,7 @@ function dropped(d: Drag, ns: Box[], was: Was[], cancel: boolean) {
     Object.assign(n, o);
   });
   forget();
-  if (!cancel) change(ops);
+  if (!cancel) change([...lines, ...ops]);
 }
 function drawn(b: Rect) {
   if (b.w <= 8 || b.h <= 8) return;
@@ -399,6 +444,10 @@ function clicked(d: Drag) {
     edge = n === store.D.root || openness(n) >= 0.5 ? hitEdge(d.x, d.y) : null;
   if (tap && now - tap.t < 380 && Math.hypot(d.x - tap.x, d.y - tap.y) < 24) {
     tap = null;
+    if (d.bend) {
+      if (d.bend.dot.solid) removeDot(d.bend.e, d.bend.dot.i);
+      return;
+    }
     if (isLeaf(n.kind)) {
       if (store.truth) return;
       select(n);
@@ -410,6 +459,7 @@ function clicked(d: Drag) {
     return;
   }
   tap = { t: now, x: d.x, y: d.y };
+  if (d.bend) return;
   if (d.shift && up(n)) select(store.S.includes(n) ? store.S.filter((q) => q !== n) : [...store.S, n]);
   else if (edge) select([], edge);
   else select(movable(n) ? n : []);
@@ -440,10 +490,11 @@ export function initPointer() {
     stop();
     const [x, y] = at(e),
       n = hit(x, y),
-      edge = openness(n) >= 0.5 ? hitEdge(x, y) : null;
+      dot = grab(x, y, 10),
+      edge = dot ? store.edge : openness(n) >= 0.5 ? hitEdge(x, y) : null;
     if (edge) select([], edge);
     else if (!store.S.some((s) => store.D.inside(n, s))) select(n !== here() && movable(n) ? n : []);
-    contextMenu(e.clientX, e.clientY);
+    contextMenu(e.clientX, e.clientY, edge ? grab(x, y, 10) : null);
   });
   canvas.addEventListener(
     'wheel',

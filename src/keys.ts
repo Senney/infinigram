@@ -1,3 +1,4 @@
+import { carried, shifted } from './bend';
 import { openFind, popOpen, toggle } from './browse';
 import { fly, pan, space, stop, view, zoomAt } from './camera';
 import { duplicate, fromClip, group, pasteText, remove, roots, stack, tidy, toClip } from './edit';
@@ -97,10 +98,17 @@ function keydown(e: KeyboardEvent) {
       dy = +(k === 'arrowdown') - +(k === 'arrowup');
     if (store.S.length)
       change(
-        roots().map((q): Op => {
-          const u = space(up(q)!).k;
-          return { t: 'set', id: q.id, v: { x: q.x + (dx * s) / u, y: q.y + (dy * s) / u } };
-        }),
+        [
+          ...carried(roots()).map(({ e, via, k }): Op => ({
+            t: 'eset',
+            id: e.id,
+            v: { via: shifted(via, dx * s, dy * s, k) },
+          })),
+          ...roots().map((q): Op => {
+            const u = space(up(q)!).k;
+            return { t: 'set', id: q.id, v: { x: q.x + (dx * s) / u, y: q.y + (dy * s) / u } };
+          }),
+        ],
         'nudge' + store.S.map((q) => q.id),
       );
     else {

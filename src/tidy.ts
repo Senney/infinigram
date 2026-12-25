@@ -64,7 +64,16 @@ export function tidyOps(D: Diagram, p: Box, ns: Box[], partial = false): Op[] {
           : { x: clamp(x, 0, Math.max(0, UNIT - note.w)), y: clamp(y, 0, Math.max(0, H - note.h)) },
       );
     }
-  return [...moved]
+  const ops = [...moved]
     .filter(([n, v]) => Object.entries(v).some(([key, val]) => Math.abs((n[key as 'x'] ?? 0) - (val as number)) > 0.01))
     .map(([n, v]): Op => ({ t: 'set', id: n.id, v }));
+  // Points that lines were given made sense for the old places, so lines between boxes that moved find their own way.
+  const shifted = new Set(ops.map((o) => (o as { id: string }).id)),
+    depth = D.path(p).length;
+  for (const e of D.edgesIn(p)) {
+    const ends = D.ends(e);
+    if (e.via && D.shared(...ends) === p && ends.some((n) => shifted.has(D.path(n)[depth].id)))
+      ops.push({ t: 'eset', id: e.id, v: { via: undefined } });
+  }
+  return ops;
 }

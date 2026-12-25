@@ -1,6 +1,7 @@
 // What a model can read: the diagram as text, one level at a time. No screen or browser code.
 import { KINDS, isLeaf } from './library';
-import type { Box, Diagram, Edge } from './model';
+import { UNIT, interiorH, type Box, type Diagram, type Edge } from './model';
+import { behind } from './steer';
 
 const MAX_BOXES = 400,
   MAX_ARROWS = 200;
@@ -48,13 +49,28 @@ export function arrowLine(D: Diagram, e: Edge) {
   const ends = e.tail || e.head ? ` {${e.tail ?? 'none'} to ${e.head ?? 'arrow'}}` : '';
   return `${tag(a)} ${both ? '<->' : '->'} ${tag(b)}${e.label ? ` "${flat(e.label)}"` : ''}${ends} (arrow #${e.id})`;
 }
+const whole = (v: number) => String(Math.round(v * 10) / 10);
+const place = (n: Box) => ` at x ${whole(n.x)}, y ${whole(n.y)}, size ${whole(n.w)} by ${whole(n.h)}`;
+/** The points a line was given, and the boxes it passes behind. */
+function pathLine(D: Diagram, e: Edge) {
+  const over = behind(D, e),
+    top = D.shared(...D.ends(e));
+  return (
+    (e.via ? `, path in ${tag(top)}: ${e.via.map(([x, y]) => `(${whole(x)}, ${whole(y)})`).join(' ')}` : '') +
+    (over.length ? `, passes behind ${over.map(tag).join(', ')}` : '')
+  );
+}
 function boxLine(n: Box, open: boolean) {
   const inside = !open && n.kids.length ? ` [${n.kids.length} inside]` : '';
   return `${tag(n)} (${KINDS[n.kind].toLowerCase()})${n.desc ? ': ' + flat(n.desc) : ''}${n.code ? ' [has code]' : ''}${inside}`;
 }
-function arrows(D: Diagram, list: Edge[]) {
+function arrows(D: Diagram, list: Edge[], paths = false) {
   if (!list.length) return [];
-  const out = ['', 'Arrows:', ...list.slice(0, MAX_ARROWS).map((e) => '  ' + arrowLine(D, e))];
+  const out = [
+    '',
+    'Arrows:',
+    ...list.slice(0, MAX_ARROWS).map((e) => '  ' + arrowLine(D, e) + (paths ? pathLine(D, e) : '')),
+  ];
   if (list.length > MAX_ARROWS)
     out.push(`  … and ${list.length - MAX_ARROWS} more. Ask about a smaller box to see them.`);
   return out;
@@ -104,21 +120,27 @@ export function outline(D: Diagram, at: Box, depth = 2): string {
   return [...lines, ...arrows(D, list)].join('\n');
 }
 
-/** Everything about one box, and the arrows that cross its wall. */
+/** Everything about one box, the arrows that cross its wall, and those between the boxes in it. */
 export function read(D: Diagram, n: Box): string {
   const lines = [pathOf(D, n) + ' #' + n.id, 'Type: ' + KINDS[n.kind]];
   if (n.color) lines.push('Colour: ' + n.color);
   if (n.desc) lines.push('Description: ' + n.desc);
   if (n.code) lines.push('Code or notes:', n.code);
-  if (n.kids.length) lines.push('', 'Inside:', ...n.kids.slice(0, MAX_BOXES).map((k) => '  ' + boxLine(k, false)));
+  if (n.kids.length)
+    lines.push(
+      '',
+      `Inside: (positions are from its top left corner, and it is ${UNIT} wide and ${whole(interiorH(n))} high)`,
+      ...n.kids.slice(0, MAX_BOXES).map((k) => '  ' + boxLine(k, false) + place(k)),
+    );
   return [
     ...lines,
     ...arrows(
       D,
       D.edges.filter((e) => {
         const [a, b] = D.ends(e);
-        return a === n || b === n || D.inside(a, n) !== D.inside(b, n);
+        return a === n || b === n || D.inside(a, n) !== D.inside(b, n) || D.shared(a, b) === n;
       }),
+      true,
     ),
   ].join('\n');
 }
