@@ -130,10 +130,10 @@ Turns the prototype into an app that can be installed and used for real systems.
 | **Tidy folds long chains into rows that run back and forth** | One long line would be too small to read. The cost is that some arrows point left | In `layout.ts` |
 | **Database import reads SQL text, not a live database** | No passwords or connections to manage. Every database can export its schema as SQL | A larger job |
 | **Imported foreign keys join column to column** | Zoomed out the arrow joins the tables. Zoomed in it lands on the exact column | In `edit.ts` |
-| **Tables and classes open sooner than other boxes** | Their columns are the point of an ERD | Two numbers in `geometry.ts` |
+| **Tables and classes open sooner than other boxes** | Their columns are the point of an ERD | Two numbers in `kinds.ts` |
 | **Arrows go around boxes** when a clear way exists | Before, they passed behind | In `routes.ts` |
-| **Arrows that share a way run side by side**, like lines on a transit map | They used to lie on top of each other. The space between them grows as you zoom in, up to room for a label on each. Lines are put in the order that crosses least. Where boxes leave little room they sit closer | In `lanes.ts`. The spacing is `LANE` in `paint.ts` |
-| **A label never covers another label or a line beside its own** | It moves along its arrow to a clear place, and reads from bottom to top between upright lines. If there is no clear place it waits until you zoom in, or select the arrow | In `paint.ts` |
+| **Arrows that share a way run side by side**, like lines on a transit map | They used to lie on top of each other. The space between them grows as you zoom in, up to room for a label on each. Lines are put in the order that crosses least. Where boxes leave little room they sit closer | In `lanes.ts`. The spacing is `LANE` in `arrows.ts` |
+| **A label never covers another label or a line beside its own** | It moves along its arrow to a clear place, and reads from bottom to top between upright lines. If there is no clear place it waits until you zoom in, or select the arrow | In `arrows.ts` |
 | **Still no AI or MCP code** (now built, see 0.3) | Left for a later version. Tidy and the edit commands are the parts it was waiting for | Design is in `ARCHITECTURE.md` |
 
 **Not built:** automatic updates (now built), importing code into classes, PDF export, editing with other people, a hand-drawn style.

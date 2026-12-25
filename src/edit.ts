@@ -1,12 +1,12 @@
 // The editing commands. Each one is a single undo step.
 import { carried, shifted } from './bend';
 import { extent, fly, rebase, space, stop, view } from './camera';
-import { boundsOf, covers, here, openness, rect, room } from './geometry';
+import { boundsOf, covers, here, openness, rect, room, viaOf } from './geometry';
 import { arrange } from './layout';
 import { isFrame, isLeaf, kindOf } from './kinds';
 import { plural, type LibraryItem } from './library';
 import { UNIT, interiorH, type Asset, type Box, type Edge, type Kind, type Op } from './model';
-import { measure, viaOf } from './paint';
+import { measure } from './paint';
 import { shapeOf } from './shapes';
 import { change, isRoot, select, store, up } from './store';
 import { parseSql } from './sql';

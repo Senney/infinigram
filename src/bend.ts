@@ -1,7 +1,7 @@
 // Steering the selected arrow: the dots on it, and the points that they stand for.
 import { space, view } from './camera';
+import { drawn, viaOf } from './geometry';
 import type { Box, Edge } from './model';
-import { drawn, viaOf } from './paint';
 import type { Pt } from './routes';
 import { change, store } from './store';
 

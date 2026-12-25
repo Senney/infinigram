@@ -3,12 +3,12 @@ import './style.css';
 import { dots } from './bend';
 import { fly, frame, look as lookFrom, rebase, stop, view, zoomAt } from './camera';
 import * as edit from './edit';
-import { canLink, handles, hit, hitEdge, movable, rect, showsHandles } from './geometry';
+import { canLink, handles, hit, hitEdge, movable, rect, screen, showsHandles } from './geometry';
 import { initFiles } from './files';
 import { initKeys } from './keys';
 import { isInk } from './kinds';
 import type { Box, DiagramData } from './model';
-import { pictureOf, shown, toSvg } from './paint';
+import { pictureOf, toSvg } from './paint';
 import { initPanels, refresh, setTool, showSide, swatches } from './panels';
 import { initPointer, pointer } from './pointer';
 import { change, load, onChange, redo, select, store, undo } from './store';
@@ -154,7 +154,7 @@ window.__zoom = {
     return store.edge;
   },
   get stats() {
-    return { ms: stage.ms, shown };
+    return { ms: stage.ms, shown: screen.layout?.shown ?? 0 };
   },
   id: (i: string) => store.D.byId.get(i),
   rect,
