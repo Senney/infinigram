@@ -173,7 +173,7 @@ pub struct Ui {
     kit: Kit,
     /// The colours the style of `ctx` was last set for.
     dark: Option<bool>,
-    fonts: Vec<(String, Arc<Vec<u8>>)>,
+    fonts: Vec<kit::Added>,
     missing: symbols::Missing,
     started: bool,
     side: Option<Side>,
@@ -555,11 +555,17 @@ impl Ui {
     }
 
     /// Adds a font for characters that the bundled ones lack, such as a system font for another alphabet.
-    pub fn add_font(&mut self, name: &str, bytes: Vec<u8>) {
+    /// `index` is which face of the file to use: 0 unless it is a collection.
+    pub fn add_font(&mut self, name: &str, bytes: Vec<u8>, index: u32) {
         let name = format!("added:{name}");
-        self.fonts.retain(|(n, _)| *n != name);
-        self.fonts.push((name, Arc::new(bytes)));
+        self.fonts.retain(|f| f.name != name);
+        self.fonts.push(kit::Added {
+            name,
+            bytes: Arc::new(bytes),
+            index,
+        });
         self.ctx.set_fonts(kit::fonts(&self.fonts));
+        self.kit.font_changes += 1;
         symbols::install(&self.ctx, &self.missing);
         if let Ok(mut set) = self.missing.lock() {
             set.clear();

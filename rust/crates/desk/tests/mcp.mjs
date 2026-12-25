@@ -35,6 +35,8 @@ async function pretend(name) {
     own = path.join(home, 'Infinigram'),
     asked = [];
   fs.mkdirSync(own, { recursive: true });
+  // Where a build to try out looks.
+  fs.symlinkSync(own, path.join(home, 'Infinigram Rust preview'));
   const address = path.join(own, 'link.sock');
   const server = net.createServer((c) => {
     let got = '';

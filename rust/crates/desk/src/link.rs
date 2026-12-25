@@ -45,7 +45,7 @@ const WAITS: Waits = Waits {
 };
 const CLIENT_WAIT: Duration = Duration::from_secs(75);
 
-/// Where the app keeps its settings, which is where `link.json` goes. The same folder the Electron app uses.
+/// Where the app keeps its settings, which is where `link.json` goes.
 pub fn settings_dir() -> Option<PathBuf> {
     let var = |name: &str| {
         std::env::var_os(name)
@@ -63,7 +63,7 @@ pub fn settings_dir() -> Option<PathBuf> {
     } else {
         var("XDG_CONFIG_HOME").or_else(|| Some(std::env::home_dir()?.join(".config")))
     };
-    Some(base?.join("Infinigram"))
+    Some(base?.join(crate::files::settings::FOLDER))
 }
 
 /// What goes back to the AI app.

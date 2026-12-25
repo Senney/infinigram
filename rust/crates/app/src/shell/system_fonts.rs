@@ -8,6 +8,8 @@ pub struct SystemFont {
     pub name: String,
     /// The file.
     pub data: Vec<u8>,
+    /// Which face of the file.
+    pub index: u32,
 }
 
 impl std::fmt::Debug for SystemFont {
@@ -56,9 +58,8 @@ fn covers(db: &Database, id: ID, wanted: &[char]) -> Vec<char> {
 pub fn find(missing: &[char]) -> Vec<SystemFont> {
     let mut db = Database::new();
     db.load_system_fonts();
-    // The panels take a file's first face only.
     let regular = |f: &&fontdb::FaceInfo| {
-        f.index == 0 && f.style == fontdb::Style::Normal && f.weight == fontdb::Weight::NORMAL
+        f.style == fontdb::Style::Normal && f.weight == fontdb::Weight::NORMAL
     };
     let mut order: Vec<ID> = Vec::new();
     for family in PREFERRED {
@@ -84,9 +85,10 @@ pub fn find(missing: &[char]) -> Vec<SystemFont> {
         let Some(name) = db.face(id).map(|f| f.post_script_name.clone()) else {
             continue;
         };
-        if let Some(font) = db.with_face_data(id, |data, _| SystemFont {
+        if let Some(font) = db.with_face_data(id, |data, index| SystemFont {
             name: name.clone(),
             data: data.to_vec(),
+            index,
         }) {
             wanted.retain(|c| !has.contains(c));
             found.push(font);

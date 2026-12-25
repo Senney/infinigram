@@ -34,7 +34,7 @@ struct Drag {
 
 /// What the panel lists, laid out. Made anew when something it shows has changed.
 struct Cache {
-    of: (String, u64, bool, usize, bool),
+    of: (String, u64, bool, usize, bool, u64),
     rows: Vec<(f32, f32, Row)>,
     height: f32,
 }
@@ -173,6 +173,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         picking,
         selected,
         ui.kit.pal.dark,
+        ui.kit.letters(&ctx),
     );
     let cache = match ui.shapes.cache.take() {
         Some(c) if c.of == of => c,

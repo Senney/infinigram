@@ -131,8 +131,15 @@ const FONTS: [(&str, &[u8]); 5] = [
     ),
 ];
 
+/// A font the shell added.
+pub(crate) struct Added {
+    pub name: String,
+    pub bytes: Arc<Vec<u8>>,
+    pub index: u32,
+}
+
 /// The bundled fonts, then those of `egui` for other alphabets and emoji, then any that were added.
-pub(crate) fn fonts(added: &[(String, Arc<Vec<u8>>)]) -> FontDefinitions {
+pub(crate) fn fonts(added: &[Added]) -> FontDefinitions {
     let mut defs = FontDefinitions::default();
     let fallbacks = defs
         .families
@@ -143,18 +150,17 @@ pub(crate) fn fonts(added: &[(String, Arc<Vec<u8>>)]) -> FontDefinitions {
         defs.font_data
             .insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    for (name, bytes) in added {
-        defs.font_data.insert(
-            name.clone(),
-            Arc::new(FontData::from_owned(bytes.as_ref().clone())),
-        );
+    for font in added {
+        let mut data = FontData::from_owned(font.bytes.as_ref().clone());
+        data.index = font.index;
+        defs.font_data.insert(font.name.clone(), Arc::new(data));
     }
     let chain = |first: &[&str]| -> Vec<String> {
         first
             .iter()
             .map(|s| (*s).to_owned())
             .chain(fallbacks.iter().cloned())
-            .chain(added.iter().map(|(n, _)| n.clone()))
+            .chain(added.iter().map(|f| f.name.clone()))
             .collect()
     };
     for (family, first) in [
@@ -255,6 +261,8 @@ pub(crate) struct Kit {
     pub focus_next: Option<Id>,
     /// A dialog is open: only it scrolls.
     pub modal: bool,
+    /// How many times fonts were added.
+    pub font_changes: u32,
     /// The wheel was used by a panel this frame.
     wheel_taken: bool,
     /// The open drop-down list: which select, and the marked row.
@@ -345,6 +353,11 @@ pub(crate) const BODY: Type = Type::new(Face::Sans, 16.0, 23.2);
 pub(crate) const SMALL: Type = Type::new(Face::Sans, 14.0, 20.3);
 
 impl Kit {
+    /// Changes when letters may come out another size, so that nothing measured before is kept.
+    pub fn letters(&self, ctx: &Context) -> u64 {
+        u64::from(ctx.pixels_per_point().to_bits()) << 32 | u64::from(self.font_changes)
+    }
+
     pub fn new(icons: Icons) -> Kit {
         Kit {
             pal: Pal::new(false),
@@ -355,6 +368,7 @@ impl Kit {
             controls: Vec::new(),
             focus_next: None,
             modal: false,
+            font_changes: 0,
             wheel_taken: false,
             list: None,
             tip: None,

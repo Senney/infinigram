@@ -1,7 +1,8 @@
 //! The text field that is typed in on the canvas, over the text it changes.
 
 use egui::{
-    Align, Align2, Context, EventFilter, Id, Modifiers, Order, Rect, Ui as Egui, pos2, vec2,
+    Align, Align2, Context, Event, EventFilter, Id, ImeEvent, Key, Modifiers, Order, Rect,
+    Ui as Egui, pos2, vec2,
 };
 use infinigram_draw::Align as Side;
 use infinigram_editor::Editor;
@@ -11,8 +12,10 @@ use super::{Ui, id};
 
 #[derive(Default)]
 pub(crate) struct State {
-    /// The field was just opened: it takes the keyboard and selects what it holds.
+    /// The field was just opened: it takes the keyboard.
     fresh: bool,
+    /// All it holds stays selected until something is typed or pressed, so that typing replaces it.
+    select: bool,
     held: bool,
 }
 
@@ -23,6 +26,7 @@ fn field_id() -> Id {
 impl State {
     pub fn start(&mut self) {
         self.fresh = true;
+        self.select = true;
         self.held = false;
     }
 
@@ -37,6 +41,31 @@ impl State {
     }
 }
 
+/// The person has started to work in the field.
+fn uses_selection(e: &Event, field: Rect) -> bool {
+    match e {
+        Event::Text(_) | Event::Paste(_) | Event::Cut => true,
+        Event::Ime(ime) => matches!(ime, ImeEvent::Preedit { .. } | ImeEvent::Commit(_)),
+        Event::Key {
+            key, pressed: true, ..
+        } => matches!(
+            key,
+            Key::ArrowUp
+                | Key::ArrowDown
+                | Key::ArrowLeft
+                | Key::ArrowRight
+                | Key::Home
+                | Key::End
+                | Key::Backspace
+                | Key::Delete
+        ),
+        Event::PointerButton {
+            pos, pressed: true, ..
+        } => field.contains(*pos),
+        _ => false,
+    }
+}
+
 pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let Some(field) = ed.text_field().cloned() else {
         ui.field.end();
@@ -44,7 +73,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     };
     let ctx = g.ctx().clone();
     let key = field_id();
-    let focused = ctx.memory(|m| m.has_focus(key));
+    let mut focused = ctx.memory(|m| m.has_focus(key));
     if !ui.field.fresh && !focused {
         if ui.field.held {
             // The keyboard went elsewhere, which keeps what was typed.
@@ -54,6 +83,13 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             return;
         }
         ui.field.start();
+    }
+    if std::mem::take(&mut ui.field.fresh) {
+        // Before the field is made, so that what was typed since it opened is not lost.
+        ctx.memory_mut(|m| m.request_focus(key));
+        // Keys that came with it are meant for it. An Enter alone may be what opened it.
+        focused |= ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Text(_))));
+        ctx.request_repaint();
     }
     if focused {
         let enter = ctx.input_mut(|i| {
@@ -117,7 +153,8 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let mut child = kit::child(&top, inner, key.with("in"));
     child.set_clip_rect(outer);
     let mut text = field.text.clone();
-    if ui.field.fresh {
+    let used = ui.field.select && ctx.input(|i| i.events.iter().any(|e| uses_selection(e, outer)));
+    if ui.field.select {
         kit::select_all(&ctx, key, text.chars().count());
     }
     let res = child.add(
@@ -139,10 +176,8 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             .layouter(&mut layout),
     );
     kit::ring(top.painter(), outer, 5, pal.hot);
-    if ui.field.fresh {
-        ui.field.fresh = false;
-        res.request_focus();
-        ctx.request_repaint();
+    if used {
+        ui.field.select = false;
     }
     ui.field.held |= res.has_focus();
     res.widget_info(|| {

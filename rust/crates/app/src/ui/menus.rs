@@ -19,7 +19,7 @@ pub(crate) struct Find {
     query: String,
     marked: usize,
     /// The query and the state of the diagram the results are for.
-    of: Option<(String, u64)>,
+    of: Option<(String, u64, u64)>,
     hits: Vec<(Found, f32)>,
     started: bool,
 }
@@ -262,13 +262,14 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             })
             .collect::<Vec<_>>()
     };
+    let letters = ui.kit.letters(&ctx);
     if find
         .of
         .as_ref()
-        .is_none_or(|(q, r)| *q != find.query || *r != rev)
+        .is_none_or(|(q, r, l)| *q != find.query || *r != rev || *l != letters)
     {
         find.hits = search(g, ed, &find.query);
-        find.of = Some((find.query.clone(), rev));
+        find.of = Some((find.query.clone(), rev, letters));
         find.marked = find.marked.min(find.hits.len().saturating_sub(1));
     }
     let total: f32 = find.hits.iter().map(|h| h.1).sum();
@@ -398,11 +399,24 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         .sum::<f32>()
         + 12.0;
     let screen = g.ctx().content_rect();
+    let font = Type::sans(15.0);
+    let kbd = Type::new(Face::Sans, 13.0, 16.0);
+    // As wide as today, or wider where an entry and its keys need it.
+    let width = menu
+        .items
+        .iter()
+        .map(|i| match i {
+            Item::Separator => 0.0,
+            Item::Entry { text, keys, .. } => {
+                (kit::width(g, text, font) + kit::width(g, keys, kbd) + 47.0).ceil()
+            }
+        })
+        .fold(216.0, f32::max);
     let at = pos2(
-        menu.at.x.min(screen.right() - 216.0 - 8.0),
+        menu.at.x.min(screen.right() - width - 8.0),
         menu.at.y.min(screen.bottom() - height - 8.0),
     );
-    let outer = Rect::from_min_size(at, vec2(216.0, height));
+    let outer = Rect::from_min_size(at, vec2(width, height));
     let items = menu.items.clone();
     ui.kit.panel(g, outer, 8, "context", true);
     kit::describe(g, outer, "context-node", Role::Menu, "Actions");
@@ -410,12 +424,11 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let mut y = outer.top() + 6.0;
     let mut ids = Vec::new();
     let mut chosen: Option<Command> = None;
-    let font = Type::sans(15.0);
     for (i, item) in items.into_iter().enumerate() {
         match item {
             Item::Separator => {
                 g.painter().rect_filled(
-                    Rect::from_min_size(pos2(outer.left() + 6.0, y + 4.0), vec2(204.0, 1.0)),
+                    Rect::from_min_size(pos2(outer.left() + 6.0, y + 4.0), vec2(width - 12.0, 1.0)),
                     0,
                     pal.line,
                 );
@@ -426,7 +439,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 keys,
                 command,
             } => {
-                let r = Rect::from_min_size(pos2(outer.left() + 6.0, y), vec2(204.0, 34.0));
+                let r = Rect::from_min_size(pos2(outer.left() + 6.0, y), vec2(width - 12.0, 34.0));
                 y += 34.0;
                 let key = Id::unique(("ig-ctx", i));
                 ids.push(key);
@@ -437,7 +450,6 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 if ui.kit.button(g, r, key, b).clicked() {
                     chosen = Some(command);
                 }
-                let kbd = Type::new(Face::Sans, 13.0, 16.0);
                 let w = kit::width(g, &keys, kbd);
                 kit::text(
                     g,

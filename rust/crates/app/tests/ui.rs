@@ -829,3 +829,112 @@ fn characters_no_font_has_are_listed_until_one_is_added() {
     let missing = s.ui.missing();
     assert!(missing.is_empty() || missing == ['日', '本'], "{missing:?}");
 }
+
+/// The picture after a change under way must be the picture of a window that was always like that.
+#[test]
+fn changes_of_theme_scale_and_fonts_leave_no_old_letters() {
+    use infinigram_app::ui::testing::Painter;
+    if Painter::new().is_none() {
+        return;
+    }
+    let font = include_bytes!("../../../assets/fonts/jetbrains-mono-latin-400-normal.ttf");
+    for change in ["theme", "scale", "font"] {
+        for open in ["shapes", "find", "menu"] {
+            let set_up = |s: &mut Screen| match open {
+                "find" => {
+                    s.click("Find");
+                    s.type_text("order");
+                }
+                "menu" => s.click("Menu"),
+                _ => {}
+            };
+            let apply = |s: &mut Screen| match change {
+                "theme" => s.facts.dark = true,
+                "scale" => s.set_scale(1.5),
+                _ => s.ui.add_font("another", font.to_vec(), 0),
+            };
+            let mut after = shop();
+            set_up(&mut after);
+            let mut its_own = Painter::new().unwrap();
+            after.render(&mut its_own);
+            apply(&mut after);
+            after.settle();
+            let got = after.render(&mut its_own);
+            let mut before = shop();
+            apply(&mut before);
+            before.settle();
+            set_up(&mut before);
+            // The carets blink by the clock.
+            before.now = after.now - 16.0;
+            before.settle();
+            let want = before.render(&mut Painter::new().unwrap());
+            let off = |a: &infinigram_gpu::Image| {
+                a.rgba
+                    .iter()
+                    .zip(&want.rgba)
+                    .filter(|(a, b)| a.abs_diff(**b) > 40)
+                    .count()
+            };
+            // Only a caret may differ.
+            assert!(off(&got) < 300, "{change} {open}: {}", off(&got));
+        }
+    }
+}
+
+#[test]
+fn typing_replaces_the_text_however_it_arrives() {
+    let text = |t: &str| egui::Event::Text(t.to_owned());
+    // In the very frame the field first shows.
+    let mut s = shop();
+    s.select(&["Card provider"]);
+    s.ed.run(infinigram_editor::Command::Rename);
+    s.ed.take_effects();
+    s.frame(vec![text("B"), text("a")]);
+    s.settle();
+    assert_eq!(s.ed.text_field().unwrap().text, "Ba");
+    // With the button that made the field coming up after it.
+    let mut s = shop();
+    s.select(&["Card provider"]);
+    press(&mut s, Key::F2);
+    let at = egui::pos2(700.0, 690.0);
+    s.frame(vec![egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    s.type_text("Bank");
+    assert_eq!(s.ed.text_field().unwrap().text, "Bank");
+}
+
+#[test]
+fn no_entry_of_the_right_click_menu_runs_into_its_keys() {
+    for mac in [false, true] {
+        let mut s = shop();
+        s.facts.mac = mac;
+        s.settle();
+        for names in [&[][..], &["Storefront"], &["Storefront", "Mobile app"]] {
+            s.select(names);
+            s.ui.open_context_menu(&mut s.ed, 640.0, 300.0);
+            s.settle();
+            let entries: Vec<_> = s
+                .nodes()
+                .into_iter()
+                .filter(|n| n.role == Role::MenuItem)
+                .collect();
+            assert!(!entries.is_empty());
+            for e in entries {
+                let room = e.rect.width() - 10.0 - 9.0;
+                let words = s.ctx.fonts_mut(|f| {
+                    let font = egui::FontId::new(15.0, egui::FontFamily::Proportional);
+                    f.layout_no_wrap(e.name.clone(), font, egui::Color32::WHITE)
+                        .size()
+                        .x
+                });
+                // The keys beside the longest entry, "⌘A" or "Ctrl+A", need at least 30 points.
+                assert!(room >= words + 30.0, "{} in {}", e.name, e.rect.width());
+            }
+            press(&mut s, Key::Escape);
+        }
+    }
+}

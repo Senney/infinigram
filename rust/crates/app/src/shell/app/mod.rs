@@ -471,7 +471,7 @@ impl<H: Host> App<H> {
 
     fn add_fonts(&mut self, fonts: Vec<SystemFont>) {
         for font in fonts {
-            self.ui.add_font(&font.name, font.data);
+            self.ui.add_font(&font.name, font.data, font.index);
         }
         self.changed = true;
     }

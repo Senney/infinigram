@@ -13,6 +13,13 @@ pub const DIR_ARG: &str = "--user-data-dir=";
 /// The environment variable that does the same.
 pub const DIR_ENV: &str = "INFINIGRAM_USER_DATA_DIR";
 
+/// The settings folder's name. Builds to try out get their own, so that they can run beside the released app without
+/// the two mixing up their unsaved work.
+pub const FOLDER: &str = match option_env!("INFINIGRAM_RELEASE") {
+    Some(v) if matches!(v.as_bytes(), b"1") => "Infinigram",
+    _ => "Infinigram Rust preview",
+};
+
 /// Where the app keeps its settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -25,7 +32,7 @@ impl Settings {
         Settings { dir: dir.into() }
     }
 
-    /// The folder named by the arguments or the environment, else the one the Electron app uses. `None` when the
+    /// The folder named by the arguments or the environment, else [`FOLDER`]. `None` when the
     /// system does not say where a person's files are.
     pub fn locate(args: &[OsString]) -> Option<Settings> {
         let named = args
@@ -36,7 +43,7 @@ impl Settings {
             .filter(|p| !p.as_os_str().is_empty());
         match named {
             Some(dir) => Some(Settings::at(std::path::absolute(&dir).unwrap_or(dir))),
-            None => Some(Settings::at(config_dir()?.join("Infinigram"))),
+            None => Some(Settings::at(config_dir()?.join(FOLDER))),
         }
     }
 
