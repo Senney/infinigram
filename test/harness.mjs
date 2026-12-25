@@ -11,7 +11,8 @@ const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
 export const browser = await chromium.launch({
   executablePath: process.env.CHROME || undefined,
-  args: ['--no-sandbox'],
+  // Text comes out the same whatever the font settings of the computer are.
+  args: ['--no-sandbox', '--font-render-hinting=none'],
 });
 let n = 0,
   bad = 0;
