@@ -6,4 +6,12 @@ publish.workspace = true
 
 [dependencies]
 serde = { workspace = true }
+# A fast hash for the id lookups, which loading does 100,000 of.
+foldhash = "0.2"
+# Shortest digits for numbers, as JavaScript picks them. serde_json uses it too.
+zmij = "1"
+# Numbers have to come back exactly as they were written.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[build-dependencies]
 serde_json = { workspace = true }
