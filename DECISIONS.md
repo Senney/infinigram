@@ -2,6 +2,15 @@
 
 Choices made while building the app, newest first. Each can be changed.
 
+## Types and shapes in one place, and tests for how things look, 25 December 2026
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **Each type of box and each shape is one entry in a table**, `kinds.ts` and `shapes.ts` | The checks were spread over 15 files, and it was easy to miss one: arrows stopped short of slanted boxes because one list did not have that shape | Add a property to the entry, not a check on the name |
+| **A type or shape that is not known is drawn as a plain box** | A file from a later version still opens | `kindOf` and `shapeOf` |
+| **What is drawn is tested twice**: as recorded drawing steps, and as pictures of the canvas | The steps catch half a pixel and say what moved. The pictures cover the canvas itself and what is selected, and can be looked at | `test/looks.mjs`, `test/pictures.mjs` |
+| **A picture may differ by a pixel in place, and in 12 pixels** | Machines smooth edges a little differently | `ALLOWED` in `test/pictures.mjs` |
+
 ## Following lines from a box, 25 December 2026
 
 Selecting a box colours the lines that run into it and out of it, and the outline lists them.

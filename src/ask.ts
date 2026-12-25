@@ -1,5 +1,5 @@
 // What a model can read: the diagram as text, one level at a time. No screen or browser code.
-import { KINDS, isLeaf } from './library';
+import { isInk, isLeaf, labelOf } from './kinds';
 import { UNIT, interiorH, type Box, type Diagram, type Edge } from './model';
 import { behind } from './steer';
 
@@ -9,7 +9,7 @@ const flat = (t: string, max = 160) => {
   const s = t.replace(/\s+/g, ' ').trim();
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
 };
-export const label = (n: Box) => flat(n.name) || (n.kind === 'ink' ? 'Drawing' : 'Unnamed');
+export const label = (n: Box) => flat(n.name) || (isInk(n.kind) ? labelOf(n.kind) : 'Unnamed');
 export const tag = (n: Box) => `${label(n)} #${n.id}`;
 export const pathOf = (D: Diagram, n: Box) => D.path(n).map(label).join(' / ');
 
@@ -62,7 +62,7 @@ function pathLine(D: Diagram, e: Edge) {
 }
 function boxLine(n: Box, open: boolean) {
   const inside = !open && n.kids.length ? ` [${n.kids.length} inside]` : '';
-  return `${tag(n)} (${KINDS[n.kind].toLowerCase()})${n.desc ? ': ' + flat(n.desc) : ''}${n.code ? ' [has code]' : ''}${inside}`;
+  return `${tag(n)} (${labelOf(n.kind).toLowerCase()})${n.desc ? ': ' + flat(n.desc) : ''}${n.code ? ' [has code]' : ''}${inside}`;
 }
 function arrows(D: Diagram, list: Edge[], paths = false) {
   if (!list.length) return [];
@@ -88,7 +88,7 @@ export function outline(D: Diagram, at: Box, depth = 2): string {
     const next: Box[] = [];
     for (const n of level)
       for (const k of n.kids) {
-        if (k.kind === 'ink') continue;
+        if (isInk(k.kind)) continue;
         if (listed.size >= MAX_BOXES) left++;
         else {
           listed.add(k);
@@ -122,7 +122,7 @@ export function outline(D: Diagram, at: Box, depth = 2): string {
 
 /** Everything about one box, the arrows that cross its wall, and those between the boxes in it. */
 export function read(D: Diagram, n: Box): string {
-  const lines = [pathOf(D, n) + ' #' + n.id, 'Type: ' + KINDS[n.kind]];
+  const lines = [pathOf(D, n) + ' #' + n.id, 'Type: ' + labelOf(n.kind)];
   if (n.color) lines.push('Colour: ' + n.color);
   if (n.desc) lines.push('Description: ' + n.desc);
   if (n.code) lines.push('Code or notes:', n.code);
@@ -151,8 +151,8 @@ export function find(D: Diagram, text: string, type = ''): string {
     kind = type.trim().toLowerCase(),
     hits: [number, Box][] = [];
   for (const n of D.byId.values()) {
-    if (n === D.root || n.kind === 'ink') continue;
-    if (kind && n.kind !== kind && KINDS[n.kind].toLowerCase() !== kind) continue;
+    if (n === D.root || isInk(n.kind)) continue;
+    if (kind && n.kind !== kind && labelOf(n.kind).toLowerCase() !== kind) continue;
     const name = n.name.toLowerCase();
     const score = name === want ? 0 : name.startsWith(want) ? 1 : name.includes(want) ? 2 : 3;
     if (score < 3 || n.desc.toLowerCase().includes(want) || n.code.toLowerCase().includes(want)) hits.push([score, n]);
@@ -163,7 +163,7 @@ export function find(D: Diagram, text: string, type = ''): string {
     .slice(0, 50)
     .map(
       ([, n]) =>
-        `${pathOf(D, n)} #${n.id} (${KINDS[n.kind].toLowerCase()})${n.desc && !isLeaf(n.kind) ? ': ' + flat(n.desc) : ''}`,
+        `${pathOf(D, n)} #${n.id} (${labelOf(n.kind).toLowerCase()})${n.desc && !isLeaf(n.kind) ? ': ' + flat(n.desc) : ''}`,
     );
   if (hits.length > 50) out.push(`… and ${hits.length - 50} more. Search for something narrower.`);
   return out.join('\n');

@@ -2,6 +2,10 @@
 
 The diagram (`src/model.ts`) knows nothing about drawing, and the page knows nothing about the desktop beyond the calls in `src/desktop.d.ts`. That is what lets drawing move to the GPU, or AI be added, without a rewrite.
 
+## Adding a type of box or a shape
+
+`src/kinds.ts` has one entry for each type of box: what it holds, when it opens, its size and its colours. `src/shapes.ts` has one for each shape: its outline, where arrows meet it, and where its name goes. Everything else asks them, so no other file should compare a box's type or shape with a name. Add an entry there and a row in `src/library.ts`, and the panel, drawing, arrows, tidying and AI apps all know it. The tests save how each one looks and behaves.
+
 ## Speed
 
 Measured by `npm run test:ui` on a made-up system of 102,051 boxes, flying between levels at 1280 by 800, on a Linux machine with no graphics card:

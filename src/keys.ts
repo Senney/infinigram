@@ -4,7 +4,7 @@ import { fly, pan, space, stop, view, zoomAt } from './camera';
 import { duplicate, fromClip, group, pasteText, remove, roots, stack, tidy, toClip } from './edit';
 import { here } from './geometry';
 import { commands, takeFiles } from './files';
-import { isLeaf } from './library';
+import { isLeaf } from './kinds';
 import type { Op } from './model';
 import { isTool, picking, rename, setIconFor, setTool, toast, ui } from './panels';
 import { pointer } from './pointer';

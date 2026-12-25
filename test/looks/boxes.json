@@ -1,0 +1,1860 @@
+{
+ "found": [
+  "My system\nSystem in Test",
+  "My app\nApp in Test",
+  "My service\nService in Test",
+  "My component\nComponent in Test",
+  "My class\nClass in Test",
+  "My field\nField in Test",
+  "My method\nMethod in Test",
+  "My step\nStep in Test",
+  "My state\nState in Test",
+  "My database\nDatabase in Test",
+  "My table\nTable in Test",
+  "My column\nColumn in Test",
+  "My queue\nQueue in Test",
+  "My external\nExternal system in Test",
+  "My actor\nPerson in Test",
+  "My group\nBoundary in Test",
+  "My note\nSticky note in Test",
+  "My text\nText in Test",
+  "My ink\nDrawing in Test"
+ ],
+ "library": {
+  "0 Box": "component, 170 by 129",
+  "1 Rounded": "state, pill, 170 by 129",
+  "2 Circle": "component, ellipse, 170 by 170",
+  "3 Diamond": "step, diamond, 170 by 136",
+  "4 Hexagon": "component, hexagon, 170 by 129",
+  "5 Slanted": "step, slant, 170 by 129",
+  "6 Boundary": "group, 320 by 224",
+  "7 Sticky note": "note, 170 by 153",
+  "8 User": "actor, icon, user, 96 by 96",
+  "9 Team": "actor, icon, users, 96 by 96",
+  "10 Browser": "app, app-window, 170 by 129",
+  "11 Mobile app": "app, smartphone, 170 by 129",
+  "12 Desktop app": "app, monitor, 170 by 129",
+  "13 Terminal": "app, terminal, 170 by 129",
+  "14 Device": "app, cpu, 170 by 129",
+  "15 Service": "service, server, 170 by 129",
+  "16 Container": "service, container, 170 by 129",
+  "17 Function": "component, zap, 170 by 129",
+  "18 Worker": "component, cog, 170 by 129",
+  "19 Scheduled job": "component, clock, 170 by 129",
+  "20 Workflow": "component, workflow, 170 by 129",
+  "21 Virtual machine": "service, box, 170 by 129",
+  "22 AI model": "service, brain, 170 by 129",
+  "23 Database": "database, cylinder, database, 170 by 129",
+  "24 Cache": "database, cylinder, memory-stick, 170 by 129, red",
+  "25 Object storage": "component, archive, 170 by 129",
+  "26 File store": "component, folder, 170 by 129",
+  "27 Search index": "component, search, 170 by 129",
+  "28 Warehouse": "database, cylinder, warehouse, 170 by 129",
+  "29 Table": "table, table-2, 170 by 129",
+  "30 Column": "column, columns-3, 300 by 36",
+  "31 Queue": "queue, slant, list-ordered, 170 by 129",
+  "32 Topic": "queue, slant, radio, 170 by 129",
+  "33 Stream": "queue, slant, waypoints, 170 by 129",
+  "34 Webhook": "component, webhook, 170 by 129",
+  "35 Email": "component, mail, 170 by 129",
+  "36 Notification": "component, bell, 170 by 129",
+  "37 API gateway": "service, door-open, 170 by 129",
+  "38 Load balancer": "service, split, 170 by 129",
+  "39 CDN": "service, globe, 170 by 129",
+  "40 DNS": "service, route, 170 by 129",
+  "41 Firewall": "service, brick-wall-shield, 170 by 129",
+  "42 Internet": "external, icon, cloud, 96 by 77",
+  "43 Network": "group, network, 320 by 224",
+  "44 External": "external, plug, 170 by 129",
+  "45 Identity": "service, id-card, 170 by 129",
+  "46 Secrets": "service, key-round, 170 by 129",
+  "47 Monitoring": "service, activity, 170 by 129",
+  "48 Logs": "service, scroll-text, 170 by 129",
+  "49 Dashboard": "app, chart-line, 170 by 129",
+  "50 Component": "component, 170 by 129",
+  "51 Class": "class, 170 by 170",
+  "52 Method": "method, 300 by 66",
+  "53 Field": "field, 300 by 24",
+  "54 Step": "step, 170 by 129",
+  "55 Decision": "step, diamond, 170 by 136",
+  "56 Start": "state, pill, 170 by 77, green",
+  "57 End": "state, pill, 170 by 77, red"
+ },
+ "outline": [
+  "TestSystem",
+  "My systemSystem",
+  "My appApp",
+  "My serviceService",
+  "My componentComponent",
+  "My classClass",
+  "My fieldField",
+  "My methodMethod",
+  "My stepStep",
+  "My stateState",
+  "My databaseDatabase",
+  "My tableTable",
+  "My columnColumn",
+  "My queueQueue",
+  "My externalExternal system",
+  "My actorPerson",
+  "My groupBoundary"
+ ],
+ "shape cylinder": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "cylinder",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "cylinder",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape diamond": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "diamond",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "diamond",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape ellipse": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "ellipse",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "ellipse",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape hexagon": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "hexagon",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "hexagon",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape icon": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   154
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "icon",
+     "icon": "server",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "icon",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape pill": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "pill",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "pill",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "shape slant": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "shape": "slant",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "shape": "slant",
+   "icon": "server",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "tidy": {
+  "service": [
+   [
+    "component",
+    80,
+    94,
+    363,
+    251
+   ],
+   [
+    "component",
+    557,
+    94,
+    363,
+    251
+   ],
+   [
+    "group",
+    80,
+    459,
+    363,
+    251
+   ],
+   [
+    "queue",
+    557,
+    459,
+    363,
+    251
+   ],
+   [
+    "note",
+    0,
+    670,
+    120,
+    80
+   ],
+   [
+    "text",
+    627,
+    670,
+    120,
+    80
+   ],
+   [
+    "ink",
+    880,
+    670,
+    120,
+    80
+   ]
+  ],
+  "table": [
+   [
+    "column",
+    40,
+    411,
+    920,
+    154
+   ],
+   [
+    "column",
+    40,
+    84,
+    920,
+    154
+   ],
+   [
+    "column",
+    40,
+    248,
+    920,
+    154
+   ]
+  ],
+  "database": [
+   [
+    "table",
+    129,
+    94,
+    314,
+    251
+   ],
+   [
+    "table",
+    557,
+    94,
+    314,
+    251
+   ],
+   [
+    "table",
+    129,
+    459,
+    314,
+    251
+   ]
+  ]
+ },
+ "type actor": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "actor"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "actor",
+     "name": "New person",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "actor",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type app": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "app"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "app",
+     "name": "New app",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "app",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type class": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "class"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "class",
+     "name": "New class",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "class",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "method",
+    "name": "New method",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type column": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "column"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   50
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "column",
+     "name": "New column",
+     "size": [
+      150,
+      40
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "column",
+   "name": "Now two",
+   "size": [
+    150,
+    40
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "state",
+    "name": "New state",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type component": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "component"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "component",
+     "name": "New component",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "component",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "class",
+    "name": "New class",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type database": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "database"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "database",
+     "name": "New database",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "database",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "table",
+    "name": "New table",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type external": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "external"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "external",
+     "name": "New external system",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "external",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type field": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "field"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   50
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "field",
+     "name": "New field",
+     "size": [
+      150,
+      40
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "field",
+   "name": "Now two",
+   "size": [
+    150,
+    40
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type group": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "group"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "group",
+     "name": "New boundary",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "group",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "service",
+    "name": "New service",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type ink": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "bdup"
+   ],
+   "type": null
+  },
+  "menu": [
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   150,
+   110
+  ],
+  "pulled": {
+   "boxes": 2,
+   "chosen": [
+    {
+     "kind": "ink",
+     "name": "One",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 0
+  },
+  "renames": false,
+  "doubleClick": "in Test",
+  "drawnInside": [
+   {
+    "kind": "service",
+    "name": "New service",
+    "size": [
+     140,
+     100
+    ],
+    "in": "Test"
+   }
+  ]
+ },
+ "type list": [
+  "system: System",
+  "app: App",
+  "service: Service",
+  "component: Component",
+  "class: Class",
+  "field: Field",
+  "method: Method",
+  "step: Step",
+  "state: State",
+  "database: Database",
+  "table: Table",
+  "column: Column",
+  "queue: Queue",
+  "external: External system",
+  "actor: Person",
+  "group: Boundary"
+ ],
+ "type method": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "method"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   50
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "method",
+     "name": "New method",
+     "size": [
+      150,
+      40
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "method",
+   "name": "Now two",
+   "size": [
+    150,
+    40
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "step",
+    "name": "New step",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type note": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "bdup"
+   ],
+   "type": null
+  },
+  "menu": [
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 2,
+   "chosen": [
+    {
+     "kind": "note",
+     "name": "One",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 0
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "note",
+   "name": "Now two\nlines",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "renames",
+  "drawnInside": [
+   {
+    "kind": "service",
+    "name": "New service",
+    "size": [
+     140,
+     100
+    ],
+    "in": "Test"
+   }
+  ]
+ },
+ "type queue": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "queue"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "queue",
+     "name": "New queue",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "queue",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type service": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "service"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "service",
+     "name": "New service",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "service",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "component",
+    "name": "New component",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type state": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "state"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "state",
+     "name": "New state",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "state",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "state",
+    "name": "New state",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type step": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "step"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "step",
+     "name": "New step",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "step",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "step",
+    "name": "New step",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type system": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "system"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "system",
+     "name": "New system",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "system",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "service",
+    "name": "New service",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type table": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "one",
+    "fly",
+    "bicon",
+    "bdup"
+   ],
+   "type": "table"
+  },
+  "menu": [
+   "Zoom in",
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   120
+  ],
+  "pulled": {
+   "boxes": 3,
+   "chosen": [
+    {
+     "kind": "table",
+     "name": "New table",
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 1
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "table",
+   "name": "Now two",
+   "size": [
+    150,
+    110
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "in One",
+  "drawnInside": [
+   {
+    "kind": "column",
+    "name": "New column",
+    "size": [
+     200,
+     143
+    ],
+    "in": "One"
+   }
+  ]
+ },
+ "type text": {
+  "click": {
+   "chosen": 1,
+   "panel": [
+    "bdup"
+   ],
+   "type": null
+  },
+  "menu": [
+   "Rename",
+   "Copy",
+   "Duplicate",
+   "Wrap in a box",
+   "Bring to front",
+   "Send to back",
+   "Delete"
+  ],
+  "resized": [
+   210,
+   154,
+   77
+  ],
+  "pulled": {
+   "boxes": 2,
+   "chosen": [
+    {
+     "kind": "text",
+     "name": "One",
+     "fs": 55,
+     "size": [
+      150,
+      110
+     ],
+     "in": "Test"
+    }
+   ],
+   "arrows": 0
+  },
+  "renames": true,
+  "renamed": {
+   "kind": "text",
+   "name": "Now two\nlines",
+   "fs": 55,
+   "size": [
+    230,
+    143
+   ],
+   "in": "Test"
+  },
+  "doubleClick": "renames",
+  "drawnInside": [
+   {
+    "kind": "service",
+    "name": "New service",
+    "size": [
+     140,
+     100
+    ],
+    "in": "Test"
+   }
+  ]
+ }
+}

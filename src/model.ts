@@ -2,31 +2,13 @@
 // Every change goes through apply(ops), which returns the ops that undo it. The editor and the importers use it,
 // and a command line tool or an MCP server can use the same calls later.
 
+import type { Kind } from './kinds';
+import type { Shape } from './shapes';
+
 /** The inside of any box is always this many units wide, so depth costs no precision. */
 export const UNIT = 1000;
 
-export type Kind =
-  | 'app'
-  | 'service'
-  | 'component'
-  | 'class'
-  | 'field'
-  | 'method'
-  | 'step'
-  | 'state'
-  | 'database'
-  | 'table'
-  | 'column'
-  | 'queue'
-  | 'external'
-  | 'actor'
-  | 'group'
-  | 'note'
-  | 'text'
-  | 'ink'
-  | 'system';
-
-export type Shape = 'pill' | 'ellipse' | 'diamond' | 'hexagon' | 'slant' | 'cylinder' | 'icon';
+export type { Kind, Shape };
 
 export interface Box {
   id: string;

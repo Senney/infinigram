@@ -1,6 +1,6 @@
 // The camera is held in the units of one box (cam.f). Crossing into or out of a box re-bases it there,
 // so the numbers stay small and zoom has no numeric floor.
-import { isLeaf } from './library';
+import { isLeaf } from './kinds';
 import { UNIT, interiorH, type Box } from './model';
 import { isRoot, store, up } from './store';
 import { clamp } from './util';

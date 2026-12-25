@@ -3,9 +3,11 @@ import { carried, shifted } from './bend';
 import { extent, fly, rebase, space, stop, view } from './camera';
 import { boundsOf, covers, here, openness, rect, room } from './geometry';
 import { arrange } from './layout';
-import { KINDS, isLeaf, isRow, plural, type LibraryItem } from './library';
-import { UNIT, interiorH, type Asset, type Box, type Edge, type Kind, type Op, type Shape } from './model';
+import { isFrame, isLeaf, kindOf } from './kinds';
+import { plural, type LibraryItem } from './library';
+import { UNIT, interiorH, type Asset, type Box, type Edge, type Kind, type Op } from './model';
 import { measure, viaOf } from './paint';
+import { shapeOf } from './shapes';
 import { change, isRoot, select, store, up } from './store';
 import { parseSql } from './sql';
 import { span, tidyOps } from './tidy';
@@ -180,7 +182,7 @@ export function group() {
   if (!ns.length) return;
   const p = up(ns[0])!;
   if (ns.some((n) => up(n) !== p)) return hooks.toast('Pick boxes that sit in the same box to wrap them together.');
-  if (ns.length === 1 && ns[0].kids.length && ns[0].kind === 'group') return ungroup(ns[0]);
+  if (ns.length === 1 && ns[0].kids.length && isFrame(ns[0].kind)) return ungroup(ns[0]);
   const { fit, ...at } = around(ns),
     box = make('group', { name: 'New boundary', ...at });
   change([{ t: 'add', p: p.id, n: box }, ...ns.map((n): Op => ({ t: 'mv', id: n.id, p: box.id, v: scaled(n, fit) }))]);
@@ -316,12 +318,12 @@ export function paintWith(color: string) {
 export function place(item: LibraryItem & { asset?: Asset }, x: number, y: number): Box {
   const p = room(x, y),
     s = space(p),
-    pw = item.kind === 'group' ? 320 : item.shape === 'icon' ? 96 : isRow(item.kind) ? 300 : 170,
+    pw = shapeOf(item).placed ?? kindOf(item.kind).placed ?? 170,
     ph = pw * (item.ratio ?? 0.76);
   const w = pw / s.k,
     h = ph / s.k,
     n = make(item.kind, { name: item.name, x: (x - s.x) / s.k - w / 2, y: (y - s.y) / s.k - h / 2, w, h });
-  if (item.shape) n.shape = item.shape as Shape;
+  if (item.shape) n.shape = item.shape;
   if (item.icon && !item.plain) n.icon = item.icon;
   if (item.img) n.img = item.img;
   if (item.color) n.color = item.color;
@@ -473,5 +475,4 @@ export function importSql(sql: string, name?: string) {
   void fly(box);
   hooks.toast(`Added ${box.kids.length} tables and ${edges.length} relationships.`);
 }
-export const kindName = (n: Box) => KINDS[n.kind];
 export { covers };
