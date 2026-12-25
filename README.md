@@ -49,6 +49,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | Folder or file | What it does |
 | --- | --- |
 | `src/model.ts` | The diagram and every change to it. No drawing or browser code |
+| `src/kinds.ts`, `src/shapes.ts` | What each type of box and each shape is. `src/library.ts` offers them in the panel |
 | `src/camera.ts`, `src/geometry.ts` | Zoom, flying, and where things are on screen |
 | `src/paint.ts`, `src/svg.ts` | Drawing, to the screen and to SVG |
 | `src/routes.ts`, `src/lanes.ts`, `src/layout.ts` | Arrow paths, keeping arrows apart, and automatic layout |

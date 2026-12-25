@@ -1,7 +1,8 @@
 // What an AI app gets for each type of box: how it is placed, changed and read back.
 import { expect, test } from 'vitest';
 import { find, outline, read } from '../src/ask';
-import { KINDS, LIBRARY } from '../src/library';
+import { KIND_NAMES, labelOf } from '../src/kinds';
+import { LIBRARY } from '../src/library';
 import { Diagram, type Box, type Kind } from '../src/model';
 import { propose, type Edit } from '../src/propose';
 
@@ -19,13 +20,12 @@ const box = (id: string, kind: Kind, x: number, y: number, w: number, h: number,
   ...(kind === 'text' ? { fs: 20 } : {}),
   ...(kind === 'ink' ? { sw: 2, pts: [0, 0, 1000, 500] } : {}),
 });
-const kinds = Object.keys(KINDS) as Kind[];
 const world = () =>
   new Diagram({
     root: box('root', 'system', 0, 0, 1000, 800, [
       box('left', 'service', 50, 50, 220, 160),
       box('right', 'service', 500, 50, 260, 180),
-      ...kinds.map((k, i) => box('a-' + k, k, (i % 6) * 160, 300 + Math.floor(i / 6) * 120, 130, 90)),
+      ...KIND_NAMES.map((k, i) => box('a-' + k, k, (i % 6) * 160, 300 + Math.floor(i / 6) * 120, 130, 90)),
     ]),
     edges: [{ id: 'e', from: 'left', to: 'right' }],
   });
@@ -39,7 +39,7 @@ const attempt = (edits: Edit[], id: string) => {
     return (err as Error).message.replace(/^.*so nothing was suggested\. /, '');
   }
 };
-const types = [...new Set([...LIBRARY.flatMap(([, rows]) => rows.map((r) => r[0])), ...Object.values(KINDS)])];
+const types = [...new Set([...LIBRARY.flatMap(([, rows]) => rows.map((r) => r[0])), ...KIND_NAMES.map(labelOf)])];
 
 test('each type is added with the look and size it had', () => {
   expect(
@@ -48,13 +48,13 @@ test('each type is added with the look and size it had', () => {
 });
 test('what is added in each type of box, and what cannot hold anything', () => {
   expect(
-    Object.fromEntries(kinds.map((k) => [k, attempt([{ do: 'add', in: '#a-' + k, name: 'New' }], 'n')])),
+    Object.fromEntries(KIND_NAMES.map((k) => [k, attempt([{ do: 'add', in: '#a-' + k, name: 'New' }], 'n')])),
   ).toMatchSnapshot();
 });
 test('each type can or cannot be changed, become a table, and move', () => {
   expect(
     Object.fromEntries(
-      kinds.map((k) => [
+      KIND_NAMES.map((k) => [
         k,
         [
           attempt([{ do: 'set', box: '#a-' + k, name: 'Other' }], 'a-' + k),

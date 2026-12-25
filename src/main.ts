@@ -6,6 +6,7 @@ import * as edit from './edit';
 import { canLink, handles, hit, movable, rect, showsHandles } from './geometry';
 import { initFiles } from './files';
 import { initKeys } from './keys';
+import { isInk } from './kinds';
 import type { Box, DiagramData } from './model';
 import { shown, toSvg } from './paint';
 import { initPanels, refresh, setTool, showSide, swatches } from './panels';
@@ -30,7 +31,7 @@ function marks() {
     const r = rect(n);
     if (r.w > 3) ring(r);
   }
-  if (one && one.kind !== 'ink') {
+  if (one && !isInk(one.kind)) {
     const r = rect(one);
     if (r.w > 24) g.fillRect(r.x + r.w - 4, r.y + r.h - 4, 11, 11);
   }

@@ -1,8 +1,9 @@
 // Where things are on screen, and what is under the pointer.
 import { forget, space, view } from './camera';
-import { isLeaf, isRow } from './library';
+import { isInk, isLeaf, isRow, kindOf } from './kinds';
 import { UNIT, interiorH, type Box, type Edge } from './model';
 import type { Anchor, Pt, Rect } from './routes';
+import { shapeOf } from './shapes';
 import { isRoot, store, up } from './store';
 import { clamp, lerp, smooth } from './util';
 
@@ -14,29 +15,27 @@ export function rect(n: Box): Rect {
 /** 0 when a box is closed, 1 when its contents are fully shown. */
 export function openAt(n: Box, r: Rect): number {
   if (isRoot(n)) return 1;
-  if (isLeaf(n.kind)) return 0;
-  if (n.kind === 'table') return smooth((r.w - 130) / 50); // an ERD is about its columns, so tables open early
-  if (n.kind === 'class') return smooth((r.w - 165) / 45);
-  const m = isRow(n.kind) ? r.h * 2.1 : Math.min(r.w, r.h * 1.5);
-  return n.kind === 'group' ? smooth((m - 70) / 50) : smooth((m - 250) / 170);
+  const { leaf, row, opens = { from: 250, over: 170 } } = kindOf(n.kind);
+  if (leaf) return 0;
+  const size = opens.by === 'width' ? r.w : row ? r.h * 2.1 : Math.min(r.w, r.h * 1.5);
+  return smooth((size - opens.from) / opens.over);
 }
 export const openness = (n: Box) => openAt(n, rect(n));
 export const over = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
 export const covers = (r: Rect) => r.x <= 0 && r.y <= 0 && r.x + r.w >= view.W && r.y + r.h >= view.H;
 
-const round = (n: Box) => !!n.shape && n.shape !== 'cylinder';
 /** An arrow end glides from a closed box to the part inside it as the box opens. */
 export function anchor(n: Box, top: Box): Anchor {
   const p = store.D.path(n);
   let i = p.indexOf(top) + 1,
     r: Anchor = rect(p[i]),
-    mid = round(p[i]);
+    mid = !!shapeOf(p[i]).mid;
   for (; i < p.length - 1; i++) {
     const o = openAt(p[i], rect(p[i]));
     if (!o) break;
     const q = rect(p[i + 1]);
     r = { x: lerp(r.x, q.x, o), y: lerp(r.y, q.y, o), w: lerp(r.w, q.w, o), h: lerp(r.h, q.h, o) };
-    if (o === 1) mid = round(p[i + 1]);
+    if (o === 1) mid = !!shapeOf(p[i + 1]).mid;
   }
   r.flat = isRow(n.kind);
   r.mid = mid && openAt(p[i], rect(p[i])) < 1;
@@ -100,7 +99,7 @@ export function hit(x: number, y: number, skip?: (k: Box) => boolean): Box {
     const q = n.kids.findLast((k) => {
       if (skip?.(k)) return false;
       const r = rect(k);
-      return k.kind === 'ink' ? nearInk(k, r, x, y) : r.w > 6 && over(r, x, y);
+      return isInk(k.kind) ? nearInk(k, r, x, y) : r.w > 6 && over(r, x, y);
     });
     if (!q) return n;
     n = q;

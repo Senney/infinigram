@@ -1,6 +1,8 @@
 // Moves arrows that would lie on top of each other into lanes side by side, like the lines on a transit map.
 // It only shifts the level and upright pieces that routes.ts made, so arrows keep their shape.
 import type { Anchor, Pt, Rect } from './routes';
+import { shapeOf } from './shapes';
+import { clamp } from './util';
 
 /** An arrow's path, and the boxes it joins. */
 export interface Strand {
@@ -236,26 +238,6 @@ function sort(pieces: Piece[], strands: Strand[], flat: boolean, walls: Rect[], 
   }
 }
 
-/** How far a round or pointed outline is inside its rectangle, at a distance t from the middle of a side (0 to 1). */
-function inset(r: Anchor, flat: boolean, t: number): number {
-  const deep = (flat ? r.w : r.h) / 2;
-  switch (r.shape) {
-    case 'ellipse':
-      return deep * (1 - Math.sqrt(1 - t * t));
-    case 'diamond':
-      return deep * t;
-    case 'hexagon':
-      return flat ? Math.min(r.w * 0.16, r.h * 0.4) * t : 0;
-    case 'pill': {
-      const round = Math.min(r.w, r.h) / 2,
-        half = (flat ? r.h : r.w) / 2,
-        over = Math.max(0, t * half - (half - round));
-      return round - Math.sqrt(Math.max(0, round * round - over * over));
-    }
-  }
-  return 0;
-}
-
 /**
  * The same paths, with pieces that ran along each other moved apart. gap is the distance to aim for; it gets smaller
  * where there is no room. eps is the distance under which two lines count as the same line.
@@ -295,11 +277,14 @@ export function separate(strands: Strand[], walls: Rect[], gap: number, eps: num
       [a, 0, 1, flats[s]],
       [b, n, n - 1, flats[s] === (n % 2 === 1)],
     ] as const) {
-      if (!r.mid || !r.shape) continue;
+      const inset = r.mid && shapeOf(r).inset;
+      if (!inset) continue;
       const [along, across] = flat ? [0, 1] : [1, 0],
         [at, size] = flat ? [r.y, r.h] : [r.x, r.w],
-        t = Math.min(1, Math.abs(pts[end][across] - at - size / 2) / (size / 2 || 1));
-      if (t > 0.001) pts[end][along] -= Math.sign(pts[next][along] - pts[end][along]) * inset(r, flat, t);
+        t = clamp((pts[end][across] - at - size / 2) / (size / 2 || 1), -1, 1),
+        way = Math.sign(pts[next][along] - pts[end][along]),
+        side = flat ? (way > 0 ? 'right' : 'left') : way > 0 ? 'bottom' : 'top';
+      if (Math.abs(t) > 0.001) pts[end][along] -= way * inset(r, side, t);
     }
   });
   return out;

@@ -16,10 +16,11 @@ import {
   room,
   showsHandles,
 } from './geometry';
-import { KINDS, NEXT, isLeaf } from './library';
-import { UNIT, type Box, type Edge, type Kind, type Op } from './model';
+import { isInk, isLeaf, isWords, kindOf, labelOf, nextIn } from './kinds';
+import { UNIT, type Box, type Edge, type Op } from './model';
 import { closeEdit, contextMenu, rename, setTool, typeAt, ui } from './panels';
 import type { Rect } from './routes';
+import { shapeOf } from './shapes';
 import { change, isRoot, select, store, up } from './store';
 import { $, clamp, uid } from './util';
 
@@ -119,7 +120,7 @@ function down(e: PointerEvent) {
     r = one && rect(one),
     near = e.pointerType === 'touch' ? 24 : 13,
     from = onHandle(x, y, near);
-  if (one && r && one.kind !== 'ink' && Math.hypot(r.x + r.w - x, r.y + r.h - y) < near) {
+  if (one && r && !isInk(one.kind) && Math.hypot(r.x + r.w - x, r.y + r.h - y) < near) {
     d.mode = 'size';
     d.ns = [one];
   } else if (from) {
@@ -150,7 +151,7 @@ function snap(b: Rect, skip: Box[], p: Box): [[number, number], [number, number,
   let bx = 6,
     by = 6;
   for (const q of p.kids) {
-    if (skip.includes(q) || q.kind === 'ink') continue;
+    if (skip.includes(q) || isInk(q.kind)) continue;
     const r = rect(q);
     if (r.x > view.W || r.y > view.H || r.x + r.w < 0 || r.y + r.h < 0) continue;
     for (const [a, c] of [
@@ -266,7 +267,7 @@ function move(e: PointerEvent) {
       const n = d.ns![0],
         o = d.was![0],
         w = Math.max(o.w + (x - d.x) / o.k, 12 / o.k);
-      if (e.shiftKey || n.kind === 'text' || n.shape === 'icon') {
+      if (e.shiftKey || isWords(n.kind) || shapeOf(n).bare) {
         n.w = w;
         n.h = (o.h * w) / o.w;
         if (o.fs) n.fs = (o.fs * w) / o.w;
@@ -355,9 +356,10 @@ function drawn(b: Rect) {
   )
     p = up(p)!;
   const s = space(p),
-    kind: Kind = isRoot(p) && p.kids.some((k) => k.kind === 'system') ? 'system' : (NEXT[p.kind] ?? 'component');
+    like = isRoot(p) && p.kids.find((k) => kindOf(k.kind).spreads),
+    kind = like ? like.kind : nextIn(p.kind);
   const n = make(kind, {
-    name: 'New ' + KINDS[kind].toLowerCase(),
+    name: 'New ' + labelOf(kind).toLowerCase(),
     x: (b.x - s.x) / s.k,
     y: (b.y - s.y) / s.k,
     w: b.w / s.k,
@@ -403,14 +405,14 @@ function linked(d: Drag) {
   if (room(d.px, d.py) !== p || isLeaf(from.kind)) return;
   const s = space(p),
     n = make(from.kind, {
-      name: 'New ' + KINDS[from.kind].toLowerCase(),
+      name: 'New ' + labelOf(from.kind).toLowerCase(),
       x: (d.px - s.x) / s.k - from.w / 2,
       y: (d.py - s.y) / s.k - from.h / 2,
       w: from.w,
       h: from.h,
     });
   if (from.shape) n.shape = from.shape;
-  if (from.shape === 'icon') {
+  if (shapeOf(from).bare) {
     if (from.icon) n.icon = from.icon;
     if (from.img) n.img = from.img;
   }
@@ -433,7 +435,7 @@ function linked(d: Drag) {
 function startText(d: Drag) {
   setTool('v');
   const n = hit(d.x, d.y);
-  if (n.kind === 'text') {
+  if (isWords(n.kind)) {
     select(n);
     rename(n);
   } else typeAt(room(d.x, d.y), d.x, d.y);

@@ -1,7 +1,8 @@
 // Takes an arrow through the points it was told to pass, with level and upright pieces only. No screen or browser code.
-import { isLeaf, isRow } from './library';
+import { isRow, isSolid } from './kinds';
 import { UNIT, type Box, type Diagram, type Edge } from './model';
 import { crossings, direct, route, type Anchor, type Pt, type Rect } from './routes';
+import { shapeOf } from './shapes';
 
 const inside = (r: Rect, [x, y]: Pt) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
@@ -117,14 +118,14 @@ export function behind(D: Diagram, e: Edge): Box[] {
   if (a === top || b === top) return [];
   const depth = D.path(top).length,
     [p, q] = [D.path(a)[depth], D.path(b)[depth]],
-    others = top.kids.filter((k) => k !== p && k !== q && !isLeaf(k.kind) && k.kind !== 'group'),
+    others = top.kids.filter((k) => k !== p && k !== q && isSolid(k.kind)),
     gap = UNIT * 0.026;
   const as = (n: Box): Anchor => ({
     x: n.x,
     y: n.y,
     w: n.w,
     h: n.h,
-    mid: !!n.shape && n.shape !== 'cylinder',
+    mid: shapeOf(n).mid,
     flat: isRow(n.kind),
   });
   const pts = (e.via && steer(as(p), as(q), e.via, others, gap)) || route(as(p), as(q), others, gap);

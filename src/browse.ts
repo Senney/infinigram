@@ -1,7 +1,8 @@
 // Finding your way around: outline, breadcrumbs, find and the tour. Used by the editor and by exported pages, so nothing here changes the diagram.
 import { fly, frame, stop, view } from './camera';
 import { here } from './geometry';
-import { KINDS, isLeaf, isRow, plural } from './library';
+import { isLeaf, isRow, labelOf } from './kinds';
+import { plural } from './library';
 import { linksOf, type Link, type Way } from './links';
 import { UNIT, type Box } from './model';
 import { select, store, up } from './store';
@@ -47,8 +48,8 @@ export function listTree() {
           },
           ondblclick: () => outline.rename?.(n),
         },
-        n.name || KINDS[n.kind],
-        el('small', { textContent: KINDS[n.kind] }),
+        n.name || labelOf(n.kind),
+        el('small', { textContent: labelOf(n.kind) }),
       );
       const div = el('div', {}, twist, name);
       div.style.paddingLeft = Math.min(depth, 9) * 14 + 'px';
@@ -84,7 +85,7 @@ export const countLinks = (links: Link[]) =>
     .filter(([n]) => n)
     .map(([n, title]) => `${n} ${title}`)
     .join(', ');
-const called = (n: Box) => n.name || KINDS[n.kind];
+const called = (n: Box) => n.name || labelOf(n.kind);
 /** Set after following a link, to bring its box into view in the outline. */
 let follow = false;
 function followLink({ other }: Link) {
@@ -158,7 +159,7 @@ export function crumbs() {
       ...list.map((q) =>
         q
           ? el('button', {
-              textContent: q.name || KINDS[q.kind],
+              textContent: q.name || labelOf(q.kind),
               onclick: () => {
                 stop();
                 void fly(q);
@@ -201,7 +202,7 @@ export function search() {
   if (!q) hits.push(...D.root.kids.slice(0, 30));
   else
     for (const n of D.byId.values()) {
-      if (!up(n) || !`${n.name} ${KINDS[n.kind]}`.toLowerCase().includes(q)) continue;
+      if (!up(n) || !`${n.name} ${labelOf(n.kind)}`.toLowerCase().includes(q)) continue;
       hits.push(n);
       if (hits.length > 500) break;
     }
@@ -221,9 +222,9 @@ export function search() {
             void fly(n);
           },
         },
-        n.name || KINDS[n.kind],
+        n.name || labelOf(n.kind),
         el('small', {
-          textContent: `${KINDS[n.kind]} in ${D.path(n)
+          textContent: `${labelOf(n.kind)} in ${D.path(n)
             .slice(0, -1)
             .map((p) => p.name)
             .join(' / ')}`,

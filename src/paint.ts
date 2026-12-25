@@ -3,11 +3,13 @@ import { forget, frame, rebase, space, view } from './camera';
 import { anchor, covers, edgeHits, openAt, openness, rect } from './geometry';
 import iconData from './icons.json';
 import { separate, type Strand } from './lanes';
-import { KINDS, isLeaf, isRow, plural } from './library';
+import { isFrame, isInk, isLeaf, isRow, isSolid, isWords, kindOf, labelOf } from './kinds';
+import { plural } from './library';
 import { endsOf, wayOf } from './links';
-import { UNIT, interiorH, type Box, type Edge, type End, type Shape } from './model';
+import { UNIT, interiorH, type Box, type Edge, type End } from './model';
 import type { Mark } from './propose';
 import { route, type Anchor, type Pt, type Rect } from './routes';
+import { shapeOf } from './shapes';
 import { steer } from './steer';
 import { isRoot, store, up } from './store';
 import { SvgSurface, onCanvas, type Surface } from './svg';
@@ -47,41 +49,6 @@ export function box(s: Surface, x: number, y: number, w: number, h: number, r: n
     y2 = Math.min(y + h, view.H + m);
   s.beginPath();
   s.roundRect(x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1), r);
-}
-
-function shapePath(s: Shape | undefined, { x, y, w, h }: Rect) {
-  g.beginPath();
-  const cx = x + w / 2,
-    cy = y + h / 2;
-  const poly = (...pts: Pt[]) => {
-    pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
-    g.closePath();
-  };
-  switch (s) {
-    case 'ellipse':
-      return g.ellipse(cx, cy, w / 2, h / 2, 0, 0, 2 * Math.PI);
-    case 'diamond':
-      return poly([cx, y], [x + w, cy], [cx, y + h], [x, cy]);
-    case 'hexagon': {
-      const d = Math.min(w * 0.16, h * 0.4);
-      return poly([x + d, y], [x + w - d, y], [x + w, cy], [x + w - d, y + h], [x + d, y + h], [x, cy]);
-    }
-    case 'slant': {
-      const d = Math.min(w * 0.12, h * 0.4);
-      return poly([x + d, y], [x + w, y], [x + w - d, y + h], [x, y + h]);
-    }
-    case 'pill':
-      return g.roundRect(x, y, w, h, Math.min(w, h) / 2);
-    case 'cylinder': {
-      const e = h * 0.09;
-      g.ellipse(cx, y + e, w / 2, e, 0, Math.PI, 2 * Math.PI);
-      g.lineTo(x + w, y + h - e);
-      g.ellipse(cx, y + h - e, w / 2, e, 0, 0, Math.PI);
-      return g.closePath();
-    }
-    default:
-      return g.roundRect(x, y, w, h, Math.min(10, w * 0.03));
-  }
 }
 
 function wrap(text: string, width: number, max: number) {
@@ -205,7 +172,7 @@ function paint(n: Box, alpha: number, host: Look) {
   const root = isRoot(n),
     o = openAt(n, r),
     s = look(n),
-    sh = n.shape;
+    sh = n.shape && shapeOf(n);
   const head = (Math.min(70, interiorH(n) * 0.2) * r.w) / UNIT;
   if (!root) {
     const thin = isRow(n.kind) ? 0.5 : 1.25;
@@ -223,19 +190,19 @@ function paint(n: Box, alpha: number, host: Look) {
       }
       if (!covers(r)) outline(s, thin, s.clear ? s.dim : P.line);
     }
-    if ((sh || !o) && o < 1 && sh !== 'icon') {
+    if ((sh || !o) && o < 1 && !sh?.bare) {
       g.globalAlpha = alpha * Math.min(1, 2 - 2 * o);
-      shapePath(sh, r);
+      g.beginPath();
+      shapeOf(n).outline(g, r);
       if (!s.clear) {
         g.fillStyle = s.fill;
         g.fill();
       }
       if (r.w > 8) {
         outline(s, thin, P.line);
-        if (sh === 'cylinder') {
-          const e = r.h * 0.09;
+        if (sh?.detail) {
           g.beginPath();
-          g.ellipse(r.x + r.w / 2, r.y + e, r.w / 2, e, 0, 0, Math.PI);
+          sh.detail(g, r);
           g.strokeStyle = s.dim;
           g.stroke();
         }
@@ -317,15 +284,14 @@ function rowLabel(n: Box, r: Rect, s: Look, o: number, head: number, alpha: numb
 /** Name, icon and description. o goes from 0 (closed, in the middle of the box) to 1 (open, a title along the top). */
 function label(n: Box, r: Rect, s: Look, o: number, head: number, alpha: number, host: Look) {
   const c = 1 - o,
-    sh = n.shape,
-    bare = sh === 'icon',
-    pic = !!(n.img || n.icon),
-    center = bare || (!!sh && sh !== 'cylinder');
+    { bare, center, name, icon, room = { name: 0.88, words: 0.86 } } = shapeOf(n),
+    { list, brief } = kindOf(n.kind),
+    pic = !!(n.img || n.icon);
   g.textBaseline = 'middle';
   const ink = bare && o < 0.5 ? host.ink : s.ink,
     dim = bare && o < 0.5 ? host.dim : s.dim;
   const px0 = clamp(Math.min(r.w * 0.095, r.h * 0.15), 0, 26),
-    px1 = n.kind === 'table' || n.kind === 'class' ? clamp(head * 0.6, 10, 30) : clamp(head * 0.42, 13, 30);
+    px1 = list ? clamp(head * 0.6, 10, 30) : clamp(head * 0.42, 13, 30);
   let px = lerp(bare ? clamp(Math.min(r.w * 0.13, r.h * 0.14), 0, 20) : px0, px1, o);
   if (px <= 3) {
     if (bare && c > 0 && r.w > 6) {
@@ -336,28 +302,14 @@ function label(n: Box, r: Rect, s: Look, o: number, head: number, alpha: number,
   }
   g.globalAlpha = alpha;
   font(px, 700);
-  const max = r.w * (sh === 'diamond' ? 0.66 : 0.88);
+  const max = r.w * room.name;
   let tw = g.measureText(n.name).width;
   if (tw > max) {
     px *= max / tw;
     font(px, 700);
     tw = max;
   }
-  const at = bare
-    ? 0.86
-    : center
-      ? pic
-        ? 0.56
-        : n.desc
-          ? 0.42
-          : 0.5
-      : n.kind === 'step'
-        ? 0.36
-        : pic
-          ? 0.45
-          : sh === 'cylinder'
-            ? 0.36
-            : 0.3;
+  const at = brief && !center ? 0.36 : pic ? name.icon : n.desc ? name.words : name.alone;
   const y0 = r.y + r.h * at,
     x = lerp(center ? r.x + (r.w - tw) / 2 : r.x + r.w * 0.07, r.x + r.w * 0.028, o),
     y = lerp(y0, r.y + head * 0.6, o);
@@ -368,19 +320,18 @@ function label(n: Box, r: Rect, s: Look, o: number, head: number, alpha: number,
     if (pic && bare) mark(n, r.x + r.w * 0.15, r.y + r.h * 0.06, r.w * 0.7, r.h * 0.66, ink);
     else if (pic) {
       const m = Math.min(r.h * 0.24, r.w * 0.2);
-      if (sh === 'cylinder') mark(n, r.x + r.w * 0.93 - m, r.y + r.h * 0.24, m, m, ink);
-      else mark(n, center ? r.x + (r.w - m) / 2 : r.x + r.w * 0.07, r.y + r.h * (center ? 0.2 : 0.11), m, m, ink);
+      mark(n, ...icon(r, m), m, m, ink);
     }
     const d = px0 * 0.64;
     if (d > 4 && !bare) {
       font(d);
       g.fillStyle = dim;
       if (center) g.textAlign = 'center';
-      wrap(n.desc, r.w * (sh === 'diamond' ? 0.5 : 0.86), n.kind === 'step' || center || pic ? 2 : 3).forEach((l, i) =>
+      wrap(n.desc, r.w * room.words, brief || center || pic ? 2 : 3).forEach((l, i) =>
         g.fillText(l, center ? r.x + r.w / 2 : r.x + r.w * 0.07, y0 + px0 * (1.15 + i * 0.82)),
       );
       g.textAlign = 'left';
-      const inside = !center && n.kind !== 'step' && contents(n);
+      const inside = !center && !brief && contents(n);
       if (inside) g.fillText(inside, r.x + r.w * 0.07, r.y + r.h * 0.87);
     }
   }
@@ -397,12 +348,12 @@ function contents(n: Box) {
   const count: Partial<Record<Box['kind'], number>> = {};
   for (const q of n.kids) if (!isLeaf(q.kind)) count[q.kind] = (count[q.kind] ?? 0) + 1;
   const top = (Object.entries(count) as [Box['kind'], number][]).sort((a, b) => b[1] - a[1])[0];
-  return top ? `${top[1]} ${plural(KINDS[top[0]].toLowerCase(), top[1])} inside` : '';
+  return top ? `${top[1]} ${plural(labelOf(top[0]).toLowerCase(), top[1])} inside` : '';
 }
 
 function leaf(n: Box, r: Rect, host: Look) {
   const k = r.w / n.w;
-  if (n.kind === 'ink') {
+  if (isInk(n.kind)) {
     if (r.w > 4e6) return;
     const p = n.pts!,
       s = r.w / UNIT,
@@ -420,7 +371,7 @@ function leaf(n: Box, r: Rect, host: Look) {
     return;
   }
   g.textBaseline = 'middle';
-  if (n.kind === 'text') {
+  if (isWords(n.kind)) {
     const px = n.fs! * k;
     if (px < 2.5 || px > 4000 || typing.n === n) return;
     font(px, 500);
@@ -468,7 +419,7 @@ let plain = new Map<Box, [Edge, Pt[]][]>();
 function obstacles(top: Box, a: Box, b: Box): Rect[] {
   let list = walls.get(top);
   if (!list) {
-    const solid = top.kids.filter((k) => !isLeaf(k.kind) && k.kind !== 'group');
+    const solid = top.kids.filter((k) => isSolid(k.kind));
     walls.set(top, (list = solid.length > 60 ? [] : solid.map((k) => [k, rect(k)])));
   }
   const { D } = store;
@@ -700,7 +651,7 @@ const touch = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < 
 
 /** Labels go on after all the arrows of a box, so that no arrow runs through the text of another. */
 function paintNames(names: Name[], n: Box, alpha: number, s: Look, clip: Rect | null) {
-  const boxes = n.kids.filter((k) => !isLeaf(k.kind) && k.kind !== 'group').map(rect);
+  const boxes = n.kids.filter((k) => isSolid(k.kind)).map(rect);
   const near = boxes.filter((r) => r.x < view.W && r.y < view.H && r.x + r.w > 0 && r.y + r.h > 0);
   // What is selected gets the first pick.
   for (const { e, R, seen, color, must } of [...names].sort((a, b) => +b.must - +a.must || +b.on - +a.on)) {
@@ -836,7 +787,7 @@ export function paintScene(surface: Surface) {
   g.fillRect(0, 0, view.W, view.H);
   g.textAlign = 'left';
   let base = start;
-  while (base.kind === 'group') base = up(base)!;
+  while (isFrame(base.kind)) base = up(base)!;
   if (!isRoot(base)) {
     g.fillStyle = look(base).fill;
     g.fillRect(0, 0, view.W, view.H);

@@ -21,8 +21,9 @@ import {
   type Align,
 } from './edit';
 import { here, rect } from './geometry';
-import { COLORS, KINDS, LIBRARY, isLeaf, plural, type LibraryItem } from './library';
-import type { Box, Edge, End, Kind, Op, Shape } from './model';
+import { KIND_NAMES, isFrame, isInk, isLeaf, isWords, kindOf, labelOf } from './kinds';
+import { COLORS, LIBRARY, plural, type LibraryItem } from './library';
+import type { Box, Edge, End, Op } from './model';
 import { endsOf, linksOf } from './links';
 import { ICONS, typing } from './paint';
 import { change, guard, onChange, select, store } from './store';
@@ -122,15 +123,15 @@ function openEdit(what: Typing, x: number, y: number, w: number, px: number, tex
 export function rename(n: Box) {
   const r = rect(n),
     x = clamp(r.x, 8, view.W - 140);
-  if (n.kind === 'text') {
+  if (isWords(n.kind)) {
     const px = clamp((n.fs! * r.w) / n.w, 14, 60);
     return openEdit({ n }, x - 8, clamp(r.y, 64, view.H - 140) - 4, Math.max(r.w + px * 2, 160), px, n.name);
   }
-  if (n.kind !== 'ink')
+  if (!isInk(n.kind))
     openEdit(
       { n },
       x,
-      clamp(r.y + (n.kind === 'note' ? 0 : Math.min(r.h * 0.2, 60)), 64, view.H - 140),
+      clamp(r.y + (kindOf(n.kind).leaf === 'card' ? 0 : Math.min(r.h * 0.2, 60)), 64, view.H - 140),
       clamp(r.w, 160, 420),
       16,
       n.name,
@@ -153,11 +154,11 @@ export function closeEdit(keep: boolean) {
   if (e.n) {
     const { n } = e;
     if (!store.D.byId.has(n.id) || t === n.name) return;
-    if (!t && n.kind === 'text') {
+    if (!t && isWords(n.kind)) {
       select(n);
       return remove();
     }
-    change([{ t: 'set', id: n.id, v: n.kind === 'text' ? { name: t, ...sizeText(t, n.fs!) } : { name: t } }]);
+    change([{ t: 'set', id: n.id, v: isWords(n.kind) ? { name: t, ...sizeText(t, n.fs!) } : { name: t } }]);
   } else if (t) {
     const n = make('text', { name: t, x: e.x, y: e.y, ...sizeText(t, e.fs) });
     change([{ t: 'add', p: e.p.id, n }]);
@@ -213,7 +214,7 @@ export function refresh() {
   $('blinks').textContent = countLinks(links);
   $('fly').hidden = $('bicon').hidden = !n || leafy;
   $('bdup').hidden = $('bgroup').parentElement!.hidden = !!edge;
-  $('bgroup').textContent = n?.kind === 'group' && n.kids.length ? 'Remove this boundary' : 'Wrap in a box';
+  $('bgroup').textContent = n && isFrame(n.kind) && n.kids.length ? 'Remove this boundary' : 'Wrap in a box';
   const c = (edge ?? S[0])?.color ?? '';
   for (const b of $('swatches').children as HTMLCollectionOf<HTMLElement>)
     b.setAttribute('aria-pressed', String(b.dataset.c === c));
@@ -331,8 +332,8 @@ export function listShapes() {
           .map(([name, icon, kind, shape, color, ratio]) => ({
             name,
             icon,
-            kind: kind as Kind,
-            shape: (shape || undefined) as Shape | undefined,
+            kind,
+            shape: shape || undefined,
             color,
             ratio,
             plain: title === 'Basics' || title === 'Code and logic',
@@ -449,13 +450,13 @@ export function contextMenu(x: number, y: number, dot: Dot | null = null) {
         void fly(n);
       },
     ]);
-  if (n && n.kind !== 'ink') items.push(['Rename', 'F2', () => rename(n)]);
+  if (n && !isInk(n.kind)) items.push(['Rename', 'F2', () => rename(n)]);
   if (S.length)
     items.push(
       ['Copy', mod + 'C', () => copySelection()],
       ['Duplicate', mod + 'D', duplicate],
       null,
-      [n?.kind === 'group' && n.kids.length ? 'Remove this boundary' : 'Wrap in a box', mod + 'G', group],
+      [n && isFrame(n.kind) && n.kids.length ? 'Remove this boundary' : 'Wrap in a box', mod + 'G', group],
       ['Bring to front', ']', () => stack(true)],
       ['Send to back', '[', () => stack(false)],
     );
@@ -579,11 +580,7 @@ export function initPanels() {
       return b;
     }),
   );
-  $('fkind').append(
-    ...Object.entries(KINDS)
-      .filter(([k]) => !isLeaf(k as Kind))
-      .map(([k, v]) => new Option(v, k)),
-  );
+  $('fkind').append(...KIND_NAMES.filter((k) => !isLeaf(k)).map((k) => new Option(labelOf(k), k)));
   for (const id of ['etail', 'ehead']) $(id).append(...ENDS.map(([k, v]) => new Option(v, k)));
   $('keylist').append(...KEYS.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]));
 
