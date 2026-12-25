@@ -443,3 +443,26 @@ impl Fonts {
             .get_outline_commands_uncached(&mut self.system, key)
     }
 }
+
+/// Measures text exactly as [`crate::Canvas`] draws it, for where there is no canvas at hand: laying things out before
+/// a window has a graphics device, or without one at all.
+pub struct TextRuler(Fonts);
+
+impl TextRuler {
+    /// `notify` is called, from another thread, when the system's fonts have arrived and texts may measure anew.
+    pub fn new(notify: impl Fn() + Send + Sync + 'static) -> Self {
+        TextRuler(Fonts::new(std::sync::Arc::new(notify)))
+    }
+}
+
+impl infinigram_draw::Ruler for TextRuler {
+    fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
+        self.0.ask();
+        self.0.collect();
+        f64::from(self.0.shaped(text, face).1) * px
+    }
+
+    fn revision(&self) -> u64 {
+        self.0.revision
+    }
+}

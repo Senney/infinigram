@@ -54,14 +54,20 @@ impl Offscreen {
             ..Default::default()
         }))
         .map_err(|e| Error::Device(e.to_string()))?;
+        let adapter = format!("{} ({:?})", info.name, info.backend);
+        Ok(Self::on(device, queue, adapter))
+    }
+
+    /// Draws with a device that is already open, such as the window's. `adapter` names it, for [`Offscreen::adapter`].
+    pub fn on(device: wgpu::Device, queue: wgpu::Queue, adapter: String) -> Self {
         let mut canvas = Canvas::new(&device, FORMAT, 1, || {});
         canvas.set_blocking_pictures(true);
-        Ok(Self {
+        Self {
             device,
             queue,
             canvas,
-            adapter: format!("{} ({:?})", info.name, info.backend),
-        })
+            adapter,
+        }
     }
 
     /// The name of the adapter and how it is reached.

@@ -1,0 +1,288 @@
+//! The graphics card: a device, and the window's surface with the canvas and then egui drawn in one pass.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use infinigram_gpu::Canvas;
+use winit::event_loop::OwnedDisplayHandle;
+use winit::window::Window;
+
+/// The system's own way to the card. Trying only this first leaves the other drivers unloaded.
+const NATIVE: wgpu::Backends = if cfg!(windows) {
+    wgpu::Backends::DX12
+} else if cfg!(target_os = "macos") {
+    wgpu::Backends::METAL
+} else {
+    wgpu::Backends::VULKAN
+};
+
+/// An adapter and its device.
+pub(super) struct Gpu {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    /// The adapter's name and how it is reached.
+    pub name: String,
+    lost: Arc<AtomicBool>,
+}
+
+impl Gpu {
+    /// Opens an adapter, the thriftiest there is, or one in software when there is no other. With a window, it is
+    /// one that can show in it. `display` is needed for OpenGL to show anything.
+    pub fn open(
+        display: &OwnedDisplayHandle,
+        window: Option<&Arc<Window>>,
+    ) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+        let mut why = String::new();
+        for backends in [NATIVE, wgpu::Backends::all() - NATIVE] {
+            let mut descriptor =
+                wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone()));
+            descriptor.backends = backends;
+            let instance = wgpu::Instance::new(descriptor.with_env());
+            let surface = match window.map(|w| instance.create_surface(w.clone())) {
+                Some(Ok(surface)) => Some(surface),
+                Some(Err(e)) => {
+                    why = e.to_string();
+                    continue;
+                }
+                None => None,
+            };
+            for fallback in [false, true] {
+                let options = wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    force_fallback_adapter: fallback,
+                    compatible_surface: surface.as_ref(),
+                    ..Default::default()
+                };
+                let adapter = match pollster::block_on(instance.request_adapter(&options)) {
+                    Ok(adapter) => adapter,
+                    Err(e) => {
+                        why = e.to_string();
+                        continue;
+                    }
+                };
+                match device(&adapter) {
+                    Ok((device, queue)) => {
+                        let info = adapter.get_info();
+                        let lost = Arc::new(AtomicBool::new(false));
+                        let flag = lost.clone();
+                        device.set_device_lost_callback(move |reason, _| {
+                            if reason != wgpu::DeviceLostReason::Destroyed {
+                                flag.store(true, Ordering::Relaxed);
+                            }
+                        });
+                        // The default is to panic, which would take the work with it.
+                        device.on_uncaptured_error(Arc::new(|e: wgpu::Error| {
+                            eprintln!("Graphics: {e}");
+                        }));
+                        let gpu = Gpu {
+                            name: format!("{} ({:?})", info.name, info.backend),
+                            instance,
+                            adapter,
+                            device,
+                            queue,
+                            lost,
+                        };
+                        return Ok((gpu, surface));
+                    }
+                    Err(e) => why = e,
+                }
+            }
+        }
+        Err(why)
+    }
+
+    /// Whether the device went away, so that a new one is needed.
+    pub fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// The surface of a window, if this adapter can show in it.
+    pub fn surface(&self, window: &Arc<Window>) -> Option<wgpu::Surface<'static>> {
+        let surface = self.instance.create_surface(window.clone()).ok()?;
+        self.adapter
+            .is_surface_supported(&surface)
+            .then_some(surface)
+    }
+}
+
+fn device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String> {
+    // What GL from 2015 can do, but textures as large as the adapter has.
+    let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("window"),
+        required_limits: limits,
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))
+    .map_err(|e| e.to_string())
+}
+
+/// What became of a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Drawn {
+    Shown,
+    /// Nothing can be seen now; the next event draws.
+    Skipped,
+    /// The surface was made again: draw once more.
+    Again,
+}
+
+/// A window's surface and what draws into it.
+pub(super) struct Screen {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    /// The format drawn in, which is never an sRGB one: colours are blended as a browser blends them.
+    view: wgpu::TextureFormat,
+    pub canvas: Canvas,
+    egui: egui_wgpu::Renderer,
+}
+
+impl Screen {
+    pub fn new(
+        gpu: &Gpu,
+        surface: wgpu::Surface<'static>,
+        size: (u32, u32),
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Screen, String> {
+        let caps = surface.get_capabilities(&gpu.adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| {
+                matches!(
+                    f,
+                    wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm
+                )
+            })
+            .or_else(|| caps.formats.first().copied())
+            .ok_or("the window cannot be drawn in")?;
+        let view = format.remove_srgb_suffix();
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
+            width: size.0.max(1),
+            height: size.1.max(1),
+            present_mode: wgpu::PresentMode::AutoVsync,
+            desired_maximum_frame_latency: 1,
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            view_formats: if view == format { vec![] } else { vec![view] },
+        };
+        surface.configure(&gpu.device, &config);
+        Ok(Screen {
+            canvas: Canvas::new(&gpu.device, view, 1, notify),
+            egui: egui_wgpu::Renderer::new(&gpu.device, view, Default::default()),
+            surface,
+            config,
+            view,
+        })
+    }
+
+    /// The size in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
+    }
+
+    pub fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
+        if width == 0 || height == 0 || (width, height) == self.size() {
+            return;
+        }
+        (self.config.width, self.config.height) = (width, height);
+        self.surface.configure(&gpu.device, &self.config);
+    }
+
+    /// Sends the panels' new pictures to the card. Do it for every frame, shown or not.
+    pub fn textures(&mut self, gpu: &Gpu, delta: &egui::TexturesDelta) {
+        for (id, images) in &delta.set {
+            for image in images {
+                self.egui
+                    .update_texture(&gpu.device, &gpu.queue, *id, image);
+            }
+        }
+    }
+
+    /// Lets go of the pictures the panels are done with, after the frame that last used them.
+    pub fn free(&mut self, delta: &egui::TexturesDelta) {
+        for id in &delta.free {
+            self.egui.free_texture(id);
+        }
+    }
+
+    /// Draws the canvas, which has its frame recorded, and the panels over it, and shows the result.
+    pub fn draw(
+        &mut self,
+        gpu: &Gpu,
+        window: &Arc<Window>,
+        panels: &[egui::ClippedPrimitive],
+        pixels_per_point: f32,
+        ground: [f64; 3],
+    ) -> Drawn {
+        use wgpu::CurrentSurfaceTexture as Got;
+        let (frame, stale) = match self.surface.get_current_texture() {
+            Got::Success(frame) => (frame, false),
+            Got::Suboptimal(frame) => (frame, true),
+            Got::Timeout | Got::Occluded | Got::Validation => return Drawn::Skipped,
+            Got::Outdated => {
+                self.surface.configure(&gpu.device, &self.config);
+                return Drawn::Again;
+            }
+            Got::Lost => {
+                return match gpu.surface(window) {
+                    Some(surface) => {
+                        self.surface = surface;
+                        self.surface.configure(&gpu.device, &self.config);
+                        Drawn::Again
+                    }
+                    None => Drawn::Skipped,
+                };
+            }
+        };
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.view),
+            ..Default::default()
+        });
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [self.config.width, self.config.height],
+            pixels_per_point,
+        };
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        self.canvas.prepare(&gpu.device, &gpu.queue, &mut encoder);
+        let mut commands =
+            self.egui
+                .update_buffers(&gpu.device, &gpu.queue, &mut encoder, panels, &screen);
+        {
+            let [r, g, b] = ground;
+            let mut pass = encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("window"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                })
+                .forget_lifetime();
+            // The canvas's frame can be a pixel off the window's while it is being resized.
+            if self.canvas.pixel_size() == self.size() {
+                self.canvas.paint(&mut pass);
+            }
+            self.egui.render(&mut pass, panels, &screen);
+        }
+        commands.push(encoder.finish());
+        gpu.queue.submit(commands);
+        window.pre_present_notify();
+        gpu.queue.present(frame);
+        if stale {
+            self.surface.configure(&gpu.device, &self.config);
+        }
+        Drawn::Shown
+    }
+}

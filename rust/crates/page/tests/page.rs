@@ -103,7 +103,10 @@ fn a_file_holds_only_what_it_shows_and_text_cannot_break_out_of_it() {
         body: "<canvas></canvas>",
         licenses: "",
     };
+    parts.check().unwrap();
     let page = assemble(&parts, &d, None, Some("\"><"));
+    // What lets an AI app write over an earlier export.
+    assert!(infinigram_core::place::is_export(page.as_bytes()));
     assert!(!page.contains("window.bad=1</script>"));
     assert!(page.contains("<title>&#60;/script&#62;"));
     assert!(page.contains("data-start=\"&#34;&#62;&#60;\""));
@@ -122,6 +125,39 @@ fn a_file_holds_only_what_it_shows_and_text_cannot_break_out_of_it() {
     let icons = block("icons");
     assert!(icons.starts_with("database\tM"));
     assert_eq!(icons.lines().count(), 1);
+}
+
+#[test]
+fn parts_that_would_break_the_file_are_refused() {
+    let good = PageParts {
+        script: "go()",
+        wasm_gz: b"w",
+        style: "",
+        fonts: "",
+        body: "",
+        licenses: "",
+    };
+    assert!(good.check().is_ok());
+    for bad in [
+        PageParts {
+            script: "'</SCRIPT>'",
+            ..good
+        },
+        PageParts {
+            script: "a()\r\nb()",
+            ..good
+        },
+        PageParts {
+            style: "</style>",
+            ..good
+        },
+        PageParts {
+            licenses: "-->",
+            ..good
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
 }
 
 /// Base64 of gzip, back to text.

@@ -6,8 +6,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use infinigram_core::model::{Asset, BoxPatch, Diagram, Op};
 use infinigram_desk::export::{
-    PICTURE, PageParts, contents, export_html, kind_name, picture_of, place_page, png,
-    suggested_name, svg,
+    PICTURE, kind_name, picture_of, place_page, png, suggested_name, svg,
 };
 use infinigram_desk::files::sample;
 use infinigram_gpu::Offscreen;
@@ -223,55 +222,7 @@ fn png_and_pictures_of_a_box() {
 }
 
 #[test]
-fn a_web_page_holds_only_what_it_shows() {
-    let nasty = "</script><script>window.bad=1</script><!-- \"Tom\" & $&";
-    let mut d = sample();
-    d.apply(vec![
-        Op::asset("used", Some(dot())),
-        Op::asset("spare", Some(Asset::new("Private spare", "data:,x", None))),
-        Op::set(
-            "stripe",
-            BoxPatch::default()
-                .img(Some("used".to_owned()))
-                .desc("Zürich, 東京 🙂"),
-        ),
-        Op::set("root", BoxPatch::default().name(nasty)),
-    ])
-    .unwrap();
-    let parts = PageParts {
-        script: "start()",
-        wasm: b"\0asm",
-        css: "body{margin:0}",
-        body: "<canvas id=\"c\"></canvas>",
-        licenses: "Notices",
-    };
-    parts.check().unwrap();
-    let name = &d[d.root()].name;
-    let page = export_html(&d, name, None, &parts);
-    assert!(page.starts_with("<!doctype html>\n<html lang=\"en\">"));
-    assert!(page.contains("<meta name=\"generator\" content=\"Infinigram\">"));
-    assert!(page.contains("@font-face") && page.contains("body{margin:0}</style>"));
-    assert!(page.contains("script-src 'sha256-"), "{page:.600}");
-    assert!(page.contains("<title>&#60;/script&#62;"));
-    assert!(!page.contains("Private spare"));
-    assert!(!page.contains("window.bad=1</script>"));
-    assert!(page.contains("id=\"wasm\">AGFzbQ==</script>"));
-    assert!(!page.contains("id=\"view\""));
-    let data = page.split("id=\"diagram\">").nth(1).unwrap();
-    let data = &data[..data.find("</script>").unwrap()];
-    let back = Diagram::from_json(data).unwrap();
-    assert_eq!(back[back.root()].name, nasty);
-    assert_eq!(back.assets().len(), 1);
-    assert_eq!(back.len(), d.len());
-    assert_eq!(d.assets().len(), 2, "the open diagram is left alone");
-    assert!(contents(&d).contains("東京"));
-    let view = serde_json::json!({"theme": "dark"});
-    assert!(export_html(&d, "", Some(&view), &parts).contains("<title>Diagram</title>"));
-    let bad = PageParts {
-        script: "'</SCRIPT>'",
-        ..parts
-    };
-    assert!(bad.check().is_err());
+fn names_offered_in_the_save_window() {
     assert_eq!(suggested_name(&sample(), "svg"), "Online shop.svg");
     assert_eq!(kind_name("html"), "Web page");
     assert_eq!(kind_name("png"), "PNG picture");

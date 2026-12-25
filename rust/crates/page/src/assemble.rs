@@ -27,6 +27,29 @@ pub struct PageParts<'a> {
     pub licenses: &'a str,
 }
 
+impl PageParts<'_> {
+    /// Whether no part would end the element it is put in, and the script keeps the hash it is named by. For the build
+    /// and its tests.
+    pub fn check(&self) -> Result<(), &'static str> {
+        // A browser reads it with other line ends than these, and then its hash is not the one in the rules.
+        if self.script.contains('\r') {
+            return Err("The script has to have plain line ends.");
+        }
+        let script = self.script.to_ascii_lowercase();
+        if script.contains("</script") || script.contains("<!--") {
+            return Err("The script would end its own element.");
+        }
+        let styled = |s: &str| s.to_ascii_lowercase().contains("</style");
+        if styled(self.style) || styled(self.fonts) {
+            return Err("The style would end its own element.");
+        }
+        if self.licenses.contains("-->") || self.licenses.contains("--!>") {
+            return Err("The notices would end the comment they are in.");
+        }
+        Ok(())
+    }
+}
+
 fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
