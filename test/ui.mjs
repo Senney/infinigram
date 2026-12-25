@@ -380,6 +380,30 @@ await Promise.all([
       while (!(await p.isDisabled('#redo'))) await p.click('#redo');
       assert.deepEqual(JSON.parse(await plain()), JSON.parse(a));
     });
+    await ok('boxes far from the middle of the canvas stay drawn while zooming in', async () => {
+      const v = await Z(() => {
+        const box = (id, x, y) => ({ id, kind: 'group', name: id, desc: '', code: '', x, y, w: 300, h: 200, kids: [] });
+        const kids = [
+          box('left', -2000, 200),
+          box('right', 3000, 200),
+          box('above', 350, -2000),
+          box('below', 350, 3000),
+        ];
+        const root = { id: 'root', kind: 'system', name: 'wide', desc: '', code: '', w: 1000, h: 640, kids };
+        __zoom.load({ root, edges: [] });
+        return kids.map(({ id }) => {
+          __zoom.go(id);
+          const r = __zoom.rect(__zoom.D.root);
+          return {
+            id,
+            away: r.x > innerWidth || r.y > innerHeight || r.x + r.w < 0 || r.y + r.h < 0,
+            shown: __zoom.stats.shown,
+          };
+        });
+      });
+      // The canvas itself and the box: the middle of the canvas is off screen each time.
+      for (const { id, away, shown } of v) assert.deepEqual([id, away, shown], [id, true, 2]);
+    });
     await ok('120 levels deep stays exact', async () => {
       const v = await Z(async () => {
         const root = { id: 'root', kind: 'system', name: 'deep', desc: '', code: '', w: 1000, h: 700, kids: [] };
