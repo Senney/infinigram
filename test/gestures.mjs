@@ -420,8 +420,16 @@ const run = (some) =>
     // On Linux the middle button also pastes whatever text was selected last, on any page.
     await Z(() => addEventListener('paste', (e) => e.stopImmediatePropagation(), true));
     const cdp = await ctx.newCDPSession(p);
+    let held = false;
     for (const name of some)
       await ok(name, async () => {
+        // An earlier one that failed halfway may have left something held down.
+        if (held) {
+          await p.mouse.up();
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+          for (const k of ['Shift', 'Alt', 'Space']) await p.keyboard.up(k);
+        }
+        held = true;
         await Z((d) => {
           document.getElementById('c').focus();
           __zoom.load(d);
@@ -501,6 +509,7 @@ const run = (some) =>
         await p.keyboard.press('v');
         await p.waitForTimeout(400); // so that the next click is not a double-click
         record[name] = lines;
+        held = false;
         if (!process.env.UPDATE) assert.deepEqual(lines, saved[name]);
       });
   });

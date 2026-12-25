@@ -81,7 +81,8 @@ export type Op =
 /** Height of the inside of a box, in its own units. */
 export const interiorH = (n: Box) => (UNIT * n.h) / n.w;
 
-function swap<T extends object>(target: T, values: Partial<T>): Partial<T> {
+/** Puts these values in, and gives back the ones that were there. */
+export function swap<T extends object>(target: T, values: Partial<T>): Partial<T> {
   const was: Partial<T> = {};
   for (const key in values) {
     was[key] = target[key];
