@@ -8,6 +8,8 @@ publish.workspace = true
 infinigram-draw = { workspace = true }
 wgpu = { workspace = true }
 cosmic-text = { workspace = true }
+# The shaper `cosmic-text` uses, for text it would take apart. The same version, so that nothing is added.
+harfrust = { version = "0.5", default-features = false, features = ["std"] }
 lyon = { workspace = true }
 base64 = "0.22"
 bytemuck = { version = "1", features = ["derive"] }

@@ -11,6 +11,10 @@ impl<R: Ruler + ?Sized> Ruler for &mut R {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
         (**self).width(text, face, px)
     }
+
+    fn revision(&self) -> u64 {
+        (**self).revision()
+    }
 }
 
 /// `v.toFixed(places)`: the nearest number with that many decimals, a tie going away from zero.
@@ -338,6 +342,10 @@ impl<R: Ruler> SvgSurface<R> {
 impl<R: Ruler> Ruler for SvgSurface<R> {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
         self.ruler.width(text, face, px)
+    }
+
+    fn revision(&self) -> u64 {
+        self.ruler.revision()
     }
 }
 

@@ -190,6 +190,19 @@ impl Store {
         Ok(Some(self.after()))
     }
 
+    /// Changes the diagram without a place in the undo history, to show a gesture while it is made.
+    /// Returns the changes that take it back again, which the caller gives to this method before it
+    /// does anything with the history.
+    pub fn preview(&mut self, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
+        if self.read_only {
+            return Ok(Vec::new());
+        }
+        if self.truth.is_some() {
+            return Err(EditError::Blocked);
+        }
+        Ok(self.shown.apply(ops)?)
+    }
+
     /// Takes the last change back.
     pub fn undo(&mut self) -> Result<Option<Event>, EditError> {
         if self.truth.is_some() {

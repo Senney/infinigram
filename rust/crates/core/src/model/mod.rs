@@ -11,6 +11,7 @@ mod op;
 pub use data::{Asset, Assets, BoxData, Color, EdgeData, End, Heads, Id, Kind, Pt, Shape, Tree};
 pub use diagram::{Ancestors, BoxId, Diagram, Edge, EdgeId, Node, Walk};
 pub use fields::{BoxField, BoxPatch, EdgeField, EdgePatch};
+pub use file::Clip;
 pub use op::{LoadError, Op, OpError};
 
 /// The inside of any box is always this many units wide, so depth costs no precision.

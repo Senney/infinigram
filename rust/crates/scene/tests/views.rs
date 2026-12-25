@@ -130,8 +130,7 @@ fn every_view_is_drawn_as_recorded() {
     assert_eq!(ok, [true; 2]);
 }
 
-/// How far the widths that the app draws are from those that Chromium measured, at 100 px. All but a handful of texts
-/// with a slash or many signs agree; the others are up to 1.3% wider as shaped by the graphics crate.
+/// The widths that the app draws are those that Chromium measured, at 100 px, kerning after a slash or hyphen too.
 #[test]
 fn shaped_widths_are_close_to_the_recorded_ones() {
     let v = json("rust/reference/data/scene/widths.json");
@@ -157,5 +156,5 @@ fn shaped_widths_are_close_to_the_recorded_ones() {
         "{checked} widths, {off} more than 0.2 px apart at 100 px, worst {:.2}%",
         worst * 100.0
     );
-    assert!(off <= 18 && worst < 0.015);
+    assert!(off == 0 && worst < 0.001);
 }

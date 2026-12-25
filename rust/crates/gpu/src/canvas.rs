@@ -98,7 +98,7 @@ fn quarters(v: f32) -> (f32, u8) {
 impl Canvas {
     /// `format` is the format of the render pass that [`Canvas::paint`] will be given. It should not be an sRGB one:
     /// colours are blended as a browser blends them. `samples` is that pass's sample count. `notify` is called, from
-    /// another thread, when a picture has arrived and another frame should be drawn.
+    /// another thread, when a picture or the system's fonts have arrived and another frame should be drawn.
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
@@ -111,7 +111,7 @@ impl Canvas {
         let notify: Notify = Arc::new(notify);
         Self {
             rec: Recorder::default(),
-            fonts: Fonts::new(),
+            fonts: Fonts::new(notify.clone()),
             masks: Atlas::new(side, wgpu::TextureFormat::R8Unorm, 8, layers),
             colors: Atlas::new(side.min(512), wgpu::TextureFormat::Rgba8Unorm, 4, layers),
             pictures: Pictures::new(notify, limits.max_texture_dimension_2d.min(4096)),
@@ -154,6 +154,8 @@ impl Canvas {
         while self.rec.depth() > 0 {
             self.rec.unclip();
         }
+        // Only now, so that all the frame's missing characters are looked up before the fonts arrive.
+        self.fonts.ask();
     }
 
     /// The size of the frame in physical pixels. The viewport given to [`Canvas::paint`] has to be this large.
@@ -196,9 +198,11 @@ impl Canvas {
         }
     }
 
-    /// Makes pictures be read on the calling thread, for a picture that is wanted complete at once.
+    /// Makes pictures and the system's fonts be read on the calling thread, for a picture that is wanted complete at
+    /// once.
     pub fn set_blocking_pictures(&mut self, blocking: bool) {
         self.pictures.blocking = blocking;
+        self.fonts.blocking = blocking;
     }
 
     /// Drops all pictures, as when another diagram is opened. Call between frames.
@@ -206,7 +210,7 @@ impl Canvas {
         self.pictures.clear();
     }
 
-    /// Whether the system's fonts have been read, which happens only when a character is in none of the bundled ones.
+    /// Whether the system's fonts are in use, which happens only once a character is in none of the bundled ones.
     pub fn has_system_fonts(&self) -> bool {
         self.fonts.has_system_fonts()
     }
@@ -1188,6 +1192,10 @@ fn to_commands(segs: &[Seg], s: f64, out: &mut Vec<Command>) {
 impl Ruler for Canvas {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
         f64::from(self.fonts.shaped(text, face).1) * px
+    }
+
+    fn revision(&self) -> u64 {
+        self.fonts.revision
     }
 }
 

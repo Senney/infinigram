@@ -224,6 +224,12 @@ impl Builder {
         self.boxes.get_mut(n.key()).expect("a box being built")
     }
 
+    /// Puts a box that has no parent into another.
+    pub fn adopt(&mut self, parent: BoxId, n: BoxId) {
+        self.node(n).parent = Some(parent);
+        self.node(parent).kids.push(n);
+    }
+
     fn add_tree(&mut self, tree: Tree) -> BoxId {
         let mut root = None;
         // A list of what is left rather than recursion, so that depth has no limit.

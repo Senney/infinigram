@@ -195,8 +195,9 @@ struct Room {
     lanes: Vec<(f64, u32)>,
     /// By piece.
     next: Vec<u32>,
-    /// By piece: how far it may go.
+    /// By piece: how far it may go, once that has been worked out. It stays the same from round to round.
     own: Vec<(f64, f64)>,
+    known: Vec<bool>,
     blocks: Vec<(f64, usize, usize)>,
     held: Vec<usize>,
 }
@@ -233,6 +234,7 @@ fn spread(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
         lanes,
         next,
         own,
+        known,
         blocks,
         held,
     } = room;
@@ -312,9 +314,12 @@ fn spread(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
         let (mut min, mut max) = (f64::NEG_INFINITY, f64::INFINITY);
         for &(_, first) in mine {
             for p in chain(next, first) {
-                let piece = &pieces[p];
-                let m = limits(piece, &strands[piece.s as usize], flat, walls);
-                own[p] = m;
+                if !known[p] {
+                    let piece = &pieces[p];
+                    own[p] = limits(piece, &strands[piece.s as usize], flat, walls);
+                    known[p] = true;
+                }
+                let m = own[p];
                 min = min.max(m.0);
                 max = max.min(m.1);
             }
@@ -363,6 +368,14 @@ struct Sets {
 }
 
 impl Sets {
+    fn new(n: usize) -> Sets {
+        Sets {
+            parent: (0..n as u32).collect(),
+            grew: vec![false; n],
+            joined: false,
+        }
+    }
+
     fn find(&mut self, mut i: usize) -> usize {
         while self.parent[i] as usize != i {
             self.parent[i] = self.parent[self.parent[i] as usize];
@@ -382,7 +395,7 @@ impl Sets {
 }
 
 /// A piece in the order of one round, with what the search needs beside it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Item {
     x: f64,
     lo: f64,
@@ -394,6 +407,11 @@ struct Item {
 /// Joins pieces that run beside each other, where all of them are close enough across to touch. It sweeps along them.
 fn sweep(items: &mut [Item], live: &mut Vec<Item>, sets: &mut Sets, eps: f64) {
     items.sort_unstable_by(|a, b| a.lo.total_cmp(&b.lo));
+    sweep_sorted(items, live, sets, eps);
+}
+
+/// [`sweep`] over pieces that are already in the order they start in.
+fn sweep_sorted(items: &[Item], live: &mut Vec<Item>, sets: &mut Sets, eps: f64) {
     live.clear();
     for &q in items.iter() {
         // A piece too short to overlap anything joins nothing.
@@ -461,21 +479,166 @@ fn sweep_wide(items: &mut [Item], near: f64, sets: &mut Sets, eps: f64) {
     }
 }
 
+/// What stays the same from round to round, for pieces packed closer than they can be told apart.
+struct Packed {
+    /// The pieces in the order they start in along. Those too short to overlap anything join nothing and are left out.
+    along: Vec<Item>,
+    /// By piece: the set it would be in if all pieces were on one line. No round can join more than that.
+    group: Vec<u32>,
+}
+
+impl Packed {
+    fn new(items: &[Item], live: &mut Vec<Item>, eps: f64) -> Packed {
+        let n = items.len();
+        let mut along: Vec<Item> = items
+            .iter()
+            .filter(|q| q.hi - q.lo > eps)
+            .copied()
+            .collect();
+        along.sort_unstable_by(|a, b| a.lo.total_cmp(&b.lo));
+        let mut ever = Sets::new(n);
+        sweep_sorted(&along, live, &mut ever, eps);
+        let group = (0..n).map(|p| ever.find(p) as u32).collect();
+        Packed { along, group }
+    }
+
+    /// Whether each set holds all it ever could, so that another look would find nothing.
+    fn whole(&self, sets: &mut Sets, first: &mut Vec<u32>) -> bool {
+        first.clear();
+        first.resize(self.group.len(), END);
+        self.along.iter().all(|q| {
+            let root = sets.find(q.p as usize) as u32;
+            let first = &mut first[self.group[q.p as usize] as usize];
+            if *first == END {
+                *first = root;
+            }
+            *first == root
+        })
+    }
+}
+
+/// Whether pieces that are near each other across, one after the next, reach further than two can and still touch.
+fn crowded(items: &[Item], near: f64) -> bool {
+    let mut start = 0.0;
+    let mut last = f64::NEG_INFINITY;
+    items.iter().any(|q| {
+        if q.x - last < near {
+            last = q.x;
+            q.x - start >= near
+        } else {
+            (start, last) = (q.x, q.x);
+            false
+        }
+    })
+}
+
+/// The most pieces that a cell of [`sweep_cells`] holds.
+const CELL: usize = 24;
+
+/// The pieces that [`sweep_cells`] has passed the start of and not yet the end, by where they are across. The lists are
+/// kept to be filled again.
+#[derive(Default)]
+struct Cells {
+    len: Vec<u8>,
+    held: Vec<[Item; CELL]>,
+}
+
+/// Joins pieces that run beside each other, sweeping along them once with those still open in cells across, each as wide
+/// as two pieces can be apart and still touch. That needs no sorting and no tree, but only holds up while few pieces
+/// share a place. `false` when a cell fills up, or the pieces are spread too thin for cells; what it joined by then
+/// stays joined.
+fn sweep_cells(items: &[Item], cells: &mut Cells, near: f64, sets: &mut Sets, eps: f64) -> bool {
+    let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+    for q in items {
+        min = min.min(q.x);
+        max = max.max(q.x);
+    }
+    // A little wider than `near`, so that rounding never puts two that touch two cells apart.
+    let per = 1.0 / (near * 1.001);
+    let across = (max - min) * per;
+    if !(per > 0.0 && across >= 0.0 && across < (2 * items.len() + 64) as f64) {
+        return false;
+    }
+    let n = across as usize + 1;
+    cells.len.clear();
+    cells.len.resize(n, 0);
+    if cells.held.len() < n {
+        cells.held.resize(n, [Item::default(); CELL]);
+    }
+    for q in items {
+        let at = (((q.x - min) * per) as usize).min(n - 1);
+        for c in at.saturating_sub(1)..(at + 2).min(n) {
+            let open = &mut cells.held[c];
+            let mut len = usize::from(cells.len[c]);
+            let mut i = 0;
+            while i < len {
+                let p = open[i];
+                if p.hi - q.lo <= eps {
+                    len -= 1;
+                    open[i] = open[len];
+                    continue;
+                }
+                if p.s != q.s && (p.x - q.x).abs() < near {
+                    sets.join(p.p as usize, q.p as usize);
+                }
+                i += 1;
+            }
+            cells.len[c] = len as u8;
+        }
+        let len = usize::from(cells.len[at]);
+        if len == CELL {
+            return false;
+        }
+        cells.held[at][len] = *q;
+        cells.len[at] += 1;
+    }
+    true
+}
+
+/// The same for any pieces: in runs of those that are near each other across.
+fn sweep_runs(items: &mut [Item], live: &mut Vec<Item>, near: f64, sets: &mut Sets, eps: f64) {
+    items.sort_unstable_by(|a, b| a.x.total_cmp(&b.x));
+    // Pieces further apart across than `near` cannot touch, which splits them into runs.
+    let n = items.len();
+    let mut i = 0;
+    while i < n {
+        let mut j = i + 1;
+        while j < n && items[j].x - items[j - 1].x < near {
+            j += 1;
+        }
+        if j - i > 1 {
+            let part = &mut items[i..j];
+            if part[part.len() - 1].x - part[0].x < near {
+                sweep(part, live, sets, eps);
+            } else {
+                sweep_wide(part, near, sets, eps);
+            }
+        }
+        i = j;
+    }
+}
+
 /// Moves every piece of one direction that needs it.
 fn sort(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
     let (gap, eps) = (ctx.gap, ctx.eps);
     let n = pieces.len();
     let near = gap * 0.99;
-    let mut sets = Sets {
-        parent: (0..n as u32).collect(),
-        grew: vec![false; n],
-        joined: false,
-    };
+    let mut sets = Sets::new(n);
     let mut items: Vec<Item> = Vec::with_capacity(n);
     let mut live = Vec::new();
-    let mut members: Vec<(u32, u32)> = Vec::new();
+    // Set up the first time pieces are crowded, which is when sorting them again in every round starts to cost.
+    let mut packed: Option<Packed> = None;
+    let mut cells = Cells::default();
+    // The sets to spread, one after the other, and where each ends.
+    let mut members: Vec<u32> = Vec::new();
+    let mut ends: Vec<u32> = Vec::new();
+    let mut roots: Vec<u32> = Vec::new();
+    room.next.clear();
     room.next.resize(n, END);
+    room.own.clear();
     room.own.resize(n, (0.0, 0.0));
+    room.known.clear();
+    room.known.resize(n, false);
     // Spreading one set can push it into the next, so look again until nothing touches.
     for _round in 0..6 {
         items.clear();
@@ -489,39 +652,63 @@ fn sort(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
         items.sort_unstable_by(|a, b| a.x.total_cmp(&b.x));
         sets.grew.fill(false);
         sets.joined = false;
-        // Pieces further apart across than `near` cannot touch, which splits them into runs.
-        let mut i = 0;
-        while i < n {
-            let mut j = i + 1;
-            while j < n && items[j].x - items[j - 1].x < near {
-                j += 1;
+        let mut done = false;
+        if crowded(&items, near) {
+            let packed = packed.get_or_insert_with(|| Packed::new(&items, &mut live, eps));
+            for q in &mut packed.along {
+                q.x = pieces[q.p as usize].x;
             }
-            if j - i > 1 {
-                let part = &mut items[i..j];
-                if part[part.len() - 1].x - part[0].x < near {
-                    sweep(part, &mut live, &mut sets, eps);
-                } else {
-                    sweep_wide(part, near, &mut sets, eps);
-                }
-            }
-            i = j;
+            done = sweep_cells(&packed.along, &mut cells, near, &mut sets, eps);
+        }
+        if !done {
+            sweep_runs(&mut items, &mut live, near, &mut sets, eps);
         }
         if !sets.joined {
             return;
         }
-        // A set that did not grow would be spread just as before.
-        members.clear();
+        // A set that did not grow would be spread just as before. The others are listed by counting, each set's pieces
+        // in the order they have.
+        roots.clear();
+        ends.clear();
+        ends.resize(n, 0);
         for p in 0..n {
             let root = sets.find(p);
-            if sets.grew[root] {
-                members.push((root as u32, p as u32));
+            let root = if sets.grew[root] { root as u32 } else { END };
+            roots.push(root);
+            if root != END {
+                ends[root as usize] += 1;
             }
         }
-        members.sort_unstable();
-        for set in members.chunk_by(|a, b| a.0 == b.0) {
-            room.set.clear();
-            room.set.extend(set.iter().map(|m| m.1));
-            spread(pieces, room, ctx);
+        let mut sum = 0;
+        for c in &mut ends {
+            let here = *c;
+            *c = sum;
+            sum += here;
+        }
+        members.clear();
+        members.resize(sum as usize, 0);
+        for (p, &root) in roots.iter().enumerate() {
+            if root != END {
+                let at = &mut ends[root as usize];
+                members[*at as usize] = p as u32;
+                *at += 1;
+            }
+        }
+        let mut from = 0;
+        for &to in &ends {
+            // Roots with no set here were left where the one before ends.
+            if to as usize > from {
+                room.set.clear();
+                room.set.extend_from_slice(&members[from..to as usize]);
+                spread(pieces, room, ctx);
+                from = to as usize;
+            }
+        }
+        if packed
+            .as_ref()
+            .is_some_and(|p| p.whole(&mut sets, &mut ends))
+        {
+            return;
         }
     }
 }
@@ -631,4 +818,61 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
             pts
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The quick sweep has to find the same sets as the one that sorts.
+    #[test]
+    fn cells_and_runs_join_the_same_pieces() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |k: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % k
+        };
+        let (mut cells, mut live, mut used) = (Cells::default(), Vec::new(), 0);
+        for case in 0..3000u32 {
+            let n = 2 + next(if case % 100 == 0 { 800 } else { 60 }) as usize;
+            let across = 1 + next(200);
+            let mut items: Vec<Item> = (0..n as u32)
+                .map(|p| {
+                    let lo = next(100) as f64;
+                    Item {
+                        x: next(across) as f64,
+                        lo,
+                        hi: lo + next(30) as f64,
+                        s: next(n as u64) as u32,
+                        p,
+                    }
+                })
+                .filter(|q| q.hi - q.lo > 0.5)
+                .collect();
+            items.sort_unstable_by(|a, b| a.lo.total_cmp(&b.lo));
+            let near = 1.0 + next(20) as f64;
+            let mut quick = Sets::new(n);
+            if !sweep_cells(&items, &mut cells, near, &mut quick, 0.5) {
+                continue;
+            }
+            used += 1;
+            let mut full = Sets::new(n);
+            sweep_runs(&mut items.clone(), &mut live, near, &mut full, 0.5);
+            assert_eq!(quick.joined, full.joined, "case {case}");
+            for p in 0..n {
+                for q in 0..p {
+                    assert_eq!(
+                        quick.find(p) == quick.find(q),
+                        full.find(p) == full.find(q),
+                        "case {case}: {p} and {q}"
+                    );
+                }
+                let (a, b) = (quick.find(p), full.find(p));
+                assert_eq!(quick.grew[a], full.grew[b], "case {case}: {p}");
+            }
+        }
+        assert!(used > 1000, "the quick sweep took {used} cases");
+    }
 }

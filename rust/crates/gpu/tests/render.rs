@@ -397,6 +397,32 @@ fn system_fonts_wait_for_a_character_that_needs_them() {
     assert!(off.canvas.has_system_fonts());
 }
 
+#[test]
+fn system_fonts_are_read_elsewhere_and_announced() {
+    let (device, _queue) = device();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
+        let _ = tx.send(());
+    });
+    let frame = |c: &mut Canvas| {
+        c.begin(100.0, 100.0, 1.0, false);
+        c.text(label("日本", Face::Sans, 14.0, 4.0, 20.0));
+        c.finish();
+        c.stats().instances
+    };
+    // Nothing is drawn for them yet, and the frame did not wait for the fonts.
+    assert_eq!(frame(&mut c), 0);
+    assert!(!c.has_system_fonts());
+    let before = c.revision();
+    rx.recv_timeout(std::time::Duration::from_secs(60))
+        .expect("told that they arrived");
+    let drawn = frame(&mut c);
+    assert!(c.has_system_fonts());
+    assert!(c.revision() != before);
+    // Two letters, or two boxes on a machine without a font for them.
+    assert_eq!(drawn, 2);
+}
+
 /// 2 by 2 pixels of red.
 const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4z8DwH4QZYAwAR8oH+WdZbrcAAAAASUVORK5CYII=";
 const SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20'%3E%3Crect width='30' height='20' fill='%230000ff'/%3E%3C/svg%3E";

@@ -1,0 +1,230 @@
+//! Files dropped or pasted onto the canvas, and picture files made into icons. Ported from `src/convert.ts` and
+//! `takeFiles`.
+
+use std::fs;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use image::codecs::jpeg::JpegEncoder;
+use image::codecs::webp::WebPEncoder;
+use image::imageops::FilterType;
+use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader};
+use infinigram_core::convert::{clean_svg, excalidraw_icons};
+use infinigram_core::library::plural;
+use infinigram_core::model::{Asset, uid};
+use infinigram_core::util::clamp;
+
+use super::session::base_name;
+
+/// The longest side of a kept picture, in pixels.
+const LONGEST: u32 = 1024;
+/// A picture that is small enough and shorter than this as a data address is kept as it came.
+const KEEP_UNDER: usize = 400_000;
+const UNREADABLE: &str = "That picture could not be read.";
+
+/// What a file is, going by its name, as the app takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    /// `.izd` or `.json`.
+    Diagram,
+    /// `.sql` or `.ddl`.
+    Sql,
+    /// `.excalidrawlib`.
+    Library,
+    /// An SVG or another picture.
+    Picture,
+    /// Anything else, an exported page among them.
+    Other,
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_ascii_lowercase())
+}
+
+/// Sorts a file by its name.
+pub fn kind_of(path: &Path) -> FileKind {
+    match extension(path).as_str() {
+        "izd" | "json" => FileKind::Diagram,
+        "sql" | "ddl" => FileKind::Sql,
+        "excalidrawlib" => FileKind::Library,
+        "png" | "apng" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "svg" | "avif"
+        | "ico" | "tif" | "tiff" => FileKind::Picture,
+        _ => FileKind::Other,
+    }
+}
+
+/// The file's name without its last extension.
+fn stem(path: &Path) -> String {
+    let name = base_name(path);
+    match name.rsplit_once('.') {
+        Some((a, e))
+            if !e.is_empty() && e.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        {
+            a.to_owned()
+        }
+        _ => name,
+    }
+}
+
+/// An icon to add to "Your icons", under its new id.
+#[derive(Clone, Debug)]
+pub struct Imported {
+    /// The id it gets in the diagram's assets.
+    pub id: String,
+    /// The picture.
+    pub asset: Asset,
+}
+
+/// How wide a box is made for a picture dropped on the canvas: height over width.
+pub fn placed_ratio(ratio: Option<f64>) -> f64 {
+    clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
+}
+
+/// What to say when icons were added without being placed.
+pub fn added(n: usize) -> String {
+    format!("Added {n} {} to Your icons.", plural("icon", n))
+}
+
+/// What to do with files dropped on the window, or chosen to import.
+#[derive(Debug)]
+pub enum Taken {
+    /// Ask about unsaved changes, then open it as a diagram of no file: [`super::Files::forget`] and
+    /// [`super::Files::keep`].
+    Diagram(PathBuf),
+    /// Fill the SQL window with this.
+    Sql {
+        /// The script.
+        text: String,
+        /// The name offered for the database.
+        name: String,
+    },
+    /// Add these to the diagram's assets, as one change, and place them if they were dropped on the canvas. Each
+    /// error is to be shown.
+    Icons {
+        /// The pictures.
+        added: Vec<Imported>,
+        /// What could not be taken.
+        errors: Vec<String>,
+    },
+}
+
+/// Sorts dropped files out: a diagram comes first, then a database script, and otherwise all are icons. While a
+/// suggestion waits, only the diagram may be taken.
+pub fn take(paths: &[PathBuf]) -> Taken {
+    if let Some(p) = paths.iter().find(|p| kind_of(p) == FileKind::Diagram) {
+        return Taken::Diagram(p.clone());
+    }
+    if let Some(p) = paths.iter().find(|p| kind_of(p) == FileKind::Sql) {
+        return match fs::read(p) {
+            Ok(bytes) => Taken::Sql {
+                text: String::from_utf8_lossy(&bytes).into_owned(),
+                name: stem(p),
+            },
+            Err(_) => Taken::Icons {
+                added: Vec::new(),
+                errors: vec![format!("{} could not be found.", base_name(p))],
+            },
+        };
+    }
+    let (mut added, mut errors) = (Vec::new(), Vec::new());
+    for p in paths {
+        match icons(p) {
+            Ok(list) => added.extend(list.into_iter().map(|asset| Imported { id: uid(), asset })),
+            Err(e) => errors.push(e),
+        }
+    }
+    Taken::Icons { added, errors }
+}
+
+fn icons(path: &Path) -> Result<Vec<Asset>, String> {
+    let kind = kind_of(path);
+    if !matches!(kind, FileKind::Library | FileKind::Picture) {
+        return Err(format!(
+            "{} is not a picture, an icon library, a database schema or a diagram.",
+            base_name(path)
+        ));
+    }
+    let bytes = fs::read(path).map_err(|_| format!("{} could not be found.", base_name(path)))?;
+    if kind == FileKind::Library {
+        excalidraw_icons(&String::from_utf8_lossy(&bytes))
+    } else {
+        Ok(vec![picture_asset(path, &bytes)?])
+    }
+}
+
+/// A picture file as an asset: an SVG made safe, or a pixel picture no longer than 1024 on a side.
+pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
+    let name = match stem(path) {
+        n if n.is_empty() => "Picture".to_owned(),
+        n => n,
+    };
+    if extension(path) == "svg" {
+        let svg = clean_svg(&String::from_utf8_lossy(bytes))?;
+        return Ok(Asset::new(name, svg.src, Some(svg.ratio)));
+    }
+    let unreadable = |_| UNREADABLE.to_owned();
+    let reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| UNREADABLE.to_owned())?;
+    let format = reader.format().ok_or(UNREADABLE)?;
+    let mut decoder = reader.into_decoder().map_err(unreadable)?;
+    // Photos say which way up they are, and browsers listen.
+    let turned = decoder.orientation().ok();
+    let mut img = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+    if let Some(o) = turned {
+        img.apply_orientation(o);
+    }
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return Err(UNREADABLE.into());
+    }
+    let k = (f64::from(LONGEST) / f64::from(w.max(h))).min(1.0);
+    // The canvas cannot show a BMP, so that is always written anew.
+    if k == 1.0 && format != ImageFormat::Bmp {
+        let src = data_address(format.to_mime_type(), bytes);
+        if src.len() < KEEP_UNDER {
+            return Ok(Asset::new(name, src, Some(f64::from(h) / f64::from(w))));
+        }
+    }
+    let side = |v: u32| ((f64::from(v) * k).round() as u32).max(1);
+    let (w, h) = (side(w), side(h));
+    let img = if (w, h) == (img.width(), img.height()) {
+        img
+    } else {
+        img.resize_exact(w, h, FilterType::Triangle)
+    };
+    let (mime, data) = encode(&img).ok_or("The picture could not be made.")?;
+    Ok(Asset::new(
+        name,
+        data_address(mime, &data),
+        Some(f64::from(h) / f64::from(w)),
+    ))
+}
+
+fn data_address(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", STANDARD.encode(bytes))
+}
+
+/// The Electron app writes lossy WebP, which only a C library can. This writes WebP without loss, or JPEG when
+/// nothing is see-through and that is smaller.
+fn encode(img: &DynamicImage) -> Option<(&'static str, Vec<u8>)> {
+    let rgba = img.to_rgba8();
+    let clear = rgba.pixels().any(|p| p[3] < 255);
+    let mut webp = Vec::new();
+    rgba.write_with_encoder(WebPEncoder::new_lossless(&mut webp))
+        .ok()?;
+    if !clear {
+        let mut jpeg = Vec::new();
+        DynamicImage::ImageRgba8(rgba)
+            .to_rgb8()
+            .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, 90))
+            .ok()?;
+        if jpeg.len() < webp.len() {
+            return Some(("image/jpeg", jpeg));
+        }
+    }
+    Some(("image/webp", webp))
+}

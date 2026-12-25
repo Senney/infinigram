@@ -12,6 +12,8 @@ infinigram-core = { path = "crates/core" }
 infinigram-draw = { path = "crates/draw" }
 infinigram-scene = { path = "crates/scene" }
 infinigram-gpu = { path = "crates/gpu" }
+infinigram-editor = { path = "crates/editor" }
+infinigram-desk = { path = "crates/desk" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # egui 0.38 is built for wgpu 30 and winit 0.30. Move the three together.

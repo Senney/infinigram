@@ -54,6 +54,8 @@ impl Style {
 pub struct Painter {
     layouter: Layouter,
     texts: TextCache,
+    /// [`Ruler::revision`](infinigram_draw::Ruler::revision) of what `texts` was measured with.
+    measured: u64,
     segs: Vec<Seg>,
 }
 
@@ -900,6 +902,15 @@ impl Painter {
         self.layouter.last()
     }
 
+    /// Works out a scene without drawing it, for clicks on what has not been drawn yet.
+    pub fn arrange<R: infinigram_draw::Ruler + ?Sized>(
+        &mut self,
+        scene: &Scene,
+        ruler: &mut R,
+    ) -> &Layout {
+        self.layouter.layout(scene, ruler)
+    }
+
     /// Draws a scene, and gives back what was worked out for it.
     pub fn paint<S: Surface + ?Sized>(
         &mut self,
@@ -907,6 +918,10 @@ impl Painter {
         scene: &Scene,
         style: &Style,
     ) -> &Layout {
+        if g.revision() != self.measured {
+            self.measured = g.revision();
+            self.texts.clear();
+        }
         self.layouter.layout(scene, g);
         let layout = self.layouter.last();
         let d = scene.d;

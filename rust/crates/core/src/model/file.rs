@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::data::{Asset, Assets, BoxData, EdgeData, Id};
+use super::data::{Asset, Assets, BoxData, EdgeData, Id, Tree};
 use super::diagram::{BoxId, Builder, Diagram};
 use super::fields::{FieldRef, Fields, box_code};
 use super::op::LoadError;
@@ -236,25 +236,31 @@ fn write_field(out: &mut String, value: FieldRef) {
     }
 }
 
-fn write_boxes(out: &mut String, d: &Diagram) {
-    struct Writing<'a> {
+/// Writes a box and all in it, without recursion. `kid` gives the box at a place in another.
+fn write_boxes<'a, K: Copy>(
+    out: &mut String,
+    root: K,
+    data: impl Fn(K) -> &'a BoxData,
+    kid: impl Fn(K, usize) -> Option<K>,
+) {
+    struct Writing<'a, K> {
+        of: K,
         fields: Fields<'a, BoxData>,
-        kids: &'a [BoxId],
         /// Next box to write, while writing them.
         next: Option<usize>,
         first: bool,
     }
-    let open = |n: BoxId| Writing {
-        fields: Fields::new(&d[n].data),
-        kids: d.kids(n),
+    let open = |of: K| Writing {
+        of,
+        fields: Fields::new(data(of)),
         next: None,
         first: true,
     };
     out.push('{');
-    let mut stack = vec![open(d.root())];
+    let mut stack = vec![open(root)];
     while let Some(top) = stack.last_mut() {
         if let Some(i) = top.next {
-            if let Some(&kid) = top.kids.get(i) {
+            if let Some(kid) = kid(top.of, i) {
                 top.next = Some(i + 1);
                 out.push_str(if i > 0 { ",{" } else { "{" });
                 stack.push(open(kid));
@@ -292,6 +298,154 @@ fn write_record<R: super::fields::Record>(out: &mut String, of: &R) {
     out.push('}');
 }
 
+fn write_assets(out: &mut String, assets: &Assets) {
+    for (i, (id, asset)) in assets.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        json::write_string(out, id);
+        out.push(':');
+        match &asset.odd {
+            Some(v) => json::write_value(out, v),
+            None => write_record(out, asset),
+        }
+    }
+}
+
+/// Boxes, arrows and pictures copied out of a diagram, as they go over the clipboard.
+#[derive(Clone, Debug, Default)]
+pub struct Clip {
+    /// The copied boxes, with all that is in them.
+    pub boxes: Vec<Tree>,
+    /// The arrows that go with them.
+    pub edges: Vec<EdgeData>,
+    /// The pictures that the boxes use.
+    pub assets: Assets,
+}
+
+impl Clip {
+    /// The key that tells a copy from other text.
+    pub const KEY: &'static str = "zoomDiagramClip";
+
+    /// The text for the clipboard, as the TypeScript app writes it.
+    pub fn to_json(&self) -> String {
+        let mut out = format!("{{\"{}\":{{\"boxes\":[", Clip::KEY);
+        for (i, tree) in self.boxes.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            write_boxes(&mut out, tree, |t| &t.data, |t, i| t.kids.get(i));
+        }
+        out.push_str("],\"edges\":[");
+        for (i, edge) in self.edges.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            write_record(&mut out, edge);
+        }
+        out.push_str("],\"assets\":{");
+        write_assets(&mut out, &self.assets);
+        out.push_str("}}}");
+        out
+    }
+
+    /// Reads a copy from the clipboard. The boxes have to be there.
+    pub fn from_json(text: &str) -> Result<Clip, LoadError> {
+        let (mut boxes, roots, edges, assets) =
+            read_clip(text).map_err(|Syntax| LoadError::Json)?;
+        let roots = roots.ok_or(LoadError::NotADiagram)?;
+        // They are checked as a diagram is, under an outermost box that is then left behind.
+        let empty: Id = Arc::from("");
+        let holder = boxes.add(BoxData::blank(empty), None);
+        for n in roots {
+            boxes.adopt(holder, n);
+        }
+        let d = boxes.finish(holder, Vec::new(), Assets::default())?;
+        Ok(Clip {
+            boxes: d.kids(d.root()).iter().map(|&n| d.tree(n)).collect(),
+            edges,
+            assets,
+        })
+    }
+}
+
+type ClipParts = (Builder, Option<Vec<BoxId>>, Vec<EdgeData>, Assets);
+
+fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
+    let mut p = Parser::new(text);
+    let mut builder = Builder::new();
+    let (mut roots, mut edges, mut assets) = (None, Vec::new(), Assets::default());
+    let empty: Id = Arc::from("");
+    let mut odd = false;
+    if p.peek() != b'{' {
+        p.value()?;
+        p.end()?;
+        return Ok((builder, roots, edges, assets));
+    }
+    p.open();
+    let mut first = true;
+    while let Some(key) = p.key(first)? {
+        first = false;
+        if key != Clip::KEY || p.peek() != b'{' {
+            p.value()?;
+            continue;
+        }
+        p.open();
+        let mut first = true;
+        while let Some(key) = p.key(first)? {
+            first = false;
+            match &*key {
+                "boxes" if p.peek() == b'[' => {
+                    p.open();
+                    let list: &mut Vec<BoxId> = roots.insert(Vec::new());
+                    let mut first = true;
+                    while p.item(first)? {
+                        first = false;
+                        if p.peek() == b'{' {
+                            p.open();
+                            list.push(read_boxes(&mut p, &mut builder, &empty, &mut odd)?.n);
+                        } else {
+                            p.value()?;
+                            odd = true;
+                        }
+                    }
+                }
+                "edges" if p.peek() == b'[' => {
+                    p.open();
+                    let mut first = true;
+                    while p.item(first)? {
+                        first = false;
+                        if p.peek() == b'{' {
+                            p.open();
+                            edges.push(read_edge(&mut p, &empty)?);
+                        } else {
+                            p.value()?;
+                            odd = true;
+                        }
+                    }
+                }
+                "assets" if p.peek() == b'{' => {
+                    p.open();
+                    let mut first = true;
+                    while let Some(id) = p.key(first)? {
+                        first = false;
+                        let v = p.value()?;
+                        assets.insert(id.into_owned(), Asset::from_json(v));
+                    }
+                }
+                _ => {
+                    p.value()?;
+                }
+            }
+        }
+    }
+    p.end()?;
+    if odd {
+        roots = None;
+    }
+    Ok((builder, roots, edges, assets))
+}
+
 impl Diagram {
     /// Reads a diagram file.
     pub fn from_json(text: &str) -> Result<Diagram, LoadError> {
@@ -310,7 +464,12 @@ impl Diagram {
     pub fn to_json(&self) -> String {
         let mut out = String::with_capacity(self.len() * 160 + 256);
         out.push_str("{\"version\":3,\"root\":");
-        write_boxes(&mut out, self);
+        write_boxes(
+            &mut out,
+            self.root(),
+            |n| &self[n].data,
+            |n, i| self.kids(n).get(i).copied(),
+        );
         out.push_str(",\"edges\":[");
         for (i, &e) in self.edges().iter().enumerate() {
             if i > 0 {
@@ -319,17 +478,7 @@ impl Diagram {
             write_record(&mut out, &self[e].data);
         }
         out.push_str("],\"assets\":{");
-        for (i, (id, asset)) in self.assets().iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            json::write_string(&mut out, id);
-            out.push(':');
-            match &asset.odd {
-                Some(v) => json::write_value(&mut out, v),
-                None => write_record(&mut out, asset),
-            }
-        }
+        write_assets(&mut out, self.assets());
         out.push_str("}}");
         out
     }

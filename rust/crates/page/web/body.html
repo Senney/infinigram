@@ -1,0 +1,38 @@
+<canvas
+  id="c"
+  tabindex="0"
+  aria-label="Zoomable system diagram, read only. Scroll to zoom, drag to pan, double-click a box to fly into it. Use Find or the Outline to jump to any item by name."
+></canvas>
+<noscript>This diagram needs JavaScript. Open the file in a web browser with scripts switched on.</noscript>
+<header>
+  <button id="btree" aria-expanded="false">Outline</button>
+  <nav id="crumbs" aria-label="Where you are"></nav>
+  <button id="btour">Tour</button>
+  <button id="bfind">Find</button>
+</header>
+<form id="find" class="pop" hidden>
+  <input
+    id="q"
+    aria-label="Find anything in the diagram"
+    placeholder="Find a service, class, table…"
+    autocomplete="off"
+  />
+  <div id="hits"></div>
+</form>
+<aside id="tree" class="side" aria-label="Outline" hidden><div id="rows" role="tree"></div><div id="links" role="group" aria-label="Links" hidden></div></aside>
+<aside id="panel" aria-label="Selection" hidden>
+  <small id="kind"></small>
+  <h2 id="name"></h2>
+  <p id="desc"></p>
+  <pre id="code" tabindex="0"></pre>
+  <button id="blinks" title="List them in the outline, to jump to what they join"></button>
+  <button id="fly">Zoom in</button>
+</aside>
+<footer>
+  <div class="set"><button id="theme">Light or dark</button></div>
+  <div id="hint">Scroll to zoom, drag to pan, double-click to fly in.</div>
+  <div class="set">
+    <button id="zo" aria-label="Zoom out">−</button><span id="zoom"></span
+    ><button id="zi" aria-label="Zoom in">+</button><button id="home">Fit</button>
+  </div>
+</footer>

@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# For the exported page, which gets only the icons its diagram uses, when it starts (see `icons::provide`).
+given-icons = []
+
 [dependencies]
 # Only for its points, rectangles and outlines. It draws nothing by itself.
 infinigram-draw = { workspace = true }

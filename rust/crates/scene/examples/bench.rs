@@ -5,13 +5,16 @@
 //! each frame worked out afresh, while panning and while zooming. "layout" is measured by itself with a second
 //! layouter, and "paint" is what `Painter::paint` takes beyond it: the drawing calls into the canvas.
 //!
-//! Give a word to run only one part: `stress` or `grid`.
+//! Give a word to run only one part: `stress` or `grid`. `lines` is the guard against getting slower: one line for each
+//! case that has a target in `PLAN.md`, and a failing exit code when one is missed. `memory` draws the sample once
+//! into memory and says what the program then holds, and `memory driver` the same for the graphics driver alone.
 
 use std::time::Instant;
 
 use infinigram_core::model::Diagram;
 use infinigram_core::stress::stress;
-use infinigram_gpu::Canvas;
+use infinigram_draw::{Face, Ruler};
+use infinigram_gpu::{Canvas, Offscreen};
 use infinigram_scene::{Flight, Layouter, Painter, Style, Theme, View};
 
 const SCALE: f64 = 1.0;
@@ -110,6 +113,30 @@ fn heading() {
     );
 }
 
+/// Every frame of the flights over the speed test's boxes, in a window of `w` by `h`.
+fn fly(gpu: &Gpu, d: &Diagram, w: f64, h: f64) -> Vec<Times> {
+    let mut screen = Screen::new(gpu);
+    let mut view = View::new(d, w, h);
+    let mut t = 0.0;
+    let mut all = Vec::new();
+    for pass in 0..4 {
+        // The first time round warms up: fonts are shaped and glyphs drawn once.
+        if pass == 1 {
+            all.clear();
+        }
+        for id in ["b1", "b5", "b30", "root", "b90000", "root"] {
+            let to = d.find(id).expect("a box of the speed test");
+            let mut flight = Flight::new(d, &mut view, to, false);
+            while !flight.done() {
+                t += 1000.0 / 60.0;
+                flight.tick(d, &mut view, t);
+                all.push(screen.frame(gpu, d, &view, true));
+            }
+        }
+    }
+    all
+}
+
 fn flights(gpu: &Gpu) {
     let start = Instant::now();
     let d = stress();
@@ -120,25 +147,7 @@ fn flights(gpu: &Gpu) {
     );
     heading();
     for (w, h) in [(1280.0, 800.0), (1920.0, 1200.0)] {
-        let mut screen = Screen::new(gpu);
-        let mut view = View::new(&d, w, h);
-        let mut t = 0.0;
-        let mut all = Vec::new();
-        for pass in 0..4 {
-            // The first time round warms up: fonts are shaped and glyphs drawn once.
-            if pass == 1 {
-                all.clear();
-            }
-            for id in ["b1", "b5", "b30", "root", "b90000", "root"] {
-                let to = d.find(id).expect("a box of the speed test");
-                let mut flight = Flight::new(&d, &mut view, to, false);
-                while !flight.done() {
-                    t += 1000.0 / 60.0;
-                    flight.tick(&d, &mut view, t);
-                    all.push(screen.frame(gpu, &d, &view, true));
-                }
-            }
-        }
+        let all = fly(gpu, &d, w, h);
         row(&format!("{w} x {h}"), &all);
         println!(
             "{:<22} {:<11} {:>35.2}",
@@ -179,6 +188,237 @@ fn grid(n: usize) -> Diagram {
     Diagram::from_json(&text).expect("the grid is a valid diagram")
 }
 
+/// Frames of one level, after a few to warm up, and the screen they were drawn with.
+fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> (Vec<Times>, Screen, f64) {
+    let mut screen = Screen::new(gpu);
+    let mut view = View::new(d, w, h);
+    view.look(d, view.frame(d, d.root()));
+    let home = view.cam;
+    let start = screen.frame(gpu, d, &view, false).total;
+    let mut all = Vec::new();
+    for i in 0..FRAMES + 3 {
+        match what {
+            "fresh" => screen.forget(),
+            "panning" => view.pan(d, if i % 40 < 20 { 3.0 } else { -3.0 }, 1.0),
+            _ => {
+                view.cam = home;
+                view.zoom_at(d, w / 2.0, h / 2.0, 1.0 + (i % 40) as f64 * 0.004);
+            }
+        }
+        let t = screen.frame(gpu, d, &view, what != "fresh");
+        if i >= 3 {
+            all.push(t);
+        }
+    }
+    (all, screen, start)
+}
+
+/// One line for each case, and whether every one is within its target.
+fn lines(gpu: &Gpu) -> bool {
+    let mut good = true;
+    let mut line = |name: String, all: &[Times], most: Option<(f64, f64)>| {
+        let typical = at(all, 0.5, |t| t.total);
+        let slow = at(all, 0.95, |t| t.total);
+        let over = most.is_some_and(|(a, b)| typical >= a || slow >= b);
+        good &= !over;
+        let target = match most {
+            Some((a, b)) if b.is_finite() => format!("under {a} and {b}"),
+            Some((a, _)) => format!("under {a}"),
+            None => "no target".into(),
+        };
+        println!(
+            "{name:<34} typical {typical:>6.2} ms  slowest 5% {slow:>6.2} ms  {target}{}",
+            if over { "  OVER" } else { "" }
+        );
+    };
+    let d = stress();
+    for (w, h) in [(1280.0, 800.0), (1920.0, 1200.0)] {
+        let all = fly(gpu, &d, w, h);
+        line(format!("flights {w} x {h}"), &all, Some((1.0, 2.0)));
+    }
+    for n in [100, 1_000, 3_000, 10_000] {
+        let d = grid(n);
+        for what in ["panning", "zooming"] {
+            let (all, ..) = level(gpu, &d, 1920.0, 1200.0, what);
+            let most = (n == 10_000).then_some((8.0, f64::INFINITY));
+            line(format!("{n} boxes and arrows, {what}"), &all, most);
+        }
+    }
+    good
+}
+
+/// The memory this program holds now and the most it has held, in MB. Only Linux says.
+fn held(when: &str) {
+    let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let mb = |key: &str| {
+        let line = text.lines().find_map(|l| l.strip_prefix(key));
+        let kb = line.and_then(|l| l.split_whitespace().next()?.parse::<f64>().ok());
+        kb.map_or(f64::NAN, |kb| kb / 1024.0)
+    };
+    println!(
+        "{when:<44} {:>7.1} MB now {:>7.1} MB peak",
+        mb("VmRSS:"),
+        mb("VmHWM:")
+    );
+}
+
+/// What the graphics driver takes by itself: a device, one pipeline as plain as can be, one frame and its read back.
+fn driver_alone() -> Result<(), Box<dyn std::error::Error>> {
+    held("start");
+    let gpu = open()?.0;
+    held("device");
+    let shader = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(
+                "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                 return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+             }
+             @fragment fn fs() -> @location(0) vec4f { return vec4f(1.0); }"
+                    .into(),
+            ),
+        });
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let pipeline = gpu
+        .device
+        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: None,
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: None,
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+    let size = wgpu::Extent3d {
+        width: 1280,
+        height: 800,
+        depth_or_array_layers: 1,
+    };
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 1280 * 4 * 800,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    {
+        let view = target.create_view(&Default::default());
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.draw(0..3, 0..1);
+    }
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(1280 * 4),
+                rows_per_image: Some(800),
+            },
+        },
+        size,
+    );
+    gpu.queue.submit([encoder.finish()]);
+    buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+    gpu.device.poll(wgpu::PollType::wait_indefinitely())?;
+    held("one frame drawn and read back");
+    Ok(())
+}
+
+/// The sample, loaded and painted once without a window.
+fn sample_once() -> Result<(), Box<dyn std::error::Error>> {
+    held("start");
+    let mut off = Offscreen::new()?;
+    held("device, canvas and bundled fonts");
+    let d = Diagram::from_json(infinigram_core::sample())?;
+    held("sample loaded");
+    let mut view = View::new(&d, 1280.0, 800.0);
+    view.look(&d, view.frame(&d, d.root()));
+    let mut painter = Painter::default();
+    let style = Style::new(Theme::Light);
+    let image = off.render(1280.0, 800.0, SCALE, |canvas| {
+        painter.paint(canvas, &view.scene(&d, &[], None, None), &style);
+    })?;
+    held("painted and read back");
+    drop(image);
+    held("resting");
+    let stats = off.canvas.stats();
+    println!(
+        "{} drawn things, {} kept pictures of letters and icons, {} atlas layers, system fonts {}",
+        stats.instances,
+        stats.glyphs_cached,
+        stats.atlas_layers,
+        if off.canvas.has_system_fonts() {
+            "read"
+        } else {
+            "not read"
+        }
+    );
+    // What the first character from outside the bundled fonts costs, in time and memory.
+    off.canvas.set_blocking_pictures(false);
+    for text in ["→ ⌘ ✓", "日本語"] {
+        let start = Instant::now();
+        off.canvas.begin(100.0, 100.0, SCALE, false);
+        off.canvas.width(text, Face::Sans, 14.0);
+        off.canvas.finish();
+        println!(
+            "a frame that first meets {text}: {:.2} ms",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+    off.canvas.begin(100.0, 100.0, SCALE, false);
+    off.canvas.width("日本語", Face::Sans, 14.0);
+    held("with the system's fonts");
+    Ok(())
+}
+
+fn open() -> Result<(Gpu, String), Box<dyn std::error::Error>> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
+    // Ask for as little as `Offscreen` does.
+    let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: limits,
+        ..Default::default()
+    }))?;
+    Ok((Gpu { device, queue }, adapter.get_info().name))
+}
+
 fn grids(gpu: &Gpu) {
     for n in [1_000, 3_000, 10_000] {
         let d = grid(n);
@@ -188,26 +428,7 @@ fn grids(gpu: &Gpu) {
             println!("\n{n} boxes, {w} x {h}");
             heading();
             for what in ["fresh", "panning", "zooming"] {
-                let mut screen = Screen::new(gpu);
-                let mut view = View::new(&d, w, h);
-                view.look(&d, view.frame(&d, d.root()));
-                let home = view.cam;
-                let start = screen.frame(gpu, &d, &view, false).total;
-                let mut all = Vec::new();
-                for i in 0..FRAMES + 3 {
-                    match what {
-                        "fresh" => screen.forget(),
-                        "panning" => view.pan(&d, if i % 40 < 20 { 3.0 } else { -3.0 }, 1.0),
-                        _ => {
-                            view.cam = home;
-                            view.zoom_at(&d, w / 2.0, h / 2.0, 1.0 + (i % 40) as f64 * 0.004);
-                        }
-                    }
-                    let t = screen.frame(gpu, &d, &view, what != "fresh");
-                    if i >= 3 {
-                        all.push(t);
-                    }
-                }
+                let (all, screen, start) = level(gpu, &d, w, h, what);
                 row(what, &all);
                 if what == "fresh" {
                     let layout = screen.alone.last();
@@ -225,13 +446,26 @@ fn grids(gpu: &Gpu) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let only = args.next();
+    if only.as_deref() == Some("memory") {
+        return match args.next().as_deref() {
+            Some("driver") => driver_alone(),
+            _ => sample_once(),
+        };
+    }
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
     println!("{}, times in ms", adapter.get_info().name);
     let gpu = Gpu { device, queue };
-    let only = std::env::args().nth(1);
+    if only.as_deref() == Some("lines") {
+        if !lines(&gpu) {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if only.as_deref() != Some("grid") {
         flights(&gpu);
     }
