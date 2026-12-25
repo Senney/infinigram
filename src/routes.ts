@@ -1,4 +1,6 @@
 // Works out the path of an arrow between two boxes: level and upright pieces only, around other boxes where it can.
+import type { Shape } from './model';
+
 export interface Rect {
   x: number;
   y: number;
@@ -8,6 +10,8 @@ export interface Rect {
 export interface Anchor extends Rect {
   /** Round and pointed shapes are only met at the middle of a side. */
   mid?: boolean;
+  /** The outline of such a shape. */
+  shape?: Shape;
   /** Rows of a table or class are only met at the left or right, so the arrow does not cross other rows. */
   flat?: boolean;
 }

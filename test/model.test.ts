@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { separate } from '../src/lanes';
 import { arrange } from '../src/layout';
 import { Diagram, type Box, type DiagramData } from '../src/model';
-import { crossings, route } from '../src/routes';
+import { crossings, route, type Pt } from '../src/routes';
 import sample from '../src/sample.json';
 
 const box = (id: string, kids: Box[] = []): Box => ({
@@ -151,4 +152,94 @@ describe('arrows', () => {
     expect(pts[1][0] > 120 || pts[1][0] < 0).toBe(true);
   });
   test('touching boxes get no arrow', () => expect(route(at(0, 0), at(10, 10))).toBeNull());
+});
+
+describe('arrows that share a way', () => {
+  const at = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
+  const strands = (pairs: [ReturnType<typeof at>, ReturnType<typeof at>][]) =>
+    pairs.map(([a, b]) => ({ a, b, pts: route(a, b)! }));
+  /** How often two paths cross or touch. */
+  const meet = (p: Pt[], q: Pt[]) => {
+    let n = 0;
+    for (let i = 1; i < p.length; i++)
+      for (let j = 1; j < q.length; j++)
+        if (
+          [0, 1].every(
+            (k) =>
+              Math.max(p[i - 1][k], p[i][k]) >= Math.min(q[j - 1][k], q[j][k]) &&
+              Math.max(q[j - 1][k], q[j][k]) >= Math.min(p[i - 1][k], p[i][k]),
+          )
+        )
+          n++;
+    return n;
+  };
+  const clear = (all: Pt[][]) => {
+    for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) expect(meet(all[i], all[j])).toBe(0);
+  };
+
+  test('arrows between the same two boxes run side by side, whichever way they point', () => {
+    const a = at(0, 0),
+      b = at(400, 300),
+      all = separate(
+        strands([
+          [a, b],
+          [b, a],
+          [a, b],
+          [b, a],
+        ]),
+        [],
+        10,
+        0.01,
+      );
+    clear(all);
+    const ys = all.map((p) => p.find(([x]) => x === 100)![1]).sort((p, q) => p - q);
+    expect(ys.slice(1).map((y, i) => y - ys[i])).toEqual([10, 10, 10]);
+  });
+  test('arrows from one box to several leave in an order that does not cross', () => {
+    const a = at(0, 400);
+    clear(
+      separate(
+        strands([
+          [a, at(400, 800)],
+          [a, at(400, 0)],
+          [at(400, 600), a],
+          [a, at(400, 200)],
+        ]),
+        [],
+        10,
+        0.01,
+      ),
+    );
+  });
+  test('they stay on the side of a small box and between the boxes around them', () => {
+    const a = at(0, 0, 100, 20),
+      b = at(130, 200, 100, 20),
+      all = separate(strands(Array.from({ length: 9 }, () => [a, b])), [], 24, 0.01);
+    clear(all);
+    for (const p of all) {
+      expect(p[0][1]).toBeGreaterThan(0);
+      expect(p[0][1]).toBeLessThan(20);
+      expect(p[1][0]).toBeGreaterThan(100);
+      expect(p[1][0]).toBeLessThan(130);
+    }
+  });
+  test('an arrow with nothing in its way is left alone, and panning changes nothing', () => {
+    const make = (dx: number) =>
+      separate(
+        strands([
+          [at(dx, 0), at(dx + 400, 300)],
+          [at(dx, 0), at(dx + 400, 300)],
+          [at(dx, 900), at(dx + 400, 900)],
+        ]),
+        [],
+        10,
+        0.01,
+      );
+    const still = make(0);
+    expect(still[2]).toEqual([
+      [100, 950],
+      [400, 950],
+    ]);
+    expect(make(77)).toEqual(still.map((p) => p.map(([x, y]) => [x + 77, y])));
+  });
 });

@@ -2,6 +2,7 @@
 import { forget, frame, rebase, space, view } from './camera';
 import { anchor, covers, edgeHits, openAt, openness, rect } from './geometry';
 import iconData from './icons.json';
+import { separate, type Strand } from './lanes';
 import { KINDS, isLeaf, isRow, plural } from './library';
 import { UNIT, interiorH, type Box, type Edge, type End, type Shape } from './model';
 import type { Mark } from './propose';
@@ -246,7 +247,9 @@ function paint(n: Box, alpha: number, host: Look) {
   if (o <= 0.5) return;
   const a = alpha * (2 * o - 1);
   if (n.code && !n.kids.length) code(n, r, head, a);
-  for (const e of store.D.edgesIn(n)) paintEdge(e, n, r, a, s, root ? null : r);
+  const names: Name[] = [];
+  for (const e of store.D.edgesIn(n)) paintEdge(e, n, r, a, s, root ? null : r, names);
+  if (names.length) paintNames(names, n, a, s, root ? null : r);
   for (const q of n.kids) paint(q, a, s);
   if (!n.kids.length && !n.code && (r.w > 300 || root) && !typing.open) {
     g.globalAlpha = a * (root ? 1 : smooth((r.w - 300) / 200));
@@ -483,27 +486,49 @@ function neighbours(top: Box): [Edge, Pt[]][] {
   }
   return list;
 }
-function findPath(e: Edge): Path | null {
-  let p = routes.get(e);
-  if (p !== undefined) return p;
-  const [a, b] = store.D.ends(e),
-    top = store.D.shared(a, b),
+/** How far apart arrows that share a way are drawn. It grows as you zoom in, up to room for a label on each. */
+const LANE = 24;
+
+/** The paths of all the arrows on a level. They are worked out together, so that none hides another. */
+function findPaths(top: Box) {
+  const wide = rect(top).w,
     M = 4000,
-    wide = rect(top).w;
-  const raw = route(anchor(a, top), anchor(b, top), obstacles(top, a, b), wide * 0.026, () =>
-    neighbours(top)
-      .filter(([o]) => o !== e)
-      .map(([, p]) => p),
+    edges: Edge[] = [],
+    strands: Strand[] = [];
+  for (const e of store.D.edgesIn(top)) {
+    const [a, b] = store.D.ends(e);
+    if (store.D.shared(a, b) !== top) continue;
+    const A = anchor(a, top),
+      B = anchor(b, top),
+      pts = route(A, B, obstacles(top, a, b), wide * 0.026, () =>
+        neighbours(top)
+          .filter(([o]) => o !== e)
+          .map(([, p]) => p),
+      );
+    if (pts) {
+      edges.push(e);
+      strands.push({ pts, a: A, b: B });
+    } else routes.set(e, null);
+  }
+  const apart = separate(
+    strands,
+    (walls.get(top) ?? []).map(([, r]) => r),
+    Math.min(wide * 0.011, LANE),
+    wide * 1e-5,
   );
-  // Every piece is level or upright, so far-off ends can be pulled in safely.
-  p = raw && {
-    pts: raw.map(([x, y]): Pt => [clamp(x, -M, view.W + M), clamp(y, -M, view.H + M)]),
-    top,
-    wide,
-    labelled: false,
-  };
-  routes.set(e, p);
-  return p;
+  edges.forEach((e, i) =>
+    routes.set(e, {
+      // Every piece is level or upright, so far-off ends can be pulled in safely.
+      pts: apart[i].map(([x, y]): Pt => [clamp(x, -M, view.W + M), clamp(y, -M, view.H + M)]),
+      top,
+      wide,
+      labelled: false,
+    }),
+  );
+}
+function findPath(e: Edge): Path | null {
+  if (!routes.has(e)) findPaths(store.D.shared(...store.D.ends(e)));
+  return routes.get(e) ?? null;
 }
 export function endsOf(e: Edge): { tail: End; head: End } {
   return {
@@ -572,7 +597,7 @@ function tip(kind: End, z: Pt, y: Pt, size: number, color: string, fill: string)
   }
 }
 
-function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect | null) {
+function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect | null, names: Name[]) {
   if (alpha < 0.02) return;
   const R = findPath(e);
   if (!R) return;
@@ -608,43 +633,155 @@ function paintEdge(e: Edge, n: Box, T: Rect, alpha: number, s: Look, clip: Rect 
   const { tail, head } = endsOf(e);
   tip(head, pts[pts.length - 1], pts[pts.length - 2], size, color, s.fill);
   tip(tail, pts[0], pts[1], size, color, s.fill);
-  // The label goes on the longest piece that can be seen.
-  let best: { len: number; x: number; y: number; flat: boolean } | null = null;
+  const seen: [Pt, Pt][] = [];
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1],
       q = pts[i];
     if (Math.max(p[0], q[0]) < 0 || Math.min(p[0], q[0]) > W || Math.max(p[1], q[1]) < 0 || Math.min(p[1], q[1]) > H)
       continue;
     if (n === top || !R.labelled) edgeHits.push([e, p, q]);
-    const x0 = clamp(p[0], view.inset, W),
-      x1 = clamp(q[0], view.inset, W),
-      y0 = clamp(p[1], 60, H - 70),
-      y1 = clamp(q[1], 60, H - 70),
-      len = Math.hypot(x1 - x0, y1 - y0);
-    if (!best || len > best.len + 1)
-      best = { len, x: (x0 + x1) / 2, y: (y0 + y1) / 2, flat: Math.abs(x1 - x0) > Math.abs(y1 - y0) };
+    lines.push([e, p, q]);
+    seen.push([p, q]);
   }
-  const px = clamp(R.wide * 0.0135, 0, 14);
-  if (e.label && best && !R.labelled && px > 6) {
-    R.labelled = true;
+  if (e.label && seen.length && !R.labelled) names.push({ e, R, seen, color, on });
+  if (clipped) g.restore();
+}
+
+/** An arrow whose label still needs a place, and the pieces of it on screen. */
+interface Name {
+  e: Edge;
+  R: Path;
+  seen: [Pt, Pt][];
+  color: string;
+  on: boolean;
+}
+interface Spot extends Rect {
+  /** Reads from bottom to top. */
+  up: boolean;
+  /** The part of the line to blank out behind the text, if any. */
+  back: Rect | null;
+}
+/** The arrow pieces on screen, and the places taken by labels, in this frame. */
+let lines: [Edge, Pt, Pt][] = [];
+let taken: Rect[] = [];
+const touch = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Labels go on after all the arrows of a box, so that no arrow runs through the text of another. */
+function paintNames(names: Name[], n: Box, alpha: number, s: Look, clip: Rect | null) {
+  const boxes = n.kids.filter((k) => !isLeaf(k.kind) && k.kind !== 'group').map(rect);
+  const near = boxes.filter((r) => r.x < view.W && r.y < view.H && r.x + r.w > 0 && r.y + r.h > 0);
+  // The selected arrow gets the first pick.
+  for (const { e, R, seen, color, on } of [...names].sort((a, b) => +b.on - +a.on)) {
+    const px = clamp(R.wide * 0.0135, 0, 14),
+      cut = n !== R.top && clip;
+    if (px <= 6) continue;
     font(px, 500);
-    const w = g.measureText(e.label).width + px * 0.9;
-    if (!best.flat || best.len >= w * 0.8 || on) {
-      const lift = best.flat && best.len < w + px * 2 ? px * 1.1 : 0; // too short to break the line: sit above it
-      if (!lift) {
-        g.fillStyle = s.fill;
-        g.beginPath();
-        g.roundRect(best.x - w / 2, best.y - px * 0.8, w, px * 1.6, 4);
-        g.fill();
-      }
-      g.fillStyle = color;
+    const spot = place(e, seen, g.measureText(e.label!).width + px * 0.9, px, near, cut || null, on);
+    if (!spot) continue;
+    R.labelled = true;
+    taken.push(spot);
+    g.globalAlpha = alpha;
+    if (cut) {
+      g.save();
+      box(g, cut.x, cut.y, cut.w, cut.h, 0);
+      g.clip();
+    }
+    if (spot.back) {
+      g.fillStyle = s.fill;
+      g.beginPath();
+      g.roundRect(spot.back.x, spot.back.y, spot.back.w, spot.back.h, 4);
+      g.fill();
+    }
+    g.fillStyle = color;
+    g.textBaseline = 'middle';
+    const x = spot.x + spot.w / 2,
+      y = spot.y + spot.h / 2;
+    if (spot.up) g.fillTextUp(e.label!, x, y);
+    else {
       g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(e.label, best.x, best.y - lift);
+      g.fillText(e.label!, x, y);
       g.textAlign = 'left';
     }
+    if (cut) g.restore();
   }
-  if (clipped) g.restore();
+}
+
+/** Finds a clear place for a label on its own arrow, on the longest piece that has one. Without one the label waits
+ *  until you zoom in further, unless it must be shown. */
+function place(
+  e: Edge,
+  seen: [Pt, Pt][],
+  w: number,
+  px: number,
+  boxes: Rect[],
+  clip: Rect | null,
+  must: boolean,
+): Spot | null {
+  const { W, H } = view,
+    h = px * 1.15;
+  const L = Math.max(view.inset, clip?.x ?? -Infinity),
+    R = Math.min(W, clip ? clip.x + clip.w : Infinity),
+    T = Math.max(60, clip?.y ?? -Infinity),
+    B = Math.min(H - 70, clip ? clip.y + clip.h : Infinity);
+  const pieces = seen
+    .map(([p, q]) => {
+      const x0 = clamp(Math.min(p[0], q[0]), L, Math.max(L, R)),
+        x1 = clamp(Math.max(p[0], q[0]), L, Math.max(L, R)),
+        y0 = clamp(Math.min(p[1], q[1]), T, Math.max(T, B)),
+        y1 = clamp(Math.max(p[1], q[1]), T, Math.max(T, B)),
+        flat = Math.abs(p[0] - q[0]) > Math.abs(p[1] - q[1]);
+      return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, len: flat ? x1 - x0 : y1 - y0, flat };
+    })
+    .sort((a, b) => b.len - a.len);
+  /** The label with its middle at a point. */
+  const at = (x: number, y: number, up: boolean, flat: boolean, len: number): Spot => {
+    const [bw, bh] = up ? [h, w] : [w, h];
+    if (flat && len < w + px * 2) y -= px * 1.1; // too short to break the line: sit above it
+    const spot = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh, up, back: null as Rect | null };
+    if (!flat || len >= w + px * 2) spot.back = { x: spot.x, y: spot.y, w: bw, h: bh };
+    return spot;
+  };
+  let second: Spot | null = null;
+  for (const { x, y, len, flat } of pieces) {
+    if (len <= 0 && !must) continue;
+    if (flat && len < w * 0.8) continue;
+    for (const up of flat ? [false] : [false, true]) {
+      const size = flat || up ? w : h;
+      if (!flat && len < size) continue;
+      const spare = (len - size) / 2;
+      // The middle first, then further and further to either side.
+      for (const t of spare > size * 0.3 ? [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9] : [0]) {
+        const spot = at(x + (flat ? t * spare : 0), y + (flat ? 0 : t * spare), up, flat, len);
+        // A little may slip under the boxes at either end of a short arrow.
+        const m = flat ? w * 0.12 : 0,
+          core = { x: spot.x + m, y: spot.y, w: spot.w - 2 * m, h: spot.h };
+        if (boxes.some((r) => touch(r, core)) || taken.some((r) => touch(r, spot))) continue;
+        let crossed = false,
+          covers = false;
+        for (const [o, p, q] of lines) {
+          if (
+            o === e ||
+            Math.max(p[0], q[0]) <= spot.x ||
+            Math.min(p[0], q[0]) >= spot.x + spot.w ||
+            Math.max(p[1], q[1]) <= spot.y ||
+            Math.min(p[1], q[1]) >= spot.y + spot.h
+          )
+            continue;
+          if (Math.abs(p[0] - q[0]) > Math.abs(p[1] - q[1]) === flat) {
+            covers = true; // it would sit on an arrow beside this one, and look like that one's label
+            break;
+          }
+          crossed = true;
+        }
+        if (covers) continue;
+        if (!crossed) return spot;
+        second ??= spot;
+      }
+    }
+  }
+  if (second || !must) return second;
+  const { x, y, len, flat } = pieces[0];
+  return at(x, y, false, flat, len);
 }
 
 // ---------- whole pictures ----------
@@ -654,6 +791,8 @@ export function paintScene(surface: Surface) {
   walls = new Map();
   plain = new Map();
   edgeHits.length = 0;
+  lines = [];
+  taken = [];
   badges = [];
   shown = 0;
   g.globalAlpha = 1;

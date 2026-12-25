@@ -651,6 +651,42 @@ await Promise.all([
         await q.close();
       }
     });
+    await ok(
+      'arrows between the same two boxes come apart, each with its own label, and each can be clicked',
+      async () => {
+        const spots = await Z(() => {
+          const kid = (id, x) => ({
+            id,
+            kind: 'service',
+            name: id,
+            desc: '',
+            code: '',
+            x,
+            y: 300,
+            w: 200,
+            h: 200,
+            kids: [],
+          });
+          const root = { id: 'root', kind: 'system', name: 'Test', desc: '', code: '', x: 0, y: 0, w: 1000, h: 800 };
+          __zoom.load({
+            root: { ...root, kids: [kid('left', 50), kid('right', 750)] },
+            edges: [1, 2, 3, 4, 5].map((i) => ({ id: 'e' + i, from: 'left', to: 'right', label: 'call ' + i })),
+          });
+          __zoom.go('root');
+          const svg = new DOMParser().parseFromString(__zoom.svg(), 'image/svg+xml');
+          return [...svg.querySelectorAll('text')]
+            .filter((t) => t.textContent.startsWith('call '))
+            .map((t) => [t.textContent, +t.getAttribute('x'), +t.getAttribute('y')]);
+        });
+        assert.equal(spots.length, 5);
+        const c = await p.locator('canvas').first().boundingBox();
+        for (const [name, x, y] of spots) {
+          await p.mouse.click(c.x + x, c.y + y);
+          assert.equal(await Z(() => __zoom.edge?.label), name);
+          await p.waitForTimeout(400); // not a double-click
+        }
+      },
+    );
   }),
   group(async ({ p, ok, Z }) => {
     const nasty = `</script><script>window.bad=1</script><!-- "Tom" & $&`;
