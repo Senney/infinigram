@@ -16,7 +16,7 @@
     "test:ui": "node test/ui.mjs",
     "test:desktop": "node test/desktop.mjs",
     "format": "prettier --write src electron test build",
-    "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version build/windows.nsi",
+    "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version -DNUMBERS=${npm_package_version%%-*} build/windows.nsi",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "test:mcp": "node test/mcp.mjs",

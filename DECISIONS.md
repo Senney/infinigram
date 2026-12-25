@@ -16,6 +16,18 @@ A line can be given points that it has to pass, by hand or by Claude.
 | **Tidy makes the lines it affects automatic again**, and says so | The points made sense for the old places. One undo brings all of it back | In `tidy.ts` |
 | **Claude can give a side of a box or exact positions**, and is told when a line still passes behind a box | "Below Billing" needs no arithmetic and works for boxes that have no place yet. Positions give full control | In `propose.ts` |
 
+## Stable and dev versions, 25 December 2026
+
+Every merge to `main` is a dev version. A stable version is only made on purpose.
+
+| Decision | Why | What it would take to change |
+| --- | --- | --- |
+| **The installed version decides which updates it gets.** Dev follows dev, stable follows stable, and neither ever moves to the other by itself | Nothing to set up. To switch, install the other kind once | A setting in the menu |
+| **Dev versions look like `0.4.5-dev.1798192800000`**: the next patch, then the time of the push in milliseconds | It sorts after stable 0.4.4 and before 0.4.5, by the usual rules for version numbers. Running a build again keeps its version | In `build/next-version.ts` |
+| **A stable version is made with "Run workflow" on GitHub**, choosing patch, minor or major | One explicit step, and no file to edit. It is built again from `main`, because the version is inside the app | In `.github/workflows/build.yml` |
+| **Builds of `main` no longer wait for each other** | GitHub keeps only one waiting build, so a quick series of merges would have skipped some dev versions | One line in `.github/workflows/build.yml` |
+| **Old dev versions stay on the Releases page** | Nothing is deleted without being asked. The app looks through up to 1,000 releases to find the last stable one | A clean-up step after publishing |
+
 ## Automatic updates, 24 December 2026
 
 New releases on GitHub are found, downloaded in the background and installed when the app closes.
@@ -57,7 +69,7 @@ The app got its new name, moved to GitHub, and got Windows and Mac builds made b
 | --- | --- | --- |
 | **Infinigram starts fresh.** Settings, recent files and unsaved work kept under the old name are not carried over | Few people used the old name, and it keeps the code simple | None needed |
 | **Diagram files still end in `.izd`** | Files saved with earlier versions keep opening | Easy now, harder once others have files |
-| **Every push to `main` publishes a release**, once its tests pass. The last version number goes up by itself. Pushes to other branches only run the tests | The newest code is always ready to download. Mac minutes cost about ten times Linux ones on a private repository, so branches skip them | In `.github/workflows/build.yml` and `build/next-version.ts` |
+| **Every push to `main` publishes a release** (since 25 December a dev version), once its tests pass. The last version number goes up by itself. Pushes to other branches only run the tests | The newest code is always ready to download. Mac minutes cost about ten times Linux ones on a private repository, so branches skip them | In `.github/workflows/build.yml` and `build/next-version.ts` |
 | **A build that GitHub had no machine for starts again by itself**, up to 11 times. Every second try uses an Intel Mac | GitHub gives up after 15 minutes when Macs are scarce. Builds that fail their tests, or that someone cancels, are not retried | In `.github/workflows/retry.yml` |
 | **One Mac download for Apple and Intel chips** | Nobody has to know which chip they have. It is about twice the size | One line in `package.json` |
 | **Not signed with paid certificates.** The Mac app has a free "ad-hoc" signature | Without any signature, a Mac with an Apple chip refuses to run it. People still get a warning the first time | Certificates from Apple and a Windows certificate seller, then a small change |
