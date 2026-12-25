@@ -20,6 +20,12 @@ const api: Desktop = {
   ai: () => r.invoke('ai'),
   allowAi: (on) => r.invoke('allow-ai', on),
   addToClaude: (how) => r.invoke('add-to-claude', how),
+  update: () => r.invoke('update'),
+  checkForUpdate: () => r.invoke('update-check'),
+  autoUpdate: (on) => r.send('update-auto', on),
+  restartToUpdate: () => r.send('update-restart'),
+  updatePage: () => r.send('update-page'),
+  onUpdate: (f) => void r.on('update', (_, u) => f(u)),
   onOpen: (f) => void r.on('open-path', (_, p) => f(p)),
 };
 contextBridge.exposeInMainWorld('desktop', api);

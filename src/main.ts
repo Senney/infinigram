@@ -14,6 +14,7 @@ import { context, g, measureWindow, render, ring, stage, startStage } from './st
 import { stress } from './stress';
 import { initLink } from './link';
 import { initReview } from './review';
+import { initUpdate } from './update';
 import { P, look, readTheme, setTheme } from './theme';
 import { $, prefs } from './util';
 
@@ -112,6 +113,7 @@ async function boot() {
   measureWindow();
   await initFiles();
   initLink();
+  initUpdate();
   themed();
   if (view.W > 1100) showSide('lib');
   startStage(marks, themed);

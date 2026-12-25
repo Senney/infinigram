@@ -13,6 +13,7 @@
       <button id="blib" aria-expanded="false">Shapes</button>
       <button id="btree" aria-expanded="false">Outline</button>
       <nav id="crumbs" aria-label="Where you are"></nav>
+      <div id="update" role="status" hidden><span id="utext"></span><button id="ugo"></button><button id="uclose" aria-label="Dismiss">×</button></div>
       <button id="btidy" title="Lay out this level automatically (Shift+T)">Tidy</button>
       <button id="bfind">Find</button>
     </header>
@@ -37,6 +38,11 @@
       <label>Scrolling<select id="mwheel"><option value="zoom">Zooms</option><option value="pan">Pans</option></select></label>
       <label>Colours<select id="mtheme"><option value="">Same as this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <button id="mkeys">Keyboard shortcuts</button>
+      <div id="mupdates" hidden>
+        <hr />
+        <button id="mupdate">Check for updates</button>
+        <label class="check"><input type="checkbox" id="mauto" /> Update automatically</label>
+      </div>
     </div>
 
     <form id="find" class="pop" hidden>

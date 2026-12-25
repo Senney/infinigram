@@ -23,7 +23,8 @@ export type Command =
   | 'fit'
   | 'tidy'
   | 'keys'
-  | 'connect';
+  | 'connect'
+  | 'update';
 /** A request from an AI app, passed on by the MCP server. */
 export interface Ask {
   tool: string;
@@ -41,6 +42,16 @@ export interface AiSetup {
   allowed: boolean;
   /** What to type to add the MCP server to Claude Code. */
   command: string;
+}
+export interface Update {
+  /** ready: downloaded, and installed when the app closes. manual: this copy cannot update itself, so get it from the web. */
+  phase: 'idle' | 'checking' | 'newest' | 'downloading' | 'ready' | 'manual' | 'failed';
+  /** The newest version known. */
+  version: string;
+  /** The version that is running. */
+  current: string;
+  /** Look for updates without being asked. */
+  auto: boolean;
 }
 export interface Desktop {
   /** What to show at launch: work that was never saved, or else the file that was open. */
@@ -65,6 +76,14 @@ export interface Desktop {
   allowAi(on: boolean): Promise<void>;
   /** Hands the extension to Claude Desktop, or shows where its file is. Resolves to what went wrong, if anything. */
   addToClaude(how: 'open' | 'show'): Promise<string>;
+  update(): Promise<Update>;
+  /** Resolves when an update is downloaded, or when there is none. */
+  checkForUpdate(): Promise<Update>;
+  autoUpdate(on: boolean): void;
+  restartToUpdate(): void;
+  /** Opens the download page in the browser. */
+  updatePage(): void;
+  onUpdate(f: (u: Update) => void): void;
 }
 declare global {
   interface Window {

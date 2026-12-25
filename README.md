@@ -10,6 +10,8 @@ Download the newest version from the [Releases page](https://github.com/Senney/i
 
 **Mac:** open `Infinigram-….dmg` and drag Infinigram to Applications. Open it once and dismiss the warning, then go to System Settings, Privacy & Security, and choose "Open Anyway".
 
+**Updates:** the app looks for a newer version when it opens and every four hours, downloads it in the background, and installs it the next time you close the app. A small notice at the top says when one is ready. **Menu** has "Check for updates", and a switch to turn automatic updates off. Versions up to 0.4.1 cannot do this, so install a newer one by hand once.
+
 **From source, on any system:** install [Node.js](https://nodejs.org) 22 or later, then:
 
 ```
@@ -47,7 +49,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `src/page.ts`, `src/viewer/`, `build/viewer.ts` | The interactive HTML export: puts the file together, the page inside it, and the step that bundles that page |
 | `src/ask.ts`, `src/propose.ts`, `src/review.ts`, `src/link.ts` | What AI apps can read, how a suggestion gets its layout, the Accept and Reject bar, and the answers |
 | `mcp/` | The MCP server that Claude starts |
-| `electron/` | The desktop shell: window, menus, disk, crash recovery, and the private line to the MCP server |
+| `electron/` | The desktop shell: window, menus, disk, crash recovery, updates, and the private line to the MCP server |
 | `test/` | Tests |
 
 `DECISIONS.md` lists the choices made and why. `ARCHITECTURE.md` covers speed, AI models and MCP.
@@ -60,6 +62,7 @@ Then ask things like "what talks to the orders database in my open diagram?" or 
 | `npm run build`, then `npm run test:ui` | Drives the editor in a real browser. Run `npx playwright install chromium` once first |
 | `npm run test:desktop` | Drives the real desktop app off screen, so no window opens and nothing takes focus |
 | `npm run test:mcp` | Talks to the real app through the real MCP server, also off screen |
+| `npm run test:update` | Checks for updates against a pretend release page. On GitHub's Windows and Mac machines it also updates an installed app |
 | `npm run dist:win` | Windows installer. Needs [NSIS](https://nsis.sourceforge.io) |
 | `npm run dist:mac`, `npm run dist:linux` | Mac and Linux packages. The Mac one has to be made on a Mac |
 

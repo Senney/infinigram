@@ -718,3 +718,40 @@ label.check input {
   top: 70px;
   bottom: auto;
 }
+
+/* updates */
+#update {
+  display: flex;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--dim);
+  padding-left: 11px;
+}
+#update button {
+  border: 0;
+  background: none;
+  min-height: 38px;
+  padding: 0 9px;
+}
+#update #ugo {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#mupdates {
+  display: grid;
+}
+#mupdates label.check {
+  margin: 4px 9px 6px;
+}
+@media (max-width: 900px) {
+  #utext {
+    display: none;
+  }
+  #update {
+    padding-left: 0;
+  }
+}

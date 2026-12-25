@@ -12,6 +12,7 @@ import sample from './sample.json';
 import { fileName, toHtml } from './share';
 import { guard, load, onChange, real, redo, store, undo } from './store';
 import { tidy } from './edit';
+import { askUpdate } from './update';
 import { $, el, prefs } from './util';
 
 const desktop: Desktop | undefined = window.desktop;
@@ -237,6 +238,7 @@ export async function initFiles() {
   menu('msql', () => askSql());
   menu('mconnect', openConnect);
   $('mconnect').hidden = !desktop;
+  menu('mupdate', askUpdate);
   $('sblank').onclick = () => void replace(blank);
   $('ssample').onclick = () => void replace(example);
   $('ssql').onclick = async () => {
@@ -289,6 +291,7 @@ export async function initFiles() {
     tidy,
     keys: () => dialog('keys').showModal(),
     connect: openConnect,
+    update: askUpdate,
   };
   desktop?.onCommand((c) => {
     if (c === 'save' || !document.querySelector('dialog[open]')) list[c]?.();
