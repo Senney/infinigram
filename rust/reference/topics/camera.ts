@@ -1,8 +1,9 @@
 import { frames, motion } from '../lib/stubs';
-import { extent, fly, frame, isFitted, look, pan, rebase, view, wheel, zoomAt, type Camera } from '../../../src/camera';
+import { extent, fly, frame, isFitted, look, pan, rebase, view, wheel, zoomAt } from '../../../src/camera';
 import { here, rect } from '../../../src/geometry';
 import type { Box, DiagramData } from '../../../src/model';
 import { load, store } from '../../../src/store';
+import type { Camera } from '../../../src/where';
 import { Rng, clone, write } from '../lib/common';
 import { sample } from '../lib/diagrams';
 import { deep, far } from '../scene/diagrams';

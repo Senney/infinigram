@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import { build as vite } from 'vite';
+import { instrument, watched } from './tests/instrument.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)),
   root = path.resolve(here, '../..'),
@@ -25,6 +26,7 @@ const TOPICS = [
   'convert',
   'camera',
   'scene',
+  'tests',
 ];
 const topics = only.length ? only : TOPICS;
 
@@ -67,9 +69,30 @@ const run = (topic, args = []) =>
     });
   });
 
+/** Scripts in test/ that are run and watched, each for a file of its own. */
+const WATCHED = ['looks', 'arrows', 'pictures', 'gestures'];
+const script = (name) =>
+  esbuild({
+    stdin: {
+      contents: `import { done } from './rust/reference/tests/hooks';\nawait import('./test/${name}.mjs');\nawait done('${name}');`,
+      resolveDir: root,
+      loader: 'ts',
+    },
+    outfile: path.join(tmp, name + '.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    external: ['playwright', 'vite'],
+    plugins: [watched(root)],
+    logOverride: { 'direct-eval': 'silent' },
+    logLevel: 'warning',
+  });
+
 const pageDir = path.join(tmp, 'page'),
-  appDir = path.join(tmp, 'app');
-await Promise.all(topics.map(node));
+  appDir = path.join(tmp, 'app'),
+  watchedDir = path.join(tmp, 'watched');
+await Promise.all(topics.flatMap((t) => (t === 'tests' ? WATCHED.map(script) : [node(t)])));
 if (topics.includes('scene')) {
   await vite({
     configFile: false,
@@ -82,7 +105,18 @@ if (topics.includes('scene')) {
   // The app itself, built from the sources as they are now.
   await vite({ root, logLevel: 'error', build: { outDir: appDir, emptyOutDir: true } });
 }
-await Promise.all(topics.map((t) => run(t, t === 'scene' ? [pageDir, appDir] : [])));
+if (topics.includes('tests'))
+  await vite({
+    root,
+    logLevel: 'error',
+    plugins: [instrument(root)],
+    build: { outDir: watchedDir, emptyOutDir: true },
+  });
+await Promise.all(
+  topics.flatMap((t) =>
+    t === 'tests' ? WATCHED.map((w) => run(w, [watchedDir])) : [run(t, t === 'scene' ? [pageDir, appDir] : [])],
+  ),
+);
 rmSync(tmp, { recursive: true, force: true });
 
 let total = 0;

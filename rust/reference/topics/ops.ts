@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { isLeaf } from '../../../src/library';
+import { isLeaf } from '../../../src/kinds';
 import { endsOf, linksOf, wayOf } from '../../../src/links';
 import { Diagram, type Box, type DiagramData, type Edge, type Op } from '../../../src/model';
 import { Rng, clone, encodeOps, write } from '../lib/common';

@@ -1,7 +1,7 @@
 // Shared by the recorders: a seeded random generator, stand-ins for the clock, and the way files are written.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Op } from '../../../src/model';
+import type { DiagramData, Op } from '../../../src/model';
 
 export class Rng {
   private a: number;
@@ -63,4 +63,17 @@ export function encodeOps(ops: Op[]): unknown[] {
       for (const [k, v] of Object.entries(o.v)) if (v === undefined) c.v[k] = null;
     return c;
   });
+}
+
+/** Every box, without what is in it but with its parent and place there, and every arrow. To see what changed. */
+export function flat(d: DiagramData) {
+  const out: Record<string, unknown> = {};
+  const visit = (n: DiagramData['root'], p: string | null, i: number) => {
+    const { kids, ...rest } = n;
+    out[n.id] = { ...rest, parent: p, index: i };
+    kids.forEach((k, j) => visit(k, n.id, j));
+  };
+  visit(d.root, null, 0);
+  for (const e of d.edges ?? []) out['arrow ' + e.id] = e;
+  return out;
 }

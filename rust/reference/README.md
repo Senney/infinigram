@@ -2,6 +2,8 @@
 
 What the TypeScript app does, written down for the Rust tests. The recorder runs the real code in `src/`. Nothing is copied or rewritten.
 
+The app's own tests keep more of the same in `test/`. Rust tests read those files where they are; see [Tests in test/](#tests-in-test) for their formats and for what `data/tests/` adds.
+
 ## Record again
 
 ```
@@ -9,13 +11,13 @@ npm install
 node rust/reference/record.mjs
 ```
 
-It takes about 20 seconds, needs Node 22 and Playwright's Chromium (or `CHROME=/path/to/chrome`), and replaces `data/`. Two runs on one machine give identical files. Text widths, and so the drawn views, can change with another Chromium version or platform.
+It takes about 25 seconds, needs Node 22 and Playwright's Chromium (or `CHROME=/path/to/chrome`), and replaces `data/`. Two runs on one machine give identical files. Text widths, and so the drawn views, can change with another Chromium version or platform.
 
-`node rust/reference/record.mjs <folder> <topic> ...` writes only those topics to another folder. Topics: `routes steer lanes layout tidy sql ask propose ops convert camera scene`. `layout` writes `dagre.json` too, `ops` writes `open.json` and `queries.json` too, `scene` writes `scene/`.
+`node rust/reference/record.mjs <folder> <topic> ...` writes only those topics to another folder. Topics: `routes steer lanes layout tidy sql ask propose ops convert camera scene tests`. `layout` writes `dagre.json` too, `ops` writes `open.json` and `queries.json` too, `scene` writes `scene/`, `tests` writes `tests/`.
 
 ## Conventions
 
-- Every file is one JSON object with a `cases` array, one case to a line, and sometimes other keys beside it. Each case has a short `name`. The exceptions are the diagram files in `scene/diagrams/`.
+- Every file is one JSON object with a `cases` array, one case to a line, and sometimes other keys beside it. Each case has a short `name`. The exceptions are the diagram files in `scene/diagrams/` and `tests/diagrams/`.
 - Numbers are JavaScript doubles in shortest round-trip form. There is no `NaN` or `Infinity`.
 - A key that is `undefined` in JavaScript is left out. **In the `v` of a `set`, `eset` or `mv` change, `null` means "remove this property".**
 - A point is `[x, y]`. A rectangle is `{x, y, w, h}`. An anchor is a rectangle with optional `mid`, `flat`, `shape`.
@@ -101,7 +103,7 @@ Drawn in headless Chromium with the bundled fonts loaded and `--font-render-hint
 | `start` | The box the drawing began at |
 | `shown` | Number of boxes drawn |
 | `boxes` | `[id, x, y, w, h, openness]` of each box drawn, in drawing order |
-| `paths` | `[edge, pts, spot]` for each arrow that got a path: `drawn(edge)`. `spot` is `[x, y, w, h, up]` of its label, or `null`. Empty for `thousands-fit`. |
+| `paths` | `[edge, pts, spot]` for each arrow that got a path: the layout's `paths`. `spot` is `[x, y, w, h, up]` of its label, or `null`. Empty for `thousands-fit`. |
 | `here` | `here().id` |
 | `dots` | `dots(edge)` for the selected arrow, `[{at, i, solid}]`, or `null` |
 | `handles` | `handles(box)` when one box is selected and shows them, or `null` |
@@ -109,7 +111,7 @@ Drawn in headless Chromium with the bundled fonts loaded and `--font-render-hint
 
 The `suggest-*` views are what the app shows while a suggestion waits. `suggest-add-3` is framed as the `picture` tool frames it (`pictureOf`).
 
-**`hits.json`**: `{view, segments: [[edge, p, q]], anchors: [[edge, top, a, b] | [edge, null]], points: [{p, hit, room, edge, movable, grab?}]}`. After drawing the named view: `segments` is `edgeHits` in order, `anchors` is `anchor(end, top)` for both ends of each arrow, and for each point `hit(p).id`, `room(p).id`, `hitEdge(p)?.id`, `movable(hit)`. `grab` (only with a selected arrow) is `grab(x, y, 10)`.
+**`hits.json`**: `{view, segments: [[edge, p, q]], anchors: [[edge, top, a, b] | [edge, null]], points: [{p, hit, room, edge, movable, grab?}]}`. After drawing the named view: `segments` is the layout's `hits` in order, `anchors` is `Where.anchor(end, top)` for both ends of each arrow, and for each point `hit(p).id`, `room(p).id`, `hitEdge(p)?.id`, `movable(hit)`. `grab` (only with a selected arrow) is `grab(x, y, 10)`.
 
 **`drags.json`**: `{diagram, go, W, H, camera, box, selected, from, to, alt, changed, removed}`. In the app: open the diagram, set the camera, select `selected`, press at `from`, move by way of the middle to `to`, let go. `alt` turns snapping off. A name with `resize` starts on the corner of a selected box. `changed` holds each box (without `kids`, with `parent` and `index`) and each arrow (key `arrow <id>`) that is not as it was.
 
@@ -124,4 +126,91 @@ The `suggest-*` views are what the app shows while a suggestion waits. `suggest-
 - **Text lengths** are counted in UTF-16 units where `ask.ts` and `propose.ts` cut long text. A cut through an emoji leaves half of it; no case here does that.
 - **Deleting a box keeps its arrows** in `apply`; the callers delete them first.
 - **Excalidraw text without `fontSize`** is written `font-size="0"`, though 20 is used for its place.
-- **Not recorded:** text being typed over a box, and the dashed, dotted and guide lines drawn during a drag.
+- **Label widths** are measured at the size rounded to one decimal, the size the font is set with.
+- **Not recorded:** the box that text is typed in, which is not part of the canvas.
+
+## Tests in `test/`
+
+Paths in this section and in `data/tests/` are from the root of the repository, except `tests/diagrams/…`, which is under `data/`.
+
+| What | Where | Inputs |
+| --- | --- | --- |
+| Diagrams | `test/corpus/*.izd` | Plain diagram JSON |
+| Exported SVG | `test/looks/*.svg.txt` | `data/tests/looks.json`, `data/tests/arrows.json` |
+| What a click finds, and arrow dots | `test/looks/arrows-*-clicks.txt`, `-dots.txt` | `data/tests/arrows.json` |
+| Gestures | `test/looks/gestures.json` | `data/tests/gestures.json` |
+| Pictures of the canvas | `test/pictures/*.png` | `data/tests/pictures.json` |
+| What each type and shape does in the app | `test/looks/boxes.json` | See below |
+
+`test/__snapshots__/` is in Vitest's own format and is not meant for loading.
+
+`data/tests/` is made by running `looks.mjs`, `arrows.mjs`, `pictures.mjs` and `gestures.mjs` and noting what they set up. Their comparisons with `test/looks/` still run, so the recorder fails if the two disagree. It never writes in `test/`. In the recorded app, new ids are counted rather than random.
+
+### Views: `looks.json`, `arrows.json`, `pictures.json`
+
+`cases`: `{name, diagram, W, H, inset, theme, camera, marks}`. `name` is the file name in `test/looks/` (without `.svg.txt`) or `test/pictures/` (without `.png`). `diagram` is a path. `camera` is already rebased. `marks` is `[[id, mark]]` while a suggestion is shown, else `null`; then `diagram` is the copy with the changes in it.
+
+- The SVG of `looks.json` and `arrows.json` is an export: no selection, inset 0, no style block.
+- `pictures.json` cases also have `selected`, `edge` and `overlay`. The PNG is the canvas at one device pixel to a pixel: the scene drawn with that selection, then `overlay` on top.
+
+### Comparing a `.svg.txt`
+
+The file holds the SVG made shorter. Do the same to yours, in this order:
+
+1. Remove the attributes `xml:space`, `dy`, `stroke-linecap`, `stroke-linejoin`.
+2. Replace `font-family="…"` (with the space before it) by ` mono` if the family contains `Mono`, else by nothing.
+3. Replace `<path d="…" transform` by `<icon d="…" transform`, keeping the first 12 characters of `d`.
+4. Round every number with a decimal point to one decimal (`String(+(+v).toFixed(1))`).
+
+Then compare line by line. Lines match if they are equal, or if they are equal with every number (`-?\d+(?:\.\d+)?`) replaced by `#` and each pair of numbers differs by at most 0.6.
+
+### Clicks and dots
+
+`-clicks.txt`: one line for each `y` from 60, below 740, in steps of 8, with one character for each `x` from 4, below 1276, in steps of 8. It is `.` where `hitEdge(x, y)` finds nothing, else the character `65 + (i mod 58)`, where `i` is the arrow's place in the diagram's `edges`. Dots at the end of a line are cut off. The clicks and dots of `arrows-x` use the same view as `arrows-x.svg.txt`.
+
+`-dots.txt`: one line for each of the first 40 arrows, with that arrow selected: `<id>: ` and then `dots(edge)` joined by `; `, each written `point <i> at <x>,<y>` (solid) or `pull <i> at <x>,<y>`, with `x` and `y` rounded by `Math.round`.
+
+### Gestures
+
+`data/tests/gestures.json` has `W`, `H`, `origin` (of the canvas in the window), `camera` and `diagram`, which every gesture starts from, with nothing selected, the pointer tool, and the pointer at (640, 720). Its `cases`, in the order of `test/looks/gestures.json`, are `{name, steps, overlays, ops, changed, removed}`.
+
+A step is a key, a note or an action:
+
+| Step | Meaning |
+| --- | --- |
+| `"a"`, `"b"`, `"p"`, `"t"`, `"v"`, `"Escape"` | Press the key |
+| `"+Key"`, `"-Key"` | Hold the key down (`Shift`, `Alt`, `Space`), let it go |
+| `"see"`, `"picture"` | Write down the state. `picture` also compares `test/pictures/gestures/<slug>.png`, where the slug is the name in small letters with each run of other characters as `-`. |
+| `"cancel"` | The touches are called off |
+| `["down", x, y, button?]`, `["up", button?]` | Press and release the mouse; the button is `left` unless said |
+| `["to", x, y, "more"?]` | Move the mouse. With `more`, `x, y` are added to where the last `dot` step was. |
+| `["click", x, y]`, `["hover", x, y]` | Click; move without a button |
+| `["touch", [x, y], …]` | The fingers that are down now. More than before starts a touch, fewer ends one, else they move. `["touch"]` lifts all. |
+| `["select", box, …]`, `["pick", edge]` | Select boxes, or an arrow, without the mouse |
+| `["dot", edge, i]` | Move to dot `i` of the arrow and press |
+| `["pan", dx]` | Add `dx` to the camera's `x` |
+| `["wheel", dy]`, `["wait", ms]` | Turn the wheel; wait |
+| `["suggest"]`, `["reject"]` | Show the suggestion `set #C name "Archive"` (then put the camera back); reject it |
+
+The result:
+
+- `test/looks/gestures.json` is `{name: [line, …]}`. There is a line `then: …` for each `see` or `picture` and one `in the end: …`, then `nothing changed`, `one undo takes it back` or `one undo does not take all of it back`, then `more to undo: true|false`. The last two are taken after the text box, if any, has lost the focus.
+- A state line is these joined by `; `: `selected <ids | arrow <id> | nothing>`, `cursor <css cursor of the canvas>`, `tool <id of the pressed tool button: tv, tb, ta, tt, tp>`, `root at <x>,<y>,<width of its rect, rounded>`, `view held in <id>` (only if not the root), `typing "<text>"` (only while the text box shows), `typing the label` (only while the arrow label field has the focus), then `<id>: <what>` for each box and arrow that is new or not as it was, then `<id>: gone`. A box is `<kind> "<name>" in <parent> at <x>,<y>,<w>,<h>`, each rounded to one decimal, then ` size <fs, one decimal>` and ` with <n | many if over 8> numbers` where it has them. An arrow is `arrow <from> to <to>`, then ` through <x>,<y> and …` (rounded) if it has `via`. New ids are `new1, new2, …` in the order the lines first name them.
+- `overlays[i]` belongs to the `i`th state line. It is an SVG of what is drawn over the diagram at that moment: selection outlines, handles, arrow dots, and the gesture's own guides, frame, rings, link line or ink. Numbers are as `SvgSurface` writes them.
+- `ops` is each list of changes given to `change()`, in order, up to `in the end`. Changes only previewed during a drag are not in it. `changed` and `removed` are as in `drags.json`, with full precision. New ids are renamed as in the lines.
+
+### `test/looks/boxes.json`
+
+`test/boxes.mjs` makes this. Each diagram is `diagram([box(…)])` from `test/scenes.mjs`, at camera (540, 340, 1) on the root.
+
+| Key | Value |
+| --- | --- |
+| `type <kind>`, `shape <shape>` | A box `one` at (400, 300), 150 by 110 (40 high for rows), described `Words`; shapes are components with the icon `server`. `click`: boxes selected, panel parts shown, the type in the panel. `menu`: the right-click entries. `resized`: `[w, h, fs?]` after dragging the corner by (60, 10). `pulled`: the diagram after dragging from the dot on the right. `renames`, `renamed`: after F2 and typing. `doubleClick`. `drawnInside`: the selection after drawing a box inside it, when it is at (200, 150) and 700 by 480. |
+| `library` | `"<tile number> <label>"` to `kind, shape?, icon?, w by h, colour?` of what the tile places |
+| `type list` | The entries of the type list, `value: label` |
+| `outline`, `found` | The rows of the outline, and the search results for `my`, each name and place joined by a new line |
+| `tidy` | `[kind, x, y, w, h]` of the boxes after tidying, in a service, a table and a database |
+
+### Pictures
+
+Pixels count as different if nothing within one pixel of the same place in the other picture is within 40 in each of red, green and blue, both ways round. Up to 12 are let through. This suits one renderer against itself; another one will differ more at the edges of text and shapes.

@@ -1,6 +1,7 @@
 // Made-up diagrams for the views: galleries of what can be drawn, and hard cases.
 import { excalidrawIcons } from '../../../src/convert';
-import { COLORS, KINDS } from '../../../src/library';
+import { KIND_NAMES, labelOf } from '../../../src/kinds';
+import { COLORS } from '../../../src/library';
 import { Diagram, type Box, type DiagramData, type Edge, type Kind } from '../../../src/model';
 import { Rng, clone } from '../lib/common';
 import { ENDS, SHAPES, box, rootOf, random } from '../lib/gen';
@@ -12,10 +13,10 @@ const inside = (id: string, n = 3) =>
 
 /** One of each kind, each that can hold something holding it. */
 export function kinds(): DiagramData {
-  const list = Object.keys(KINDS) as Kind[];
+  const list: Kind[] = [...KIND_NAMES];
   const kids = list.map((k, i) => {
-    const q = box('k_' + k, k, KINDS[k], 20 + (i % 5) * 196, 40 + Math.floor(i / 5) * 180, 180, 140, {
-      desc: 'What a ' + KINDS[k].toLowerCase() + ' says about itself at some length',
+    const q = box('k_' + k, k, labelOf(k), 20 + (i % 5) * 196, 40 + Math.floor(i / 5) * 180, 180, 140, {
+      desc: 'What a ' + labelOf(k).toLowerCase() + ' says about itself at some length',
     });
     if (k === 'field' || k === 'method' || k === 'column') Object.assign(q, { h: 30, desc: 'timestamptz, FK' });
     if (k === 'note') q.name = 'A sticky note with enough words in it to wrap onto several lines';

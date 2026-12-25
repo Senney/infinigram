@@ -581,6 +581,7 @@ name = "infinigram-core"
 version = "0.5.0"
 dependencies = [
  "foldhash",
+ "infinigram-draw",
  "serde",
  "serde_json",
  "zmij",

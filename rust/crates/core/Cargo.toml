@@ -5,6 +5,8 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Only for its points, rectangles and outlines. It draws nothing by itself.
+infinigram-draw = { workspace = true }
 serde = { workspace = true }
 # A fast hash for the id lookups, which loading does 100,000 of.
 foldhash = "0.2"

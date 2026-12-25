@@ -1,6 +1,7 @@
 import { Diagram, type DiagramData } from '../../../src/model';
 import { propose, type Edit } from '../../../src/propose';
-import { LIBRARY, KINDS } from '../../../src/library';
+import { KIND_NAMES, labelOf } from '../../../src/kinds';
+import { LIBRARY } from '../../../src/library';
 import { Rng, clone, encodeOps, write } from '../lib/common';
 import { sample, steered } from '../lib/diagrams';
 import { box, boxes, random, rootOf, WORDS } from '../lib/gen';
@@ -307,7 +308,7 @@ const bad: [string, ...unknown[]][] = [
 for (const [name, ...edits] of bad) s(name, ...edits);
 
 // ---------- made up at random ----------
-const types = [...LIBRARY.flatMap(([, rows]) => rows.map((x) => x[0])), ...Object.values(KINDS), 'nonsense'];
+const types = [...LIBRARY.flatMap(([, rows]) => rows.map((x) => x[0])), ...KIND_NAMES.map(labelOf), 'nonsense'];
 for (let i = 0; i < 12; i++)
   diagrams['r' + i] = clone(new Diagram(random(r, { depth: 2, most: 5, arrows: 0.7 })).toJSON()) as DiagramData;
 for (let i = 0; i < 110; i++) {

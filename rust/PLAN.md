@@ -2,7 +2,7 @@
 
 The goal is the same product, with the same features and feel, that starts faster, uses far less memory and stays smooth with thousands of boxes on screen. The TypeScript app stays in place, and stays the released one, until the Rust app passes every check in "When it can replace the current app".
 
-The reference is the TypeScript app at commit `caab074`. Later changes on `main` are brought in by making the recordings again (see "Proving it is the same").
+The reference is the TypeScript app at commit `9f28b40`. Later changes on `main` are brought in by making the recordings again (see "Proving it is the same").
 
 ## Where today's app stands
 
@@ -43,7 +43,7 @@ On the same machine, with the release build. CPU time covers everything up to ha
 | **`egui` for panels, menus and dialogs** | Mature, draws through the same `wgpu` device, handles typing with input methods, and describes itself to screen readers. It can be styled to match today's flat look | `iced`, `gpui`, `slint` and `xilem` want to own the window and its drawing. That makes a custom canvas harder, and a later move costlier |
 | **`winit` for the window, `muda` for the menu bar, `rfd` for file windows, `arboard` for the clipboard** | The usual, well-kept parts | None |
 | **The MCP server is the app itself**, started as `infinigram mcp` | Claude Code no longer needs Node.js. The private line to the running app keeps its format, so connections set up with today's version keep working | A second program |
-| **The page inside an HTML export stays TypeScript** and is put into the app when it is built | It has to run in a browser either way, and today's page is small and tested. The recordings catch it if the two ever draw differently | Compiling the Rust drawing for browsers. Possible later, because drawing goes through one narrow interface |
+| **An HTML export holds the same Rust code, compiled to WebAssembly**, drawing through the browser's own canvas | One drawing engine for the editor and for exported pages. Only the thin layer that starts it and passes on input is JavaScript. Measured: diagram code and all icons take 0.2 MB compressed | The GPU renderer in the page: 1.6 MB compressed before any page code, and it needs WebGL. Keeping the TypeScript page: small, but two drawing engines to keep the same |
 
 ### Letters and zooming
 
@@ -53,11 +53,12 @@ Continuous zoom changes the size of every text on every frame, which is the wors
 
 | Crate | What it holds | From |
 | --- | --- | --- |
-| `core` | Diagram, changes and undo, links, arrow paths, keeping arrows apart, layout, tidy, SQL, what AI apps can read and suggest, icon imports | `model`, `store`, `links`, `routes`, `lanes`, `steer`, `layout`, `tidy`, `sql`, `ask`, `propose`, `library`, `convert`, part of `edit` |
+| `core` | Diagram, types and shapes, changes and undo, links, arrow paths, keeping arrows apart, layout, tidy, SQL, what AI apps can read and suggest, icon imports | `model`, `store`, `links`, `routes`, `lanes`, `steer`, `layout`, `tidy`, `sql`, `ask`, `propose`, `library`, `kinds`, `shapes`, `convert`, part of `edit` |
 | `draw` | The small set of things that can be drawn, and SVG output | `svg` |
-| `scene` | Camera, flying, what is under the pointer, colours, and drawing a diagram | `camera`, `geometry`, `theme`, `paint`, `bend` |
+| `scene` | Camera, flying, what is under the pointer, colours, and drawing a diagram | `camera`, `where`, `arrows`, `geometry`, `theme`, `paint`, `bend` |
 | `gpu` | `draw` on the graphics card, and pictures without a window | new |
 | `app` | Window, panels, mouse and keys, files, export, MCP, updates | the rest of `src`, `electron`, `mcp` |
+| `page` | The exported page: `scene` on a browser canvas, compiled to WebAssembly | `viewer`, `page` |
 
 Rules that keep it fast and testable:
 
@@ -95,7 +96,7 @@ Each task is done by one Sonnet agent, at the effort shown. Every task ends with
 | --- | --- |
 | **1. Ground** | Recordings from the current app (high). Diagram, changes, file format, library and links (high). GPU renderer with text, clipping, pictures and windowless output (high) |
 | **2. Thinking and drawing** | Arrow paths, lanes and steering, with lookups by place (high). Layout, including the parts of dagre in use, and tidy (high). SQL, AI reading and suggesting, icon imports (medium). Camera, geometry, colours and drawing, with SVG (high) |
-| **3. The app** | Window, pointer, keys and editing commands (high). Panels, dialogs and look (high). Files, sessions, exports, menu bar and one running copy (medium). MCP server, private line and suggestions (medium). Updates (medium) |
+| **3. The app** | Window, pointer, keys and editing commands (high). Panels, dialogs and look (high). Files, sessions, exports, menu bar and one running copy (medium). MCP server, private line and suggestions (medium). Updates (medium). HTML export in WebAssembly (medium) |
 | **4. Finish** | Comparing the two apps feature by feature and fixing differences (high). Speed against the targets (high). Installers and GitHub Actions (medium) |
 
 ## When it can replace the current app

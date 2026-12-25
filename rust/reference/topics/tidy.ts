@@ -1,4 +1,4 @@
-import { isLeaf } from '../../../src/library';
+import { isLeaf } from '../../../src/kinds';
 import { Diagram, type DiagramData } from '../../../src/model';
 import { tidyOps } from '../../../src/tidy';
 import { Rng, clone, encodeOps, write } from '../lib/common';

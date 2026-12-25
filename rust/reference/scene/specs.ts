@@ -1,5 +1,5 @@
 // Which views are drawn. Each is a diagram, a window, and how to get the camera there.
-import { isLeaf } from '../../../src/library';
+import { isLeaf } from '../../../src/kinds';
 import { Diagram, type DiagramData } from '../../../src/model';
 import { propose, type Edit } from '../../../src/propose';
 import { clone } from '../lib/common';

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 import { preview } from 'vite';
-import { OUT, Rng, json, write } from '../lib/common';
+import { OUT, Rng, flat, json, write } from '../lib/common';
 import { WORDS } from '../lib/gen';
 import { sample, steered } from '../lib/diagrams';
 import { diagrams, views, type Spec } from './specs';
@@ -226,17 +226,6 @@ for (const [diagram, go] of [
   }
 }
 
-const flat = (d: DiagramData) => {
-  const out: Record<string, unknown> = {};
-  const visit = (n: DiagramData['root'], p: string | null, i: number) => {
-    const { kids, ...rest } = n;
-    out[n.id] = { ...rest, parent: p, index: i };
-    kids.forEach((k, j) => visit(k, n.id, j));
-  };
-  visit(d.root, null, 0);
-  for (const e of d.edges ?? []) out['arrow ' + e.id] = e;
-  return out;
-};
 const drags: unknown[] = [];
 const bases: Record<string, DiagramData> = {
   sample: sample(),

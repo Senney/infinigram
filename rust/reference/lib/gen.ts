@@ -1,5 +1,6 @@
 // Made-up diagrams. Every id is a letter and a number, so that no object in JavaScript puts them in another order.
-import { isLeaf, isRow, COLORS } from '../../../src/library';
+import { isLeaf, isRow } from '../../../src/kinds';
+import { COLORS } from '../../../src/library';
 import {
   UNIT,
   interiorH,
