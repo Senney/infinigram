@@ -269,7 +269,7 @@ export function separate(strands: Strand[], walls: Rect[], gap: number, eps: num
     [upright, 0],
   ] as const)
     for (const p of pieces) if (p.x !== p.c) out[p.s][p.i - 1][across] = out[p.s][p.i][across] = p.x;
-  // Away from the middle of its side, a round shape is further off.
+  // Shapes are not as wide everywhere as their rectangle, so the arrow goes on to the outline.
   out.forEach((pts, s) => {
     const { a, b } = strands[s],
       n = pts.length - 1;
@@ -284,7 +284,7 @@ export function separate(strands: Strand[], walls: Rect[], gap: number, eps: num
         t = clamp((pts[end][across] - at - size / 2) / (size / 2 || 1), -1, 1),
         way = Math.sign(pts[next][along] - pts[end][along]),
         side = flat ? (way > 0 ? 'right' : 'left') : way > 0 ? 'bottom' : 'top';
-      if (Math.abs(t) > 0.001) pts[end][along] -= way * inset(r, side, t);
+      pts[end][along] -= way * inset(r, side, t);
     }
   });
   return out;

@@ -98,15 +98,15 @@
 <path d="M976 990L980.4 1000L971.6 1000Z" fill="#171513"/>
 <path d="M965 990L965 1110" fill="none" stroke="#171513" stroke-width="1.6"/>
 <path d="M965 1110L960.6 1100L969.4 1100Z" fill="#171513"/>
-<path d="M880 919.5L810 919.5" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M891.1 919.5L810 919.5" fill="none" stroke="#171513" stroke-width="1.6"/>
 <path d="M810 919.5L820 915.1L820 923.9Z" fill="#171513"/>
-<path d="M810 930.5L880 930.5" fill="none" stroke="#171513" stroke-width="1.6"/>
-<path d="M880 930.5L870 934.9L870 926.1Z" fill="#171513"/>
-<path d="M1050 936L1100 936" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M810 930.5L889.3 930.5" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M889.3 930.5L879.3 934.9L879.3 926.1Z" fill="#171513"/>
+<path d="M1038.1 936L1100 936" fill="none" stroke="#171513" stroke-width="1.6"/>
 <path d="M1100 936L1090 940.4L1090 931.6Z" fill="#171513"/>
-<path d="M1100 914L1050 914" fill="none" stroke="#171513" stroke-width="1.6"/>
-<path d="M1050 914L1060 909.6L1060 918.4Z" fill="#171513"/>
-<path d="M1050 925L1100 925" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M1100 914L1041.5 914" fill="none" stroke="#171513" stroke-width="1.6"/>
+<path d="M1041.5 914L1051.5 909.6L1051.5 918.4Z" fill="#171513"/>
+<path d="M1039.8 925L1100 925" fill="none" stroke="#171513" stroke-width="1.6"/>
 <path d="M1100 925L1090 929.4L1090 920.6Z" fill="#171513"/>
 <path d="M1595 860L1595 760" fill="none" stroke="#171513" stroke-width="1.6"/>
 <path d="M1595 760L1599.4 770L1590.6 770Z" fill="#171513"/>
@@ -192,8 +192,8 @@
 <g transform="rotate(-90 954 1050)">
 <text x="954" y="1050" font-size="13.5" font-weight="500" fill="#171513" text-anchor="middle">to 1</text>
 </g>
-<path d="M831.1 911.7H858.9A4 4 0 0 1 862.9 915.7V923.3A4 4 0 0 1 858.9 927.3H831.1A4 4 0 0 1 827.1 923.3V915.7A4 4 0 0 1 831.1 911.7Z" fill="#e7e4df"/>
-<text x="845" y="919.5" font-size="13.5" font-weight="500" fill="#171513" text-anchor="middle">to 2</text>
+<path d="M836.6 911.7H864.4A4 4 0 0 1 868.4 915.7V923.3A4 4 0 0 1 864.4 927.3H836.6A4 4 0 0 1 832.6 923.3V915.7A4 4 0 0 1 836.6 911.7Z" fill="#e7e4df"/>
+<text x="850.5" y="919.5" font-size="13.5" font-weight="500" fill="#171513" text-anchor="middle">to 2</text>
 <path d="M1580.8 802.2H1609.2A4 4 0 0 1 1613.2 806.2V813.8A4 4 0 0 1 1609.2 817.8H1580.8A4 4 0 0 1 1576.8 813.8V806.2A4 4 0 0 1 1580.8 802.2Z" fill="#e7e4df"/>
 <text x="1595" y="810" font-size="13.5" font-weight="500" fill="#171513" text-anchor="middle">to 0</text>
 <path d="M1580.2 1033.6H1587.8A4 4 0 0 1 1591.8 1037.6V1062.4A4 4 0 0 1 1587.8 1066.4H1580.2A4 4 0 0 1 1576.2 1062.4V1037.6A4 4 0 0 1 1580.2 1033.6Z" fill="#e7e4df"/>

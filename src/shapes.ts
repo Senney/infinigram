@@ -94,6 +94,8 @@ export const SHAPE = define({
         d = slope(r);
       polygon(g, [x + d, y], [x + w, y], [x + w - d, y + h], [x, y + h]);
     },
+    // Its sides lean, so even their middles are off the rectangle.
+    inset: (r, side, at) => (sideways(side) ? (slope(r) * (side === 'left' ? 1 - at : 1 + at)) / 2 : 0),
   },
   cylinder: {
     outline(g, r) {

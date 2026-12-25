@@ -195,6 +195,19 @@ describe('arrows that share a way', () => {
     const ys = all.map((p) => p.find(([x]) => x === 100)![1]).sort((p, q) => p - q);
     expect(ys.slice(1).map((y, i) => y - ys[i])).toEqual([10, 10, 10]);
   });
+  test('arrows go on to the leaning sides of a slanted box, alone and side by side', () => {
+    const slant = { ...at(200, 0), mid: true, shape: 'slant' as const },
+      pairs: [ReturnType<typeof at>, ReturnType<typeof at>][] = [
+        [at(0, 0), slant],
+        [slant, at(400, 0)],
+        [slant, at(400, 0)],
+      ];
+    const [into, ...out] = separate(strands(pairs), [], 10, 0.01);
+    // The sides lean over by 12 in a height of 100.
+    expect(into.at(-1)).toEqual([206, 50]);
+    for (const [[x, y]] of out) expect(x).toBeCloseTo(300 - (12 * y) / 100);
+    expect(out[0][0][1]).not.toBe(out[1][0][1]);
+  });
   test('arrows from one box to several leave in an order that does not cross', () => {
     const a = at(0, 400);
     clear(
