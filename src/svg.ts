@@ -30,6 +30,8 @@ export type Surface = Pick<
   fill(): void;
   stroke(): void;
   fillText(t: string, x: number, y: number): void;
+  /** Text that reads from bottom to top, centred on a point. */
+  fillTextUp(t: string, x: number, y: number): void;
   measureText(t: string): { width: number };
   /** An icon on a 24 by 24 grid. */
   icon(d: string, x: number, y: number, size: number, color: string): void;
@@ -53,6 +55,14 @@ export function onCanvas(g: Real): Surface {
     g.restore();
   };
   s.image = (img, x, y, w, h) => g.drawImage(img, x, y, w, h);
+  s.fillTextUp = (t, x, y) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(-Math.PI / 2);
+    g.textAlign = 'center';
+    g.fillText(t, 0, 0);
+    g.restore();
+  };
   return s;
 }
 
@@ -175,6 +185,14 @@ export class SvgSurface implements Surface {
     this.out.push(
       `<text x="${n(x)}" y="${n(y)}" dy=".34em" font-family="${esc(family)}" font-size="${size}" font-weight="${weight}" fill="${this.fillStyle}" xml:space="preserve"${anchor}${this.alpha()}>${esc(t)}</text>`,
     );
+  }
+  fillTextUp(t: string, x: number, y: number) {
+    const was = this.textAlign;
+    this.textAlign = 'center';
+    this.out.push(`<g transform="rotate(-90 ${n(x)} ${n(y)})">`);
+    this.fillText(t, x, y);
+    this.out.push('</g>');
+    this.textAlign = was;
   }
   icon(d: string, x: number, y: number, size: number, color: string) {
     this.out.push(

@@ -40,6 +40,7 @@ export function anchor(n: Box, top: Box): Anchor {
   }
   r.flat = isRow(n.kind);
   r.mid = mid && openAt(p[i], rect(p[i])) < 1;
+  if (r.mid) r.shape = p[i].shape;
   return r;
 }
 
@@ -114,8 +115,18 @@ export const movable = (n: Box) => !!up(n) && !covers(rect(n));
 
 /** Arrow pieces on screen, filled in while drawing. */
 export const edgeHits: [Edge, Pt, Pt][] = [];
+/** The arrow nearest to a point, if one is close enough to mean. */
 export function hitEdge(x: number, y: number): Edge | undefined {
-  return edgeHits.findLast(([, p, q]) => toSegment(x, y, p, q) < 7)?.[0];
+  let best: Edge | undefined,
+    near = 7;
+  for (const [e, p, q] of edgeHits) {
+    const d = toSegment(x, y, p, q);
+    if (d < 7 && d <= near) {
+      best = e;
+      near = d;
+    }
+  }
+  return best;
 }
 export const canLink = (a?: Box | null, b?: Box | null) =>
   !!a && !!b && a !== b && !!up(a) && !!up(b) && !store.D.inside(a, b) && !store.D.inside(b, a);
