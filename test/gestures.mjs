@@ -426,7 +426,7 @@ const run = (some) =>
         // An earlier one that failed halfway may have left something held down.
         if (held) {
           await p.mouse.up();
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {});
           for (const k of ['Shift', 'Alt', 'Space']) await p.keyboard.up(k);
         }
         held = true;
