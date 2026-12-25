@@ -1,7 +1,8 @@
 // The canvas in its window: drawing when something changed, and keeping up with size, colours and fonts.
 import { crumbs } from './browse';
 import { frame, isFitted, rebase, view } from './camera';
-import { box, paintScene, useCanvas } from './paint';
+import { screen } from './geometry';
+import { box, inWindow, paintScene, useCanvas } from './paint';
 import type { Rect } from './routes';
 import { store } from './store';
 import { $ } from './util';
@@ -15,14 +16,14 @@ const density = () => Math.min(devicePixelRatio || 1, 2);
 
 /** An outline just outside a box. */
 export function ring(r: Rect, m = 3) {
-  box(g, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m, Math.min(12, r.w * 0.2 + m));
+  box(g, r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m, Math.min(12, r.w * 0.2 + m), view);
   g.stroke();
 }
 export function render() {
   const t = performance.now(),
     scale = density();
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  paintScene(g);
+  screen.layout = paintScene(g, inWindow());
   stage.marks();
   stage.ms = performance.now() - t;
   crumbs();

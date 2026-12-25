@@ -1,0 +1,7 @@
+w38: pull 0 at 685,978; pull 0 at 574,1122
+w39: pull 0 at 706,323; pull 0 at 661,562; pull 0 at 595,1101
+w40: pull 0 at 1573,591
+w41: pull 0 at 584,496; pull 0 at 640,386; pull 0 at 696,275
+w42: pull 0 at 574,557; pull 0 at 619,278; pull 0 at 685,-82
+w43: pull 0 at 584,134; pull 0 at 640,194; pull 0 at 696,254
+w44: pull 0 at 584,-249; pull 0 at 696,-103

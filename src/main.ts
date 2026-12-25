@@ -3,19 +3,20 @@ import './style.css';
 import { dots } from './bend';
 import { fly, frame, look as lookFrom, rebase, stop, view, zoomAt } from './camera';
 import * as edit from './edit';
-import { canLink, handles, hit, movable, rect, showsHandles } from './geometry';
+import { canLink, handles, hit, hitEdge, movable, rect, screen, showsHandles } from './geometry';
 import { initFiles } from './files';
 import { initKeys } from './keys';
 import { isInk } from './kinds';
 import type { Box, DiagramData } from './model';
-import { shown, toSvg } from './paint';
+import { pictureOf, toSvg } from './paint';
 import { initPanels, refresh, setTool, showSide, swatches } from './panels';
 import { initPointer, pointer } from './pointer';
 import { change, load, onChange, redo, select, store, undo } from './store';
 import { context, g, measureWindow, render, ring, stage, startStage } from './stage';
 import { stress } from './stress';
 import { initLink } from './link';
-import { initReview } from './review';
+import type { Edit } from './propose';
+import { initReview, pending, suggest } from './review';
 import { initUpdate } from './update';
 import { P, look, readTheme, setTheme } from './theme';
 import { $, prefs } from './util';
@@ -153,7 +154,7 @@ window.__zoom = {
     return store.edge;
   },
   get stats() {
-    return { ms: stage.ms, shown };
+    return { ms: stage.ms, shown: screen.layout?.shown ?? 0 };
   },
   id: (i: string) => store.D.byId.get(i),
   rect,
@@ -168,6 +169,9 @@ window.__zoom = {
   edit,
   stress,
   look: lookFrom,
+  at: (x: number, y: number) => ({ box: hit(x, y).id, edge: hitEdge(x, y)?.id }),
+  suggest: (edits: Edit[]) => suggest(edits, 'To test', 'A test'),
+  picture: (i: string) => pictureOf(pending()?.D ?? store.D, store.D.byId.get(i)!, pending()?.marks ?? null),
   svg: () => toSvg(''),
   load: (d: DiagramData) => {
     load(d);

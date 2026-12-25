@@ -1,7 +1,7 @@
 import { isFrame, kindOf } from './kinds';
 import { COLORS } from './library';
 import type { Box } from './model';
-import { isRoot, up } from './store';
+import { store } from './store';
 import { el, prefs } from './util';
 
 export interface Look {
@@ -64,14 +64,14 @@ export function setTheme(t: string) {
   prefs.set('zoom-theme', t);
 }
 
-export function look(n: Box): Look {
+export function look(n: Box, D = store.D): Look {
   const { leaf, frame, colors = {} } = kindOf(n.kind),
     onDark = n.color === 'dark';
   if (frame) {
     // The colour of what is behind it.
-    let q = up(n)!;
-    while (isFrame(q.kind)) q = up(q)!;
-    const s = look(q);
+    let q = D.up(n)!;
+    while (isFrame(q.kind)) q = D.up(q)!;
+    const s = look(q, D);
     return { fill: s.fill, ink: s.ink, dim: s.dim, dash: true, clear: true, dark: s.dark };
   }
   if (n.color && !leaf)
@@ -82,6 +82,6 @@ export function look(n: Box): Look {
       dark: onDark,
     };
   if (n.color && leaf === 'card') return { fill: P.fill[n.color], ink: onDark ? '#f6f2ec' : P.ink, dim: P.dim };
-  const { fill = isRoot(n) ? 'bg' : 'white', ink = 'ink', dim = 'dim', dash, dark } = colors;
+  const { fill = n === D.root ? 'bg' : 'white', ink = 'ink', dim = 'dim', dash, dark } = colors;
   return { fill: P[fill], ink: P[ink], dim: P[dim], dash, dark };
 }
