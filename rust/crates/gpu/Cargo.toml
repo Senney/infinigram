@@ -1,0 +1,11 @@
+[package]
+name = "infinigram-gpu"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+infinigram-draw = { workspace = true }
+wgpu = { workspace = true }
+cosmic-text = { workspace = true }
+lyon = { workspace = true }

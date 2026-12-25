@@ -1,0 +1,11 @@
+[package]
+name = "infinigram-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+infinigram-core = { workspace = true }
+infinigram-draw = { workspace = true }
+infinigram-scene = { workspace = true }
+infinigram-gpu = { workspace = true }
