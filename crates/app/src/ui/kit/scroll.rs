@@ -56,16 +56,16 @@ impl Kit {
         let run = view.height() - thumb;
         let y = view.top() + run * (at.offset / max).clamp(0.0, 1.0);
         let bar = Rect::from_min_size(pos2(view.right() - 6.0, y), vec2(6.0, thumb));
-        let r = ui.interact(bar, id.with("bar"), Sense::DRAG);
-        if r.dragged() && run > 0.0 {
-            at.offset = (at.offset + r.drag_delta().y * max / run).clamp(0.0, max);
+        let response = ui.interact(bar, id.with("bar"), Sense::DRAG);
+        if response.dragged() && run > 0.0 {
+            at.offset = (at.offset + response.drag_delta().y * max / run).clamp(0.0, max);
             ctx.data_mut(|d| d.insert_temp(id, at));
             ctx.request_repaint();
         }
         // Not while something else lies over the list.
         let over = ui.rect_contains_pointer(view);
-        if over || r.dragged() {
-            let strength = if r.hovered() || r.dragged() {
+        if over || response.dragged() {
+            let strength = if response.hovered() || response.dragged() {
                 0.45
             } else {
                 0.25
@@ -73,7 +73,7 @@ impl Kit {
             ui.painter().rect_filled(
                 bar.shrink2(vec2(1.0, 0.0)),
                 CornerRadius::same(2),
-                self.pal.ink.gamma_multiply(strength),
+                self.palette.ink.gamma_multiply(strength),
             );
         }
     }
@@ -94,9 +94,9 @@ impl Kit {
     }
 
     /// Keeps a control that the keyboard has just moved to in view.
-    pub fn follow(&mut self, ctx: &Context, id: Id, view: Rect, r: &Response) {
-        if self.keyboard && r.gained_focus() {
-            self.reveal(ctx, id, view, r.rect.expand(5.0));
+    pub fn follow(&mut self, ctx: &Context, id: Id, view: Rect, response: &Response) {
+        if self.keyboard && response.gained_focus() {
+            self.reveal(ctx, id, view, response.rect.expand(5.0));
         }
     }
 

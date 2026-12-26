@@ -9,28 +9,28 @@ use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos
 impl Kit {
     /// A tick box with words beside it. `rect` is the whole row.
     pub fn checkbox(&mut self, ui: &Ui, rect: Rect, id: Id, on: bool, text: &str) -> Response {
-        let r = self.control(ui, rect, id, Reach::Press);
-        let pal = self.pal;
+        let response = self.control(ui, rect, id, Reach::Press);
+        let palette = self.palette;
         let painter = ui.painter();
         let tick = Rect::from_min_size(
             pos2(rect.left() + 4.0, rect.center().y - 10.0),
             Vec2::splat(20.0),
         );
-        let (light, night) = (on && !pal.dark, on && pal.dark);
+        let (light, night) = (on && !palette.dark, on && palette.dark);
         let fill = if light {
             pal::hex(0x0075ff)
         } else if night {
             pal::hex(0x99c8ff)
-        } else if pal.dark {
+        } else if palette.dark {
             pal::hex(0x3b3b3b)
         } else {
             Color32::WHITE
         };
         let border = if on {
             fill
-        } else if r.hovered() {
+        } else if response.hovered() {
             pal::hex(0x4f4f4f)
-        } else if pal.dark {
+        } else if palette.dark {
             pal::hex(0x858585)
         } else {
             pal::hex(0x767676)
@@ -39,7 +39,7 @@ impl Kit {
         if on {
             let stroke = Stroke::new(
                 2.6,
-                if pal.dark {
+                if palette.dark {
                     pal::hex(0x3b3b3b)
                 } else {
                     Color32::WHITE
@@ -51,16 +51,16 @@ impl Kit {
                 stroke,
             ));
         }
-        let galley = text::galley(ui, text, BODY, pal.ink, f32::INFINITY);
+        let galley = text::galley(ui, text, BODY, palette.ink, f32::INFINITY);
         painter.galley(
             pos2(tick.right() + 4.0 + 9.0, rect.center().y - BODY.line / 2.0),
             galley,
-            pal.ink,
+            palette.ink,
         );
-        if self.ringed(&r) {
-            paint::ring(painter, tick, 3, pal.hot);
+        if self.ringed(&response) {
+            paint::ring(painter, tick, 3, palette.hot);
         }
-        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, text));
-        r
+        response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, text));
+        response
     }
 }

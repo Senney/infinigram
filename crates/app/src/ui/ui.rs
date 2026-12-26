@@ -9,7 +9,7 @@ use infinigram_draw::Rect;
 use infinigram_editor::{Command, Editor, Effect, Key as EditorKey, Mods, Panel};
 
 use super::dialogs::{self, Dialog};
-use super::kit::{self, Control, Kit, Pal};
+use super::kit::{self, Control, Kit, Palette};
 use super::{
     Facts, Shown, bar, canvas_text, icons, menus, outline, props, review, shapes, symbols,
 };
@@ -22,7 +22,7 @@ pub(super) enum Side {
 }
 
 /// The menu, the find box and the right-click menu: one at a time.
-pub(super) enum Pop {
+pub(super) enum Popup {
     Menu,
     Find(menus::Find),
     Context(menus::Menu),
@@ -47,7 +47,7 @@ pub struct Ui {
     pub(super) side: Option<Side>,
     /// The library was left, so no icon is being picked any more.
     pub(super) left_shapes: bool,
-    pub(super) pop: Option<Pop>,
+    pub(super) popup: Option<Popup>,
     pub(super) dialogs: dialogs::Dialogs,
     pub(super) shapes: shapes::State,
     pub(super) outline: outline::State,
@@ -71,7 +71,7 @@ impl Ui {
         let missing = symbols::Missing::default();
         ctx.set_fonts(kit::fonts(&[]));
         symbols::install(ctx, &missing);
-        kit::style(ctx, Pal::new(false));
+        kit::style(ctx, Palette::new(false));
         Ui {
             ctx: ctx.clone(),
             kit: Kit::new(icons::Icons::new(ctx)),
@@ -81,7 +81,7 @@ impl Ui {
             started: false,
             side: None,
             left_shapes: false,
-            pop: None,
+            popup: None,
             dialogs: dialogs::Dialogs::default(),
             shapes: shapes::State::default(),
             outline: outline::State::default(),
@@ -97,12 +97,12 @@ impl Ui {
     /// Draws one frame of the panels over the canvas, and passes on what was done in them. `now` is in milliseconds.
     ///
     /// Call it inside a pass of `ctx`, such as from `Context::run_ui`.
-    pub fn show(&mut self, ctx: &Context, ed: &mut Editor, facts: &Facts, now: f64) -> Shown {
+    pub fn show(&mut self, ctx: &Context, editor: &mut Editor, facts: &Facts, now: f64) -> Shown {
         let screen = ctx.content_rect();
         if self.dark != Some(facts.dark) {
             self.dark = Some(facts.dark);
-            self.kit.pal = Pal::new(facts.dark);
-            kit::style(ctx, self.kit.pal);
+            self.kit.palette = Palette::new(facts.dark);
+            kit::style(ctx, self.kit.palette);
             ctx.set_theme(if facts.dark {
                 Theme::Dark
             } else {
@@ -111,8 +111,8 @@ impl Ui {
         }
         self.kit.begin(now);
         ctx.input(|i| {
-            for e in &i.events {
-                match e {
+            for event in &i.events {
+                match event {
                     Event::PointerButton { pressed: true, .. } | Event::Touch { .. } => {
                         self.kit.keyboard = false;
                     }
@@ -135,7 +135,7 @@ impl Ui {
                 }
             }
         });
-        ed.set_mac(facts.mac);
+        editor.set_mac(facts.mac);
         if !self.started {
             self.started = true;
             if screen.width() > 1100.0 {
@@ -143,7 +143,7 @@ impl Ui {
             }
         }
         if mem::take(&mut self.left_shapes) {
-            ed.close_library();
+            editor.close_library();
         }
         if mem::take(&mut self.surrender) {
             surrender(ctx);
@@ -170,26 +170,26 @@ impl Ui {
         let over = kit::layer(ctx, Order::Foreground, "over");
         kit::describe(&base, screen, "canvas", Role::Canvas, CANVAS);
         self.kit.covered.clear();
-        bar::header(self, &base, ed, facts);
-        menus::menu(self, &over, ed, facts);
-        menus::find(self, &over, ed);
+        bar::header(self, &base, editor, facts);
+        menus::menu(self, &over, editor, facts);
+        menus::find(self, &over, editor);
         match self.side {
-            Some(Side::Shapes) => shapes::show(self, &base, ed),
-            Some(Side::Outline) => outline::show(self, &base, ed),
+            Some(Side::Shapes) => shapes::show(self, &base, editor),
+            Some(Side::Outline) => outline::show(self, &base, editor),
             None => {}
         }
-        props::show(self, &base, ed);
-        review::show(self, &over, ed);
-        bar::footer(self, &base, ed);
-        menus::context(self, &over, ed);
-        canvas_text::show(self, &over, ed);
-        self.draw_toast(&over, ed);
-        dialogs::show(self, ctx, ed, facts);
-        shapes::ghost(self, ctx, ed);
+        props::show(self, &base, editor);
+        review::show(self, &over, editor);
+        bar::footer(self, &base, editor);
+        menus::context(self, &over, editor);
+        canvas_text::show(self, &over, editor);
+        self.draw_toast(&over, editor);
+        dialogs::show(self, ctx, editor, facts);
+        shapes::ghost(self, ctx, editor);
         self.kit.end(ctx);
 
-        ed.set_dialog_open(!self.dialogs.is_empty());
-        ed.set_field_focus(self.typing_in_panel(ctx));
+        editor.set_dialog_open(!self.dialogs.is_empty());
+        editor.set_field_focus(self.typing_in_panel(ctx));
         let x = if self.side.is_some() && screen.width() > 900.0 {
             276.0
         } else {
@@ -206,26 +206,26 @@ impl Ui {
         }
     }
 
-    fn draw_toast(&mut self, ui: &egui::Ui, ed: &Editor) {
+    fn draw_toast(&mut self, ui: &egui::Ui, editor: &Editor) {
         let Some(Toast { text, .. }) = &self.toast else {
             return;
         };
         let screen = ui.ctx().content_rect();
-        let pal = self.kit.pal;
+        let palette = self.kit.palette;
         // As wide as its words, up to the half of the window that is right of the middle.
         let most = (screen.width() * 0.5).min(screen.width() * 0.9) - 32.0;
-        let galley = kit::galley(ui, text, BODY, pal.bg, most.max(40.0));
+        let galley = kit::galley(ui, text, BODY, palette.bg, most.max(40.0));
         let size = galley.size() + vec2(32.0, 20.0);
         let x = screen.center().x - size.x / 2.0;
-        let y = if ed.review_bar().is_some() {
+        let y = if editor.review_bar().is_some() {
             70.0
         } else {
             screen.bottom() - 84.0 - size.y
         };
         let r = egui::Rect::from_min_size(pos2(x, y), size);
-        kit::boxed(ui.painter(), r, 6, pal.ink, pal.ink, 0.0);
+        kit::boxed(ui.painter(), r, 6, palette.ink, palette.ink, 0.0);
         ui.painter()
-            .galley(r.min + vec2(16.0, 10.0), galley, pal.bg);
+            .galley(r.min + vec2(16.0, 10.0), galley, palette.bg);
         kit::describe(ui, r, "toast", Role::Alert, text);
         self.kit.covered.push(r);
     }
@@ -241,13 +241,13 @@ impl Ui {
             Effect::OpenPanel(Panel::Library) => self.show_side(Some(Side::Shapes)),
             Effect::OpenPanel(Panel::Outline) => self.show_side(Some(Side::Outline)),
             Effect::ClosePanel(panel) => match panel {
-                Panel::Find if matches!(self.pop, Some(Pop::Find(_))) => self.pop = None,
+                Panel::Find if matches!(self.popup, Some(Popup::Find(_))) => self.popup = None,
                 Panel::Library if self.side == Some(Side::Shapes) => self.show_side(None),
                 Panel::Outline if self.side == Some(Side::Outline) => self.show_side(None),
                 _ => {}
             },
             Effect::ClosePopups => {
-                self.pop = None;
+                self.popup = None;
                 self.kit.list = None;
             }
             Effect::Notice(text) => self.toast = Some(Toast { text, until: None }),
@@ -273,9 +273,9 @@ impl Ui {
     }
 
     pub(super) fn toggle_find(&mut self) {
-        self.pop = match self.pop {
-            Some(Pop::Find(_)) => None,
-            _ => Some(Pop::Find(menus::Find::default())),
+        self.popup = match self.popup {
+            Some(Popup::Find(_)) => None,
+            _ => Some(Popup::Find(menus::Find::default())),
         };
     }
 
@@ -339,8 +339,8 @@ impl Ui {
         if self.kit.list.take().is_some() {
         } else if !self.dialogs.is_empty() {
             self.dialogs.cancel(&mut self.kit);
-        } else if self.pop.is_some() {
-            self.pop = None;
+        } else if self.popup.is_some() {
+            self.popup = None;
             self.surrender = true;
         } else {
             return false;
@@ -350,10 +350,10 @@ impl Ui {
     }
 
     /// Opens the right-click menu for a place on the canvas.
-    pub fn open_context_menu(&mut self, ed: &mut Editor, x: f64, y: f64) {
-        let items = ed.context_menu(Pt { x, y });
+    pub fn open_context_menu(&mut self, editor: &mut Editor, x: f64, y: f64) {
+        let items = editor.context_menu(Pt { x, y });
         self.kit.list = None;
-        self.pop = Some(Pop::Context(menus::Menu {
+        self.popup = Some(Popup::Context(menus::Menu {
             at: pos2(x as f32, y as f32),
             items,
         }));
@@ -427,8 +427,8 @@ impl Ui {
     }
 
     /// Runs an editor command from the system's menu bar as if it was chosen in the panels.
-    pub fn run(&mut self, ed: &mut Editor, command: Command) {
-        ed.run(command);
+    pub fn run(&mut self, editor: &mut Editor, command: Command) {
+        editor.run(command);
     }
 
     /// Adds a font for characters that the bundled ones lack, such as a system font for another alphabet.

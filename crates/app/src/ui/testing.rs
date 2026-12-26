@@ -83,14 +83,14 @@ impl Screen {
         let ctx = Context::default();
         ctx.enable_accesskit();
         let ruler = TextRuler::new(|| {});
-        let mut ed = Editor::new(
+        let mut editor = Editor::new(
             Diagram::blank(),
             f64::from(width),
             f64::from(height),
             Box::new(ruler),
         );
-        ed.set_reduced_motion(true);
-        ed.open(diagram, false);
+        editor.set_reduced_motion(true);
+        editor.open(diagram, false);
         let ui = Ui::new(&ctx);
         let facts = Facts {
             claude: Claude {
@@ -104,7 +104,7 @@ impl Screen {
         let mut screen = Screen {
             ctx,
             ui,
-            ed,
+            ed: editor,
             facts,
             asks: Vec::new(),
             effects: Vec::new(),
@@ -311,7 +311,7 @@ impl Screen {
 
     fn pointer_event(&mut self, at: Pos2, button: Button, down: Option<bool>) {
         let covered = self.ui.covers(&self.ctx, f64::from(at.x), f64::from(at.y));
-        let p = Pointer {
+        let pointer = Pointer {
             id: 1,
             kind: PointerKind::Mouse,
             at: Pt {
@@ -323,9 +323,9 @@ impl Screen {
             time: self.now,
         };
         match down {
-            Some(true) if !covered => self.ed.pointer_down(p),
-            Some(false) => self.ed.pointer_up(p),
-            None if !covered || self.ed.pressed() => self.ed.pointer_move(p, &[]),
+            Some(true) if !covered => self.ed.pointer_down(pointer),
+            Some(false) => self.ed.pointer_up(pointer),
+            None if !covered || self.ed.pressed() => self.ed.pointer_move(pointer, &[]),
             _ => {}
         }
     }
@@ -421,31 +421,34 @@ impl Screen {
     ///
     /// When there is no box of that name.
     pub fn place(&mut self, name: &str) -> Pos2 {
-        let d = self.ed.diagram();
-        let mut left = vec![d.root()];
+        let diagram = self.ed.diagram();
+        let mut left = vec![diagram.root()];
         let mut found = None;
         while let Some(n) = left.pop() {
-            if d[n].name == name {
+            if diagram[n].name == name {
                 found = Some(n);
                 break;
             }
-            left.extend(d.kids(n));
+            left.extend(diagram.kids(n));
         }
         let n = found.unwrap_or_else(|| panic!("no box called {name:?}"));
-        let r = self.ed.view().rect(self.ed.diagram(), n);
-        pos2((r.x + r.w / 2.0) as f32, (r.y + r.h / 2.0) as f32)
+        let rect = self.ed.view().rect(self.ed.diagram(), n);
+        pos2(
+            (rect.x + rect.w / 2.0) as f32,
+            (rect.y + rect.h / 2.0) as f32,
+        )
     }
 
     /// Selects the boxes with these names.
     pub fn select(&mut self, names: &[&str]) {
-        let d = self.ed.diagram();
-        let mut left = vec![d.root()];
+        let diagram = self.ed.diagram();
+        let mut left = vec![diagram.root()];
         let mut found = Vec::new();
         while let Some(n) = left.pop() {
-            if names.contains(&d[n].name.as_str()) {
+            if names.contains(&diagram[n].name.as_str()) {
                 found.push(n);
             }
-            left.extend(d.kids(n));
+            left.extend(diagram.kids(n));
         }
         self.ed.select(&found, None);
         self.settle();
@@ -512,10 +515,10 @@ impl Screen {
             Theme::Light
         };
         let (w, h) = (f64::from(self.size.0), f64::from(self.size.1));
-        let ed = &mut self.ed;
+        let editor = &mut self.ed;
         let canvas = painter
             .canvas
-            .render(w, h, f64::from(self.scale), |c| ed.paint(c, theme))
+            .render(w, h, f64::from(self.scale), |c| editor.paint(c, theme))
             .expect("the canvas was not drawn");
         let primitives = self.ctx.tessellate(self.shapes.clone(), self.scale);
         let mut delta = mem::take(&mut self.textures);

@@ -5,7 +5,7 @@ use winit::window::Window;
 use super::gfx::Screen;
 
 /// The window and what draws in it.
-pub(super) struct Win {
+pub(super) struct OpenWindow {
     pub(super) window: Arc<Window>,
     pub(super) screen: Screen,
     pub(super) panels: egui_winit::State,

@@ -4,7 +4,7 @@ use egui::Color32;
 
 /// The colours of `style.css`.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Pal {
+pub(crate) struct Palette {
     pub dark: bool,
     pub bg: Color32,
     pub ink: Color32,
@@ -25,10 +25,10 @@ pub(super) const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-impl Pal {
-    pub fn new(dark: bool) -> Pal {
+impl Palette {
+    pub fn new(dark: bool) -> Palette {
         let pick = |light: u32, night: u32| hex(if dark { night } else { light });
-        Pal {
+        Palette {
             dark,
             bg: pick(0xe7e4df, 0x171513),
             ink: pick(0x171513, 0xf1eeea),

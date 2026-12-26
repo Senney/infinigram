@@ -113,25 +113,25 @@ fn portal_answers() -> Option<bool> {
 
 impl Host for Native {
     fn choose(&mut self, dialog: FileDialog) {
-        let mut d = AsyncFileDialog::new();
+        let mut picker = AsyncFileDialog::new();
         if let Some(window) = &self.window {
-            d = d.set_parent(window.as_ref());
+            picker = picker.set_parent(window.as_ref());
         }
         for (name, endings) in &dialog.filters {
-            d = d.add_filter(name, endings);
+            picker = picker.add_filter(name, endings);
         }
         if let Some(start) = &dialog.start {
             if let Some(folder) = start.parent().filter(|p| !p.as_os_str().is_empty()) {
-                d = d.set_directory(folder);
+                picker = picker.set_directory(folder);
             }
             if let Some(name) = start.file_name().filter(|_| dialog.saves()) {
-                d = d.set_file_name(name.to_string_lossy());
+                picker = picker.set_file_name(name.to_string_lossy());
             }
         }
         // The window is asked for on this thread, which a Mac insists on; the answer is waited for on another.
         let (purpose, post) = (dialog.purpose, self.post.clone());
         let chosen: Pin<Box<dyn Future<Output = Vec<PathBuf>> + Send>> = if dialog.saves() {
-            let answer = d.save_file();
+            let answer = picker.save_file();
             Box::pin(async move {
                 answer
                     .await
@@ -140,13 +140,13 @@ impl Host for Native {
                     .collect()
             })
         } else if dialog.many() {
-            let answer = d.pick_files();
+            let answer = picker.pick_files();
             Box::pin(async move {
                 let files = answer.await.unwrap_or_default();
                 files.iter().map(|f| f.path().to_owned()).collect()
             })
         } else {
-            let answer = d.pick_file();
+            let answer = picker.pick_file();
             Box::pin(async move {
                 answer
                     .await
@@ -180,15 +180,15 @@ impl Host for Native {
         } else {
             format!("{}\n\n{}", question.message, question.detail)
         };
-        let mut d = AsyncMessageDialog::new()
+        let mut dialog = AsyncMessageDialog::new()
             .set_level(MessageLevel::Warning)
             .set_title("Infinigram")
             .set_description(text)
             .set_buttons(MessageButtons::YesNoCancelCustom(a, b, c));
         if let Some(window) = &self.window {
-            d = d.set_parent(window.as_ref());
+            dialog = dialog.set_parent(window.as_ref());
         }
-        let answer = d.show();
+        let answer = dialog.show();
         let (buttons, cancel, post) = (question.buttons, question.cancel, self.post.clone());
         let spawned = thread::Builder::new()
             .name("question".into())

@@ -41,25 +41,25 @@ fn row_id(n: impl Hash + Debug) -> Id {
     Id::unique(("ig-row", n))
 }
 
-pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
-    let ctx = g.ctx().clone();
+pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
+    let ctx = layer.ctx().clone();
     let outer = super::shapes::side(ctx.content_rect());
-    ui.kit.panel(g, outer, 8, "outline", Shade::Flat);
-    kit::describe(g, outer, "outline-node", Role::Complementary, "Outline");
+    ui.kit.panel(layer, outer, 8, "outline", Shade::Flat);
+    kit::describe(layer, outer, "outline-node", Role::Complementary, "Outline");
     let inner = outer.shrink(11.0);
     let mut view = inner;
 
-    let links = ed.links();
+    let links = editor.links();
     if let Some(links) = &links {
-        let height = links_height(g, links, inner.width());
+        let height = links_height(layer, links, inner.width());
         let shown = height.min((inner.height() * 0.5).floor());
         let area = Rect::from_min_max(pos2(inner.left(), inner.bottom() - shown), inner.max);
         view.max.y = area.top() - 8.0;
-        list_links(ui, g, ed, links, area, height);
+        list_links(ui, layer, editor, links, area, height);
     } else {
         ui.outline.links_of.clear();
     }
-    rows(ui, g, ed, view);
+    rows(ui, layer, editor, view);
 }
 
 /// Where each row of the list starts, and how tall it is.
@@ -68,9 +68,9 @@ struct Line {
     h: f32,
 }
 
-fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
-    let ctx = g.ctx().clone();
-    let outline = ed.outline();
+fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
+    let ctx = layer.ctx().clone();
+    let outline = editor.outline();
     let mut y = 0.0;
     let lines: Vec<Line> = outline
         .rows
@@ -79,7 +79,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
             let h = match row {
                 OutlineRow::Box { .. } => 30.0,
                 OutlineRow::More { text, .. } => {
-                    8.0 + kit::galley(g, text, NOTE, ui.kit.pal.dim, view.width() - 16.0)
+                    8.0 + kit::galley(layer, text, NOTE, ui.kit.palette.dim, view.width() - 16.0)
                         .size()
                         .y
                 }
@@ -164,9 +164,9 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
         }
     }
 
-    let (list, offset) = ui.kit.scroll(g, view, scroll, height, Scrolls::Panel);
+    let (list, offset) = ui.kit.scroll(layer, view, scroll, height, Scrolls::Panel);
     kit::describe(&list, view, "rows-node", Role::Tree, "Outline");
-    let pal = ui.kit.pal;
+    let palette = ui.kit.palette;
     let first = lines.partition_point(|l| l.y + l.h < offset - 60.0);
     for (i, row) in outline.rows.iter().enumerate().skip(first) {
         if lines[i].y > offset + view.height() + 60.0 {
@@ -180,7 +180,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                     r.min + vec2(8.0, 4.0),
                     text,
                     NOTE,
-                    pal.dim,
+                    palette.dim,
                     r.width() - 16.0,
                 );
                 kit::describe(&list, r, text, Role::Paragraph, text);
@@ -197,14 +197,14 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                 let indent = (*depth).min(9) as f32 * 14.0;
                 let over = list.rect_contains_pointer(r);
                 if *selected {
-                    list.painter().rect_filled(r, 5, pal.ink);
+                    list.painter().rect_filled(r, 5, palette.ink);
                 } else if over {
-                    list.painter().rect_filled(r, 5, pal.bg);
+                    list.painter().rect_filled(r, 5, palette.bg);
                 }
-                let ink = if *selected { pal.bg } else { pal.ink };
+                let ink = if *selected { palette.bg } else { palette.ink };
                 let twist = Rect::from_min_size(r.min + vec2(indent, 0.0), vec2(24.0, 30.0));
                 if let Some(open) = open {
-                    let res = list.interact(twist, row_id(n).with("twist"), Sense::CLICK);
+                    let response = list.interact(twist, row_id(n).with("twist"), Sense::CLICK);
                     kit::triangle(
                         list.painter(),
                         twist.center(),
@@ -213,21 +213,21 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                         ink.gamma_multiply(0.65),
                     );
                     let label = format!("{} {name}", if *open { "Close" } else { "Open" });
-                    res.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
-                    if res.clicked() {
+                    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
+                    if response.clicked() {
                         toggled = Some(*n);
                     }
                 }
                 let button = Rect::from_min_max(pos2(twist.right(), r.top()), r.max);
                 let key = row_id(n);
-                let res = ui.kit.control(&list, button, key, Reach::Arrows);
-                ui.kit.follow(&ctx, scroll, view, &res);
+                let response = ui.kit.control(&list, button, key, Reach::Arrows);
+                ui.kit.follow(&ctx, scroll, view, &response);
                 let room = button.width() - 6.0;
-                let ty = if *current { HERE } else { NAME };
+                let font = if *current { HERE } else { NAME };
                 let small = ink.gamma_multiply(0.65);
-                let text_y = r.center().y - ty.line / 2.0;
-                let full = kit::width(&list, name, ty);
-                let g_name = kit::elided(&list, name, ty, ink, room);
+                let text_y = r.center().y - font.line / 2.0;
+                let full = kit::width(&list, name, font);
+                let g_name = kit::elided(&list, name, font, ink, room);
                 list.painter()
                     .galley(pos2(button.left(), text_y), g_name, ink);
                 let left = room - full - 7.0;
@@ -243,14 +243,14 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                         small,
                     );
                 }
-                if ui.kit.ringed(&res) {
-                    kit::ring(list.painter(), button.shrink(5.0), 4, pal.hot);
+                if ui.kit.ringed(&response) {
+                    kit::ring(list.painter(), button.shrink(5.0), 4, palette.hot);
                 }
-                res.widget_info(|| {
+                response.widget_info(|| {
                     WidgetInfo::selected(Role::Button, true, *selected, format!("{name} {kind}"))
                 });
                 let (level, open, selected) = (*depth + 1, *open, *selected);
-                ctx.accesskit_node_builder(res.id, |node| {
+                ctx.accesskit_node_builder(response.id, |node| {
                     node.set_role(Role::TreeItem);
                     node.set_level(level);
                     node.set_selected(selected);
@@ -258,22 +258,22 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                         node.set_expanded(open);
                     }
                 });
-                ui.kit.title(&res, name);
-                if res.double_clicked() {
-                    ed.go_to(*n);
-                    ed.run(Command::Rename);
+                ui.kit.title(&response, name);
+                if response.double_clicked() {
+                    editor.go_to(*n);
+                    editor.run(Command::Rename);
                     ui.surrender = false;
-                } else if res.clicked() {
-                    ed.go_to(*n);
+                } else if response.clicked() {
+                    editor.go_to(*n);
                     ui.surrender = true;
                     ctx.request_repaint();
                 }
             }
         }
     }
-    ui.kit.scrollbar(g, view, scroll, height);
+    ui.kit.scrollbar(layer, view, scroll, height);
     if let Some(n) = toggled {
-        ed.toggle_row(n);
+        editor.toggle_row(n);
         ctx.request_repaint();
     }
 }
@@ -298,8 +298,9 @@ struct Placed<'links> {
 }
 
 /// The parts, each with its room.
-fn parts<'links>(g: &Egui, links: &'links LinkList, width: f32) -> Vec<Placed<'links>> {
-    let tall = |s: &str, ty: Type, wrap: f32| kit::galley(g, s, ty, Color32::WHITE, wrap).size().y;
+fn parts<'links>(layer: &Egui, links: &'links LinkList, width: f32) -> Vec<Placed<'links>> {
+    let tall =
+        |s: &str, font: Type, wrap: f32| kit::galley(layer, s, font, Color32::WHITE, wrap).size().y;
     let bold = Type::new(Face::Bold, 15.0, 21.75);
     let placed = |above, height, part| Placed {
         above,
@@ -340,33 +341,42 @@ fn parts<'links>(g: &Egui, links: &'links LinkList, width: f32) -> Vec<Placed<'l
 }
 
 /// The line, the space under it, and everything in the list.
-fn links_height(g: &Egui, links: &LinkList, width: f32) -> f32 {
-    9.0 + parts(g, links, width)
+fn links_height(layer: &Egui, links: &LinkList, width: f32) -> f32 {
+    9.0 + parts(layer, links, width)
         .iter()
         .map(|p| p.above + p.height)
         .sum::<f32>()
 }
 
-fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Rect, height: f32) {
-    let ctx = g.ctx().clone();
+fn list_links(
+    ui: &mut Ui,
+    layer: &Egui,
+    editor: &mut Editor,
+    links: &LinkList,
+    area: Rect,
+    height: f32,
+) {
+    let ctx = layer.ctx().clone();
     let scroll = Id::unique("ig-links");
     if ui.outline.links_of != links.title {
         ui.outline.links_of.clone_from(&links.title);
         ui.kit.rewind(&ctx, scroll);
     }
-    let pal = ui.kit.pal;
-    g.painter().rect_filled(
+    let palette = ui.kit.palette;
+    layer.painter().rect_filled(
         Rect::from_min_size(area.min, vec2(area.width(), 1.0)),
         0,
-        pal.line,
+        palette.line,
     );
     let view = Rect::from_min_max(area.min + vec2(0.0, 9.0), area.max);
-    let (list, offset) = ui.kit.scroll(g, view, scroll, height - 9.0, Scrolls::Panel);
+    let (list, offset) = ui
+        .kit
+        .scroll(layer, view, scroll, height - 9.0, Scrolls::Panel);
     kit::describe(&list, view, "links-node", Role::Group, "Links");
     let mut y = view.top() - offset;
     let mut ids = Vec::new();
     let mut followed = None;
-    for placed in parts(g, links, area.width()) {
+    for placed in parts(layer, links, area.width()) {
         let Placed {
             above,
             height: h,
@@ -385,13 +395,17 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
                     r.min + vec2(4.0, 0.0),
                     title,
                     bold,
-                    pal.ink,
+                    palette.ink,
                     r.width() - 8.0,
                 );
                 kit::describe(&list, r, "links-title", Role::Heading, title);
             }
             Part::Way(title, way) => {
-                let colour = if way == Way::In { pal.inward } else { pal.hot };
+                let colour = if way == Way::In {
+                    palette.inward
+                } else {
+                    palette.hot
+                };
                 list.painter().rect_filled(
                     Rect::from_min_size(pos2(r.left() + 4.0, r.center().y - 1.5), vec2(18.0, 3.0)),
                     0,
@@ -402,7 +416,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
                     r.min + vec2(29.0, 0.0),
                     title,
                     WAY,
-                    pal.ink,
+                    palette.ink,
                     f32::INFINITY,
                 );
                 kit::describe(&list, r, title, Role::Heading, title);
@@ -413,7 +427,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
                     r.min + vec2(4.0, 0.0),
                     words,
                     NOTE,
-                    pal.dim,
+                    palette.dim,
                     r.width() - 8.0,
                 );
                 kit::describe(&list, r, words, Role::Paragraph, words);
@@ -421,35 +435,42 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
             Part::Link(row) => {
                 let key = kit::id("link").with(ids.len());
                 ids.push(key);
-                let res = ui.kit.control(&list, r, key, Reach::Arrows);
-                ui.kit.follow(&ctx, scroll, view, &res);
-                if res.hovered() {
-                    list.painter().rect_filled(r, 6, pal.bg);
+                let response = ui.kit.control(&list, r, key, Reach::Arrows);
+                ui.kit.follow(&ctx, scroll, view, &response);
+                if response.hovered() {
+                    list.painter().rect_filled(r, 6, palette.bg);
                 }
                 let w = r.width() - 16.0;
                 let at = r.min + vec2(8.0, 5.0);
-                let used = kit::text(&list, at, &row.name, ROW, pal.ink, w).y;
+                let used = kit::text(&list, at, &row.name, ROW, palette.ink, w).y;
                 if !row.about.is_empty() {
-                    kit::text(&list, at + vec2(0.0, used), &row.about, ABOUT, pal.dim, w);
+                    kit::text(
+                        &list,
+                        at + vec2(0.0, used),
+                        &row.about,
+                        ABOUT,
+                        palette.dim,
+                        w,
+                    );
                 }
-                if ui.kit.ringed(&res) {
-                    kit::ring(list.painter(), r.shrink(5.0), 4, pal.hot);
+                if ui.kit.ringed(&response) {
+                    kit::ring(list.painter(), r.shrink(5.0), 4, palette.hot);
                 }
-                res.widget_info(|| {
+                response.widget_info(|| {
                     WidgetInfo::labeled(Role::Button, true, format!("{} {}", row.name, row.about))
                 });
-                ui.kit.title(&res, &row.path);
-                if res.clicked() {
-                    followed = Some((row.other, res.has_focus()));
+                ui.kit.title(&response, &row.path);
+                if response.clicked() {
+                    followed = Some((row.other, response.has_focus()));
                 }
             }
         }
     }
-    ui.kit.scrollbar(g, view, scroll, height - 9.0);
+    ui.kit.scrollbar(layer, view, scroll, height - 9.0);
     ui.kit.walk(&ctx, &ids);
     if let Some((other, held)) = followed {
-        ed.stop();
-        ed.follow_link(other);
+        editor.stop();
+        editor.follow_link(other);
         if held {
             // The list is now that of the other box; its first link takes over the keyboard.
             ui.kit.focus_next = Some(kit::id("link").with(0usize));

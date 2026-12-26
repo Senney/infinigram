@@ -19,36 +19,36 @@ impl<H: Host> App<H> {
         self.ui.in_dialog() || self.ui.covers(&self.ctx, at.x, at.y)
     }
 
-    pub(super) fn pointer_down(&mut self, mut p: Pointer) -> bool {
-        if self.native.is_some() || self.covered(p.at) {
+    pub(super) fn pointer_down(&mut self, mut pointer: Pointer) -> bool {
+        if self.native.is_some() || self.covered(pointer.at) {
             return false;
         }
-        p.at = self.on_canvas(p.at);
-        self.pointer = p.at;
-        self.editor.pointer_down(p);
+        pointer.at = self.on_canvas(pointer.at);
+        self.pointer = pointer.at;
+        self.editor.pointer_down(pointer);
         true
     }
 
-    pub(super) fn pointer_moved(&mut self, mut p: Pointer, trail: &[Pt]) -> bool {
-        let covered = self.covered(p.at);
-        p.at = self.on_canvas(p.at);
-        self.pointer = p.at;
+    pub(super) fn pointer_moved(&mut self, mut pointer: Pointer, trail: &[Pt]) -> bool {
+        let covered = self.covered(pointer.at);
+        pointer.at = self.on_canvas(pointer.at);
+        self.pointer = pointer.at;
         // A press that began on the canvas goes on wherever it gets to.
         if self.native.is_some() || (covered && !self.editor.pressed()) {
             return false;
         }
         if self.origin.y == 0.0 {
-            self.editor.pointer_move(p, trail);
+            self.editor.pointer_move(pointer, trail);
         } else {
             let trail: Vec<Pt> = trail.iter().map(|&at| self.on_canvas(at)).collect();
-            self.editor.pointer_move(p, &trail);
+            self.editor.pointer_move(pointer, &trail);
         }
         true
     }
 
-    pub(super) fn pointer_up(&mut self, mut p: Pointer) -> bool {
-        p.at = self.on_canvas(p.at);
-        self.editor.pointer_up(p);
+    pub(super) fn pointer_up(&mut self, mut pointer: Pointer) -> bool {
+        pointer.at = self.on_canvas(pointer.at);
+        self.editor.pointer_up(pointer);
         true
     }
 

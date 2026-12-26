@@ -112,8 +112,8 @@ impl<H: Host> App<H> {
                 Reply::Export(job) => {
                     let file = self.html().and_then(|html| {
                         let name = {
-                            let d = self.editor.store().real();
-                            place::file_name(&d[d.root()].name)
+                            let diagram = self.editor.store().real();
+                            place::file_name(&diagram[diagram.root()].name)
                         };
                         let folder = self
                             .downloads

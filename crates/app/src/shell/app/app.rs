@@ -188,13 +188,13 @@ impl<H: Host> App<H> {
 
     pub(super) fn restore(&mut self, restored: Restored) {
         match restored {
-            Restored::Draft(d) => {
+            Restored::Draft(diagram) => {
                 let dirty = self.files.document().is_dirty();
-                self.editor.open(*d, dirty);
+                self.editor.open(*diagram, dirty);
                 self.ui.close_start();
             }
-            Restored::File(d) => {
-                self.editor.open(*d, false);
+            Restored::File(diagram) => {
+                self.editor.open(*diagram, false);
                 self.ui.close_start();
             }
             Restored::FirstLaunch | Restored::Nothing => {

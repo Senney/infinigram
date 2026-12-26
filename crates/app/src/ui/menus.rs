@@ -7,7 +7,7 @@ use std::mem;
 
 use super::dialogs::Dialog;
 use super::kit::{self, BODY, Button, Face, Look, Reach, SMALL, Scrolls, Shade, Type};
-use super::{Ask, Facts, Pop, ThemeChoice, Ui};
+use super::{Ask, Facts, Popup, ThemeChoice, Ui};
 
 /// An open right-click menu.
 pub(crate) struct Menu {
@@ -75,8 +75,8 @@ impl Entry {
 const HTML_TIP: &str =
     "One file with the whole diagram, to explore in any browser. It cannot be edited.";
 
-pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
-    if !matches!(ui.pop, Some(Pop::Menu)) {
+pub(crate) fn menu(ui: &mut Ui, layer: &Egui, editor: &mut Editor, facts: &Facts) {
+    if !matches!(ui.popup, Some(Popup::Menu)) {
         return;
     }
     use Entry::{Auto, Colours, Do, Name, Rule, Wheel};
@@ -106,16 +106,16 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         entries.extend([Rule, Do("update", ""), Auto]);
     }
     let content: f32 = entries.iter().map(|e| e.height()).sum();
-    let screen = g.ctx().content_rect();
+    let screen = layer.ctx().content_rect();
     let height = (content + 22.0).min(screen.height() - 150.0).max(60.0);
     let outer = Rect::from_min_size(pos2(12.0, 64.0), vec2(300.0, height));
-    ui.kit.panel(g, outer, 8, "menu", Shade::Cast);
-    kit::describe(g, outer, "menu-node", Role::Menu, "Menu");
+    ui.kit.panel(layer, outer, 8, "menu", Shade::Cast);
+    kit::describe(layer, outer, "menu-node", Role::Menu, "Menu");
     let inner = outer.shrink(1.0);
     let (list, offset) = ui
         .kit
-        .scroll(g, inner, menu_scroll(), content + 20.0, Scrolls::Panel);
-    let pal = ui.kit.pal;
+        .scroll(layer, inner, menu_scroll(), content + 20.0, Scrolls::Panel);
+    let palette = ui.kit.palette;
     let left = outer.left() + 11.0;
     let width = 278.0;
     let mut y = outer.top() + 11.0 - offset;
@@ -126,13 +126,13 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         y = r.bottom();
         let below = |h: f32| Rect::from_min_size(pos2(left, r.top() + 23.3), vec2(width, h));
         let label = |words: &str| {
-            kit::text(&list, r.min, words, SMALL, pal.dim, f32::INFINITY);
+            kit::text(&list, r.min, words, SMALL, palette.dim, f32::INFINITY);
         };
         match entry {
             Entry::Name => {
                 label("Diagram name");
-                let mut name = ed.diagram_name().to_owned();
-                let res = ui.kit.field(
+                let mut name = editor.diagram_name().to_owned();
+                let response = ui.kit.field(
                     &list,
                     below(40.0),
                     kit::id("dname"),
@@ -140,8 +140,8 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                     "",
                     "Diagram name",
                 );
-                if res.changed() {
-                    ed.run(Command::SetDiagramName(name));
+                if response.changed() {
+                    editor.run(Command::SetDiagramName(name));
                 }
             }
             Entry::Do(key, text) => {
@@ -149,16 +149,16 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                     "update" => update.unwrap_or_default(),
                     _ => text,
                 };
-                let mut b = Button::new(text).look(Look::Menu);
-                b.left = Some(10.0);
-                b.radius = Some(6);
-                b.role = Some(Role::MenuItem);
-                b.tip = (key == "html").then_some(HTML_TIP);
+                let mut button = Button::new(text).look(Look::Menu);
+                button.left = Some(10.0);
+                button.radius = Some(6);
+                button.role = Some(Role::MenuItem);
+                button.tip = (key == "html").then_some(HTML_TIP);
                 let item = kit::id(key).with("menu");
                 ids.push(item);
-                let res = ui.kit.button(&list, r, item, b);
-                ui.kit.follow(g.ctx(), menu_scroll(), inner, &res);
-                if res.clicked() {
+                let response = ui.kit.button(&list, r, item, button);
+                ui.kit.follow(layer.ctx(), menu_scroll(), inner, &response);
+                if response.clicked() {
                     chosen = Some(key);
                 }
             }
@@ -166,12 +166,12 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 list.painter().rect_filled(
                     Rect::from_min_size(pos2(left, r.top() + 6.0), vec2(width, 1.0)),
                     0,
-                    pal.line,
+                    palette.line,
                 );
             }
             Entry::Wheel => {
                 label("Scrolling");
-                let now = usize::from(ed.wheel_pans());
+                let now = usize::from(editor.wheel_pans());
                 let picked = ui.kit.select(
                     &list,
                     below(40.0),
@@ -181,7 +181,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                     "Scrolling",
                 );
                 if let Some(i) = picked {
-                    ed.set_wheel_pans(i == 1);
+                    editor.set_wheel_pans(i == 1);
                     ui.kit.asks.push(Ask::WheelChanged);
                 }
             }
@@ -204,19 +204,20 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
             Entry::Auto => {
                 let row = Rect::from_min_size(pos2(left + 9.0, r.top() + 4.0), vec2(260.0, 26.0));
                 let on = facts.update.automatic;
-                let res = ui
-                    .kit
-                    .checkbox(&list, row, kit::id("auto"), on, "Update automatically");
-                if res.clicked() {
+                let response =
+                    ui.kit
+                        .checkbox(&list, row, kit::id("auto"), on, "Update automatically");
+                if response.clicked() {
                     ui.kit.asks.push(Ask::AutoUpdate(!on));
                 }
             }
         }
     }
-    ui.kit.scrollbar(g, inner, menu_scroll(), content + 20.0);
-    ui.kit.walk(g.ctx(), &ids);
+    ui.kit
+        .scrollbar(layer, inner, menu_scroll(), content + 20.0);
+    ui.kit.walk(layer.ctx(), &ids);
     let Some(chosen) = chosen else { return };
-    ui.pop = None;
+    ui.popup = None;
     ui.kit.list = None;
     match chosen {
         "new" => ui.open(Dialog::Start),
@@ -229,29 +230,29 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         "svg" => ui.kit.asks.push(Ask::Export(ExportKind::Svg)),
         "png" => ui.kit.asks.push(Ask::Export(ExportKind::Png)),
         "connect" => ui.open_connect(),
-        "above" => ed.run(Command::LevelAbove),
-        "tour" => ed.run(Command::Tour),
+        "above" => editor.run(Command::LevelAbove),
+        "tour" => editor.run(Command::Tour),
         "keys" => ui.open_shortcuts(),
         _ => ui.kit.asks.push(Ask::CheckForUpdate),
     }
 }
 
-pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
-    let Some(Pop::Find(find)) = &mut ui.pop else {
+pub(crate) fn find(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
+    let Some(Popup::Find(find)) = &mut ui.popup else {
         return;
     };
     let mut find = mem::take(find);
-    let screen = g.ctx().content_rect();
+    let screen = layer.ctx().content_rect();
     let width = 520f32.min(screen.width() - 24.0);
     let left = screen.center().x - width / 2.0;
     let field = kit::id("q");
     if !find.started {
         find.started = true;
         ui.kit.focus_next = Some(field);
-        ui.kit.rewind(g.ctx(), Id::unique("ig-hits"));
+        ui.kit.rewind(layer.ctx(), Id::unique("ig-hits"));
     }
     // Before the field sees the keys.
-    let ctx = g.ctx().clone();
+    let ctx = layer.ctx().clone();
     let typing = ctx.memory(|m| m.has_focus(field));
     let (mut down, mut up, mut enter) = (false, false, false);
     if typing {
@@ -259,19 +260,25 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         up = kit::key(&ctx, Key::ArrowUp);
         enter = kit::key(&ctx, Key::Enter);
     }
-    let rev = ed.diagram().rev();
+    let rev = editor.diagram().rev();
     let inner_w = width - 22.0;
     let small = Type::new(Face::Sans, 13.0, 16.9);
     let name_type = Type::new(Face::Sans, 16.0, 20.8);
-    let search = |g: &Egui, ed: &Editor, q: &str| {
-        ed.find(q)
+    let search = |layer: &Egui, editor: &Editor, q: &str| {
+        editor
+            .find(q)
             .into_iter()
             .map(|f| {
-                let h = 14.0
-                    + kit::galley(g, &f.name, name_type, ui.kit.pal.ink, inner_w - 20.0)
-                        .size()
-                        .y
-                    + kit::galley(g, &f.about, small, ui.kit.pal.dim, inner_w - 20.0)
+                let h =
+                    14.0 + kit::galley(
+                        layer,
+                        &f.name,
+                        name_type,
+                        ui.kit.palette.ink,
+                        inner_w - 20.0,
+                    )
+                    .size()
+                    .y + kit::galley(layer, &f.about, small, ui.kit.palette.dim, inner_w - 20.0)
                         .size()
                         .y;
                 Hit {
@@ -287,7 +294,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         .as_ref()
         .is_none_or(|of| of.query != find.query || of.revision != rev || of.letters != letters)
     {
-        find.hits = search(g, ed, &find.query);
+        find.hits = search(layer, editor, &find.query);
         find.of = Some(Searched {
             query: find.query.clone(),
             revision: rev,
@@ -302,35 +309,41 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         total.min(320.0)
     };
     let outer = Rect::from_min_size(pos2(left, 68.0), vec2(width, 68.0 + shown));
-    ui.kit.panel(g, outer, 8, "find", Shade::Cast);
-    kit::describe(g, outer, "find-node", Role::Search, "Find");
+    ui.kit.panel(layer, outer, 8, "find", Shade::Cast);
+    kit::describe(layer, outer, "find-node", Role::Search, "Find");
     let at = Rect::from_min_size(outer.min + vec2(11.0, 11.0), vec2(inner_w, 40.0));
-    let res = ui.kit.field(
-        g,
+    let response = ui.kit.field(
+        layer,
         at,
         field,
         &mut find.query,
         "Find a service, class, table…",
         "Find anything in the diagram",
     );
-    if res.changed() {
+    if response.changed() {
         find.marked = 0;
         ui.kit.rewind(&ctx, Id::unique("ig-hits"));
         ctx.request_repaint();
     }
     let view = Rect::from_min_size(pos2(at.left(), at.bottom() + 6.0), vec2(inner_w, shown));
-    let pal = ui.kit.pal;
+    let palette = ui.kit.palette;
     if find.hits.is_empty() {
         kit::text(
-            g,
+            layer,
             view.min,
             "Nothing with that name.",
             BODY,
-            pal.ink,
+            palette.ink,
             inner_w,
         );
         let line = Rect::from_min_size(view.min, vec2(inner_w, BODY.line));
-        kit::describe(g, line, "nothing", Role::Status, "Nothing with that name.");
+        kit::describe(
+            layer,
+            line,
+            "nothing",
+            Role::Status,
+            "Nothing with that name.",
+        );
     }
     let scroll = Id::unique("ig-hits");
     if down && !find.hits.is_empty() {
@@ -339,7 +352,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     if up {
         find.marked = find.marked.saturating_sub(1);
     }
-    let (list, offset) = ui.kit.scroll(g, view, scroll, total, Scrolls::Panel);
+    let (list, offset) = ui.kit.scroll(layer, view, scroll, total, Scrolls::Panel);
     let mut y = view.top() - offset;
     let mut chosen = None;
     let mut ids = Vec::new();
@@ -363,9 +376,9 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
         let key = Id::unique(("ig-hit", i));
         ids.push(key);
-        let res = ui.kit.control(&list, r, key, Reach::Arrows);
-        if res.hovered() || res.has_focus() || (marking && i == find.marked) {
-            list.painter().rect_filled(r, 6, pal.bg);
+        let response = ui.kit.control(&list, r, key, Reach::Arrows);
+        if response.hovered() || response.has_focus() || (marking && i == find.marked) {
+            list.painter().rect_filled(r, 6, palette.bg);
         }
         let text_at = r.min + vec2(10.0, 7.0);
         let h = kit::text(
@@ -373,7 +386,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             text_at,
             &hit.name,
             name_type,
-            pal.ink,
+            palette.ink,
             inner_w - 20.0,
         )
         .y;
@@ -382,37 +395,37 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             text_at + vec2(0.0, h),
             &hit.about,
             small,
-            pal.dim,
+            palette.dim,
             inner_w - 20.0,
         );
-        if ui.kit.ringed(&res) {
-            kit::ring(list.painter(), r.shrink(5.0), 4, pal.hot);
+        if ui.kit.ringed(&response) {
+            kit::ring(list.painter(), r.shrink(5.0), 4, palette.hot);
         }
-        ui.kit.follow(&ctx, scroll, view, &res);
-        res.widget_info(|| {
+        ui.kit.follow(&ctx, scroll, view, &response);
+        response.widget_info(|| {
             WidgetInfo::labeled(Role::Button, true, format!("{}, {}", hit.name, hit.about))
         });
-        if res.clicked() {
+        if response.clicked() {
             chosen = Some(hit.n);
         }
     }
-    ui.kit.scrollbar(g, view, scroll, total);
+    ui.kit.scrollbar(layer, view, scroll, total);
     ui.kit.walk(&ctx, &ids);
     if enter {
         chosen = find.hits.get(find.marked).map(|hit| hit.found.n);
     }
     if let Some(n) = chosen {
-        ui.pop = None;
+        ui.popup = None;
         ui.surrender = true;
-        ed.go_to(n);
+        editor.go_to(n);
         ctx.request_repaint();
-    } else if let Some(Pop::Find(slot)) = &mut ui.pop {
+    } else if let Some(Popup::Find(slot)) = &mut ui.popup {
         *slot = find;
     }
 }
 
-pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
-    let Some(Pop::Context(menu)) = &ui.pop else {
+pub(crate) fn context(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
+    let Some(Popup::Context(menu)) = &ui.popup else {
         return;
     };
     let height: f32 = menu
@@ -424,7 +437,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         })
         .sum::<f32>()
         + 12.0;
-    let screen = g.ctx().content_rect();
+    let screen = layer.ctx().content_rect();
     let font = Type::sans(15.0);
     let kbd = Type::new(Face::Sans, 13.0, 16.0);
     // As wide as today, or wider where an entry and its keys need it.
@@ -434,7 +447,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         .map(|i| match i {
             Item::Separator => 0.0,
             Item::Entry { text, keys, .. } => {
-                (kit::width(g, text, font) + kit::width(g, keys, kbd) + 47.0).ceil()
+                (kit::width(layer, text, font) + kit::width(layer, keys, kbd) + 47.0).ceil()
             }
         })
         .fold(216.0, f32::max);
@@ -444,19 +457,19 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     );
     let outer = Rect::from_min_size(at, vec2(width, height));
     let items = menu.items.clone();
-    ui.kit.panel(g, outer, 8, "context", Shade::Cast);
-    kit::describe(g, outer, "context-node", Role::Menu, "Actions");
-    let pal = ui.kit.pal;
+    ui.kit.panel(layer, outer, 8, "context", Shade::Cast);
+    kit::describe(layer, outer, "context-node", Role::Menu, "Actions");
+    let palette = ui.kit.palette;
     let mut y = outer.top() + 6.0;
     let mut ids = Vec::new();
     let mut chosen: Option<Command> = None;
     for (i, item) in items.into_iter().enumerate() {
         match item {
             Item::Separator => {
-                g.painter().rect_filled(
+                layer.painter().rect_filled(
                     Rect::from_min_size(pos2(outer.left() + 6.0, y + 4.0), vec2(width - 12.0, 1.0)),
                     0,
-                    pal.line,
+                    palette.line,
                 );
                 y += 9.0;
             }
@@ -469,37 +482,37 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 y += 34.0;
                 let key = Id::unique(("ig-ctx", i));
                 ids.push(key);
-                let mut b = Button::new(text).look(Look::Menu);
-                b.left = Some(10.0);
-                b.font = Some(font);
-                b.role = Some(Role::MenuItem);
-                if ui.kit.button(g, r, key, b).clicked() {
+                let mut button = Button::new(text).look(Look::Menu);
+                button.left = Some(10.0);
+                button.font = Some(font);
+                button.role = Some(Role::MenuItem);
+                if ui.kit.button(layer, r, key, button).clicked() {
                     chosen = Some(command);
                 }
-                let w = kit::width(g, &keys, kbd);
+                let w = kit::width(layer, &keys, kbd);
                 kit::text(
-                    g,
+                    layer,
                     pos2(r.right() - 9.0 - w, r.center().y - 8.0),
                     &keys,
                     kbd,
-                    pal.dim,
+                    palette.dim,
                     f32::INFINITY,
                 );
             }
         }
     }
-    ui.kit.walk(g.ctx(), &ids);
+    ui.kit.walk(layer.ctx(), &ids);
     // Down from nothing goes to the first.
-    if g.ctx().memory(|m| m.focused()).is_none()
-        && kit::key(g.ctx(), Key::ArrowDown)
+    if layer.ctx().memory(|m| m.focused()).is_none()
+        && kit::key(layer.ctx(), Key::ArrowDown)
         && let Some(&first) = ids.first()
     {
-        g.ctx().memory_mut(|m| m.request_focus(first));
+        layer.ctx().memory_mut(|m| m.request_focus(first));
     }
     if let Some(command) = chosen {
-        ui.pop = None;
+        ui.popup = None;
         ui.surrender = true;
-        ed.run(command);
-        g.ctx().request_repaint();
+        editor.run(command);
+        layer.ctx().request_repaint();
     }
 }

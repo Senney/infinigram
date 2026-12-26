@@ -41,8 +41,8 @@ pub(crate) fn child(ui: &Ui, rect: Rect, id: Id) -> Ui {
 
 /// Tells screen readers about a part of the window that is not a control.
 pub(crate) fn describe(ui: &Ui, rect: Rect, name: &str, role: Role, label: &str) -> Id {
-    let r = ui.interact(rect, Id::unique(("ig-node", name)), Sense::hover());
-    ui.ctx().accesskit_node_builder(r.id, |n| {
+    let response = ui.interact(rect, Id::unique(("ig-node", name)), Sense::hover());
+    ui.ctx().accesskit_node_builder(response.id, |n| {
         n.set_role(role);
         n.set_label(label);
         n.set_bounds(egui::accesskit::Rect {
@@ -52,5 +52,5 @@ pub(crate) fn describe(ui: &Ui, rect: Rect, name: &str, role: Role, label: &str)
             y1: rect.max.y.into(),
         });
     });
-    r.id
+    response.id
 }

@@ -1,7 +1,7 @@
 //! What the controls share during a frame.
 
 use super::face::{Face, Type};
-use super::pal::Pal;
+use super::pal::Palette;
 use super::{keys, layer, paint, text};
 use crate::ui::Ask;
 use crate::ui::icons::Icons;
@@ -12,7 +12,7 @@ use egui::{
 
 /// What the controls share during a frame.
 pub(crate) struct Kit {
-    pub pal: Pal,
+    pub palette: Palette,
     /// Today, in milliseconds.
     pub now: f64,
     /// The keyboard was used last, so focus is shown, as browsers do.
@@ -99,7 +99,7 @@ impl Kit {
 
     pub fn new(icons: Icons) -> Kit {
         Kit {
-            pal: Pal::new(false),
+            palette: Palette::new(false),
             now: 0.0,
             keyboard: true,
             covered: Vec::new(),
@@ -136,8 +136,8 @@ impl Kit {
             return;
         }
         let ui = layer::layer(ctx, Order::Debug, "tip");
-        let ty = Type::new(Face::Sans, 12.0, 16.0);
-        let galley = text::galley(&ui, &tip.text, ty, self.pal.ink, 320.0);
+        let font = Type::new(Face::Sans, 12.0, 16.0);
+        let galley = text::galley(&ui, &tip.text, font, self.palette.ink, 320.0);
         let size = galley.size() + vec2(16.0, 8.0);
         let screen = ctx.content_rect();
         let x = tip.at.x.min(screen.right() - size.x - 4.0).max(4.0);
@@ -145,17 +145,25 @@ impl Kit {
         if y + size.y > screen.bottom() - 4.0 {
             y = tip.at.y - size.y - 8.0;
         }
-        let r = Rect::from_min_size(pos2(x.round(), y.round()), size);
+        let rect = Rect::from_min_size(pos2(x.round(), y.round()), size);
         let shadow = Shadow {
             offset: [0, 2],
             blur: 8,
             spread: 0,
             color: Color32::from_black_alpha(40),
         };
-        ui.painter().add(shadow.as_shape(r, CornerRadius::same(4)));
-        paint::boxed(ui.painter(), r, 4, self.pal.panel, self.pal.line, 1.0);
         ui.painter()
-            .galley(r.min + vec2(8.0, 4.0), galley, self.pal.ink);
+            .add(shadow.as_shape(rect, CornerRadius::same(4)));
+        paint::boxed(
+            ui.painter(),
+            rect,
+            4,
+            self.palette.panel,
+            self.palette.line,
+            1.0,
+        );
+        ui.painter()
+            .galley(rect.min + vec2(8.0, 4.0), galley, self.palette.ink);
     }
 
     /// When a title is due.
@@ -165,28 +173,28 @@ impl Kit {
     }
 
     /// Remembers that the pointer rests on something with a title.
-    pub fn title(&mut self, r: &Response, text: &str) {
-        if !r.hovered() || text.is_empty() || r.ctx.input(|i| i.pointer.any_down()) {
+    pub fn title(&mut self, response: &Response, text: &str) {
+        if !response.hovered() || text.is_empty() || response.ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         self.tip_seen = true;
         if self
             .tip
             .as_ref()
-            .is_none_or(|t| t.id != r.id || t.text != text)
+            .is_none_or(|t| t.id != response.id || t.text != text)
         {
             self.tip = Some(Tip {
-                id: r.id,
+                id: response.id,
                 since: self.now,
                 text: text.to_owned(),
-                at: r.hover_pos().unwrap_or(r.rect.left_bottom()),
+                at: response.hover_pos().unwrap_or(response.rect.left_bottom()),
             });
         }
     }
 
     /// Whether to show that this has the keyboard.
-    pub fn ringed(&self, r: &Response) -> bool {
-        self.keyboard && r.has_focus()
+    pub fn ringed(&self, response: &Response) -> bool {
+        self.keyboard && response.has_focus()
     }
 
     /// Takes the turn of the wheel over `view`, unless something above has had it.
@@ -215,24 +223,24 @@ impl Kit {
         } else {
             Sense::click()
         };
-        let r = ui.interact(rect, id, sense);
+        let response = ui.interact(rect, id, sense);
         if !disabled {
             let arrows = reach == Reach::Arrows;
             self.controls.push(Control { id, arrows });
             if self.focus_next == Some(id) {
                 self.focus_next = None;
-                r.request_focus();
+                response.request_focus();
             }
-            if r.has_focus() {
+            if response.has_focus() {
                 keys::lock(ui.ctx(), id, arrows);
             }
         }
-        r
+        response
     }
 
     /// A box that panels sit on: it covers the canvas and takes the pointer.
     pub fn panel(&mut self, ui: &Ui, rect: Rect, radius: u8, name: &str, shade: Shade) -> Response {
-        let r = ui.interact(rect, Id::unique(("ig-panel", name)), Sense::hover());
+        let response = ui.interact(rect, Id::unique(("ig-panel", name)), Sense::hover());
         if shade == Shade::Cast {
             paint::drop_shadow(ui.painter(), rect, radius);
         }
@@ -240,12 +248,12 @@ impl Kit {
             ui.painter(),
             rect,
             radius,
-            self.pal.panel,
-            self.pal.line,
+            self.palette.panel,
+            self.palette.line,
             1.0,
         );
         self.covered.push(rect);
-        r
+        response
     }
 
     /// Draws a built-in icon by name.

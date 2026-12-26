@@ -21,27 +21,27 @@ impl Kit {
         name: &str,
     ) -> Option<usize> {
         let r = self.control(ui, rect, id, Reach::Arrows);
-        let pal = self.pal;
+        let palette = self.palette;
         let painter = ui.painter();
-        paint::boxed(painter, rect, 5, pal.bg, pal.line, 1.0);
+        paint::boxed(painter, rect, 5, palette.bg, palette.line, 1.0);
         let shown = items.get(current).copied().unwrap_or("");
-        let g = text::elided(ui, shown, BODY, pal.ink, rect.width() - 30.0);
+        let layer = text::elided(ui, shown, BODY, palette.ink, rect.width() - 30.0);
         painter.galley(
             pos2(rect.left() + 10.0, rect.center().y - BODY.line / 2.0),
-            g,
-            pal.ink,
+            layer,
+            palette.ink,
         );
-        let c = pos2(rect.right() - 10.0, rect.center().y + 0.5);
+        let centre = pos2(rect.right() - 10.0, rect.center().y + 0.5);
         painter.add(Shape::line(
             vec![
-                c + vec2(-4.0, -2.25),
-                c + vec2(0.0, 1.75),
-                c + vec2(4.0, -2.25),
+                centre + vec2(-4.0, -2.25),
+                centre + vec2(0.0, 1.75),
+                centre + vec2(4.0, -2.25),
             ],
-            Stroke::new(1.75, pal.ink),
+            Stroke::new(1.75, palette.ink),
         ));
         if self.ringed(&r) {
-            paint::ring(painter, rect, 5, pal.hot);
+            paint::ring(painter, rect, 5, palette.hot);
         }
         r.widget_info(|| {
             let mut info = WidgetInfo::labeled(Role::ComboBox, true, name);
@@ -92,8 +92,8 @@ impl Kit {
                     _ => None,
                 })
             });
-            if let Some(c) = typed {
-                let c = c.to_lowercase().next();
+            if let Some(centre) = typed {
+                let centre = centre.to_lowercase().next();
                 let found = (1..=items.len())
                     .map(|i| (marked + i) % items.len())
                     .find(|&i| {
@@ -101,7 +101,7 @@ impl Kit {
                             .chars()
                             .next()
                             .and_then(|f| f.to_lowercase().next())
-                            == c
+                            == centre
                     });
                 marked = found.unwrap_or(marked);
             }
@@ -116,33 +116,37 @@ impl Kit {
             let list = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), h));
             let top = layer::layer(&ctx, Order::Tooltip, "list");
             self.panel(&top, list, 5, "list", Shade::Cast);
-            paint::boxed(top.painter(), list, 5, pal.bg, pal.line, 1.0);
+            paint::boxed(top.painter(), list, 5, palette.bg, palette.line, 1.0);
             let mut closed = false;
             for (i, item) in items.iter().enumerate() {
                 let line = Rect::from_min_size(
                     pos2(list.left() + 1.0, list.top() + 3.0 + row * i as f32),
                     vec2(list.width() - 2.0, row),
                 );
-                let res = top.interact(line, id.with(("item", i)), Sense::CLICK);
-                if res.hovered() && ctx.input(|i| i.pointer.delta() != Vec2::ZERO) {
+                let response = top.interact(line, id.with(("item", i)), Sense::CLICK);
+                if response.hovered() && ctx.input(|i| i.pointer.delta() != Vec2::ZERO) {
                     marked = i;
                 }
-                let ink = if marked == i { Color32::WHITE } else { pal.ink };
+                let ink = if marked == i {
+                    Color32::WHITE
+                } else {
+                    palette.ink
+                };
                 if marked == i {
                     top.painter()
-                        .rect_filled(line, CornerRadius::ZERO, pal.selection);
+                        .rect_filled(line, CornerRadius::ZERO, palette.selection);
                 }
-                let g = text::elided(ui, item, BODY, ink, line.width() - 18.0);
+                let layer = text::elided(ui, item, BODY, ink, line.width() - 18.0);
                 top.painter().galley(
                     pos2(line.left() + 9.0, line.center().y - BODY.line / 2.0),
-                    g,
+                    layer,
                     ink,
                 );
-                res.widget_info(|| {
+                response.widget_info(|| {
                     WidgetInfo::selected(Role::ListBoxOption, true, i == current, *item)
                 });
-                ctx.accesskit_node_builder(res.id, |n| n.set_role(Role::ListBoxOption));
-                if res.clicked() {
+                ctx.accesskit_node_builder(response.id, |n| n.set_role(Role::ListBoxOption));
+                if response.clicked() {
                     picked = Some(i);
                     closed = true;
                 }

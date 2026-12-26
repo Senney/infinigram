@@ -21,7 +21,7 @@ use super::error::Error;
 use super::gfx::{Drawn, Gpu, Screen};
 use super::native::{Card, Native, Want};
 use super::trace::Trace;
-use super::win::Win;
+use super::win::OpenWindow;
 use super::{input, start, system};
 use crate::shell::app::{App, MIN_SIZE, Post, SIZE};
 use crate::shell::event::{Event, MenuAction};
@@ -47,7 +47,7 @@ pub(super) struct Shell {
     /// The desktop's colours, asked for beside the start too, so that the first frame has them.
     pub(super) colours: Option<JoinHandle<Option<bool>>>,
     pub(super) gpu: Option<Gpu>,
-    pub(super) win: Option<Win>,
+    pub(super) open: Option<OpenWindow>,
 
     pub(super) keys: ModifiersState,
     /// The pointer, in points from the window's corner.
@@ -86,43 +86,43 @@ impl Shell {
     }
 
     /// Tells the app. True when the panels need not hear of it.
-    pub(super) fn tell(&mut self, el: &ActiveEventLoop, event: Event) -> bool {
+    pub(super) fn tell(&mut self, event_loop: &ActiveEventLoop, event: Event) -> bool {
         let now = self.now();
         let used = self.app.handle(event, now);
-        self.wants(el);
+        self.wants(event_loop);
         used
     }
 
-    pub(super) fn wants(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn wants(&mut self, event_loop: &ActiveEventLoop) {
         for want in mem::take(&mut self.app.host().wants) {
             match want {
-                Want::Quit => el.exit(),
+                Want::Quit => event_loop.exit(),
                 Want::Close => {
-                    if let Some(win) = &mut self.win {
-                        win.window.set_visible(false);
-                        win.visible = false;
+                    if let Some(open) = &mut self.open {
+                        open.window.set_visible(false);
+                        open.visible = false;
                     }
                 }
                 Want::Show => {
-                    if let Some(win) = &mut self.win
+                    if let Some(open) = &mut self.open
                         && !self.hidden
                     {
-                        win.window.set_visible(true);
-                        win.window.focus_window();
-                        win.window.request_redraw();
-                        win.visible = true;
+                        open.window.set_visible(true);
+                        open.window.focus_window();
+                        open.window.request_redraw();
+                        open.visible = true;
                     }
                 }
             }
         }
     }
 
-    pub(super) fn create(&mut self, el: &ActiveEventLoop) -> Result<(), Error> {
+    pub(super) fn create(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Error> {
         let mut size = LogicalSize::new(SIZE.0, SIZE.1);
         // No larger than the screen it opens on.
-        if let Some(monitor) = el
+        if let Some(monitor) = event_loop
             .primary_monitor()
-            .or_else(|| el.available_monitors().next())
+            .or_else(|| event_loop.available_monitors().next())
         {
             let screen: LogicalSize<f64> = monitor.size().to_logical(monitor.scale_factor());
             if screen.width >= MIN_SIZE.0 && screen.height >= MIN_SIZE.1 {
@@ -137,7 +137,8 @@ impl Shell {
             .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
             .with_visible(false);
         let window = Arc::new(
-            el.create_window(start::platform(attributes))
+            event_loop
+                .create_window(start::platform(attributes))
                 .map_err(Error::Window)?,
         );
         self.trace.mark("window made, hidden");
@@ -174,7 +175,7 @@ impl Shell {
         self.gpu = Some(gpu);
         #[cfg(any(windows, target_os = "macos"))]
         let menu = start::menu(&window);
-        self.win = Some(Win {
+        self.open = Some(OpenWindow {
             window: window.clone(),
             screen,
             panels,
@@ -184,7 +185,7 @@ impl Shell {
         });
         let size: LogicalSize<f64> = window.inner_size().to_logical(scale);
         self.tell(
-            el,
+            event_loop,
             Event::Resized {
                 width: size.width,
                 height: size.height,
@@ -195,24 +196,24 @@ impl Shell {
             .map(|t| t == SystemTheme::Dark)
             .or_else(|| self.colours.take().and_then(|asked| asked.join().ok()?));
         if let Some(dark) = dark {
-            self.tell(el, Event::SystemDark(dark));
+            self.tell(event_loop, Event::SystemDark(dark));
         }
         // The first frame is drawn before the window is shown, so that it never shows empty.
-        self.draw(el);
+        self.draw(event_loop);
         self.trace.mark("first frame drawn");
-        if let Some(win) = &mut self.win
+        if let Some(open) = &mut self.open
             && !self.hidden
         {
-            win.window.set_visible(true);
-            win.visible = true;
-            win.window.request_redraw();
+            open.window.set_visible(true);
+            open.visible = true;
+            open.window.request_redraw();
         }
         self.app.handle(Event::Redraw, 0.0);
         self.trace.mark("window shown");
         self.app.start_services();
         system::look(self.post.clone());
         self.wheel_lines = system::wheel_lines();
-        self.wants(el);
+        self.wants(event_loop);
         Ok(())
     }
 
@@ -230,77 +231,77 @@ impl Shell {
 
     /// The card went away: everything that lived on it is made again.
     pub(super) fn rebuild(&mut self) -> Result<(), Error> {
-        let Some(win) = self.win.take() else {
+        let Some(open) = self.open.take() else {
             return Ok(());
         };
-        let (gpu, surface) = Gpu::open(&self.display, Some(&win.window))?;
+        let (gpu, surface) = Gpu::open(&self.display, Some(&open.window))?;
         let surface = surface.ok_or(Error::Undrawable)?;
-        let screen = self.screen(&gpu, surface, win.window.inner_size())?;
+        let screen = self.screen(&gpu, surface, open.window.inner_size())?;
         // The panels' pictures were on the card too.
         let ctx = self.app.ctx().clone();
         ctx.forget_all_images();
         self.app.host().gpu = Some(card(&gpu));
         self.gpu = Some(gpu);
-        self.win = Some(Win { screen, ..win });
+        self.open = Some(OpenWindow { screen, ..open });
         Ok(())
     }
 
-    pub(super) fn fail(&mut self, el: &ActiveEventLoop, why: Error) {
+    pub(super) fn fail(&mut self, event_loop: &ActiveEventLoop, why: Error) {
         self.failed = Some(why);
-        el.exit();
+        event_loop.exit();
     }
 
     /// Draws one frame into a picture instead of the window, and writes it to `to`.
-    pub(super) fn picture(&mut self, el: &ActiveEventLoop, to: &Path) {
+    pub(super) fn picture(&mut self, event_loop: &ActiveEventLoop, to: &Path) {
         let now = self.now();
-        let (Some(gpu), Some(win)) = (&self.gpu, &mut self.win) else {
+        let (Some(gpu), Some(open)) = (&self.gpu, &mut self.open) else {
             return;
         };
         // The panels may need a second pass to settle their sizes.
         let mut panels = Vec::new();
         let mut scale = 1.0;
         for _ in 0..2 {
-            let input = win.panels.take_egui_input(&win.window);
+            let input = open.panels.take_egui_input(&open.window);
             let mut out = self.app.frame(input, now);
-            win.screen.textures(gpu, &out.textures_delta);
-            win.screen.free(&out.textures_delta);
+            open.screen.textures(gpu, &out.textures_delta);
+            open.screen.free(&out.textures_delta);
             out.textures_delta.clear();
             scale = out.pixels_per_point;
             panels = self.app.ctx().tessellate(out.shapes, scale);
         }
         let (w, h) = self.app.size();
-        win.screen.canvas.begin(w, h, f64::from(scale), false);
-        self.app.paint(&mut win.screen.canvas);
-        win.screen.canvas.finish();
+        open.screen.canvas.begin(w, h, f64::from(scale), false);
+        self.app.paint(&mut open.screen.canvas);
+        open.screen.canvas.finish();
         let ground = self.app.theme().tone(Tone::Bg);
         let ground = [ground.0, ground.1, ground.2].map(|c| f64::from(c) / 255.0);
-        let written = win
+        let written = open
             .screen
             .picture(gpu, &panels, scale, ground)
             .and_then(|p| p.save(to).map_err(Error::Save));
         if let Err(why) = written {
             eprintln!("The picture could not be written: {why}");
         }
-        self.wants(el);
+        self.wants(event_loop);
     }
 
-    pub(super) fn draw(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn draw(&mut self, event_loop: &ActiveEventLoop) {
         if self.gpu.as_ref().is_some_and(Gpu::is_lost)
             && let Err(why) = self.rebuild()
         {
-            self.fail(el, why);
+            self.fail(event_loop, why);
             return;
         }
         let now = self.now();
-        let (Some(gpu), Some(win)) = (&self.gpu, &mut self.win) else {
+        let (Some(gpu), Some(shown)) = (&self.gpu, &mut self.open) else {
             return;
         };
-        let physical = win.window.inner_size();
+        let physical = shown.window.inner_size();
         if physical.width == 0 || physical.height == 0 {
             return;
         }
-        win.screen.resize(gpu, physical.width, physical.height);
-        let input = win.panels.take_egui_input(&win.window);
+        shown.screen.resize(gpu, physical.width, physical.height);
+        let input = shown.panels.take_egui_input(&shown.window);
         let mut out = self.app.frame(input, now);
         if let Some(cursor) = self.app.cursor() {
             out.platform_output.cursor_icon = input::cursor(cursor);
@@ -314,25 +315,27 @@ impl Shell {
             }
             _ => true,
         });
-        win.panels
-            .handle_platform_output(&win.window, out.platform_output);
-        win.screen.textures(gpu, &out.textures_delta);
+        shown
+            .panels
+            .handle_platform_output(&shown.window, out.platform_output);
+        shown.screen.textures(gpu, &out.textures_delta);
         let panels = self.app.ctx().tessellate(out.shapes, out.pixels_per_point);
         let (w, h) = self.app.size();
         let moving = self.app.moving();
-        win.screen
+        shown
+            .screen
             .canvas
             .begin(w, h, f64::from(out.pixels_per_point), moving);
-        self.app.paint(&mut win.screen.canvas);
-        win.screen.canvas.finish();
+        self.app.paint(&mut shown.screen.canvas);
+        shown.screen.canvas.finish();
         if self.frames == 0 {
             self.trace.mark("first frame recorded");
         }
         let ground = self.app.theme().tone(Tone::Bg);
         let ground = [ground.0, ground.1, ground.2].map(|c| f64::from(c) / 255.0);
-        match win
+        match shown
             .screen
-            .draw(gpu, &win.window, &panels, out.pixels_per_point, ground)
+            .draw(gpu, &shown.window, &panels, out.pixels_per_point, ground)
         {
             Drawn::Shown => {
                 self.frames += 1;
@@ -346,13 +349,13 @@ impl Shell {
                 self.app.handle(Event::Redraw, now);
             }
         }
-        win.screen.free(&out.textures_delta);
+        shown.screen.free(&out.textures_delta);
         // egui insists on being told that they were dealt with.
         out.textures_delta.clear();
         for url in links {
             self.app.host().open_url(&url);
         }
-        self.wants(el);
+        self.wants(event_loop);
     }
 
     pub(super) fn pointer(&self, button: Button) -> Pointer {
@@ -367,55 +370,66 @@ impl Shell {
     }
 
     /// Tells the app of the moves since last time, as one.
-    pub(super) fn flush_moves(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn flush_moves(&mut self, event_loop: &ActiveEventLoop) {
         if self.moved.is_empty() {
             return;
         }
         let trail = mem::take(&mut self.moved);
-        let p = self.pointer(self.held.unwrap_or(Button::Other));
-        self.tell(el, Event::PointerMoved(p, trail));
+        let pointer = self.pointer(self.held.unwrap_or(Button::Other));
+        self.tell(event_loop, Event::PointerMoved(pointer, trail));
     }
 
-    pub(super) fn flush_drops(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn flush_drops(&mut self, event_loop: &ActiveEventLoop) {
         if self.dropped.is_empty() {
             return;
         }
         let paths = mem::take(&mut self.dropped);
         let at = self
-            .win
+            .open
             .as_ref()
             .and_then(|w| system::pointer(&w.window))
             .unwrap_or(self.at);
-        self.tell(el, Event::Dropped { paths, at });
+        self.tell(event_loop, Event::Dropped { paths, at });
     }
 
     /// The mouse's buttons, and where a right-click menu is due: as the system's browsers do it.
-    pub(super) fn button(&mut self, el: &ActiveEventLoop, state: ElementState, button: Button) {
-        self.flush_moves(el);
-        let p = self.pointer(button);
+    pub(super) fn button(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        state: ElementState,
+        button: Button,
+    ) {
+        self.flush_moves(event_loop);
+        let pointer = self.pointer(button);
         if state.is_pressed() {
             self.held = Some(button);
-            self.tell(el, Event::PointerDown(p));
+            self.tell(event_loop, Event::PointerDown(pointer));
             let right = button == Button::Right && !cfg!(windows);
             let ctrl =
                 cfg!(target_os = "macos") && button == Button::Left && self.keys.control_key();
             if right || ctrl {
-                self.tell(el, Event::ContextMenu(self.at));
+                self.tell(event_loop, Event::ContextMenu(self.at));
             }
         } else {
             if self.held == Some(button) {
                 self.held = None;
             }
-            self.tell(el, Event::PointerUp(p));
+            self.tell(event_loop, Event::PointerUp(pointer));
             if button == Button::Right && cfg!(windows) {
-                self.tell(el, Event::ContextMenu(self.at));
+                self.tell(event_loop, Event::ContextMenu(self.at));
             }
         }
     }
 
     /// True when the panels are not to see the turn.
-    pub(super) fn turn(&mut self, el: &ActiveEventLoop, dx: f64, dy: f64, pinch: bool) -> bool {
-        self.flush_moves(el);
+    pub(super) fn turn(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        dx: f64,
+        dy: f64,
+        pinch: bool,
+    ) -> bool {
+        self.flush_moves(event_loop);
         let mods = input::mods(self.keys);
         let turn = Wheel {
             delta_mode: 0,
@@ -425,23 +439,23 @@ impl Shell {
             meta: mods.meta,
             shift: mods.shift,
         };
-        self.tell(el, Event::Wheel(turn, self.at))
+        self.tell(event_loop, Event::Wheel(turn, self.at))
     }
 
     pub(super) fn fullscreen(&mut self) {
-        let Some(win) = &self.win else {
+        let Some(open) = &self.open else {
             return;
         };
-        let full = win.window.fullscreen().is_none();
-        win.window
+        let full = open.window.fullscreen().is_none();
+        open.window
             .set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
         // Windows shows the bar in the window, which full screen is to be without.
         #[cfg(windows)]
-        start::show_menu(&win.window, win.menu.as_ref(), !full);
+        start::show_menu(&open.window, open.menu.as_ref(), !full);
     }
 
     /// True when the panels are not to see the key.
-    pub(super) fn key(&mut self, el: &ActiveEventLoop, event: &KeyEvent) -> bool {
+    pub(super) fn key(&mut self, event_loop: &ActiveEventLoop, event: &KeyEvent) -> bool {
         let pressed = event.state.is_pressed();
         let mods = input::mods(self.keys);
         if pressed && !event.repeat {
@@ -455,38 +469,38 @@ impl Shell {
                 && mods.ctrl
                 && matches!(logical, Logical::Character("q" | "Q"))
             {
-                self.tell(el, Event::QuitRequested);
+                self.tell(event_loop, Event::QuitRequested);
                 return true;
             }
         }
         let Some(key) = input::key(&event.logical_key) else {
             return false;
         };
-        self.flush_moves(el);
+        self.flush_moves(event_loop);
         if pressed {
-            self.tell(el, Event::KeyDown(key, mods))
+            self.tell(event_loop, Event::KeyDown(key, mods))
         } else {
-            self.tell(el, Event::KeyUp(key));
+            self.tell(event_loop, Event::KeyUp(key));
             false
         }
     }
 
     /// An entry of the system's menu. One that belongs to a text field is handed on to it as its key.
-    pub(super) fn menu_entry(&mut self, el: &ActiveEventLoop, action: MenuAction) {
+    pub(super) fn menu_entry(&mut self, event_loop: &ActiveEventLoop, action: MenuAction) {
         if action == MenuAction::Fullscreen {
             self.fullscreen();
             return;
         }
-        if self.tell(el, Event::Menu(action)) {
+        if self.tell(event_loop, Event::Menu(action)) {
             return;
         }
         let text = (action == MenuAction::Paste)
             .then(|| Clipboard::new().and_then(|mut c| c.get_text()).ok())
             .flatten();
-        let Some(win) = &mut self.win else {
+        let Some(open) = &mut self.open else {
             return;
         };
-        let events = &mut win.panels.egui_input_mut().events;
+        let events = &mut open.panels.egui_input_mut().events;
         let undo = |shift| {
             let modifiers = Modifiers {
                 shift,

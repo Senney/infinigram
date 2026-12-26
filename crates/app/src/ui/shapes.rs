@@ -81,7 +81,7 @@ const TILE: f32 = 78.0;
 const LABEL: Type = Type::new(Face::Sans, 13.0, 14.95);
 
 /// The words under a tile, centred on where it is drawn.
-fn label(g: &Egui, name: &str, ink: Color32) -> Arc<Galley> {
+fn label(layer: &Egui, name: &str, ink: Color32) -> Arc<Galley> {
     let mut job = LayoutJob::default();
     job.wrap.max_width = TILE - 6.0;
     job.halign = Align::Center;
@@ -95,13 +95,13 @@ fn label(g: &Egui, name: &str, ink: Color32) -> Arc<Galley> {
             ..Default::default()
         },
     );
-    g.fonts_mut(|f| f.layout_job(job))
+    layer.fonts_mut(|f| f.layout_job(job))
 }
 
 /// The rows of the list, and the height of them all.
-fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<Placed>, f32) {
-    let shelf = ed.shelf(&ui.shapes.query);
-    let pal = ui.kit.pal;
+fn lay_out(ui: &mut Ui, layer: &Egui, editor: &Editor) -> (Vec<Placed>, f32) {
+    let shelf = editor.shelf(&ui.shapes.query);
+    let palette = ui.kit.palette;
     let mut rows = Vec::new();
     let mut y = 0.0;
     let mut push = |y: &mut f32, above: f32, h: f32, below: f32, row: Row| {
@@ -113,11 +113,11 @@ fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<Placed>, f32) {
         });
         *y += h + below;
     };
-    let words = |g: &Egui, s: &str| kit::galley(g, s, BODY, pal.ink, 242.0);
+    let words = |layer: &Egui, s: &str| kit::galley(layer, s, BODY, palette.ink, 242.0);
     if let Some(prompt) = &shelf.prompt {
-        let h = words(g, prompt).size().y;
+        let h = words(layer, prompt).size().y;
         push(&mut y, 16.0, h, 16.0, Row::Words(prompt.clone()));
-        let w = ui.kit.button_width(g, "No icon", BODY, 13.0);
+        let w = ui.kit.button_width(layer, "No icon", BODY, 13.0);
         push(&mut y, 0.0, 40.0, 0.0, Row::NoIcon(w));
     }
     let mut n = 0;
@@ -140,34 +140,34 @@ fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<Placed>, f32) {
                 .collect();
             let h = row
                 .iter()
-                .map(|(_, item)| 44.0 + label(g, &item.name, pal.ink).size().y)
+                .map(|(_, item)| 44.0 + label(layer, &item.name, palette.ink).size().y)
                 .fold(70.0, f32::max);
             let gap = if items.peek().is_some() { 4.0 } else { 0.0 };
             push(&mut y, 0.0, h, gap, Row::Tiles(row));
         }
     }
     if let Some(more) = &shelf.more {
-        let h = words(g, more).size().y;
+        let h = words(layer, more).size().y;
         push(&mut y, 16.0, h, 16.0, Row::Words(more.clone()));
     }
     if shelf.add_own {
-        let w = ui.kit.button_width(g, "Add your own…", BODY, 13.0);
+        let w = ui.kit.button_width(layer, "Add your own…", BODY, 13.0);
         push(&mut y, 0.0, 40.0, 4.0, Row::AddOwn(w));
     }
     if let Some(nothing) = shelf.nothing {
-        let h = words(g, nothing).size().y;
+        let h = words(layer, nothing).size().y;
         push(&mut y, 16.0, h, 16.0, Row::Words(nothing.to_owned()));
     }
     (rows, y)
 }
 
-pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
-    let ctx = g.ctx().clone();
+pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
+    let ctx = layer.ctx().clone();
     let outer = side(ctx.content_rect());
-    ui.kit.panel(g, outer, 8, "shapes", Shade::Flat);
-    kit::describe(g, outer, "shapes-node", Role::Complementary, "Shapes");
+    ui.kit.panel(layer, outer, 8, "shapes", Shade::Flat);
+    kit::describe(layer, outer, "shapes-node", Role::Complementary, "Shapes");
     let inner = outer.shrink(11.0);
-    let picking = ed.picking_icon();
+    let picking = editor.picking_icon();
     // The search starts afresh when picking an icon begins, and again when it is over.
     if picking != ui.shapes.picking {
         ui.shapes.query.clear();
@@ -175,8 +175,8 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     ui.shapes.picking = picking;
 
     let search = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
-    let res = ui.kit.field(
-        g,
+    let response = ui.kit.field(
+        layer,
         search,
         kit::id("lq"),
         &mut ui.shapes.query,
@@ -184,35 +184,37 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         "Search shapes and icons",
     );
     let scroll = Id::unique("ig-shapes");
-    if res.changed() {
+    if response.changed() {
         ui.kit.rewind(&ctx, scroll);
     }
 
-    let selected = ed
+    let selected = editor
         .store()
         .selected()
         .first()
         .map_or(0, |b| egui::util::hash(b) as usize);
     let of = Shown {
         query: ui.shapes.query.clone(),
-        revision: ed.diagram().rev(),
+        revision: editor.diagram().rev(),
         picking,
         selected,
-        dark: ui.kit.pal.dark,
+        dark: ui.kit.palette.dark,
         letters: ui.kit.letters(&ctx),
     };
     let cache = match ui.shapes.cache.take() {
         Some(c) if c.of == of => c,
         _ => {
-            let (rows, height) = lay_out(ui, g, ed);
+            let (rows, height) = lay_out(ui, layer, editor);
             Cache { of, rows, height }
         }
     };
 
     let view = Rect::from_min_max(pos2(inner.left(), search.bottom() + 8.0), inner.max);
-    let (list, offset) = ui.kit.scroll(g, view, scroll, cache.height, Scrolls::Panel);
+    let (list, offset) = ui
+        .kit
+        .scroll(layer, view, scroll, cache.height, Scrolls::Panel);
     let top = view.top() - offset;
-    let pal = ui.kit.pal;
+    let palette = ui.kit.palette;
     let left = view.left();
     for Placed { y, height: h, row } in &cache.rows {
         let r = Rect::from_min_size(pos2(left, top + y), vec2(view.width(), *h));
@@ -227,32 +229,32 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     r.min + vec2(2.0, 0.0),
                     title,
                     Type::new(Face::Bold, 14.0, 20.3),
-                    pal.ink,
+                    palette.ink,
                     f32::INFINITY,
                 );
                 kit::describe(&list, r, title, Role::Heading, title);
             }
             Row::Words(words) => {
-                kit::text(&list, r.min, words, BODY, pal.ink, view.width());
+                kit::text(&list, r.min, words, BODY, palette.ink, view.width());
                 kit::describe(&list, r, words, Role::Paragraph, words);
             }
             Row::NoIcon(w) => {
                 let at = Rect::from_min_size(r.min, vec2(*w, 40.0));
-                let res = ui
+                let response = ui
                     .kit
                     .button(&list, at, kit::id("noicon"), Button::new("No icon"));
-                ui.kit.follow(&ctx, scroll, view, &res);
-                if res.clicked() {
-                    ed.run(Command::RemoveIcon);
+                ui.kit.follow(&ctx, scroll, view, &response);
+                if response.clicked() {
+                    editor.run(Command::RemoveIcon);
                     ctx.request_repaint();
                 }
             }
             Row::AddOwn(w) => {
                 let at = Rect::from_min_size(r.min, vec2(*w, 40.0));
                 let b = Button::new("Add your own…").tip("SVG, pictures, or an Excalidraw library");
-                let res = ui.kit.button(&list, at, kit::id("addicons"), b);
-                ui.kit.follow(&ctx, scroll, view, &res);
-                if res.clicked() {
+                let response = ui.kit.button(&list, at, kit::id("addicons"), b);
+                ui.kit.follow(&ctx, scroll, view, &response);
+                if response.clicked() {
                     ui.kit.asks.push(Ask::ChooseIcons);
                 }
             }
@@ -263,10 +265,10 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                         vec2(TILE, *h),
                     );
                     let key = Id::unique(("ig-tile", n));
-                    let res = ui.kit.control(&list, at, key, Reach::Press);
-                    ui.kit.follow(&ctx, scroll, view, &res);
-                    if res.hovered() {
-                        list.painter().rect_filled(at, 6, pal.bg);
+                    let response = ui.kit.control(&list, at, key, Reach::Press);
+                    ui.kit.follow(&ctx, scroll, view, &response);
+                    if response.hovered() {
+                        list.painter().rect_filled(at, 6, palette.bg);
                     }
                     let icon = Rect::from_min_size(
                         pos2(at.center().x - 13.0, at.top() + 8.0),
@@ -275,16 +277,16 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     picture(ui, &list, icon, item, 1.0);
                     list.painter().galley(
                         pos2(at.center().x, at.top() + 38.0),
-                        label(&list, &item.name, pal.ink),
-                        pal.ink,
+                        label(&list, &item.name, palette.ink),
+                        palette.ink,
                     );
-                    if ui.kit.ringed(&res) {
-                        kit::ring(list.painter(), at, 6, pal.hot);
+                    if ui.kit.ringed(&response) {
+                        kit::ring(list.painter(), at, 6, palette.hot);
                     }
-                    res.widget_info(|| WidgetInfo::labeled(Role::Button, true, &item.name));
-                    ui.kit.title(&res, &item.name);
-                    let res = res.on_hover_cursor(CursorIcon::Grab);
-                    if res.is_pointer_button_down_on()
+                    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &item.name));
+                    ui.kit.title(&response, &item.name);
+                    let response = response.on_hover_cursor(CursorIcon::Grab);
+                    if response.is_pointer_button_down_on()
                         && ui.shapes.drag.is_none()
                         && let Some(from) = ctx.input(|i| i.pointer.press_origin())
                     {
@@ -295,40 +297,40 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                         });
                     }
                     let dragged = ui.shapes.drag.as_ref().is_some_and(|d| d.moving);
-                    if res.clicked() && !dragged {
-                        ed.pick_item(item);
+                    if response.clicked() && !dragged {
+                        editor.pick_item(item);
                         ctx.request_repaint();
                     }
                 }
             }
         }
     }
-    ui.kit.scrollbar(g, view, scroll, cache.height);
+    ui.kit.scrollbar(layer, view, scroll, cache.height);
     ui.shapes.cache = Some(cache);
 }
 
-fn picture(ui: &mut Ui, g: &Egui, at: Rect, item: &LibraryItem, alpha: f32) {
-    let ink = ui.kit.pal.ink.gamma_multiply(alpha);
+fn picture(ui: &mut Ui, layer: &Egui, at: Rect, item: &LibraryItem, alpha: f32) {
+    let ink = ui.kit.palette.ink.gamma_multiply(alpha);
     match (&item.src, &item.icon) {
         (Some(src), _) => {
             let key = item.img.as_deref().unwrap_or(&item.name);
-            ui.kit.icons.picture(g.painter(), at, key, src, alpha);
+            ui.kit.icons.picture(layer.painter(), at, key, src, alpha);
         }
-        (None, Some(icon)) => ui.kit.icon(g.painter(), at, icon, ink),
+        (None, Some(icon)) => ui.kit.icon(layer.painter(), at, icon, ink),
         (None, None) => {}
     }
 }
 
 /// The shape under the pointer while it is dragged, and what happens when it is let go. After every panel, so
 /// that it is known what lies under it.
-pub(crate) fn ghost(ui: &mut Ui, ctx: &Context, ed: &mut Editor) {
+pub(crate) fn ghost(ui: &mut Ui, ctx: &Context, editor: &mut Editor) {
     let Some(mut drag) = ui.shapes.drag.take() else {
         return;
     };
     let (at, down) = ctx.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
     if let Some(at) = at {
         // No ghost while an icon is picked: a tile can only be clicked then.
-        drag.moving |= at.distance(drag.from) > 6.0 && !ed.picking_icon();
+        drag.moving |= at.distance(drag.from) > 6.0 && !editor.picking_icon();
         if drag.moving && down {
             let top = kit::layer(ctx, Order::Tooltip, "ghost");
             let icon = Rect::from_min_size(at - vec2(22.0, 22.0), vec2(18.0, 18.0));
@@ -336,8 +338,8 @@ pub(crate) fn ghost(ui: &mut Ui, ctx: &Context, ed: &mut Editor) {
             ctx.set_cursor_icon(CursorIcon::Grabbing);
         }
         if drag.moving && !down && !ui.kit.covered.iter().any(|r| r.contains(at)) {
-            ed.stop();
-            ed.drop_item(&drag.item, pt(f64::from(at.x), f64::from(at.y)));
+            editor.stop();
+            editor.drop_item(&drag.item, pt(f64::from(at.x), f64::from(at.y)));
             ui.surrender = true;
             ctx.request_repaint();
         }

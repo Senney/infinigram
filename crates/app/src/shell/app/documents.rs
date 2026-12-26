@@ -128,8 +128,8 @@ impl<H: Host> App<H> {
 
     fn open(&mut self, path: &Path) {
         match self.files.open(path) {
-            Ok(d) => {
-                self.editor.open(d, false);
+            Ok(diagram) => {
+                self.editor.open(diagram, false);
                 self.loaded();
                 self.refresh_recent();
                 let name = self.files.document().name();
@@ -145,8 +145,8 @@ impl<H: Host> App<H> {
             .map_err(|_| "That file could not be opened.".to_owned())
             .and_then(|bytes| document::parse(&name, &bytes));
         match read {
-            Ok(d) => {
-                self.editor.open(d, false);
+            Ok(diagram) => {
+                self.editor.open(diagram, false);
                 self.files.forget();
                 self.files.keep(self.editor.store().real().clone());
                 self.loaded();
@@ -309,7 +309,7 @@ impl<H: Host> App<H> {
             ExportKind::Png => {
                 let theme = self.theme();
                 let (w, h) = self.editor.export_size();
-                let data = self.png(w, h, PNG_SCALE, |ed, g| ed.paint_export(g, theme));
+                let data = self.png(w, h, PNG_SCALE, |editor, g| editor.paint_export(g, theme));
                 ("png", data)
             }
             ExportKind::Html => ("html", self.html().map(String::into_bytes)),

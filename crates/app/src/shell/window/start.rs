@@ -26,7 +26,7 @@ use winit::window::WindowAttributes;
 
 use super::crash_guard::CrashGuard;
 use super::gfx::Gpu;
-use super::msg::Msg;
+use super::msg::Message;
 use super::native::Native;
 use super::shell::{Shell, Shot};
 use super::trace::Trace;
@@ -69,7 +69,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     log_faults(&settings);
 
     let pinched = Arc::new(AtomicBool::new(false));
-    let mut builder = EventLoop::<Msg>::with_user_event();
+    let mut builder = EventLoop::<Message>::with_user_event();
     #[cfg(windows)]
     note_pinches(&mut builder, pinched.clone());
     // A Mac's menu is ours, not winit's.
@@ -87,7 +87,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         let proxy = proxy.clone();
         Arc::new(move |event| {
             // It fails only once the loop has ended, when there is nobody to tell.
-            let _ = proxy.send_event(Msg::App(Box::new(event)));
+            let _ = proxy.send_event(Message::App(Box::new(event)));
         })
     };
     #[cfg(target_os = "macos")]
@@ -99,7 +99,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let notify = {
         let proxy = proxy.clone();
         move || {
-            let _ = proxy.send_event(Msg::Second);
+            let _ = proxy.send_event(Message::Second);
         }
     };
     let single = match single::start(&settings, file.as_slice(), notify) {
@@ -150,7 +150,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         opening,
         colours,
         gpu: None,
-        win: None,
+        open: None,
         keys: Default::default(),
         at: Pt { x: 0.0, y: 0.0 },
         held: None,
@@ -246,7 +246,7 @@ fn note(log: &Path, what: &str) {
     } else {
         options.append(true);
     }
-    let seconds = UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
+    let seconds = UNIX_EPOCH.elapsed().map_or(0, |diagram| diagram.as_secs());
     if let Ok(mut file) = options.open(log) {
         let _ = writeln!(file, "{seconds} Infinigram {VERSION}: {what}");
     }
@@ -276,7 +276,7 @@ pub(super) fn platform(attributes: WindowAttributes) -> WindowAttributes {
 }
 
 #[cfg(windows)]
-fn note_pinches(builder: &mut EventLoopBuilder<Msg>, pinched: Arc<AtomicBool>) {
+fn note_pinches(builder: &mut EventLoopBuilder<Message>, pinched: Arc<AtomicBool>) {
     use std::sync::atomic::Ordering;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, WM_MOUSEWHEEL};
     use winit::platform::windows::EventLoopBuilderExtWindows as _;

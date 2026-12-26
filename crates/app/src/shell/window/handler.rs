@@ -10,19 +10,19 @@ use winit::event::{DeviceEvent, DeviceId, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme as SystemTheme, WindowId};
 
-use super::msg::Msg;
+use super::msg::Message;
 use super::shell::{Shell, Shot};
 use super::{input, system};
 use crate::shell::event::Event;
 use crate::ui::ThemeChoice;
 
-impl ApplicationHandler<Msg> for Shell {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.win.is_none()
+impl ApplicationHandler<Message> for Shell {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.open.is_none()
             && self.failed.is_none()
-            && let Err(why) = self.create(el)
+            && let Err(why) = self.create(event_loop)
         {
-            self.fail(el, why);
+            self.fail(event_loop, why);
         }
     }
 
@@ -35,30 +35,30 @@ impl ApplicationHandler<Msg> for Shell {
         }
     }
 
-    fn user_event(&mut self, el: &ActiveEventLoop, msg: Msg) {
-        match msg {
-            Msg::App(event) => match *event {
-                Event::Menu(action) => self.menu_entry(el, action),
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, message: Message) {
+        match message {
+            Message::App(event) => match *event {
+                Event::Menu(action) => self.menu_entry(event_loop, action),
                 event => {
-                    self.tell(el, event);
+                    self.tell(event_loop, event);
                 }
             },
-            Msg::Second => {
+            Message::Second => {
                 while let Some(second) = self.single.as_ref().and_then(Single::next) {
-                    self.tell(el, Event::Second(second.files));
+                    self.tell(event_loop, Event::Second(second.files));
                 }
             }
         }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(win) = &self.win else {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(open) = &self.open else {
             return;
         };
-        let scale = win.window.scale_factor();
+        let scale = open.window.scale_factor();
         match &event {
             WindowEvent::RedrawRequested => {
-                self.draw(el);
+                self.draw(event_loop);
                 return;
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -67,7 +67,7 @@ impl ApplicationHandler<Msg> for Shell {
                 self.moved.push(self.at);
             }
             &WindowEvent::MouseInput { state, button, .. } => {
-                self.button(el, state, input::button(button));
+                self.button(event_loop, state, input::button(button));
             }
             &WindowEvent::MouseWheel { delta, .. } => {
                 if self.clicked.again() {
@@ -76,33 +76,33 @@ impl ApplicationHandler<Msg> for Shell {
                 let notch = input::notch(self.wheel_lines);
                 let (dx, dy) = input::wheel(delta, scale, notch);
                 let pinch = self.pinched.load(Ordering::Relaxed);
-                if self.turn(el, dx, dy, pinch) {
+                if self.turn(event_loop, dx, dy, pinch) {
                     return;
                 }
             }
             #[cfg(target_os = "macos")]
             &WindowEvent::PinchGesture { delta, .. } => {
-                if self.turn(el, 0.0, input::pinch(delta), /* pinch */ true) {
+                if self.turn(event_loop, 0.0, input::pinch(delta), /* pinch */ true) {
                     return;
                 }
             }
             WindowEvent::Touch(touch) => {
-                self.flush_moves(el);
+                self.flush_moves(event_loop);
                 let at = touch.location.to_logical::<f64>(scale);
                 self.at = Pt { x: at.x, y: at.y };
-                let p = Pointer {
+                let pointer = Pointer {
                     // The mouse is 1.
                     id: touch.id.wrapping_add(2),
                     kind: PointerKind::Touch,
                     ..self.pointer(Button::Left)
                 };
                 let told = match touch.phase {
-                    TouchPhase::Started => Event::PointerDown(p),
-                    TouchPhase::Moved => Event::PointerMoved(p, vec![p.at]),
-                    TouchPhase::Ended => Event::PointerUp(p),
-                    TouchPhase::Cancelled => Event::PointerLost(p.id),
+                    TouchPhase::Started => Event::PointerDown(pointer),
+                    TouchPhase::Moved => Event::PointerMoved(pointer, vec![pointer.at]),
+                    TouchPhase::Ended => Event::PointerUp(pointer),
+                    TouchPhase::Cancelled => Event::PointerLost(pointer.id),
                 };
-                self.tell(el, told);
+                self.tell(event_loop, told);
             }
             WindowEvent::ModifiersChanged(mods) => self.keys = mods.state(),
             WindowEvent::KeyboardInput {
@@ -114,17 +114,17 @@ impl ApplicationHandler<Msg> for Shell {
                 if *is_synthetic && key.state.is_pressed() {
                     return;
                 }
-                if self.key(el, key) {
+                if self.key(event_loop, key) {
                     return;
                 }
             }
             WindowEvent::Resized(physical) => {
                 let size: LogicalSize<f64> = physical.to_logical(scale);
-                if let (Some(gpu), Some(win)) = (&self.gpu, &mut self.win) {
-                    win.screen.resize(gpu, physical.width, physical.height);
+                if let (Some(gpu), Some(open)) = (&self.gpu, &mut self.open) {
+                    open.screen.resize(gpu, physical.width, physical.height);
                 }
                 self.tell(
-                    el,
+                    event_loop,
                     Event::Resized {
                         width: size.width,
                         height: size.height,
@@ -133,53 +133,53 @@ impl ApplicationHandler<Msg> for Shell {
             }
             WindowEvent::Focused(false) => {
                 self.held = None;
-                self.tell(el, Event::Blur);
+                self.tell(event_loop, Event::Blur);
             }
             WindowEvent::Focused(true) => system::look(self.post.clone()),
             &WindowEvent::ThemeChanged(theme) => {
-                self.tell(el, Event::SystemDark(theme == SystemTheme::Dark));
+                self.tell(event_loop, Event::SystemDark(theme == SystemTheme::Dark));
             }
             &WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
                 if !occluded {
-                    self.tell(el, Event::Redraw);
+                    self.tell(event_loop, Event::Redraw);
                 }
             }
             WindowEvent::CloseRequested => {
-                self.tell(el, Event::CloseRequested);
+                self.tell(event_loop, Event::CloseRequested);
                 return;
             }
             WindowEvent::DroppedFile(path) => self.dropped.push(path.clone()),
             _ => {}
         }
-        let Some(win) = &mut self.win else {
+        let Some(open) = &mut self.open else {
             return;
         };
-        if win.panels.on_window_event(&win.window, &event).repaint {
+        if open.panels.on_window_event(&open.window, &event).repaint {
             let now = self.now();
             self.app.handle(Event::Redraw, now);
         }
     }
 
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        self.flush_moves(el);
-        self.flush_drops(el);
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.flush_moves(event_loop);
+        self.flush_drops(event_loop);
         let now = self.now();
         self.app.tick(now);
-        self.wants(el);
+        self.wants(event_loop);
 
         let theme = self.app.facts().theme;
         if theme != self.theme {
             self.theme = theme;
-            if let Some(win) = &self.win {
+            if let Some(open) = &self.open {
                 // The title bar follows too.
-                win.window.set_theme(match theme {
+                open.window.set_theme(match theme {
                     ThemeChoice::System => None,
                     ThemeChoice::Light => Some(SystemTheme::Light),
                     ThemeChoice::Dark => Some(SystemTheme::Dark),
                 });
-                if let Some(system) = win.window.theme().filter(|_| theme == ThemeChoice::System) {
-                    self.tell(el, Event::SystemDark(system == SystemTheme::Dark));
+                if let Some(system) = open.window.theme().filter(|_| theme == ThemeChoice::System) {
+                    self.tell(event_loop, Event::SystemDark(system == SystemTheme::Dark));
                 }
             }
         }
@@ -187,19 +187,19 @@ impl ApplicationHandler<Msg> for Shell {
         if self.shot.as_ref().is_some_and(|s| s.at <= now)
             && let Some(Shot { to, .. }) = self.shot.take()
         {
-            self.picture(el, &to);
+            self.picture(event_loop, &to);
         }
         if self.again.is_some_and(|t| t <= now) {
             self.again = None;
             self.app.handle(Event::Redraw, now);
         }
-        let shown = self.win.as_ref().is_some_and(|w| w.visible) && !self.occluded;
-        if let Some(win) = &self.win
+        let shown = self.open.as_ref().is_some_and(|w| w.visible) && !self.occluded;
+        if let Some(open) = &self.open
             && shown
             && self.again.is_none()
             && self.app.needs_frame()
         {
-            win.window.request_redraw();
+            open.window.request_redraw();
         }
         let wake = [
             self.app.next_wake(),
@@ -209,7 +209,7 @@ impl ApplicationHandler<Msg> for Shell {
         .into_iter()
         .flatten()
         .reduce(f64::min);
-        el.set_control_flow(match wake {
+        event_loop.set_control_flow(match wake {
             Some(at) => {
                 // Never at once: what is overdue and cannot be done yet must not spin the loop.
                 let soonest = if shown { 4.0 } else { 250.0 };

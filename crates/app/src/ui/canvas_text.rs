@@ -68,19 +68,19 @@ fn uses_selection(e: &Event, field: Rect) -> bool {
     }
 }
 
-pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
-    let Some(field) = ed.text_field().cloned() else {
+pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
+    let Some(field) = editor.text_field().cloned() else {
         ui.field.end();
         return;
     };
-    let ctx = g.ctx().clone();
+    let ctx = layer.ctx().clone();
     let key = field_id();
     let mut focused = ctx.memory(|m| m.has_focus(key));
     if !ui.field.fresh && !focused {
         if ui.field.held {
             // The keyboard went elsewhere, which keeps what was typed.
             ui.field.end();
-            ed.commit_text();
+            editor.commit_text();
             ctx.request_repaint();
             return;
         }
@@ -102,9 +102,9 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         if enter || escape {
             ui.field.end();
             if enter {
-                ed.commit_text();
+                editor.commit_text();
             } else {
-                ed.cancel_text();
+                editor.cancel_text();
             }
             ui.surrender = true;
             ctx.request_repaint();
@@ -112,10 +112,10 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
     }
 
-    let pal = ui.kit.pal;
+    let palette = ui.kit.palette;
     let px = field.font_px as f32;
     let line = px * 1.3;
-    let ty = Type::new(Face::Sans, px, line);
+    let font = Type::new(Face::Sans, px, line);
     let halign = match field.align {
         Side::Left => Align::LEFT,
         Side::Center => Align::Center,
@@ -124,7 +124,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let at = pos2(field.rect.x as f32, field.rect.y as f32);
     let width = field.rect.w as f32;
     let inner_w = (width - 16.0).max(1.0);
-    let mut layout = move |g: &Egui, buf: &dyn TextBuffer, wrap: f32| {
+    let mut layout = move |layer: &Egui, buf: &dyn TextBuffer, wrap: f32| {
         let mut job = LayoutJob::default();
         job.wrap.max_width = wrap;
         job.halign = halign;
@@ -133,23 +133,23 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             buf.as_str(),
             0.0,
             TextFormat {
-                font_id: ty.id(),
-                color: pal.ink,
+                font_id: font.id(),
+                color: palette.ink,
                 line_height: Some(line),
                 ..Default::default()
             },
         );
-        g.fonts_mut(|f| f.layout_job(job))
+        layer.fonts_mut(|f| f.layout_job(job))
     };
     // At least two rows, as a text area has.
-    let rows = layout(g, &field.text, inner_w).rows.len().max(2);
+    let rows = layout(layer, &field.text, inner_w).rows.len().max(2);
     let height = rows as f32 * line + 8.0;
     let outer = Rect::from_min_size(at, vec2(width, height));
 
     let top = kit::layer(&ctx, Order::Foreground, "edit");
     ui.kit.covered.push(outer);
     top.interact(outer, key.with("box"), Sense::CLICK);
-    kit::boxed(top.painter(), outer, 5, pal.panel, pal.hot, 2.0);
+    kit::boxed(top.painter(), outer, 5, palette.panel, palette.hot, 2.0);
 
     let inner = Rect::from_min_size(at + vec2(8.0, 4.0), vec2(inner_w, rows as f32 * line));
     let mut child = kit::child(&top, inner, key.with("in"));
@@ -159,7 +159,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     if ui.field.select {
         kit::select_all(&ctx, key, text.chars().count());
     }
-    let res = child.add(
+    let response = child.add(
         TextEdit::multiline(&mut text)
             .id(key)
             .frame(Frame::NONE)
@@ -174,22 +174,22 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 tab: false,
                 escape: true,
             })
-            .font(ty.id())
+            .font(font.id())
             .layouter(&mut layout),
     );
-    kit::ring(top.painter(), outer, 5, pal.hot);
+    kit::ring(top.painter(), outer, 5, palette.hot);
     if used {
         ui.field.select = false;
     }
-    ui.field.held |= res.has_focus();
-    res.widget_info(|| {
+    ui.field.held |= response.has_focus();
+    response.widget_info(|| {
         let mut info = WidgetInfo::text_edit(true, "", text.as_str(), "");
         info.label = Some("Edit text".to_owned());
         info
     });
-    ctx.accesskit_node_builder(res.id, |n| n.set_label("Edit text"));
-    if res.changed() {
-        ed.set_text(&text);
+    ctx.accesskit_node_builder(response.id, |n| n.set_label("Edit text"));
+    if response.changed() {
+        editor.set_text(&text);
         ctx.request_repaint();
     }
 }

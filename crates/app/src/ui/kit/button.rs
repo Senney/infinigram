@@ -72,89 +72,90 @@ impl<'a> Button<'a> {
 
 impl Kit {
     /// A button in the look of the app.
-    pub fn button(&mut self, ui: &Ui, rect: Rect, id: Id, b: Button) -> Response {
-        let reach = match (b.disabled, b.look) {
+    pub fn button(&mut self, ui: &Ui, rect: Rect, id: Id, button: Button) -> Response {
+        let reach = match (button.disabled, button.look) {
             (true, _) => Reach::Off,
             (false, Look::Menu) => Reach::Arrows,
             (false, _) => Reach::Press,
         };
-        let r = self.control(ui, rect, id, reach);
-        let pal = self.pal;
-        let on = b.pressed == Some(true) || b.expanded == Some(true);
-        let hover = r.hovered() && !b.disabled;
-        let (mut fill, mut border) = match b.look {
-            Look::Plain => (pal.panel, pal.line),
+        let response = self.control(ui, rect, id, reach);
+        let palette = self.palette;
+        let on = button.pressed == Some(true) || button.expanded == Some(true);
+        let hover = response.hovered() && !button.disabled;
+        let (mut fill, mut border) = match button.look {
+            Look::Plain => (palette.panel, palette.line),
             Look::Set => (Color32::TRANSPARENT, Color32::TRANSPARENT),
-            Look::Go => (pal.hot, pal.hot),
+            Look::Go => (palette.hot, palette.hot),
             Look::Menu | Look::Bare => (Color32::TRANSPARENT, Color32::TRANSPARENT),
         };
-        let mut ink = b.color.unwrap_or(match b.look {
-            Look::Go => pal.onhot,
-            _ => pal.ink,
+        let mut ink = button.color.unwrap_or(match button.look {
+            Look::Go => palette.onhot,
+            _ => palette.ink,
         });
-        if hover && !matches!(b.look, Look::Menu | Look::Bare) {
-            border = pal.ink;
+        if hover && !matches!(button.look, Look::Menu | Look::Bare) {
+            border = palette.ink;
         }
-        if b.look == Look::Menu && (hover || r.has_focus()) {
-            fill = pal.bg;
+        if button.look == Look::Menu && (hover || response.has_focus()) {
+            fill = palette.bg;
         }
         if on {
-            (fill, border, ink) = (pal.ink, pal.ink, pal.bg);
+            (fill, border, ink) = (palette.ink, palette.ink, palette.bg);
         }
-        if b.disabled {
+        if button.disabled {
             fill = fill.gamma_multiply(0.4);
             border = border.gamma_multiply(0.4);
             ink = ink.gamma_multiply(0.4);
         }
-        let radius = b.radius.unwrap_or(6);
+        let radius = button.radius.unwrap_or(6);
         let painter = ui.painter();
         paint::boxed(painter, rect, radius, fill, border, 1.0);
-        let font = b.font.unwrap_or(if b.look == Look::Go {
+        let font = button.font.unwrap_or(if button.look == Look::Go {
             Type::bold(16.0)
         } else {
             BODY
         });
-        let icon = b.icon.map(|_| 18.0);
-        if b.text.is_empty() {
-            if let Some(path) = b.icon {
+        let icon = button.icon.map(|_| 18.0);
+        if button.text.is_empty() {
+            if let Some(path) = button.icon {
                 let at = Rect::from_center_size(rect.center(), Vec2::splat(18.0));
                 self.icons.paint(painter, at, path, ink);
             }
         } else {
-            let galley = text::galley(ui, b.text, font, ink, f32::INFINITY);
+            let galley = text::galley(ui, button.text, font, ink, f32::INFINITY);
             let before = icon.map_or(0.0, |w| w + 7.0);
             let width = before + galley.size().x;
-            let x = match b.left {
+            let x = match button.left {
                 Some(pad) => rect.left() + pad,
                 None => rect.center().x - width / 2.0,
             };
-            if let Some(path) = b.icon {
+            if let Some(path) = button.icon {
                 let at = Rect::from_min_size(pos2(x, rect.center().y - 9.0), Vec2::splat(18.0));
                 self.icons.paint(painter, at, path, ink);
             }
             let top = rect.center().y - font.line / 2.0;
             painter.galley(pos2(x + before, top), galley, ink);
         }
-        if self.ringed(&r) {
-            paint::ring(painter, rect, radius, pal.hot);
+        if self.ringed(&response) {
+            paint::ring(painter, rect, radius, palette.hot);
         }
-        let name = b.name.unwrap_or(b.text);
-        let enabled = !b.disabled;
-        r.widget_info(|| match (b.pressed, b.expanded) {
+        let name = button.name.unwrap_or(button.text);
+        let enabled = !button.disabled;
+        response.widget_info(|| match (button.pressed, button.expanded) {
             (Some(on), _) => WidgetInfo::selected(Role::Button, enabled, on, name),
             _ => WidgetInfo::labeled(Role::Button, enabled, name),
         });
-        if let Some(open) = b.expanded {
+        if let Some(open) = button.expanded {
             ui.ctx()
-                .accesskit_node_builder(r.id, |n| n.set_expanded(open));
+                .accesskit_node_builder(response.id, |n| n.set_expanded(open));
         }
-        if let Some(role) = b.role {
-            ui.ctx().accesskit_node_builder(r.id, |n| n.set_role(role));
+        if let Some(role) = button.role {
+            ui.ctx()
+                .accesskit_node_builder(response.id, |n| n.set_role(role));
         }
-        if let Some(tip) = b.tip {
-            self.title(&r, tip);
+        if let Some(tip) = button.tip {
+            self.title(&response, tip);
         }
-        r
+        response
     }
 
     /// The width a button with these words takes: the text, padding on both sides and the border.

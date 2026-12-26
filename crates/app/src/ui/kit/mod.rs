@@ -27,7 +27,7 @@ pub(crate) use keys::{id, key};
 pub(crate) use kit::{Control, Kit, Reach, Scrolls, Shade};
 pub(crate) use layer::{child, describe, layer};
 pub(crate) use paint::{boxed, ring, triangle};
-pub(crate) use pal::Pal;
+pub(crate) use pal::Palette;
 pub(crate) use scroll::scrolled;
 pub(crate) use style::style;
 pub(crate) use text::{elided, galley, galley_anywhere, tabular, tail, tall, text, width};
