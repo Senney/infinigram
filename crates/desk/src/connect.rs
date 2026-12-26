@@ -1,15 +1,17 @@
 //! Setting up Claude Code and Claude Desktop to use the app: what the "Connect Claude" window needs. The server they
 //! start is the app's own program, as `infinigram mcp`.
 
+use crate::files::settings;
+use std::env::consts;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::{fs, io};
+use std::{env, fs, io};
 
 use serde_json::{Value, json};
 
 /// What AI apps list the server under. A build to try out has a name of its own, so that it does not take the place of
 /// the released app there.
-pub const SERVER: &str = if crate::files::settings::RELEASE {
+pub const SERVER: &str = if settings::RELEASE {
     "infinigram"
 } else {
     "infinigram-rust-preview"
@@ -37,17 +39,12 @@ pub struct Setup {
 /// # Errors
 /// When the program or the extension cannot be written.
 pub fn prepare(settings: &Path, version: &str) -> io::Result<Setup> {
-    let here = std::env::current_exe()?;
+    let here = env::current_exe()?;
     let uninstaller = here
         .parent()
         .is_some_and(|d| d.join("Uninstall.exe").is_file());
-    let appimage = std::env::var_os("APPIMAGE");
-    let program = match place(
-        &here,
-        std::env::consts::OS,
-        appimage.as_deref(),
-        uninstaller,
-    ) {
+    let appimage = env::var_os("APPIMAGE");
+    let program = match place(&here, consts::OS, appimage.as_deref(), uninstaller) {
         Place::Stays(path) => path,
         Place::Copy(from) => keep_copy(&from, settings)?,
     };
@@ -169,7 +166,7 @@ pub fn manifest(program: &Path, version: &str) -> Value {
             .unwrap_or_else(|_| json!({}));
     m["version"] = json!(version);
     m["name"] = json!(SERVER);
-    m["display_name"] = json!(crate::files::settings::FOLDER);
+    m["display_name"] = json!(settings::FOLDER);
     m["server"] = json!({
         "type": "binary",
         "entry_point": ENTRY,
@@ -262,6 +259,7 @@ fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{env, process};
 
     #[test]
     fn sum() {
@@ -307,7 +305,7 @@ mod tests {
 
     #[test]
     fn a_copy_follows_the_program() {
-        let dir = std::env::temp_dir().join(format!("zl-copy-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("zl-copy-{}", process::id()));
         fs::create_dir_all(&dir).expect("folder");
         let from = dir.join("program");
         fs::write(&from, "one").expect("write");

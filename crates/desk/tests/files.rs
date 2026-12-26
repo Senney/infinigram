@@ -1,24 +1,24 @@
 //! Counterparts of the parts of the TypeScript app's `test/desktop.mjs` and `test/ui.mjs` about files, without a window.
 
-use std::fs;
+use base64::engine::general_purpose::STANDARD;
+use image::{DynamicImage, ImageFormat};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
+use std::{env, fs, hint, process};
 
 use infinigram_core::model::{BoxPatch, Diagram, Op};
-use infinigram_desk::files::pictures::{
-    FileKind, Taken, added, kind_of, picture_asset, placed_ratio, take,
-};
+use infinigram_desk::files;
+use infinigram_desk::files::pictures::{FileKind, Taken};
 use infinigram_desk::files::session::Session;
-use infinigram_desk::files::{
-    Event, Files, Prefs, Restored, SaveStep, Settings, blank, sample, write_safely,
-};
+use infinigram_desk::files::{Event, Files, Prefs, Restored, SaveStep, Settings, pictures};
 
 /// A folder that is removed afterwards.
 struct Temp(PathBuf);
 
 impl Temp {
     fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("desk-{name}-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("desk-{name}-{}", process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("a folder is made");
         Temp(dir)
@@ -90,7 +90,7 @@ fn saving_unsaved_work_a_crash_and_another_program() {
 
     let (mut files, restored) = launch(&t);
     assert!(matches!(restored, Restored::FirstLaunch));
-    let mut d = sample();
+    let mut d = files::sample();
     assert_eq!(files.document().title(), "Untitled - Infinigram");
     files.forget();
     rename(&mut files, &mut d, "Orders two");
@@ -199,7 +199,7 @@ fn saving_unsaved_work_a_crash_and_another_program() {
 fn closing_without_saving_lets_a_diagram_without_a_file_go() {
     let t = Temp::new("discard");
     let (mut files, _) = launch(&t);
-    let mut d = sample();
+    let mut d = files::sample();
     files.forget();
     rename(&mut files, &mut d, "Gone");
     files.keep(d.clone());
@@ -218,7 +218,7 @@ fn the_session_is_the_electron_apps() {
     let s = t.settings();
     s.create().expect("the folder is made");
     let f = t.path("a.izd");
-    fs::write(&f, sample().to_json()).expect("the file is written");
+    fs::write(&f, files::sample().to_json()).expect("the file is written");
     let json = serde_json::json!({
         "file": f, "stamp": 1766600000000.5_f64, "dirty": false,
         "recent": [f, t.path("gone.izd")], "ai": false
@@ -235,7 +235,7 @@ fn the_session_is_the_electron_apps() {
     assert!(now.stamp > 0.0);
     for i in 0..12 {
         let p = t.path(&format!("{i}.izd"));
-        fs::write(&p, sample().to_json()).expect("the file is written");
+        fs::write(&p, files::sample().to_json()).expect("the file is written");
         files.open(&p).expect("the file opens");
     }
     assert_eq!(files.session().recent.len(), 10);
@@ -285,6 +285,7 @@ fn older_files_open_and_bad_ones_are_refused() {
 #[cfg(unix)]
 #[test]
 fn a_safe_write_keeps_permissions_and_links() {
+    use infinigram_desk::files::settings;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     let t = Temp::new("write");
     let f = t.path("a.izd");
@@ -292,7 +293,7 @@ fn a_safe_write_keeps_permissions_and_links() {
     fs::set_permissions(&f, fs::Permissions::from_mode(0o640)).expect("the permissions are set");
     let link = t.path("link.izd");
     symlink(&f, &link).expect("a link is made");
-    write_safely(&link, b"new").expect("the file is written");
+    settings::write_safely(&link, b"new").expect("the file is written");
     assert!(link.is_symlink());
     assert_eq!(fs::read(&f).expect("the file is read"), b"new");
     assert_eq!(
@@ -306,22 +307,22 @@ fn a_safe_write_keeps_permissions_and_links() {
     assert!(!t.path("a.izd.saving").exists());
 
     let (mut files, _) = launch(&t);
-    files.save_to(&t.path("no/where.izd"), sample());
+    files.save_to(&t.path("no/where.izd"), files::sample());
     let events = finish(&mut files);
     assert!(matches!(&events[..], [Event::NotSaved(m)] if m.starts_with("Not saved: ")));
 }
 
 #[test]
 fn new_keeps_your_icons_and_settings_can_be_moved() {
-    let mut d = sample();
-    let asset = picture_asset(
+    let mut d = files::sample();
+    let asset = pictures::picture_asset(
         Path::new("dot.svg"),
         b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"/>",
     )
     .expect("the picture is taken");
     d.apply(vec![Op::asset("a1", Some(asset))])
         .expect("the change is made");
-    let b = blank(Some(&d));
+    let b = files::blank(Some(&d));
     assert_eq!((b.len(), b.assets().len()), (1, 1));
     assert_eq!(b[b.root()].name, "Untitled");
 
@@ -355,7 +356,7 @@ fn dropped_files_are_sorted_out() {
         ("a.svg", FileKind::Picture),
         ("page.html", FileKind::Other),
     ] {
-        assert_eq!(kind_of(Path::new(name)), kind, "{name}");
+        assert_eq!(pictures::kind_of(Path::new(name)), kind, "{name}");
     }
     let lib = r##"{"libraryItems":[{"name":"Line","elements":[{"type":"line","x":0,"y":0,"width":80,"height":0,"points":[[0,0],[80,0]],"strokeColor":"#e03131"}]}]}"##;
     fs::write(t.path("x.excalidrawlib"), lib).expect("the file is written");
@@ -373,14 +374,14 @@ fn dropped_files_are_sorted_out() {
     let Taken::Icons {
         added: list,
         errors,
-    } = take(&all)
+    } = pictures::take(&all)
     else {
         panic!("the files are icons");
     };
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].asset.name, "Line");
     assert_eq!(list[1].asset.name, "dot");
-    assert_eq!(added(list.len()), "Added 2 icons to Your icons.");
+    assert_eq!(pictures::added(list.len()), "Added 2 icons to Your icons.");
     assert_eq!(
         errors,
         [
@@ -388,20 +389,20 @@ fn dropped_files_are_sorted_out() {
             "That picture could not be read."
         ]
     );
-    let Taken::Sql { name, text } = take(&[t.path("dot.svg"), t.path("shop.sql")]) else {
+    let Taken::Sql { name, text } = pictures::take(&[t.path("dot.svg"), t.path("shop.sql")]) else {
         panic!("a script comes before icons");
     };
     assert_eq!((name.as_str(), text.starts_with("CREATE")), ("shop", true));
     assert!(matches!(
-        take(&[t.path("shop.sql"), t.path("z.izd")]),
+        pictures::take(&[t.path("shop.sql"), t.path("z.izd")]),
         Taken::Diagram(_)
     ));
-    assert_eq!(placed_ratio(None), 1.25);
-    assert_eq!(placed_ratio(Some(3.0)), 1.8);
+    assert_eq!(pictures::placed_ratio(None), 1.25);
+    assert_eq!(pictures::placed_ratio(Some(3.0)), 1.8);
 }
 
-fn encoded(img: &image::DynamicImage, format: image::ImageFormat) -> Vec<u8> {
-    let mut out = std::io::Cursor::new(Vec::new());
+fn encoded(img: &DynamicImage, format: ImageFormat) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
     img.write_to(&mut out, format)
         .expect("the picture is written");
     out.into_inner()
@@ -410,9 +411,7 @@ fn encoded(img: &image::DynamicImage, format: image::ImageFormat) -> Vec<u8> {
 fn size_of(src: &str) -> (u32, u32) {
     use base64::Engine as _;
     let data = src.split_once(',').expect("the address has a comma").1;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .expect("it is base64");
+    let bytes = STANDARD.decode(data).expect("it is base64");
     let img = image::load_from_memory(&bytes).expect("it is a picture");
     (img.width(), img.height())
 }
@@ -427,13 +426,13 @@ fn pictures_are_kept_or_made_smaller() {
         ("a.gif", ImageFormat::Gif, "data:image/gif;base64,"),
         ("a.webp", ImageFormat::WebP, "data:image/webp;base64,"),
     ] {
-        let a =
-            picture_asset(Path::new(name), &encoded(&small, format)).expect("the picture is taken");
+        let a = pictures::picture_asset(Path::new(name), &encoded(&small, format))
+            .expect("the picture is taken");
         assert!(a.src.starts_with(mime), "{name}");
         assert_eq!((a.name.as_str(), a.ratio), ("a", Some(0.5)));
     }
     let wide = DynamicImage::ImageRgb8(RgbImage::from_pixel(3000, 1000, Rgb([9, 9, 9])));
-    let a = picture_asset(Path::new("w.png"), &encoded(&wide, ImageFormat::Png))
+    let a = pictures::picture_asset(Path::new("w.png"), &encoded(&wide, ImageFormat::Png))
         .expect("the picture is taken");
     assert_eq!(size_of(&a.src), (1024, 341));
     assert_eq!(a.ratio, Some(341.0 / 1024.0));
@@ -443,13 +442,13 @@ fn pictures_are_kept_or_made_smaller() {
         Rgba([v as u8, (v >> 3) as u8, (v >> 5) as u8, 128])
     });
     let png = encoded(&DynamicImage::ImageRgba8(noise), ImageFormat::Png);
-    let a = picture_asset(Path::new("n.png"), &png).expect("the picture is taken");
+    let a = pictures::picture_asset(Path::new("n.png"), &png).expect("the picture is taken");
     assert!(a.src.starts_with("data:image/webp;base64,"));
     assert_eq!(size_of(&a.src), (400, 400));
-    let a = picture_asset(Path::new("b.bmp"), &encoded(&small, ImageFormat::Bmp))
+    let a = pictures::picture_asset(Path::new("b.bmp"), &encoded(&small, ImageFormat::Bmp))
         .expect("the picture is taken");
     assert!(!a.src.starts_with("data:image/bmp"));
-    assert!(picture_asset(Path::new("x.svg"), b"<p/>").is_err());
+    assert!(pictures::picture_asset(Path::new("x.svg"), b"<p/>").is_err());
 }
 
 /// Saving and the recovery copy happen elsewhere, but the copy of the diagram is taken on the drawing thread.
@@ -463,7 +462,7 @@ fn how_long_a_copy_of_a_big_diagram_takes() {
             let t = Instant::now();
             let copy = d.clone();
             let took = t.elapsed();
-            std::hint::black_box(&copy);
+            hint::black_box(&copy);
             drop(copy);
             (took, t.elapsed() - took)
         })

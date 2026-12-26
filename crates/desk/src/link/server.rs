@@ -1,17 +1,15 @@
 //! The app's end of the line.
 
-use std::io::{self, Write};
+use super::{incoming, random};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{fs, io, thread};
 
 use serde_json::json;
 
-use super::admit::{admit, first_line};
-use super::random::random_hex;
 use super::{Answer, LATE, NO_DIAGRAM, Request, Responder, sys};
 
 /// More connections at once than this are closed.
@@ -56,8 +54,8 @@ impl Link {
     }
 
     fn start_with(dir: &Path, wake: Wake, waits: Waits) -> io::Result<(Link, Receiver<Request>)> {
-        std::fs::create_dir_all(dir)?;
-        let token = random_hex(32)?;
+        fs::create_dir_all(dir)?;
+        let token = random::hex(32)?;
         let address = sys::address(dir)?;
         let mut listener = sys::Listener::bind(&address)?;
         let stopper = listener.stopper()?;
@@ -111,21 +109,26 @@ impl Drop for Link {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // Another copy of the app may have taken over the folder, and its line is left alone.
-        let ours = std::fs::read_to_string(&self.note).is_ok_and(|s| s == self.written);
+        let ours = fs::read_to_string(&self.note).is_ok_and(|s| s == self.written);
         self.stopper.stop(&self.address);
         if ours {
-            let _ = std::fs::remove_file(&self.note);
+            let _ = fs::remove_file(&self.note);
             sys::forget(&self.address);
         }
     }
 }
 
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
-    let _ = std::fs::remove_file(path);
-    let mut options = std::fs::OpenOptions::new();
+    use std::io::Write as _;
+
+    let _ = fs::remove_file(path);
+    let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
     options.open(path)?.write_all(text.as_bytes())
 }
 
@@ -137,7 +140,11 @@ fn converse(
     stopped: &AtomicBool,
     waits: Waits,
 ) {
-    let Some(body) = first_line(&mut conn, waits.idle).and_then(|l| admit(&l, token)) else {
+    use std::io::Write as _;
+
+    let Some(body) =
+        incoming::first_line(&mut conn, waits.idle).and_then(|l| incoming::admit(&l, token))
+    else {
         return;
     };
     if stopped.load(Ordering::SeqCst) {
@@ -165,13 +172,14 @@ fn converse(
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use std::{env, fs, process};
 
-    use super::super::{ask, open, parse_json};
+    use super::super::{client, json};
     use super::*;
 
     #[test]
     fn waiting_ends() {
-        let dir = std::env::temp_dir().join(format!("zl-waits-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("zl-waits-{}", process::id()));
         let waits = Waits {
             answer: Duration::from_millis(100),
             idle: Duration::from_millis(100),
@@ -179,24 +187,24 @@ mod tests {
         let (link, requests) = Link::start_with(&dir, Arc::new(|| {}), waits).expect("starts");
         // Nothing answers: the app's side gives up and says so.
         assert_eq!(
-            ask(&dir, "read", &json!({}), "t"),
+            client::ask(&dir, "read", &json!({}), "t"),
             Answer::error(LATE),
             "an unanswered request"
         );
         drop(requests.recv());
         // A client that sends nothing is let go.
-        let note = std::fs::read_to_string(dir.join("link.json")).expect("note");
-        let address = parse_json(&note).expect("json")["address"].clone();
+        let note = fs::read_to_string(dir.join("link.json")).expect("note");
+        let address = json::parse_json(&note).expect("json")["address"].clone();
         let quiet = sys::Client::connect(address.as_str().expect("text")).expect("connects");
         let got = quiet.receive(Duration::from_secs(5), 100).expect("closed");
         assert!(got.is_empty());
         // And a client that waits too little says so itself.
-        let Ok(mut pending) = open(&dir, "read", &json!({}), "t") else {
+        let Ok(mut pending) = client::open(&dir, "read", &json!({}), "t") else {
             panic!("not sent");
         };
         pending.wait = Duration::from_millis(20);
         assert_eq!(pending.wait(), Answer::error(LATE));
         drop(link);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(dir);
     }
 }

@@ -1,14 +1,15 @@
 //! The session, the document and the writer together: what the window calls.
 
+use super::{document, session};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use std::{fs, io};
+use std::{fs, io, path};
 
 use infinigram_core::model::Diagram;
 
-use super::document::{Document, SaveStep, parse, read};
-use super::session::{Recent, Session, base_name};
+use super::document::{Document, SaveStep};
+use super::session::{Recent, Session};
 use super::settings::Settings;
 use super::writer::{Done, Job, Notify, Writer};
 
@@ -96,7 +97,7 @@ impl Files {
             .filter(|f| !f.is_empty())
             .map(PathBuf::from);
         match file {
-            Some(path) if !s.dirty => match read(&path) {
+            Some(path) if !s.dirty => match document::read(&path) {
                 Ok(d) => {
                     self.doc.opened(path);
                     self.belongs();
@@ -112,7 +113,7 @@ impl Files {
                 else {
                     return Restored::Nothing;
                 };
-                match parse(DRAFT, &text) {
+                match document::parse(DRAFT, &text) {
                     Ok(d) => {
                         self.doc.restore(file, stamp, dirty);
                         Restored::Draft(Box::new(d))
@@ -176,8 +177,8 @@ impl Files {
     /// Opens a file: from the Open window, the recent list, a double click or a second start. Ask about unsaved
     /// changes first. On an error nothing has changed, and the text says what to tell.
     pub fn open(&mut self, path: &Path) -> Result<Diagram, String> {
-        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-        let d = read(&path)?;
+        let path = path::absolute(path).unwrap_or_else(|_| path.to_owned());
+        let d = document::read(&path)?;
         self.draft_due = None;
         self.doc.opened(path);
         self.belongs();
@@ -228,7 +229,7 @@ impl Files {
     pub fn save_to(&mut self, to: &Path, snapshot: Diagram) {
         self.saving = true;
         self.writer.put(Job::Save {
-            to: std::path::absolute(to).unwrap_or_else(|_| to.to_owned()),
+            to: path::absolute(to).unwrap_or_else(|_| to.to_owned()),
             diagram: Box::new(snapshot),
             mark: self.doc.mark(),
         });
@@ -251,7 +252,7 @@ impl Files {
                     self.saving = false;
                     match result {
                         Ok(stamp) => {
-                            let name = base_name(&to);
+                            let name = session::base_name(&to);
                             self.session.add_recent(&to.to_string_lossy());
                             self.doc.saved(mark, to, stamp);
                             self.remember();
@@ -262,7 +263,7 @@ impl Files {
                 }
                 Done::Exported { to, result } => match result {
                     Ok(()) => Event::Exported {
-                        name: base_name(&to),
+                        name: session::base_name(&to),
                     },
                     Err(e) => Event::NotExported(format!("Not exported: {e}")),
                 },

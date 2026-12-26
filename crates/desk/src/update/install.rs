@@ -1,8 +1,9 @@
 //! Putting the new version in place, as the app closes.
 
+use super::updater;
 use std::ffi::OsString;
 
-use super::updater::{Updater, lock};
+use super::updater::Updater;
 use super::{Launch, Phase, Platform};
 
 /// Waits until the app is closed, then swaps the two. If the new one cannot be put in place, the old one goes back.
@@ -24,7 +25,7 @@ impl Updater {
         }
         let setup = &self.0.setup;
         let (ready, restarting) = {
-            let mut state = lock(&self.0.state);
+            let mut state = updater::lock(&self.0.state);
             if state.shutting_down {
                 return;
             }
@@ -75,7 +76,7 @@ impl Updater {
             }
         };
         if let Err(why) = self.0.system.start(&launch) {
-            lock(&self.0.state).error = Some(why);
+            updater::lock(&self.0.state).error = Some(why);
         }
     }
 }

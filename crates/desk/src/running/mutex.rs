@@ -2,6 +2,7 @@
 
 use super::sys;
 use crate::files::settings::RELEASE;
+use std::process;
 
 /// The mutex of the window app, per person's session and per flavour. `installer/flavour.mjs` names the same.
 pub const APP_MUTEX: &str = if RELEASE {
@@ -27,5 +28,5 @@ pub fn hold_app() -> Option<Held> {
 
 /// Says that this process is an MCP server.
 pub fn hold_mcp() -> Option<Held> {
-    sys::create(&format!("{MCP_MUTEX}{}", std::process::id())).map(Held)
+    sys::create(&format!("{MCP_MUTEX}{}", process::id())).map(Held)
 }

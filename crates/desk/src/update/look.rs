@@ -1,16 +1,15 @@
 //! Looking for a newer version, and what is done with one.
 
+use super::{download, release, updater};
 use std::ffi::OsStr;
 use std::fs;
 
 use serde_json::Value;
 
-use super::download::digest;
-use super::release::UNREADABLE;
 use super::saved::Ready;
 use super::update_error::UpdateError;
-use super::updater::{Updater, lock};
-use super::{FEED, PER_PAGE, Phase, Platform, Release, newer, newest};
+use super::updater::Updater;
+use super::{FEED, PER_PAGE, Phase, Platform, Release};
 
 const PAGES: usize = 10;
 
@@ -18,23 +17,23 @@ impl Updater {
     /// An update from last time: installed by now, or still waiting, for example because the computer was shut down.
     pub(super) fn resume(&self) {
         let (ready, checked) = {
-            let state = lock(&self.0.state);
+            let state = updater::lock(&self.0.state);
             (state.saved.ready.clone(), state.checked)
         };
         if checked {
             return;
         }
         let intact = ready.as_ref().is_some_and(|r| {
-            newer(&r.version, &self.0.setup.version)
+            release::newer(&r.version, &self.0.setup.version)
                 && self.0.setup.replaceable()
                 && if self.0.setup.platform == Platform::Mac {
                     self.verify_app(&r.path).is_ok()
                 } else {
-                    digest(&r.path).is_ok_and(|d| d == r.sha256)
+                    download::digest(&r.path).is_ok_and(|d| d == r.sha256)
                 }
         });
         {
-            let mut state = lock(&self.0.state);
+            let mut state = updater::lock(&self.0.state);
             state.checked = true;
             if ready.is_some() && !intact {
                 state.saved.ready = None;
@@ -49,7 +48,7 @@ impl Updater {
 
     /// Empties the folder, except for the update that is ready.
     pub(super) fn tidy(&self) {
-        let keep = lock(&self.0.state)
+        let keep = updater::lock(&self.0.state)
             .saved
             .ready
             .as_ref()
@@ -70,7 +69,7 @@ impl Updater {
     pub(super) fn look(&self) -> Result<(), UpdateError> {
         let setup = &self.0.setup;
         let (waiting, phase) = {
-            let state = lock(&self.0.state);
+            let state = updater::lock(&self.0.state);
             (
                 state.saved.ready.as_ref().map(|r| r.version.clone()),
                 state.phase,
@@ -80,9 +79,9 @@ impl Updater {
             self.set(Phase::Checking);
         }
         let found = self.latest()?;
-        lock(&self.0.state).found = found.clone();
+        updater::lock(&self.0.state).found = found.clone();
         let than = waiting.as_ref().unwrap_or(&setup.version);
-        let Some(found) = found.filter(|f| newer(&f.version, than)) else {
+        let Some(found) = found.filter(|f| release::newer(&f.version, than)) else {
             self.set(if waiting.is_some() {
                 phase
             } else {
@@ -110,7 +109,7 @@ impl Updater {
             to
         };
         {
-            let mut state = lock(&self.0.state);
+            let mut state = updater::lock(&self.0.state);
             state.saved.ready = Some(Ready {
                 version: found.version,
                 path: to,
@@ -133,8 +132,9 @@ impl Updater {
         let and = if feed.contains('?') { '&' } else { '?' };
         for page in 1..=PAGES {
             let text = self.0.net.list(&format!("{feed}{and}page={page}"))?;
-            let list: Value = serde_json::from_str(&text).map_err(|_| UNREADABLE.to_owned())?;
-            let best = newest(&list, setup.platform, &setup.version, from.as_deref())?;
+            let list: Value =
+                serde_json::from_str(&text).map_err(|_| release::UNREADABLE.to_owned())?;
+            let best = release::newest(&list, setup.platform, &setup.version, from.as_deref())?;
             if best.is_some() || list.as_array().is_none_or(|l| l.len() < PER_PAGE) {
                 return Ok(best);
             }

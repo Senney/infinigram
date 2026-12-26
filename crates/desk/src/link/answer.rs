@@ -1,8 +1,7 @@
 //! What goes back to the AI app, and the texts that are said when it cannot.
 
+use super::json;
 use serde_json::{Value, json};
-
-use super::parse_json;
 
 /// Said when there is no app to reach, or it does not let AI apps connect.
 pub const CLOSED: &str = "Infinigram is not open, or it does not let AI apps connect. Ask the person to open the app, and to check Menu, then Connect Claude.";
@@ -58,7 +57,7 @@ impl Answer {
     }
 
     pub(super) fn parse(text: &[u8]) -> Option<Answer> {
-        let v = parse_json(&String::from_utf8_lossy(text))?;
+        let v = json::parse_json(&String::from_utf8_lossy(text))?;
         Some(Answer {
             text: v.get("text")?.as_str()?.to_owned(),
             image: v

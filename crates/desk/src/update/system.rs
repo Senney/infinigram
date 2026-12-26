@@ -52,7 +52,7 @@ impl System for Os {
             .stderr(Stdio::null());
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
+            use std::os::windows::process::CommandExt as _;
             const DETACHED_PROCESS: u32 = 0x8;
             const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
             command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
@@ -70,7 +70,10 @@ impl System for Os {
             command.args(&launch.args);
             // Ending the app must not end what it started.
             #[cfg(unix)]
-            std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            {
+                use std::os::unix::process::CommandExt as _;
+                command.process_group(0);
+            }
         }
         command.spawn().map(drop).map_err(|e| e.to_string())
     }

@@ -1,16 +1,17 @@
 //! Saves an exported page where an AI app asked, without a save window. The checks
 //! of names are in `infinigram_core::place`.
 
-use std::fs;
-use std::io::{self, Read as _, Write as _};
+use crate::files::settings;
+use infinigram_core::place;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
-use infinigram_core::place::{EXPORT_HEAD, is_export, wanted_path};
-
-use crate::files::write_safely;
+use infinigram_core::place::EXPORT_HEAD;
 
 /// Makes a file that is not there yet.
 fn create(to: &Path, data: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+
     let mut f = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -20,6 +21,8 @@ fn create(to: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 fn earlier_export(to: &Path) -> io::Result<bool> {
+    use std::io::Read as _;
+
     // Never wait on a pipe or a device.
     if !fs::metadata(to)?.is_file() {
         return Ok(false);
@@ -28,7 +31,7 @@ fn earlier_export(to: &Path) -> io::Result<bool> {
     fs::File::open(to)?
         .take(EXPORT_HEAD as u64)
         .read_to_end(&mut head)?;
-    Ok(is_export(&head))
+    Ok(place::is_export(&head))
 }
 
 /// What Node calls an error.
@@ -83,7 +86,7 @@ pub fn place_page(
             folder.display()
         ));
     }
-    let to = wanted_path(wanted)?;
+    let to = place::wanted_path(wanted)?;
     let shown = to.display();
     match create(&to, html.as_bytes()) {
         Ok(()) => return Ok(to),
@@ -104,7 +107,7 @@ pub fn place_page(
             "{shown} already exists. Set replace to true to export over it, or choose another name."
         ));
     }
-    write_safely(&to, html.as_bytes())
+    settings::write_safely(&to, html.as_bytes())
         .map_err(|e| format!("{shown} could not be written ({}).", code(&e)))?;
     Ok(to)
 }

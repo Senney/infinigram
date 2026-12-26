@@ -1,10 +1,10 @@
 //! Views and single boxes as PNG.
 
+use image::ExtendedColorType;
 use image::codecs::png::PngEncoder;
-use image::{ExtendedColorType, ImageEncoder as _};
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_gpu::{Image, Offscreen};
-use infinigram_scene::{Marks, Painter, Scene, Style, picture_camera};
+use infinigram_scene::{Marks, Painter, Scene, Style};
 
 /// The size of [`picture_of`], unless another is wanted.
 pub const PICTURE: (f64, f64) = (1200.0, 800.0);
@@ -14,6 +14,8 @@ pub const PNG_SCALE: f64 = 2.0;
 
 /// A drawn picture as the contents of a PNG file.
 pub fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
+    use image::ImageEncoder as _;
+
     let mut out = Vec::new();
     PngEncoder::new(&mut out)
         .write_image(
@@ -51,7 +53,7 @@ pub fn picture_of(
 ) -> Result<Vec<u8>, String> {
     let scene = Scene {
         marks,
-        ..Scene::new(d, picture_camera(d, n, w, h), w, h)
+        ..Scene::new(d, infinigram_scene::picture_camera(d, n, w, h), w, h)
     };
     render(&scene, style, on, 1.0)
 }

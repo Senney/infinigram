@@ -1,6 +1,7 @@
 //! JSON as JavaScript writes it.
 
 use serde_json::Value;
+use std::str;
 
 /// Reads JSON as JavaScript writes it. Text cut through the middle of an emoji leaves half a character, written as
 /// `\udxxx`, which `serde_json` refuses; such a half becomes the replacement character.
@@ -16,7 +17,7 @@ fn mend(text: &str) -> String {
         if b.get(at..at + 2)? != b"\\u" {
             return None;
         }
-        u16::from_str_radix(std::str::from_utf8(b.get(at + 2..at + 6)?).ok()?, 16).ok()
+        u16::from_str_radix(str::from_utf8(b.get(at + 2..at + 6)?).ok()?, 16).ok()
     };
     let mut out = String::with_capacity(text.len());
     let (mut kept, mut i) = (0, 0);

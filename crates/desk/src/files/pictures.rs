@@ -1,22 +1,18 @@
 //! Files dropped or pasted onto the canvas, and picture files made into icons. Ported from `src/convert.ts` and
 //! `takeFiles`.
 
+use super::session;
+use infinigram_core::{convert, library, model, util};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder as _, ImageFormat, ImageReader};
-use infinigram_core::convert::{clean_svg, excalidraw_icons};
-use infinigram_core::library::plural;
-use infinigram_core::model::{Asset, uid};
-use infinigram_core::util::clamp;
-
-use super::session::base_name;
+use image::{DynamicImage, ImageFormat, ImageReader};
+use infinigram_core::model::Asset;
 
 /// The longest side of a kept picture, in pixels.
 const LONGEST: u32 = 1024;
@@ -58,7 +54,7 @@ pub fn kind_of(path: &Path) -> FileKind {
 
 /// The file's name without its last extension.
 fn stem(path: &Path) -> String {
-    let name = base_name(path);
+    let name = session::base_name(path);
     match name.rsplit_once('.') {
         Some((a, e))
             if !e.is_empty() && e.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
@@ -80,12 +76,12 @@ pub struct Imported {
 
 /// How wide a box is made for a picture dropped on the canvas: height over width.
 pub fn placed_ratio(ratio: Option<f64>) -> f64 {
-    clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
+    util::clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
 }
 
 /// What to say when icons were added without being placed.
 pub fn added(n: usize) -> String {
-    format!("Added {n} {} to Your icons.", plural("icon", n))
+    format!("Added {n} {} to Your icons.", library::plural("icon", n))
 }
 
 /// What to do with files dropped on the window, or chosen to import.
@@ -125,14 +121,17 @@ pub fn take(paths: &[PathBuf]) -> Taken {
             },
             Err(_) => Taken::Icons {
                 added: Vec::new(),
-                errors: vec![format!("{} could not be found.", base_name(p))],
+                errors: vec![format!("{} could not be found.", session::base_name(p))],
             },
         };
     }
     let (mut added, mut errors) = (Vec::new(), Vec::new());
     for p in paths {
         match icons(p) {
-            Ok(list) => added.extend(list.into_iter().map(|asset| Imported { id: uid(), asset })),
+            Ok(list) => added.extend(list.into_iter().map(|asset| Imported {
+                id: model::uid(),
+                asset,
+            })),
             Err(e) => errors.push(e),
         }
     }
@@ -144,12 +143,13 @@ fn icons(path: &Path) -> Result<Vec<Asset>, String> {
     if !matches!(kind, FileKind::Library | FileKind::Picture) {
         return Err(format!(
             "{} is not a picture, an icon library, a database schema or a diagram.",
-            base_name(path)
+            session::base_name(path)
         ));
     }
-    let bytes = fs::read(path).map_err(|_| format!("{} could not be found.", base_name(path)))?;
+    let bytes =
+        fs::read(path).map_err(|_| format!("{} could not be found.", session::base_name(path)))?;
     if kind == FileKind::Library {
-        excalidraw_icons(&String::from_utf8_lossy(&bytes))
+        convert::excalidraw_icons(&String::from_utf8_lossy(&bytes))
     } else {
         Ok(vec![picture_asset(path, &bytes)?])
     }
@@ -157,12 +157,14 @@ fn icons(path: &Path) -> Result<Vec<Asset>, String> {
 
 /// A picture file as an asset: an SVG made safe, or a pixel picture no longer than 1024 on a side.
 pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
+    use image::ImageDecoder as _;
+
     let name = match stem(path) {
         n if n.is_empty() => "Picture".to_owned(),
         n => n,
     };
     if extension(path) == "svg" {
-        let svg = clean_svg(&String::from_utf8_lossy(bytes))?;
+        let svg = convert::clean_svg(&String::from_utf8_lossy(bytes))?;
         return Ok(Asset::new(name, svg.src, Some(svg.ratio)));
     }
     let unreadable = |_| UNREADABLE.to_owned();
@@ -205,6 +207,8 @@ pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
 }
 
 fn data_address(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine as _;
+
     format!("data:{mime};base64,{}", STANDARD.encode(bytes))
 }
 

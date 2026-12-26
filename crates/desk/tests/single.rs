@@ -7,20 +7,22 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+use std::{env, fs, process, thread};
 
 use infinigram_desk::files::Settings;
-use infinigram_desk::single::{Second, Single, Start, file_from_args, start};
+use infinigram_desk::single;
+use infinigram_desk::single::{Second, Single, Start};
 
 const HOLD: &str = "DESK_TEST_HOLD";
 
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("desk-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = env::temp_dir().join(format!("desk-{name}-{}", process::id()));
+    let _ = fs::remove_dir_all(&dir);
     dir
 }
 
 fn first(s: &Settings, told: Arc<AtomicUsize>) -> Single {
-    match start(s, &[], move || {
+    match single::start(s, &[], move || {
         told.fetch_add(1, Ordering::SeqCst);
     }) {
         Ok(Start::First(one)) => one,
@@ -29,7 +31,10 @@ fn first(s: &Settings, told: Arc<AtomicUsize>) -> Single {
 }
 
 fn hand_over(s: &Settings, files: &[PathBuf]) {
-    assert!(matches!(start(s, files, || {}), Ok(Start::HandedOver)));
+    assert!(matches!(
+        single::start(s, files, || {}),
+        Ok(Start::HandedOver)
+    ));
 }
 
 fn hands_over_in(dir: &Path) {
@@ -59,14 +64,14 @@ fn hands_over_in(dir: &Path) {
 fn a_second_start_hands_its_file_to_the_first() {
     let dir = folder("single");
     hands_over_in(&dir);
-    std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 #[test]
 fn a_long_settings_path_still_works() {
     let dir = folder("long");
     hands_over_in(&dir.join("x".repeat(90)).join("y".repeat(40)));
-    std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 #[cfg(unix)]
@@ -79,7 +84,7 @@ fn the_line_is_private_and_takes_no_strangers() {
     let s = Settings::at(&dir);
     let one = first(&s, Arc::default());
     let mode = |p: &Path| {
-        std::fs::metadata(p)
+        fs::metadata(p)
             .expect("the file is there")
             .permissions()
             .mode()
@@ -96,18 +101,18 @@ fn the_line_is_private_and_takes_no_strangers() {
     assert_eq!(answer, "");
     assert_eq!(one.next(), None);
     drop(one);
-    std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 /// Run by the next test in a process of its own, which is then killed.
 #[test]
 fn holds_until_killed() {
-    let Some(dir) = std::env::var_os(HOLD) else {
+    let Some(dir) = env::var_os(HOLD) else {
         return;
     };
     let _one = first(&Settings::at(dir), Arc::default());
     println!("held");
-    std::thread::sleep(Duration::from_secs(30));
+    thread::sleep(Duration::from_secs(30));
 }
 
 #[test]
@@ -115,7 +120,7 @@ fn a_copy_that_was_killed_is_no_hindrance() {
     for (name, tail) in [("crash", String::new()), ("crash-long", "z".repeat(120))] {
         let top = folder(name);
         let dir = top.join(tail);
-        let mut child = Command::new(std::env::current_exe().expect("the test program has a path"))
+        let mut child = Command::new(env::current_exe().expect("the test program has a path"))
             .args(["--exact", "holds_until_killed", "--nocapture"])
             .env(HOLD, &dir)
             .stdout(Stdio::piped())
@@ -136,7 +141,7 @@ fn a_copy_that_was_killed_is_no_hindrance() {
         hand_over(&s, &[]);
         assert_eq!(one.wait(Duration::from_secs(5)), Some(Second::default()));
         drop(one);
-        std::fs::remove_dir_all(&top).expect("the folder is removed");
+        fs::remove_dir_all(&top).expect("the folder is removed");
     }
 }
 
@@ -145,7 +150,10 @@ fn the_file_named_by_the_arguments() {
     let args: Vec<OsString> = ["app.izd", "--flag", "a.txt", "sub/Shop.IZD"]
         .map(OsString::from)
         .to_vec();
-    let cwd = std::env::temp_dir();
-    assert_eq!(file_from_args(&args, &cwd), Some(cwd.join("sub/Shop.IZD")));
-    assert_eq!(file_from_args(&args[..3], &cwd), None);
+    let cwd = env::temp_dir();
+    assert_eq!(
+        single::file_from_args(&args, &cwd),
+        Some(cwd.join("sub/Shop.IZD"))
+    );
+    assert_eq!(single::file_from_args(&args[..3], &cwd), None);
 }

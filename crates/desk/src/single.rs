@@ -4,17 +4,18 @@
 //! ends, however it ends. The first one listens on a local socket (a named pipe on Windows) and writes its address
 //! and a password to another file there, which only this person can read.
 
+#[cfg(unix)]
+use std::env;
 use std::ffi::OsString;
-use std::fs;
-use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+use std::{fs, thread};
 
-use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{Listener, ListenerOptions, Name, Stream};
 use serde::{Deserialize, Serialize};
 
@@ -104,7 +105,10 @@ pub fn start(
     let mut options = fs::OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
     let lock = options.open(settings.path(LOCK))?;
     let until = Instant::now() + PATIENCE;
     loop {
@@ -120,7 +124,7 @@ pub fn start(
         if Instant::now() > until {
             return Ok(Start::Unreachable);
         }
-        std::thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -130,17 +134,20 @@ fn read_address(settings: &Settings) -> io::Result<Address> {
 
 #[cfg(unix)]
 fn name_of(address: &str) -> io::Result<Name<'_>> {
-    use interprocess::local_socket::GenericFilePath;
+    use interprocess::local_socket::{GenericFilePath, ToFsName as _};
     address.to_fs_name::<GenericFilePath>()
 }
 
 #[cfg(windows)]
 fn name_of(address: &str) -> io::Result<Name<'_>> {
-    use interprocess::local_socket::GenericNamespaced;
+    use interprocess::local_socket::{GenericNamespaced, ToNsName as _};
     address.to_ns_name::<GenericNamespaced>()
 }
 
 fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
+    use interprocess::local_socket::traits::Stream as _;
+    use std::io::{BufRead as _, Read as _, Write as _};
+
     let a = read_address(settings)?;
     let message = Message {
         token: a.token,
@@ -150,7 +157,7 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
     line.push(b'\n');
     let (tx, rx) = channel();
     // On its own thread, so that a copy that hangs does not hang this one.
-    std::thread::Builder::new().spawn(move || {
+    thread::Builder::new().spawn(move || {
         let answer = (|| {
             let mut s = Stream::connect(name_of(&a.address)?)?;
             s.write_all(&line)?;
@@ -187,12 +194,15 @@ fn new_address(settings: &Settings) -> io::Result<String> {
         return Ok(s.to_owned());
     }
     let name = format!("infinigram-{}", &random()?[..16]);
-    let mut dir = std::env::temp_dir().join(&name);
+    let mut dir = env::temp_dir().join(&name);
     if dir.as_os_str().len() + 2 >= LONGEST {
         dir = Path::new("/tmp").join(&name);
     }
     let mut b = fs::DirBuilder::new();
-    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        b.mode(0o700);
+    }
     b.create(&dir)?;
     dir.join("s")
         .into_os_string()
@@ -229,11 +239,16 @@ fn remove_socket(address: &str) {
 fn remove_socket(_: &str) {}
 
 fn write_note(to: &Path, address: &Address) -> io::Result<()> {
+    use std::io::Write as _;
+
     let _ = fs::remove_file(to);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
     options.open(to)?.write_all(&serde_json::to_vec(address)?)
 }
 
@@ -242,6 +257,8 @@ fn listen(
     lock: fs::File,
     notify: Arc<dyn Fn() + Send + Sync>,
 ) -> io::Result<Single> {
+    use interprocess::local_socket::traits::ListenerExt as _;
+
     let address = Address {
         address: new_address(settings)?,
         token: random()?,
@@ -250,17 +267,17 @@ fn listen(
         .name(name_of(&address.address)?)
         .create_sync()?;
     #[cfg(unix)]
-    fs::set_permissions(
-        &address.address,
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )?;
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&address.address, fs::Permissions::from_mode(0o600))?;
+    }
     let note = settings.path(ADDRESS);
     write_note(&note, &address)?;
     let (tx, events) = channel();
     let opener = Opener { events: tx, notify };
     let stop = Arc::new(AtomicBool::new(false));
     let (to, stopped, token) = (opener.clone(), stop.clone(), address.token);
-    let thread = std::thread::Builder::new()
+    let thread = thread::Builder::new()
         .name("single".into())
         .spawn(move || {
             for stream in listener.incoming() {
@@ -269,12 +286,12 @@ fn listen(
                 }
                 let Ok(stream) = stream else {
                     // Not to spin if the system keeps refusing.
-                    std::thread::sleep(Duration::from_millis(100));
+                    thread::sleep(Duration::from_millis(100));
                     continue;
                 };
                 let (to, token) = (to.clone(), token.clone());
                 // One that sends nothing does not keep the next one waiting.
-                let _ = std::thread::Builder::new().spawn(move || serve(stream, &token, &to));
+                let _ = thread::Builder::new().spawn(move || serve(stream, &token, &to));
             }
         })?;
     Ok(Single {
@@ -289,6 +306,8 @@ fn listen(
 }
 
 fn serve(stream: Stream, token: &str, to: &Opener) {
+    use std::io::{BufRead as _, Read as _, Write as _};
+
     let mut reader = BufReader::new((&stream).take(MOST));
     let mut line = Vec::new();
     if reader.read_until(b'\n', &mut line).is_err() {
@@ -323,6 +342,8 @@ impl Single {
 
 impl Drop for Single {
     fn drop(&mut self) {
+        use interprocess::local_socket::traits::Stream as _;
+
         let _ = fs::remove_file(&self.note);
         self.stop.store(true, Ordering::SeqCst);
         // Wakes the thread from waiting for the next one. The line stays open until then: on Windows, one that is closed

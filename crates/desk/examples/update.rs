@@ -9,11 +9,12 @@
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::{env, io};
 
 use infinigram_desk::update::{Http, Os, Phase, Setup, Updater};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     let [feed, exe, version, data, pid] = &args[..] else {
         eprintln!("update <release list> <installed program> <its version> <data folder> <pid>");
         return ExitCode::from(2);
@@ -37,7 +38,7 @@ fn main() -> ExitCode {
     }
     println!("ready {}", status.version);
     let mut line = String::new();
-    if std::io::stdin().lock().read_line(&mut line).is_err() {
+    if io::stdin().lock().read_line(&mut line).is_err() {
         return ExitCode::FAILURE;
     }
     if line.trim() == "restart" {

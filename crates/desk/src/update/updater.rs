@@ -1,13 +1,14 @@
 //! The handle that the app holds, and what it keeps.
 
-use std::fs;
+use super::saved;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
+use std::{fs, io, thread};
 
-use super::saved::{Saved, load};
+use super::saved::Saved;
 use super::{Net, Phase, REPO, Release, Setup, Status, System};
 
 /// After launch, so that it does not slow the start down.
@@ -62,7 +63,7 @@ impl Updater {
         system: impl System + 'static,
         listener: impl Fn(Status) + Send + Sync + 'static,
     ) -> Self {
-        let saved = load(&setup.data.join("updates.json"));
+        let saved = saved::load(&setup.data.join("updates.json"));
         Self(Arc::new(Inner {
             setup,
             net: Box::new(net),
@@ -98,7 +99,7 @@ impl Updater {
         let (send, receive) = mpsc::channel();
         *lock(&self.0.timer) = Some(send);
         let weak = Arc::downgrade(&self.0);
-        std::thread::spawn(move || tick(&weak, &receive, first, every));
+        thread::spawn(move || tick(&weak, &receive, first, every));
     }
 
     /// Where things stand.
@@ -167,7 +168,7 @@ impl Updater {
         self.0.setup.data.join("updates")
     }
 
-    pub(super) fn keep(&self, saved: &Saved) -> std::io::Result<()> {
+    pub(super) fn keep(&self, saved: &Saved) -> io::Result<()> {
         let data = &self.0.setup.data;
         fs::create_dir_all(data)?;
         let new = data.join("updates.json.saving");
@@ -198,7 +199,7 @@ impl Updater {
     pub fn check_in_background(&self) -> Receiver<Status> {
         let (send, receive) = mpsc::channel();
         let me = self.clone();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             // Nobody has to wait for it.
             let _ = send.send(me.check());
         });

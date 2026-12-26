@@ -4,9 +4,9 @@
 //! these. One request is one line of JSON, `{token, tool, args, client}`, and one answer is one line, `{text, image?,
 //! error?}`, after which the app closes the connection.
 
-mod admit;
 mod answer;
 mod client;
+mod incoming;
 mod json;
 mod random;
 mod request;

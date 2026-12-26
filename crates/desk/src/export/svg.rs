@@ -1,8 +1,8 @@
 //! A view as SVG.
 
 use infinigram_core::model::Diagram;
-use infinigram_draw::Surface;
-use infinigram_draw::svg::{SvgSurface, font_css};
+use infinigram_draw::svg::SvgSurface;
+use infinigram_draw::{Surface, svg};
 use infinigram_scene::{Painter, Scene, Style};
 
 /// The view as SVG, with the fonts inside and without selection. `measure` is the window's canvas, or one without a
@@ -33,5 +33,5 @@ pub fn svg_with<M: Surface>(
         out.set_picture_size(id, w.round(), h.round());
     }
     paint(&mut out);
-    out.into_svg(&font_css())
+    out.into_svg(&svg::font_css())
 }

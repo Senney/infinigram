@@ -1,10 +1,10 @@
 //! The MCP server, with a pretend app behind the line. `mcp.mjs` beside this compares it with today's server.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
-use std::thread;
 use std::time::Duration;
+use std::{env, fs, io, process, thread};
 
 use infinigram_core::propose::{Edit, parse_edits};
 use infinigram_desk::link::{self, Answer, Link, Request};
@@ -12,22 +12,22 @@ use infinigram_desk::{connect, mcp};
 use serde_json::{Value, json};
 
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("zl-mcp-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("folder");
+    let dir = env::temp_dir().join(format!("zl-mcp-{}-{name}", process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("folder");
     dir
 }
 
 /// The server on its own thread, spoken to line by line.
 struct Client {
-    to: std::io::PipeWriter,
+    to: PipeWriter,
     from: Receiver<Value>,
 }
 
 impl Client {
     fn new(settings: &Path) -> Client {
-        let (input, to) = std::io::pipe().expect("pipe");
-        let (out, output) = std::io::pipe().expect("pipe");
+        let (input, to) = io::pipe().expect("pipe");
+        let (out, output) = io::pipe().expect("pipe");
         let config = mcp::Config {
             settings: settings.to_owned(),
             version: "1.2.3".to_owned(),
@@ -228,7 +228,7 @@ fn an_older_app_connects_and_calls() {
     drop(link);
     let (text, error) = c.tool("outline", json!({}));
     assert!(error && text == link::CLOSED);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -269,18 +269,18 @@ fn a_newer_app_needs_no_start() {
     let r = c.call("tools/call", json!({ "_meta": meta, "name": "outline" }));
     assert_eq!(r["id"], 7);
     assert!(c.from.recv_timeout(Duration::from_millis(100)).is_err());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_copy_in_the_settings_folder_talks_to_that_app() {
     let dir = folder("own");
-    std::fs::create_dir_all(dir.join("mcp")).expect("folder");
+    fs::create_dir_all(dir.join("mcp")).expect("folder");
     let program = dir.join("mcp").join("infinigram");
     assert_ne!(mcp::settings_for(&program), dir);
-    std::fs::write(dir.join("session.json"), "{}").expect("write");
+    fs::write(dir.join("session.json"), "{}").expect("write");
     assert_eq!(mcp::settings_for(&program), dir);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -311,8 +311,8 @@ fn what_the_setup_window_hands_over() {
         setup.program.to_string_lossy().as_ref()
     );
     assert_eq!(manifest["tools"].as_array().map(Vec::len), Some(8));
-    let bytes = std::fs::read(&setup.extension).expect("the extension");
+    let bytes = fs::read(&setup.extension).expect("the extension");
     assert_eq!(bytes, connect::extension(&setup.program, "1.2.3"));
     assert_eq!(&bytes[..4], b"PK\x03\x04");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }

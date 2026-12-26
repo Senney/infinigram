@@ -1,14 +1,12 @@
 //! SVG, PNG and HTML exports, pictures of one box, and where an AI app may write.
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::{env, fs, process};
 
 use infinigram_core::model::{Asset, BoxPatch, Diagram, Op};
-use infinigram_desk::export::{
-    PICTURE, kind_name, picture_of, place_page, png, suggested_name, svg,
-};
-use infinigram_desk::files::sample;
+use infinigram_desk::export::PICTURE;
+use infinigram_desk::{export, files};
 use infinigram_gpu::Offscreen;
 use infinigram_scene::{Camera, Scene, Style, Theme, View};
 use serde_json::Value;
@@ -160,7 +158,7 @@ fn svg_is_the_drawing_that_to_svg_gives() {
                 boxes: &selected,
                 ..view.scene(&d, &[], None, None)
             };
-            let out = svg(&scene, &Style::new(theme), &mut on.canvas);
+            let out = export::svg(&scene, &Style::new(theme), &mut on.canvas);
             assert!(out.starts_with("<svg xmlns=") && out.contains("@font-face"));
             let style = out.find("<style>").expect("it is there")
                 ..out.find("</style>").expect("it is there") + 8;
@@ -196,7 +194,7 @@ fn dot() -> Asset {
 
 #[test]
 fn png_and_pictures_of_a_box() {
-    let d = sample();
+    let d = files::sample();
     let view = view_of(&d);
     let style = Style::new(Theme::Light);
     let mut on = gpu();
@@ -205,70 +203,77 @@ fn png_and_pictures_of_a_box() {
             .expect("it is a picture")
             .into_rgba8()
     };
-    let out =
-        open(png(&view.scene(&d, &[], None, None), &style, &mut on).expect("the picture is drawn"));
+    let out = open(
+        export::png(&view.scene(&d, &[], None, None), &style, &mut on)
+            .expect("the picture is drawn"),
+    );
     assert_eq!(out.dimensions(), (1280, 800));
     assert_eq!(out.get_pixel(1, 1).0, [0xe7, 0xe4, 0xdf, 255]);
     let n = d.find("orders").expect("it is there");
-    let out =
-        open(picture_of(&d, n, None, &style, PICTURE, &mut on).expect("the picture is drawn"));
+    let out = open(
+        export::picture_of(&d, n, None, &style, PICTURE, &mut on).expect("the picture is drawn"),
+    );
     assert_eq!(out.dimensions(), (1200, 800));
     let dark = Style::new(Theme::Dark);
     let out = open(
-        picture_of(&d, d.root(), None, &dark, (300.0, 200.0), &mut on)
+        export::picture_of(&d, d.root(), None, &dark, (300.0, 200.0), &mut on)
             .expect("the picture is drawn"),
     );
     assert_eq!(out.dimensions(), (300, 200));
-    let huge = picture_of(&d, d.root(), None, &style, (100_000.0, 10.0), &mut on);
+    let huge = export::picture_of(&d, d.root(), None, &style, (100_000.0, 10.0), &mut on);
     assert!(
         huge.expect_err("a picture that large is refused")
             .starts_with("The picture could not be made: ")
     );
 
     // A placed picture is in the export at once, though it was never shown.
-    let mut d = sample();
+    let mut d = files::sample();
     d.apply(vec![
         Op::asset("used", Some(dot())),
         Op::set("stripe", BoxPatch::default().img(Some("used".to_owned()))),
     ])
     .expect("the change is made");
     let out = open(
-        picture_of(&d, d.root(), None, &style, PICTURE, &mut on).expect("the picture is drawn"),
+        export::picture_of(&d, d.root(), None, &style, PICTURE, &mut on)
+            .expect("the picture is drawn"),
     );
     assert!(out.pixels().any(|p| p.0 == [255, 0, 255, 255]));
 }
 
 #[test]
 fn names_offered_in_the_save_window() {
-    assert_eq!(suggested_name(&sample(), "svg"), "Online shop.svg");
-    assert_eq!(kind_name("html"), "Web page");
-    assert_eq!(kind_name("png"), "PNG picture");
+    assert_eq!(
+        export::suggested_name(&files::sample(), "svg"),
+        "Online shop.svg"
+    );
+    assert_eq!(export::kind_name("html"), "Web page");
+    assert_eq!(export::kind_name("png"), "PNG picture");
 }
 
 #[test]
 fn an_ai_app_can_only_write_its_own_pages() {
-    let dir = std::env::temp_dir().join(format!("desk-place-{}", std::process::id()));
+    let dir = env::temp_dir().join(format!("desk-place-{}", process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("a folder is made");
     let page = "<html><meta name=\"generator\" content=\"Infinigram\">one";
-    let first = place_page(page, "Shop", &dir, "", false).expect("the page is placed");
+    let first = export::place_page(page, "Shop", &dir, "", false).expect("the page is placed");
     assert_eq!(first, dir.join("Shop.html"));
-    let second = place_page(page, "../Shop", &dir, "", false).expect("the page is placed");
+    let second = export::place_page(page, "../Shop", &dir, "", false).expect("the page is placed");
     assert_eq!(second, dir.join("Shop (2).html"));
     let wanted = first.to_str().expect("the path is text");
-    let err = place_page(page, "Shop", &dir, wanted, false).expect_err("it is refused");
+    let err = export::place_page(page, "Shop", &dir, wanted, false).expect_err("it is refused");
     assert!(err.ends_with(
         "already exists. Set replace to true to export over it, or choose another name."
     ));
     let two = page.replace("one", "two");
     assert_eq!(
-        place_page(&two, "x", &dir, wanted, true).expect("the page is placed"),
+        export::place_page(&two, "x", &dir, wanted, true).expect("the page is placed"),
         first
     );
     assert_eq!(fs::read_to_string(&first).expect("the file is read"), two);
     let other = dir.join("mine.html");
     fs::write(&other, "<html>mine").expect("the file is written");
-    let err = place_page(
+    let err = export::place_page(
         page,
         "x",
         &dir,
@@ -285,7 +290,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
         "<html>mine"
     );
     let gone = dir.join("no/a.html");
-    let err = place_page(
+    let err = export::place_page(
         page,
         "x",
         &dir,
@@ -308,7 +313,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
         ),
     ] {
         assert_eq!(
-            place_page(page, "x", &dir, wanted, true).expect_err("it is refused"),
+            export::place_page(page, "x", &dir, wanted, true).expect_err("it is refused"),
             error
         );
     }

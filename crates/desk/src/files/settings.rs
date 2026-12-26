@@ -1,9 +1,8 @@
 //! The folder the app keeps its settings in, safe writing, and the small choices kept between launches.
 
 use std::ffi::OsString;
-use std::fs;
-use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::{env, fs, io, path};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -44,10 +43,10 @@ impl Settings {
             .iter()
             .find_map(|a| a.to_str()?.strip_prefix(DIR_ARG))
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os(DIR_ENV).map(PathBuf::from))
+            .or_else(|| env::var_os(DIR_ENV).map(PathBuf::from))
             .filter(|p| !p.as_os_str().is_empty());
         match named {
-            Some(dir) => Some(Settings::at(std::path::absolute(&dir).unwrap_or(dir))),
+            Some(dir) => Some(Settings::at(path::absolute(&dir).unwrap_or(dir))),
             None => Some(Settings::at(config_dir()?.join(FOLDER))),
         }
     }
@@ -67,13 +66,16 @@ impl Settings {
         let mut b = fs::DirBuilder::new();
         b.recursive(true);
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            b.mode(0o700);
+        }
         b.create(&self.dir)
     }
 }
 
 fn var_dir(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
+    env::var_os(name)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }
@@ -92,6 +94,8 @@ fn config_dir() -> Option<PathBuf> {
 /// Writes beside the target and then swaps, so a crash half-way never damages the old file. A file that was there
 /// keeps its permissions, and a link to a file stays a link.
 pub fn write_safely(to: &Path, data: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+
     let real = match fs::symlink_metadata(to) {
         Ok(m) if m.is_symlink() => fs::canonicalize(to)?,
         _ => to.to_owned(),

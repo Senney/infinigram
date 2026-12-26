@@ -1,9 +1,9 @@
 //! The words of the protocol, and what its two forms put around a result.
 
+use super::schema;
 use serde_json::{Value, json};
 
 use super::out::Out;
-use super::schema::type_name;
 
 /// What the AI app is told about this server.
 pub const INSTRUCTIONS: &str = "Works on the system diagram that is open in the Infinigram app on this computer.
@@ -43,7 +43,7 @@ pub(super) fn stamp(result: &mut Value, version: &str) {
 /// What is missing from the words a newer request carries about itself.
 pub(super) fn envelope_fault(meta: &Value) -> Option<(&'static str, String)> {
     let fault = |key, expected: &str| {
-        let got = meta.get(key).map_or("undefined", type_name);
+        let got = meta.get(key).map_or("undefined", schema::type_name);
         Some((
             key,
             format!("Invalid input: expected {expected}, received {got}"),

@@ -1,9 +1,10 @@
 //! What the updater knows about this copy of the app.
 
+use super::writable;
 use std::path::PathBuf;
+use std::{env, process};
 
 use super::Platform;
-use super::writable::writable;
 
 /// What the updater has to know about this copy of the app.
 #[derive(Clone, Debug)]
@@ -38,13 +39,13 @@ impl Setup {
             platform: Platform::here(),
             version: version.into(),
             data,
-            exe: std::env::current_exe().unwrap_or_default(),
-            temp: std::env::temp_dir(),
+            exe: env::current_exe().unwrap_or_default(),
+            temp: env::temp_dir(),
             packaged,
-            portable: std::env::var_os("PORTABLE_EXECUTABLE_FILE").is_some(),
+            portable: env::var_os("PORTABLE_EXECUTABLE_FILE").is_some(),
             hidden: false,
             test_feed: None,
-            pid: std::process::id(),
+            pid: process::id(),
         }
     }
 
@@ -79,8 +80,8 @@ impl Setup {
                 let name = home.to_string_lossy();
                 name.ends_with(".app")
                     && !name.contains("/AppTranslocation/")
-                    && writable(&home)
-                    && home.parent().is_some_and(writable)
+                    && writable::is_writable(&home)
+                    && home.parent().is_some_and(writable::is_writable)
             }
             Platform::Linux => false,
         }

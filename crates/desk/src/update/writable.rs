@@ -1,9 +1,11 @@
 //! Whether this person may change a file or a folder.
 
+#[cfg(not(unix))]
+use std::fs;
 use std::path::Path;
 
 #[cfg(unix)]
-pub(super) fn writable(path: &Path) -> bool {
+pub(super) fn is_writable(path: &Path) -> bool {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt as _;
 
@@ -15,6 +17,6 @@ pub(super) fn writable(path: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
-pub(super) fn writable(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|m| !m.permissions().readonly())
+pub(super) fn is_writable(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| !m.permissions().readonly())
 }

@@ -1,8 +1,9 @@
 //! Fetching the new version, checking it, and taking it out of its disk image.
 
-use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io, process};
 
 use sha2::{Digest, Sha256};
 
@@ -86,7 +87,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(super) fn digest(file: &Path) -> std::io::Result<String> {
+pub(super) fn digest(file: &Path) -> io::Result<String> {
     let mut hash = Sha256::new();
     let mut from = fs::File::open(file)?;
     let mut part = vec![0; 64 * 1024];
@@ -99,21 +100,20 @@ pub(super) fn digest(file: &Path) -> std::io::Result<String> {
 }
 
 /// A new folder that only this person can read, to mount a disk image on.
-fn fresh_folder(in_: &Path) -> std::io::Result<PathBuf> {
+fn fresh_folder(in_: &Path) -> io::Result<PathBuf> {
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    let time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700);
+    }
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let mut last = std::io::ErrorKind::AlreadyExists.into();
+    let mut last = io::ErrorKind::AlreadyExists.into();
     for n in 0..100u128 {
-        let path = in_.join(format!(
-            "infinigram-{:x}-{:x}",
-            std::process::id(),
-            time + n
-        ));
+        let path = in_.join(format!("infinigram-{:x}-{:x}", process::id(), time + n));
         match builder.create(&path) {
             Ok(()) => return Ok(path),
             Err(e) => last = e,

@@ -1,28 +1,34 @@
 //! The line between the app and the MCP server, both ends.
 
-use std::io::{Read, Write};
+#[cfg(unix)]
+use std::path::Path;
 use std::path::PathBuf;
-use std::thread;
+use std::sync::mpsc;
+#[cfg(unix)]
 use std::time::Duration;
+use std::{env, fs, process, thread};
 
 use infinigram_desk::link::{self, Answer, Link};
-use serde_json::{Value, json};
+#[cfg(unix)]
+use serde_json::Value;
+use serde_json::json;
 
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("zl-link-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = env::temp_dir().join(format!("zl-link-{}-{name}", process::id()));
+    let _ = fs::remove_dir_all(&dir);
     dir
 }
 
-fn note(dir: &std::path::Path) -> Value {
-    let text = std::fs::read_to_string(dir.join("link.json")).expect("link.json");
+#[cfg(unix)]
+fn note(dir: &Path) -> Value {
+    let text = fs::read_to_string(dir.join("link.json")).expect("link.json");
     serde_json::from_str(&text).expect("json")
 }
 
 #[test]
 fn a_request_is_answered_from_another_thread() {
     let dir = folder("ask");
-    let (wake, woken) = std::sync::mpsc::channel();
+    let (wake, woken) = mpsc::channel();
     let (link, requests) = Link::start(&dir, move || {
         let _ = wake.send(());
     })
@@ -71,13 +77,14 @@ fn a_request_is_answered_from_another_thread() {
         link::ask(&dir, "read", &json!({}), ""),
         Answer::error(link::CLOSED)
     );
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[cfg(unix)]
 #[test]
 fn a_broken_client_harms_nothing() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::fs::PermissionsExt as _;
     use std::os::unix::net::UnixStream;
 
     let dir = folder("broken");
@@ -90,7 +97,7 @@ fn a_broken_client_harms_nothing() {
     assert_eq!(address, dir.join("link.sock").to_string_lossy());
     assert!(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()));
     for file in ["link.json", "link.sock"] {
-        let mode = std::fs::metadata(dir.join(file))
+        let mode = fs::metadata(dir.join(file))
             .expect(file)
             .permissions()
             .mode();
@@ -140,7 +147,7 @@ fn a_broken_client_harms_nothing() {
     assert!(dir.join("link.json").exists() && dir.join("link.sock").exists());
     drop(second);
     assert!(!dir.join("link.json").exists() && !dir.join("link.sock").exists());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }
 
 /// What the Electron app's MCP server (`server.cjs`) sends, and the lines it was seen to understand, byte for byte.
@@ -148,6 +155,7 @@ fn a_broken_client_harms_nothing() {
 #[cfg(unix)]
 #[test]
 fn the_server_of_the_electron_app_can_talk_to_it() {
+    use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
 
     let dir = folder("electron");
@@ -189,5 +197,5 @@ fn the_server_of_the_electron_app_can_talk_to_it() {
         c.read_to_string(&mut got).expect("read");
         assert_eq!(got, line);
     }
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(dir);
 }

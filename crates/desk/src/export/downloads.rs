@@ -1,6 +1,8 @@
 //! Where the person's Downloads folder is.
 
 #[cfg(not(windows))]
+use std::env;
+#[cfg(not(windows))]
 use std::fs;
 #[cfg(not(windows))]
 use std::path::Path;
@@ -9,11 +11,11 @@ use std::path::PathBuf;
 /// The person's Downloads folder.
 #[cfg(not(windows))]
 pub fn downloads() -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME").filter(|h| !h.is_empty())?);
+    let home = PathBuf::from(env::var_os("HOME").filter(|h| !h.is_empty())?);
     if cfg!(target_os = "macos") {
         return Some(home.join("Downloads"));
     }
-    let config = std::env::var_os("XDG_CONFIG_HOME")
+    let config = env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map_or_else(|| home.join(".config"), PathBuf::from);
     let named = fs::read_to_string(config.join("user-dirs.dirs"))

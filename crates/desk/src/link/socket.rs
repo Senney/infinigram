@@ -1,7 +1,7 @@
 //! Socket files.
 
+use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -16,16 +16,18 @@ pub fn address(dir: &Path) -> io::Result<String> {
 }
 
 pub fn forget(address: &str) {
-    let _ = std::fs::remove_file(address);
+    let _ = fs::remove_file(address);
 }
 
 pub struct Listener(UnixListener);
 
 impl Listener {
     pub fn bind(address: &str) -> io::Result<Self> {
-        let _ = std::fs::remove_file(address);
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let _ = fs::remove_file(address);
         let listener = UnixListener::bind(address)?;
-        std::fs::set_permissions(address, std::fs::Permissions::from_mode(0o600))?;
+        fs::set_permissions(address, fs::Permissions::from_mode(0o600))?;
         Ok(Listener(listener))
     }
 

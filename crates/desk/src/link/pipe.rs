@@ -1,9 +1,10 @@
 //! Named pipes. The standard library cannot make them, nor give up waiting on one, hence the calls to Windows, which
 //! are in [`super::win32`].
 
+use super::random;
+use crate::win32_text;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::OwnedHandle;
 use std::path::Path;
 use std::sync::{Arc, mpsc};
@@ -14,12 +15,10 @@ use windows_sys::Win32::Foundation::{ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY};
 use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
 use windows_sys::Win32::System::Threading::INFINITE;
 
-use super::random::random_hex;
 use super::win32;
-use crate::win32_text::wide;
 
 pub fn address(_dir: &Path) -> io::Result<String> {
-    Ok(format!(r"\\.\pipe\infinigram-{}", random_hex(12)?))
+    Ok(format!(r"\\.\pipe\infinigram-{}", random::hex(12)?))
 }
 
 /// A pipe goes away with its last handle.
@@ -33,7 +32,7 @@ pub struct Listener {
 
 impl Listener {
     pub fn bind(address: &str) -> io::Result<Self> {
-        let name = wide(address);
+        let name = win32_text::wide(address);
         let first = win32::pipe_instance(&name, true)?;
         Ok(Listener {
             name,
@@ -114,6 +113,8 @@ pub struct Client(File);
 
 impl Client {
     pub fn connect(address: &str) -> io::Result<Self> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
         let until = Instant::now() + Duration::from_secs(5);
         loop {
             let opened = OpenOptions::new()

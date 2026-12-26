@@ -1,15 +1,15 @@
 //! Writes on a thread of its own, in order, so that a big diagram never holds up drawing.
 
-use std::fs;
+use super::{document, settings};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
+use std::{fs, thread};
 
 use infinigram_core::model::Diagram;
 
-use super::document::{Mark, modified};
-use super::settings::write_safely;
+use super::document::Mark;
 
 /// Told that something is done, so that the window can ask for it.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
@@ -71,16 +71,14 @@ impl Writer {
         };
         let (jobs, todo) = channel::<Job>();
         let (report, notify) = (w.report.clone(), w.notify.clone());
-        let thread = std::thread::Builder::new()
-            .name("writer".into())
-            .spawn(move || {
-                for job in todo {
-                    if let Some(done) = run(job) {
-                        let _ = report.send(done);
-                        notify();
-                    }
+        let thread = thread::Builder::new().name("writer".into()).spawn(move || {
+            for job in todo {
+                if let Some(done) = run(job) {
+                    let _ = report.send(done);
+                    notify();
                 }
-            });
+            }
+        });
         // Without a thread, the work is done where it is asked for.
         if let Ok(thread) = thread {
             w.jobs = Some(jobs);
@@ -126,11 +124,13 @@ impl Drop for Writer {
 }
 
 fn run(job: Job) -> Option<Done> {
-    let write = |to: &PathBuf, data: &[u8]| write_safely(to, data).map_err(|e| e.to_string());
+    let write =
+        |to: &PathBuf, data: &[u8]| settings::write_safely(to, data).map_err(|e| e.to_string());
     match job {
         Job::Save { to, diagram, mark } => {
             let text = diagram.to_json();
-            let result = write(&to, text.as_bytes()).map(|()| modified(&to).unwrap_or(0.0));
+            let result =
+                write(&to, text.as_bytes()).map(|()| document::modified(&to).unwrap_or(0.0));
             Some(Done::Saved { to, mark, result })
         }
         Job::Draft { to, diagram, then } => {

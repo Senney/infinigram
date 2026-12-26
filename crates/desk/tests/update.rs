@@ -2,14 +2,20 @@
 //! server on this computer and pretend commands.
 
 use std::ffi::{OsStr, OsString};
-use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use std::{env, fs, process, thread};
 
-use infinigram_desk::update::*;
+use infinigram_desk::update;
+#[cfg(unix)]
+use infinigram_desk::update::SWAP;
+use infinigram_desk::update::{
+    FEED, Http, Launch, Net, PER_PAGE, Phase, Platform, REPO, Release, Setup, Status, System,
+    Updater,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -35,33 +41,39 @@ fn tagged(v: &str, prerelease: bool) -> Value {
     json!({ "tag_name": format!("v{v}"), "prerelease": prerelease, "assets": [] })
 }
 fn pick(list: &[Value], platform: Platform, current: &str) -> Option<String> {
-    newest(&json!(list), platform, current, None)
+    update::newest(&json!(list), platform, current, None)
         .expect("the list is read")
         .map(|r| r.version)
 }
 
 #[test]
 fn versions_are_compared_as_numbers() {
-    assert!(newer("0.4.10", "0.4.9"));
-    assert!(newer("v1.0.0", "0.9.9"));
-    assert!(!newer("0.4.1", "0.4.1"));
-    assert!(!newer("0.4.9", "0.5.0"));
-    assert!(!newer("nightly", "0.4.0"));
-    assert!(!newer("1.0.0.0", "0.4.0"));
-    assert!(!newer("+1.0.0", "0.4.0"));
+    assert!(update::newer("0.4.10", "0.4.9"));
+    assert!(update::newer("v1.0.0", "0.9.9"));
+    assert!(!update::newer("0.4.1", "0.4.1"));
+    assert!(!update::newer("0.4.9", "0.5.0"));
+    assert!(!update::newer("nightly", "0.4.0"));
+    assert!(!update::newer("1.0.0.0", "0.4.0"));
+    assert!(!update::newer("+1.0.0", "0.4.0"));
 }
 
 #[test]
 fn dev_versions_are_compared_by_version_then_by_time() {
-    assert!(newer("0.4.5-dev.1798192800000", "0.4.5-dev.1798192799000"));
-    assert!(!newer("0.4.5-dev.1798192799000", "0.4.5-dev.1798192800000"));
-    assert!(newer("0.5.1-dev.1", "0.4.5-dev.2"));
+    assert!(update::newer(
+        "0.4.5-dev.1798192800000",
+        "0.4.5-dev.1798192799000"
+    ));
+    assert!(!update::newer(
+        "0.4.5-dev.1798192799000",
+        "0.4.5-dev.1798192800000"
+    ));
+    assert!(update::newer("0.5.1-dev.1", "0.4.5-dev.2"));
 }
 
 #[test]
 fn stable_and_dev_versions_never_replace_each_other() {
-    assert!(!newer("0.4.5-dev.2", "0.4.4"));
-    assert!(!newer("0.5.0", "0.4.5-dev.2"));
+    assert!(!update::newer("0.4.5-dev.2", "0.4.4"));
+    assert!(!update::newer("0.5.0", "0.4.5-dev.2"));
     let list = [
         tagged("0.5.1-dev.4", true),
         tagged("0.6.0", true),
@@ -80,7 +92,11 @@ fn stable_and_dev_versions_never_replace_each_other() {
 #[test]
 fn picks_the_file_for_the_computer() {
     let r = json!({ "tag_name": "v0.5.0", "assets": [asset("Infinigram-0.5.0.dmg"), asset("Infinigram-Setup-0.5.0.exe")] });
-    let file = |p| read_release(&r, p, None).expect("the release is read").file;
+    let file = |p| {
+        update::read_release(&r, p, None)
+            .expect("the release is read")
+            .file
+    };
     let windows = file(Platform::Windows).expect("there is a file for this system");
     assert_eq!(windows.name, "Infinigram-Setup-0.5.0.exe");
     assert_eq!(windows.sha256, SHA);
@@ -91,7 +107,7 @@ fn picks_the_file_for_the_computer() {
         "Infinigram-0.5.0.dmg"
     );
     assert_eq!(
-        read_release(&r, Platform::Linux, None).expect("the release is read"),
+        update::read_release(&r, Platform::Linux, None).expect("the release is read"),
         Release {
             version: "0.5.0".into(),
             page: format!("{REPO}/releases/tag/v0.5.0"),
@@ -116,7 +132,7 @@ fn refuses_files_without_a_checksum_or_from_somewhere_else() {
         a[key] = value;
         let r = json!({ "tag_name": "v0.5.0", "assets": [a] });
         assert_eq!(
-            read_release(&r, Platform::Windows, None)
+            update::read_release(&r, Platform::Windows, None)
                 .expect("the release is read")
                 .file,
             None
@@ -131,8 +147,8 @@ fn refuses_an_answer_that_is_not_a_release() {
         json!({ "tag_name": "v1/../../x" }),
         json!({ "tag_name": "v1.0.0-dev.1/../x" }),
     ] {
-        assert!(read_release(&r, Platform::Windows, None).is_err());
-        assert!(newest(&r, Platform::Windows, "0.5.0", None).is_err());
+        assert!(update::read_release(&r, Platform::Windows, None).is_err());
+        assert!(update::newest(&r, Platform::Windows, "0.5.0", None).is_err());
     }
 }
 
@@ -187,7 +203,7 @@ fn only_goes_to_github_and_the_test_server() {
         "https://github.com/x",
         "https://release-assets.githubusercontent.com/x?sig=1",
     ] {
-        assert!(allowed(url, None), "{url}");
+        assert!(update::allowed(url, None), "{url}");
     }
     for url in [
         "http://github.com/x",
@@ -198,19 +214,25 @@ fn only_goes_to_github_and_the_test_server() {
         "http://127.0.0.1:5/x",
         "file:///etc/passwd",
     ] {
-        assert!(!allowed(url, None), "{url}");
+        assert!(!update::allowed(url, None), "{url}");
     }
-    assert!(allowed("http://127.0.0.1:5/x", test));
-    assert!(!allowed("http://127.0.0.1:55/x", test));
+    assert!(update::allowed("http://127.0.0.1:5/x", test));
+    assert!(!update::allowed("http://127.0.0.1:55/x", test));
 }
 
 #[test]
 fn reads_the_proxy_of_a_mac() {
     let on =
         "<dictionary> {\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n  HTTPSProxy : proxy.example\n}\n";
-    assert_eq!(mac_proxy(on).as_deref(), Some("http://proxy.example:8080"));
-    assert_eq!(mac_proxy(&on.replace("Enable : 1", "Enable : 0")), None);
-    assert_eq!(mac_proxy(""), None);
+    assert_eq!(
+        update::mac_proxy(on).as_deref(),
+        Some("http://proxy.example:8080")
+    );
+    assert_eq!(
+        update::mac_proxy(&on.replace("Enable : 1", "Enable : 0")),
+        None
+    );
+    assert_eq!(update::mac_proxy(""), None);
 }
 
 // ---------- the pretend release page ----------
@@ -247,10 +269,10 @@ impl Server {
             ..Page::default()
         }));
         let shared = page.clone();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let shared = shared.clone();
-                std::thread::spawn(move || serve(stream, &shared));
+                thread::spawn(move || serve(stream, &shared));
             }
         });
         Self { origin, page }
@@ -327,7 +349,7 @@ fn serve(stream: TcpStream, page: &Mutex<Page>) {
     );
     if stall {
         let _ = out.write_all(&body[..body.len() / 2]);
-        std::thread::sleep(Duration::from_secs(3));
+        thread::sleep(Duration::from_secs(3));
     } else {
         let _ = out.write_all(&body);
     }
@@ -380,8 +402,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("infinigram-update-{name}-{}", std::process::id()));
+        let path = env::temp_dir().join(format!("infinigram-update-{name}-{}", process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("a folder is made");
         Self(path)
@@ -458,7 +479,7 @@ fn until(what: &str, f: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !f() {
         assert!(Instant::now() < end, "waited too long for {what}");
-        std::thread::sleep(Duration::from_millis(10));
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -536,7 +557,7 @@ fn looks_for_nothing_when_automatic_updates_are_off() {
 
     let (updater, _) = open(&setup, &Pretend::default());
     updater.start();
-    std::thread::sleep(Duration::from_millis(300));
+    thread::sleep(Duration::from_millis(300));
     assert_eq!(server.asked(), 0);
     let s = updater.status();
     assert_eq!((s.phase, s.auto), (Phase::Idle, false));
@@ -557,7 +578,7 @@ fn a_development_build_never_looks_by_itself_nor_updates() {
     assert_eq!(setup.test_origin(), None);
     let (updater, _) = open(&setup, &Pretend::default());
     updater.start_every(Duration::ZERO, Duration::from_millis(10));
-    std::thread::sleep(Duration::from_millis(300));
+    thread::sleep(Duration::from_millis(300));
     assert_eq!(updater.status().phase, Phase::Idle);
     assert_eq!(server.asked(), 0);
 }
@@ -1028,7 +1049,7 @@ fn a_disk_image_that_cannot_be_used_is_a_failed_download() {
 #[test]
 fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     let dir = Folder::new("swap");
     let bin = dir.0.join("bin");
@@ -1044,7 +1065,7 @@ fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
     let path = format!(
         "{}:{}",
         bin.display(),
-        std::env::var("PATH").expect("the system sets PATH")
+        env::var("PATH").expect("the system sets PATH")
     );
     let (home, new, old) = (
         dir.0.join("My Apps.app"),
@@ -1062,7 +1083,7 @@ fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
             .arg(relaunch)
             .env("PATH", &path)
             // The failing case complains, as it should.
-            .stderr(std::process::Stdio::null())
+            .stderr(Stdio::null())
             .spawn()
             .expect("the program starts")
     };
@@ -1074,7 +1095,7 @@ fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
         .spawn()
         .expect("the program starts");
     let mut script = swap(running.id(), "1");
-    std::thread::sleep(Duration::from_millis(500));
+    thread::sleep(Duration::from_millis(500));
     assert_eq!(
         fs::read_to_string(home.join("v")).expect("the file is read"),
         "old"

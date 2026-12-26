@@ -1,5 +1,6 @@
 //! What the server is started with.
 
+use std::env;
 use std::path::{Path, PathBuf};
 
 use crate::link;
@@ -16,7 +17,7 @@ pub struct Config {
 impl Config {
     /// For this program, run as it is: see [`settings_for`].
     pub fn here(version: impl Into<String>) -> Self {
-        let program = std::env::current_exe().unwrap_or_default();
+        let program = env::current_exe().unwrap_or_default();
         Config {
             settings: settings_for(&program),
             version: version.into(),

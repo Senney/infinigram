@@ -1,5 +1,6 @@
 //! Reads messages, and settles which of the two forms of the protocol is spoken.
 
+use super::protocol;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 
@@ -7,7 +8,7 @@ use serde_json::Value;
 
 use super::Config;
 use super::out::Out;
-use super::protocol::{MODERN, VERSION_KEY, envelope_fault, unsupported};
+use super::protocol::{MODERN, VERSION_KEY};
 use crate::link;
 
 /// The longest message taken.
@@ -93,11 +94,11 @@ impl Server {
         let claims = meta.get(VERSION_KEY).is_some();
 
         if matches!(self.era, Era::Opening | Era::Probing) {
-            let enveloped = claims && envelope_fault(meta).is_none();
+            let enveloped = claims && protocol::envelope_fault(meta).is_none();
             if !claims || (method == "initialize" && !enveloped) {
                 self.era = Era::Legacy;
             } else {
-                if let Some((key, problem)) = envelope_fault(meta) {
+                if let Some((key, problem)) = protocol::envelope_fault(meta) {
                     if let Some(id) = id {
                         let why = format!(
                             "Invalid _meta envelope for protocol revision {MODERN}: {key}: {problem}"
@@ -108,7 +109,7 @@ impl Server {
                 }
                 if meta[VERSION_KEY] != MODERN {
                     if let Some(id) = id {
-                        unsupported(&self.out, id, &meta[VERSION_KEY]);
+                        protocol::unsupported(&self.out, id, &meta[VERSION_KEY]);
                     }
                     return;
                 }

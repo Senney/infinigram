@@ -1,5 +1,7 @@
 //! Which files and processes are this program.
 
+use std::ffi::OsStr;
+use std::fs;
 use std::path::Path;
 
 use super::sys;
@@ -10,7 +12,7 @@ pub const ASIDE: &str = ".old-";
 /// Whether `other` is `program`, or an old version of it that was renamed aside. Names are compared as Windows does,
 /// without regard to case; the folders must already be in one form.
 pub fn is_the_program(program: &Path, other: &Path) -> bool {
-    let low = |p: Option<&std::ffi::OsStr>| p.map(|s| s.to_string_lossy().to_lowercase());
+    let low = |p: Option<&OsStr>| p.map(|s| s.to_string_lossy().to_lowercase());
     let (Some(name), Some(found)) = (low(program.file_name()), low(other.file_name())) else {
         return false;
     };
@@ -32,9 +34,9 @@ pub fn clear_old(program: &Path) {
         return;
     };
     let start = format!("{}{ASIDE}", name.to_string_lossy());
-    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with(&start) {
-            let _ = std::fs::remove_file(entry.path());
+            let _ = fs::remove_file(entry.path());
         }
     }
 }
@@ -42,6 +44,7 @@ pub fn clear_old(program: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{env, fs, process};
 
     #[test]
     fn only_the_program_and_its_old_versions_count() {
@@ -57,8 +60,8 @@ mod tests {
 
     #[test]
     fn old_versions_are_cleared_and_nothing_else() {
-        let dir = std::env::temp_dir().join(format!("infinigram-old-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a folder is made");
+        let dir = env::temp_dir().join(format!("infinigram-old-{}", process::id()));
+        fs::create_dir_all(&dir).expect("a folder is made");
         for name in [
             "Z.exe",
             "Z.exe.old-0",
@@ -66,10 +69,10 @@ mod tests {
             "Z.exe.bak",
             "mine.old-1",
         ] {
-            std::fs::write(dir.join(name), "").expect("the file is written");
+            fs::write(dir.join(name), "").expect("the file is written");
         }
         clear_old(&dir.join("Z.exe"));
-        let mut left: Vec<String> = std::fs::read_dir(&dir)
+        let mut left: Vec<String> = fs::read_dir(&dir)
             .expect("the folder is listed")
             .map(|e| {
                 e.expect("the entry is read")
@@ -80,7 +83,7 @@ mod tests {
             .collect();
         left.sort();
         assert_eq!(left, ["Z.exe", "Z.exe.bak", "mine.old-1"]);
-        std::fs::remove_dir_all(dir).expect("the folder is removed");
+        fs::remove_dir_all(dir).expect("the folder is removed");
     }
 
     #[cfg(windows)]

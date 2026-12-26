@@ -1,12 +1,11 @@
 //! What is known about the file the open diagram belongs to, and the rules for opening, saving and leaving it.
 
+use super::session;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use infinigram_core::model::{Diagram, LoadError, Op};
-
-use super::session::base_name;
 
 /// A question to ask, with its buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,7 +99,7 @@ impl Document {
     pub fn name(&self) -> String {
         self.path
             .as_deref()
-            .map_or_else(|| "Untitled".into(), base_name)
+            .map_or_else(|| "Untitled".into(), session::base_name)
     }
 
     /// The window's title.
@@ -153,7 +152,10 @@ impl Document {
         match &self.path {
             Some(path) if !save_as && self.changed_elsewhere() => SaveStep::ChangedElsewhere {
                 path: path.clone(),
-                message: format!("{} was changed by another program.", base_name(path)),
+                message: format!(
+                    "{} was changed by another program.",
+                    session::base_name(path)
+                ),
             },
             Some(path) if !save_as => SaveStep::Write(path.clone()),
             path => SaveStep::AskWhere(path.clone().unwrap_or_else(|| name.into())),
@@ -184,7 +186,7 @@ impl Document {
 
 /// Reads a diagram file, of this or an earlier version. The errors are what the app says.
 pub fn read(path: &Path) -> Result<Diagram, String> {
-    let name = base_name(path);
+    let name = session::base_name(path);
     let bytes = fs::read(path).map_err(|_| format!("{name} could not be found."))?;
     parse(&name, &bytes)
 }

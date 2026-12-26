@@ -1,13 +1,12 @@
 //! What the server says to each method, in the older form of the protocol and in the newer one.
 
+use super::{protocol, tools};
 use serde_json::{Value, json};
 
 use super::protocol::{
-    CAPABILITIES_KEY, INSTRUCTIONS, LEGACY, MODERN, SUBSCRIPTION_KEY, VERSION_KEY, envelope_fault,
-    server_info, stamp, unsupported,
+    CAPABILITIES_KEY, INSTRUCTIONS, LEGACY, MODERN, SUBSCRIPTION_KEY, VERSION_KEY,
 };
 use super::server::Server;
-use super::tools::tools;
 
 impl Server {
     pub(super) fn legacy(&mut self, id: &Value, method: &str, params: Option<&Value>) {
@@ -40,13 +39,13 @@ impl Server {
                     json!({
                         "protocolVersion": spoken,
                         "capabilities": { "tools": { "listChanged": true } },
-                        "serverInfo": server_info(version),
+                        "serverInfo": protocol::server_info(version),
                         "instructions": INSTRUCTIONS,
                     }),
                 );
             }
             "ping" => self.out.result(id, json!({})),
-            "tools/list" => self.out.result(id, json!({ "tools": tools() })),
+            "tools/list" => self.out.result(id, json!({ "tools": tools::list() })),
             "tools/call" => self.call(id, params, None),
             _ => self.out.error(id, -32601, "Method not found", None),
         }
@@ -61,9 +60,9 @@ impl Server {
     ) {
         let version = &self.config.version;
         // An older way of starting, on a connection that has settled on the newer one.
-        if method == "initialize" && envelope_fault(meta).is_some() {
+        if method == "initialize" && protocol::envelope_fault(meta).is_some() {
             let asked = params.map_or(&Value::Null, |p| &p["protocolVersion"]);
-            unsupported(&self.out, id, asked);
+            protocol::unsupported(&self.out, id, asked);
             return;
         }
         if !matches!(
@@ -80,13 +79,13 @@ impl Server {
             self.out.error(id, -32602, &why, None);
             return;
         }
-        if let Some((_, problem)) = envelope_fault(meta) {
+        if let Some((_, problem)) = protocol::envelope_fault(meta) {
             let why = format!("Invalid _meta envelope for protocol revision {MODERN}: {problem}");
             self.out.error(id, -32602, &why, None);
             return;
         }
         let cached = |mut result: Value| {
-            stamp(&mut result, version);
+            protocol::stamp(&mut result, version);
             result["ttlMs"] = json!(0);
             result["cacheScope"] = json!("private");
             result
@@ -100,7 +99,9 @@ impl Server {
                     "instructions": INSTRUCTIONS,
                 })),
             ),
-            "tools/list" => self.out.result(id, cached(json!({ "tools": tools() }))),
+            "tools/list" => self
+                .out
+                .result(id, cached(json!({ "tools": tools::list() }))),
             "tools/call" => self.call(id, params, Some(meta)),
             _ => {
                 let asked = params.map_or(&Value::Null, |p| &p["notifications"]);

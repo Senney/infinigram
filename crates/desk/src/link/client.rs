@@ -1,12 +1,13 @@
 //! The MCP server's end of the line.
 
-use std::io;
+use super::json;
 use std::path::Path;
 use std::time::Duration;
+use std::{fs, io};
 
 use serde_json::{Value, json};
 
-use super::{Answer, CLOSED, LATE, parse_json, sys};
+use super::{Answer, CLOSED, LATE, sys};
 
 /// The longest answer the client takes. A picture is far smaller.
 const ANSWER_LIMIT: usize = 64_000_000;
@@ -22,8 +23,8 @@ pub(crate) struct Pending {
 /// Connects to the app named in `dir/link.json` and sends one request.
 pub(crate) fn open(dir: &Path, tool: &str, args: &Value, client: &str) -> Result<Pending, Answer> {
     let closed = || Answer::error(CLOSED);
-    let note = std::fs::read_to_string(dir.join("link.json")).map_err(|_| closed())?;
-    let note = parse_json(&note).ok_or_else(closed)?;
+    let note = fs::read_to_string(dir.join("link.json")).map_err(|_| closed())?;
+    let note = json::parse_json(&note).ok_or_else(closed)?;
     let (Some(address), Some(token)) = (note["address"].as_str(), note["token"].as_str()) else {
         return Err(closed());
     };

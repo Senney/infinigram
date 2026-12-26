@@ -1,7 +1,12 @@
 //! The only way out to the network, kept behind a trait so that tests use a local server.
 
+use rustls::crypto::ring;
 use std::io::Read;
+use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
+use ureq::http::Response;
+use ureq::{Agent, Body, Proxy};
 
 use ureq::http::Uri;
 use ureq::tls::{RootCerts, TlsConfig};
@@ -54,7 +59,7 @@ pub fn mac_proxy(scutil: &str) -> Option<String> {
 
 /// The real client: blocking, with the system's certificates and proxy.
 pub struct Http {
-    agent: ureq::Agent,
+    agent: Agent,
     test: Option<String>,
 }
 
@@ -69,12 +74,12 @@ impl Http {
         // Marked old for lacking post-quantum keys, which GitHub does not ask for. It builds everywhere without the
         // extra tools that the other one needs.
         #[allow(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
+        let provider = ring::default_provider();
         let tls = TlsConfig::builder()
             .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(std::sync::Arc::new(provider))
+            .unversioned_rustls_crypto_provider(Arc::new(provider))
             .build();
-        let mut config = ureq::Agent::config_builder()
+        let mut config = Agent::config_builder()
             .tls_config(tls)
             // Redirects are followed by hand, to check where they lead.
             .max_redirects(0)
@@ -101,7 +106,7 @@ impl Http {
         url: &str,
         accept: Option<&str>,
         total: Option<Duration>,
-    ) -> Result<ureq::http::Response<ureq::Body>, String> {
+    ) -> Result<Response<Body>, String> {
         let mut url = url.to_string();
         for _ in 0..=REDIRECTS {
             if !allowed(&url, self.test.as_deref()) {
@@ -136,15 +141,15 @@ impl Http {
 }
 
 /// Environment variables and, on Windows, the registry are read by the client itself. A Mac has its own settings.
-fn system_proxy() -> Option<ureq::Proxy> {
-    if !cfg!(target_os = "macos") || ureq::Proxy::try_from_env().is_some() {
+fn system_proxy() -> Option<Proxy> {
+    if !cfg!(target_os = "macos") || Proxy::try_from_env().is_some() {
         return None;
     }
-    let out = std::process::Command::new("/usr/sbin/scutil")
+    let out = Command::new("/usr/sbin/scutil")
         .arg("--proxy")
         .output()
         .ok()?;
-    ureq::Proxy::new(&mac_proxy(&String::from_utf8_lossy(&out.stdout))?).ok()
+    Proxy::new(&mac_proxy(&String::from_utf8_lossy(&out.stdout))?).ok()
 }
 
 impl Net for Http {

@@ -1,5 +1,6 @@
 //! The calls to Windows about mutexes and processes, each behind a safe function.
 
+use crate::win32_text;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
@@ -12,8 +13,6 @@ use windows_sys::Win32::System::Threading::{
     CreateMutexW, OpenMutexW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
     QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
-
-use crate::win32_text::wide;
 
 /// The right to wait for an object.
 const SYNCHRONIZE: u32 = 0x0010_0000;
@@ -28,7 +27,7 @@ unsafe fn owned(handle: HANDLE) -> Option<OwnedHandle> {
 
 /// Makes the mutex called `name`, or opens it if it is there. Nobody owns it: it only has to exist.
 pub(super) fn create_mutex(name: &str) -> Option<OwnedHandle> {
-    let name = wide(name);
+    let name = win32_text::wide(name);
     // SAFETY: null stands for no attributes, and the name ends in a zero and lives through the call.
     let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
     // SAFETY: a new handle from `CreateMutexW`, or null.
@@ -37,7 +36,7 @@ pub(super) fn create_mutex(name: &str) -> Option<OwnedHandle> {
 
 /// Opens the mutex called `name`, if some process holds one.
 pub(super) fn open_mutex(name: &str) -> Option<OwnedHandle> {
-    let name = wide(name);
+    let name = win32_text::wide(name);
     // SAFETY: the name ends in a zero and lives through the call.
     let handle = unsafe { OpenMutexW(SYNCHRONIZE, 0, name.as_ptr()) };
     // SAFETY: a new handle from `OpenMutexW`, or null.

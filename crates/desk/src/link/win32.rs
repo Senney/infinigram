@@ -1,8 +1,9 @@
 //! The calls to Windows that named pipes need, each behind a safe function.
 
-use std::io;
+use crate::win32_text;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::ptr::{null, null_mut};
+use std::{io, mem};
 
 use windows_sys::Win32::Foundation::{
     ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0,
@@ -25,8 +26,6 @@ use windows_sys::Win32::System::Pipes::{
 use windows_sys::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken, SetEvent, WaitForMultipleObjects,
 };
-
-use crate::win32_text::{until_zero, wide};
 
 /// Takes over a handle that a call has just given, or says why the call gave none.
 ///
@@ -96,7 +95,7 @@ fn user_sid() -> io::Result<String> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: the call succeeded, so `text` ends in a zero, and it stays until it is freed below.
-    let written = String::from_utf16_lossy(unsafe { until_zero(text) });
+    let written = String::from_utf16_lossy(unsafe { win32_text::until_zero(text) });
     // SAFETY: allocated by the call for us to free with `LocalFree`, once. The borrow of it has ended.
     unsafe { LocalFree(text.cast()) };
     Ok(written)
@@ -107,7 +106,7 @@ struct PrivateDescriptor(PSECURITY_DESCRIPTOR);
 
 impl PrivateDescriptor {
     fn new() -> io::Result<Self> {
-        let sddl = wide(format!("D:P(A;;GA;;;{})(A;;GA;;;SY)", user_sid()?));
+        let sddl = win32_text::wide(format!("D:P(A;;GA;;;{})(A;;GA;;;SY)", user_sid()?));
         let mut descriptor = null_mut();
         // SAFETY: the text ends in a zero, `descriptor` is a place for one pointer, and null says that the size is not
         // wanted.
@@ -233,7 +232,7 @@ unsafe fn overlapped(
 ) -> io::Result<u32> {
     let handle = handle.as_raw_handle();
     // SAFETY: OVERLAPPED is plain numbers and a handle, for which all zero is a value.
-    let mut state: OVERLAPPED = unsafe { std::mem::zeroed() };
+    let mut state: OVERLAPPED = unsafe { mem::zeroed() };
     state.hEvent = done.as_raw_handle();
     if start(handle, &mut state) == 0 {
         let e = io::Error::last_os_error();
