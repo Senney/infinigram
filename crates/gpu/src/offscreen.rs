@@ -1,6 +1,6 @@
 //! Drawing without a window, for picture export, pictures for AI apps, and tests.
 
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 
 use crate::{Canvas, Error};
 
@@ -197,7 +197,7 @@ impl Offscreen {
             size,
         );
         self.queue.submit([encoder.finish()]);
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = mpsc::channel();
         buffer.map_async(wgpu::MapMode::Read, .., move |r| {
             let _ = tx.send(r);
         });

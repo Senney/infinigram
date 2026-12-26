@@ -1,7 +1,6 @@
 //! The surface that the scene draws on. Calls are turned into instances as they come; `prepare` and `paint` then put
 //! them on the graphics card.
 
-use std::hash::{Hash as _, Hasher as _};
 use std::sync::Arc;
 
 use cosmic_text::{Command as Outline, SwashContent};
@@ -12,9 +11,9 @@ use rustc_hash::{FxHashMap, FxHasher};
 use zeno::{Command, Vector};
 
 use crate::atlas::{Atlas, Entry};
-use crate::path::{self, Contour, P, Triangle, add, cross, len, mul, nearest, sub};
+use crate::path::{self, Contour, P, Triangle};
 use crate::pictures::{Notify, Pictures};
-use crate::record::{Pen, Piece, Recorder, alpha_of, flag, kind, rgba};
+use crate::record::{self, Pen, Piece, Recorder, flag, kind};
 use crate::renderer::Renderer;
 use crate::text::{Fonts, Glyph};
 
@@ -91,7 +90,7 @@ fn glyph_number(g: &Glyph, px: f32, bin: u8) -> u64 {
 
 /// A position as a whole pixel and how many quarters past it.
 fn quarters(v: f32) -> (f32, u8) {
-    let q = nearest(v * 4.0);
+    let q = path::nearest(v * 4.0);
     ((q >> 2) as f32, (q & 3) as u8)
 }
 
@@ -259,9 +258,9 @@ impl Canvas {
     // ---------- shapes ----------
 
     fn pen(&self, s: Stroke) -> Option<Pen> {
-        let color = rgba(s.color.0, s.color.1, s.color.2, s.alpha);
+        let color = record::rgba(s.color.0, s.color.1, s.color.2, s.alpha);
         let half = (s.width * f64::from(self.scale) / 2.0) as f32;
-        (half > 0.0 && alpha_of(color) > 0).then(|| Pen {
+        (half > 0.0 && record::alpha_of(color) > 0).then(|| Pen {
             color,
             half,
             round: s.ends == Ends::Round,
@@ -394,12 +393,15 @@ impl Canvas {
         for seg in body {
             if let Seg::Move(p) | Seg::Line(p) = *seg {
                 let p = p32(p, s);
-                if points.last().is_none_or(|&q| len(sub(p, q)) > 1e-3) {
+                if points
+                    .last()
+                    .is_none_or(|&q| path::len(path::sub(p, q)) > 1e-3)
+                {
                     points.push(p);
                 }
             }
         }
-        if points.len() > 2 && len(sub(points[0], points[points.len() - 1])) <= 1e-3 {
+        if points.len() > 2 && path::len(path::sub(points[0], points[points.len() - 1])) <= 1e-3 {
             points.pop();
         }
         self.polygon(&points, closed, fill, pen);
@@ -410,9 +412,9 @@ impl Canvas {
     fn polygon(&mut self, points: &[P], closed: bool, fill: u32, pen: Option<Pen>) {
         let n = points.len();
         let mut turns = (0..n).map(|i| {
-            cross(
-                sub(points[(i + 1) % n], points[i]),
-                sub(points[(i + 2) % n], points[(i + 1) % n]),
+            path::cross(
+                path::sub(points[(i + 1) % n], points[i]),
+                path::sub(points[(i + 2) % n], points[(i + 1) % n]),
             )
         });
         let convex = n >= 3 && {
@@ -660,7 +662,11 @@ impl Canvas {
             } else {
                 1.0
             } + 1.0;
-        if min[0] > max[0] || !self.rec.shows(sub(min, [pad, pad]), add(max, [pad, pad])) {
+        if min[0] > max[0]
+            || !self
+                .rec
+                .shows(path::sub(min, [pad, pad]), path::add(max, [pad, pad]))
+        {
             return;
         }
         let extent = (max[0] - min[0]).max(max[1] - min[1]);
@@ -675,7 +681,7 @@ impl Canvas {
         }
         // Drawn in pieces, a see-through line is darker where it crosses itself or turns sharply. As one mask it is
         // not: made smaller and scaled up if it has to be, with room for the step sizes to round up.
-        let see_through = fill == 0 && pen.is_some_and(|p| alpha_of(p.color) < 255);
+        let see_through = fill == 0 && pen.is_some_and(|p| record::alpha_of(p.color) < 255);
         if let Some(pen) = pen.filter(|_| see_through) {
             let room = self.masks.max_entry() as f32 * 0.88;
             let shrink = (room / (extent + 2.0 * pad)).min(1.0);
@@ -706,6 +712,8 @@ impl Canvas {
         pen: Option<Pen>,
         shrink: f32,
     ) {
+        use std::hash::{Hash as _, Hasher as _};
+
         let extent = extent.max(1.0);
         let mut h = FxHasher::default();
         let q = |v: f32| (v * 8192.0).round() as i32;
@@ -884,7 +892,11 @@ impl Canvas {
         let exact = !self.moving && k == 1.0;
         let (u, v, bin) = if exact {
             let (whole, bin) = quarters(u);
-            (whole, nearest(v) as f32, if g.colored { 0 } else { bin })
+            (
+                whole,
+                path::nearest(v) as f32,
+                if g.colored { 0 } else { bin },
+            )
         } else {
             (u, v, 0)
         };
@@ -955,11 +967,11 @@ impl Canvas {
         };
         for t in mesh.iter() {
             let p = t.p.map(|v| {
-                let v = mul(v, px);
+                let v = path::mul(v, px);
                 if up {
-                    add(origin, [v[1], -v[0]])
+                    path::add(origin, [v[1], -v[0]])
                 } else {
-                    add(origin, v)
+                    path::add(origin, v)
                 }
             });
             self.rec.triangle(p, t.cover, color);
@@ -967,9 +979,9 @@ impl Canvas {
     }
 
     fn draw_text(&mut self, t: Text) {
-        let color = rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
+        let color = record::rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
         let px = (t.px * f64::from(self.scale)) as f32;
-        if alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
+        if record::alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
             return;
         }
         let drop = (self.fonts.middle(t.face, t.px) * f64::from(self.scale)) as f32;
@@ -1015,10 +1027,10 @@ impl Canvas {
             } else if px > OUTLINE_TEXT && !g.colored {
                 let origin = if t.up { [v, -u] } else { [u, v] };
                 let reach = 2.0 * px;
-                if self
-                    .rec
-                    .shows(sub(origin, [reach, reach]), add(origin, [reach, reach]))
-                {
+                if self.rec.shows(
+                    path::sub(origin, [reach, reach]),
+                    path::add(origin, [reach, reach]),
+                ) {
                     self.outlined(g, px, origin, t.up, color);
                 }
             } else {
@@ -1052,7 +1064,7 @@ impl Canvas {
             return;
         }
         let x = u + f32::from(e.left);
-        let y = nearest(v) as f32 + f32::from(e.top);
+        let y = path::nearest(v) as f32 + f32::from(e.top);
         self.rec.push(
             kind::MASK | flag::TEXT | (u32::from(e.layer) << 8),
             [x, y, x + f32::from(e.w), y + f32::from(e.h)],
@@ -1071,7 +1083,7 @@ impl Canvas {
 
     fn draw_icon(&mut self, data: &'static str, at: P, size: f32, color: u32) {
         if size <= 0.5
-            || alpha_of(color) == 0
+            || record::alpha_of(color) == 0
             || !self.rec.shows(
                 [at[0] - size * 0.1, at[1] - size * 0.1],
                 [at[0] + size * 1.1, at[1] + size * 1.1],
@@ -1276,8 +1288,8 @@ impl Ruler for Canvas {
 impl Surface for Canvas {
     fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
         let fill = fill.map_or(0, |f| {
-            let c = rgba(f.color.0, f.color.1, f.color.2, f.alpha);
-            if alpha_of(c) == 0 { 0 } else { c }
+            let c = record::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
+            if record::alpha_of(c) == 0 { 0 } else { c }
         });
         let pen = stroke.and_then(|s| self.pen(s));
         if fill == 0 && pen.is_none() {
@@ -1298,7 +1310,7 @@ impl Surface for Canvas {
 
     fn icon(&mut self, path: &'static str, at: Pt, size: f64, color: Color, alpha: f64) {
         let s = f64::from(self.scale);
-        let color = rgba(color.0, color.1, color.2, alpha);
+        let color = record::rgba(color.0, color.1, color.2, alpha);
         self.draw_icon(path, p32(at, s), (size * s) as f32, color);
     }
 
@@ -1328,7 +1340,7 @@ impl Surface for Canvas {
             kind::IMAGE,
             [min[0], min[1], max[0], max[1]],
             [0.0, 0.0, 1.0, 1.0],
-            rgba(255, 255, 255, alpha),
+            record::rgba(255, 255, 255, alpha),
             0,
         );
     }

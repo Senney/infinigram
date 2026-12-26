@@ -1,23 +1,19 @@
 //! What has to be true of every picture, whatever is in it.
 
 use std::cell::{Cell, RefCell};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Once;
 
-use infinigram_core::kinds::{is_leaf, is_words};
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
-use infinigram_core::shapes::shape_of;
-use infinigram_draw::Ruler as _;
+use infinigram_core::{kinds, shapes};
 use infinigram_draw::svg::SvgSurface;
 use infinigram_gpu::{Canvas, Image, Offscreen};
-use infinigram_scene::{
-    Flight, Layout, Mark, Marks, Painter, Style, Theme, View, Where, out_of, paint_overlay,
-};
+use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Style, Theme, View, Where};
 use resvg::{tiny_skia, usvg};
 
-use crate::call::{Call, FACES, Form, Notes, Step, alike, numbers, replay};
+use crate::call::{self, Call, FACES, Form, Notes, Step};
 use crate::case::{Act, Case};
-use crate::look::{shrunk, strangers};
+use crate::look;
 
 /// What went wrong with a case.
 pub struct Failure {
@@ -48,8 +44,8 @@ thread_local! {
 fn watch_panics() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let before = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
+        let before = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
             if !WATCHING.get() {
                 return before(info);
             }
@@ -65,7 +61,7 @@ fn watch_panics() {
 pub fn check(case: &Case) -> Checked {
     watch_panics();
     WATCHING.set(true);
-    let done = catch_unwind(AssertUnwindSafe(|| match case {
+    let done = panic::catch_unwind(AssertUnwindSafe(|| match case {
         Case::Drawing { w, h, scale, calls } => drawing(*w, *h, *scale, calls),
         Case::Scene {
             w,
@@ -118,7 +114,7 @@ fn open() -> Offscreen {
 }
 
 fn draw(on: &mut Offscreen, w: f64, h: f64, scale: f64, calls: &[Call]) -> Result<Image, Failure> {
-    match on.render(w, h, scale, |c| replay(calls, c)) {
+    match on.render(w, h, scale, |c| call::replay(calls, c)) {
         Ok(image) => Ok(image),
         Err(e) => failed("a picture can be made", e.to_string()),
     }
@@ -132,7 +128,7 @@ const OFF: i32 = 70;
 const FEW: usize = 8;
 
 fn same_look(rule: &str, a: &Image, b: &Image, few: usize) -> Checked {
-    let (n, at) = strangers(a, b, OFF);
+    let (n, at) = look::strangers(a, b, OFF);
     if n > few {
         let copy = |p: &Image| Image {
             width: p.width,
@@ -308,10 +304,10 @@ fn three_ways(
     let (pw, ph) = (f64::from(still.width), f64::from(still.height));
     let large = draw(screen, pw / scale, ph / scale, scale * 3.0, calls)?;
     screen.canvas.begin(w, h, scale, true);
-    replay(calls, &mut screen.canvas);
+    call::replay(calls, &mut screen.canvas);
     screen.canvas.finish();
     match screen.read_back() {
-        Ok(moving) => Ok([still, shrunk(&large, 3), moving]),
+        Ok(moving) => Ok([still, look::shrunk(&large, 3), moving]),
         Err(e) => failed("a picture can be made", e.to_string()),
     }
 }
@@ -389,7 +385,7 @@ fn svg_of(measure: &mut Canvas, w: f64, h: f64, calls: &[Call]) -> String {
     for (id, size) in sizes {
         svg.set_picture_size(id, size.0, size.1);
     }
-    replay(calls, &mut svg);
+    call::replay(calls, &mut svg);
     svg.into_svg("")
 }
 
@@ -468,7 +464,7 @@ fn sound(calls: &[Call], far: f64) -> Checked {
     for call in calls {
         let mut bad = None;
         let far = if unseen(call) { f64::INFINITY } else { far };
-        numbers(call, |what, v| {
+        call::numbers(call, |what, v| {
             let good = match what {
                 "alpha" => (0.0..=1.0).contains(&v),
                 "size" => v >= 0.0 && v.is_finite(),
@@ -505,7 +501,7 @@ fn sound(calls: &[Call], far: f64) -> Checked {
 
 fn same_calls(rule: &str, a: &[Call], b: &[Call], by: f64) -> Checked {
     if a.len() != b.len() {
-        let at = a.iter().zip(b).position(|(a, b)| !alike(a, b, by));
+        let at = a.iter().zip(b).position(|(a, b)| !call::alike(a, b, by));
         let at = at.unwrap_or(a.len().min(b.len()));
         return failed(
             rule,
@@ -519,7 +515,7 @@ fn same_calls(rule: &str, a: &[Call], b: &[Call], by: f64) -> Checked {
         );
     }
     for (a, b) in a.iter().zip(b) {
-        if !alike(a, b, by) {
+        if !call::alike(a, b, by) {
             return failed(rule, format!("{a:?} and {b:?}"));
         }
     }
@@ -634,7 +630,7 @@ impl Watcher {
             calls: Vec::new(),
             measure: &mut self.screen.canvas,
         };
-        paint_overlay(&mut notes, &over, self.style.theme, w, h);
+        infinigram_scene::paint_overlay(&mut notes, &over, self.style.theme, w, h);
         let marks = notes.calls;
         // These are also drawn around boxes outside the window, where it does not matter how exactly.
         sound(&marks, f64::from(f32::MAX))?;
@@ -695,7 +691,7 @@ impl Watcher {
         if p != self.d.root() && !fits {
             return Ok(());
         }
-        let cam = out_of(&self.d, self.view.cam);
+        let cam = infinigram_scene::out_of(&self.d, self.view.cam);
         let view = View::at(self.view.w, self.view.h, cam);
         let mut painter = Painter::default();
         let other = self.paint(&view, &mut painter);
@@ -716,11 +712,13 @@ impl Watcher {
 
     /// With one box and nothing else, everything written belongs to it and has to stay in it.
     fn words_in_their_box(&mut self, calls: &[Call]) -> Checked {
+        use infinigram_draw::Ruler as _;
+
         let d = &self.d;
         let &[n] = d.kids(d.root()) else {
             return Ok(());
         };
-        if !d.kids(n).is_empty() || is_words(d[n].kind) || !self.marks.is_empty() {
+        if !d.kids(n).is_empty() || kinds::is_words(d[n].kind) || !self.marks.is_empty() {
             return Ok(());
         }
         let r = self.view.rect(d, n);
@@ -748,9 +746,9 @@ impl Watcher {
                 .max(r.y - line[1])
                 .max(line[3] - r.bottom());
             if over > 1.0 {
-                let kind = if is_leaf(d[n].kind) {
+                let kind = if kinds::is_leaf(d[n].kind) {
                     "note"
-                } else if shape_of(d[n].shape).center {
+                } else if shapes::shape_of(d[n].shape).center {
                     "shape"
                 } else {
                     "box"

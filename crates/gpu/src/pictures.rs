@@ -1,10 +1,8 @@
 //! Imported pictures: read from their data addresses on another thread, so that a frame never waits for one.
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use base64::Engine as _;
-use image::ImageDecoder as _;
 use resvg::{tiny_skia, usvg};
 use rustc_hash::FxHashMap;
 
@@ -152,8 +150,8 @@ impl Pictures {
             return;
         }
         if self.jobs.is_none() {
-            let (jobs, todo) = channel::<Job>();
-            let (ready, done) = channel();
+            let (jobs, todo) = mpsc::channel::<Job>();
+            let (ready, done) = mpsc::channel();
             let notify = self.notify.clone();
             let thread = std::thread::Builder::new().name("pictures".into());
             let started = thread.spawn(move || {
@@ -332,6 +330,8 @@ fn work(job: Job) -> Done {
 
 /// The type and the bytes of a `data:` address.
 fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
+    use base64::Engine as _;
+
     let rest = src.strip_prefix("data:")?;
     let (head, body) = rest.split_once(',')?;
     let mime = head.split(';').next().unwrap_or("");
@@ -372,6 +372,8 @@ fn percent_decode(b: &[u8]) -> Vec<u8> {
 }
 
 fn read(src: &str, max: u32) -> Option<Made> {
+    use image::ImageDecoder as _;
+
     let (mime, bytes) = data_address(src)?;
     if mime.eq_ignore_ascii_case("image/svg+xml") {
         return read_svg(&bytes, max);

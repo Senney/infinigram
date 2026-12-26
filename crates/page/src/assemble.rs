@@ -1,14 +1,11 @@
 //! Puts a diagram and the page together as one HTML file that needs nothing else.
 
-use std::collections::BTreeSet;
-use std::fmt::Write as _;
-use std::io::Write as _;
-
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use infinigram_core::icons;
 use infinigram_core::model::{Diagram, Op};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
 /// The page, ready to have a diagram put in it. `build.mjs` writes one file for each field.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +48,8 @@ impl PageParts<'_> {
 }
 
 fn escape(s: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -82,6 +81,8 @@ fn base64(out: &mut String, data: &[u8]) {
 }
 
 fn gzip(data: &[u8]) -> Vec<u8> {
+    use std::io::Write as _;
+
     let mut to = GzEncoder::new(Vec::new(), Compression::new(9));
     // Writing into memory cannot fail.
     let _ = to.write_all(data);
@@ -90,6 +91,8 @@ fn gzip(data: &[u8]) -> Vec<u8> {
 
 /// The diagram with only the pictures that it shows, and the icons that it uses. Pictures nobody placed stay private.
 fn contents(d: &Diagram) -> (String, String) {
+    use std::fmt::Write as _;
+
     let mut names = BTreeSet::new();
     let mut shown = BTreeSet::new();
     for n in d.walk(d.root()) {

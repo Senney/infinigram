@@ -2,7 +2,7 @@
 
 use infinigram_core::model::Diagram;
 use infinigram_draw::Face;
-use infinigram_page::{Host, Page, PageParts, assemble, op};
+use infinigram_page::{Host, Page, PageParts, op};
 
 /// Every character is half as wide as the text is high.
 struct Fixed;
@@ -104,7 +104,7 @@ fn a_file_holds_only_what_it_shows_and_text_cannot_break_out_of_it() {
         licenses: "",
     };
     parts.check().unwrap();
-    let page = assemble(&parts, &d, None, Some("\"><"));
+    let page = infinigram_page::assemble(&parts, &d, None, Some("\"><"));
     // What lets an AI app write over an earlier export.
     assert!(infinigram_core::place::is_export(page.as_bytes()));
     assert!(!page.contains("window.bad=1</script>"));

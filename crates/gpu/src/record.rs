@@ -2,7 +2,7 @@
 //! curved piece of a line, small polygon, letter, picture or triangle. All of them are drawn by the same shader, so
 //! they stay in order without breaking the draw call. Positions are in physical pixels here.
 
-use crate::path::{P, add, cross, dot, len, mul, nearest, sub, unit};
+use crate::path::{self, P};
 
 pub(crate) mod kind {
     pub const RECT: u32 = 0;
@@ -80,16 +80,16 @@ pub(crate) enum Piece {
 impl Piece {
     fn length(&self) -> f32 {
         match *self {
-            Self::Line(a, b) => len(sub(b, a)),
+            Self::Line(a, b) => path::len(path::sub(b, a)),
             Self::Arc { from, to, center } => {
-                let (a, b) = (sub(from, center), sub(to, center));
-                let (along, across) = (dot(a, b), cross(a, b).abs());
+                let (a, b) = (path::sub(from, center), path::sub(to, center));
+                let (along, across) = (path::dot(a, b), path::cross(a, b).abs());
                 let angle = if along.abs() <= across * 1e-4 {
                     std::f32::consts::FRAC_PI_2
                 } else {
                     across.atan2(along)
                 };
-                len(a) * angle
+                path::len(a) * angle
             }
         }
     }
@@ -98,13 +98,13 @@ impl Piece {
     fn directions(&self) -> (P, P) {
         match *self {
             Self::Line(a, b) => {
-                let d = unit(sub(b, a));
+                let d = path::unit(path::sub(b, a));
                 (d, d)
             }
             Self::Arc { from, to, center } => {
-                let (a, b) = (sub(from, center), sub(to, center));
-                let turn = cross(a, b).signum();
-                let tangent = |r: P| unit([-r[1] * turn, r[0] * turn]);
+                let (a, b) = (path::sub(from, center), path::sub(to, center));
+                let turn = path::cross(a, b).signum();
+                let tangent = |r: P| path::unit([-r[1] * turn, r[0] * turn]);
                 (tangent(a), tangent(b))
             }
         }
@@ -120,7 +120,7 @@ fn pack_direction(d: P) -> u32 {
         return if d[1] >= 0.0 { 0x4000 } else { 0xc000 };
     }
     let turn = d[1].atan2(d[0]) / std::f32::consts::TAU;
-    (nearest(turn * 65536.0) & 0xffff) as u32
+    (path::nearest(turn * 65536.0) & 0xffff) as u32
 }
 
 pub(crate) fn rgba(r: u8, g: u8, b: u8, a: f64) -> u32 {
@@ -180,7 +180,7 @@ impl Recorder {
     }
 
     fn pack_clip(&mut self) {
-        let q = |v: f32| nearest(v * 4.0).clamp(-32767, 32767) as i16;
+        let q = |v: f32| path::nearest(v * 4.0).clamp(-32767, 32767) as i16;
         self.packed = if self.stack.is_empty() {
             UNCLIPPED
         } else {
@@ -268,7 +268,7 @@ impl Recorder {
         v[..n].copy_from_slice(&points[..n]);
         let mut twice_area = 0.0;
         for i in 0..4 {
-            twice_area += cross(v[i], v[(i + 1) % 4]);
+            twice_area += path::cross(v[i], v[(i + 1) % 4]);
         }
         // With no outline, a polygon with no area shows nothing.
         if pen.is_none() && twice_area.abs() < 0.01 {
@@ -296,14 +296,14 @@ impl Recorder {
         let mut reach = 1.0f32;
         if pen.is_some() {
             for i in 0..n {
-                let a = unit(sub(points[i], points[(i + n - 1) % n]));
-                let b = unit(sub(points[(i + 1) % n], points[i]));
-                reach = reach.max((2.0 / (1.0 + dot(a, b)).max(0.02)).sqrt());
+                let a = path::unit(path::sub(points[i], points[(i + n - 1) % n]));
+                let b = path::unit(path::sub(points[(i + 1) % n], points[i]));
+                reach = reach.max((2.0 / (1.0 + path::dot(a, b)).max(0.02)).sqrt());
             }
         }
         let reach = reach.ceil().min(10.0);
         let pad = half * reach + 1.0;
-        if !self.shows(sub(min, [pad, pad]), add(max, [pad, pad])) {
+        if !self.shows(path::sub(min, [pad, pad]), path::add(max, [pad, pad])) {
             return;
         }
         let extra = ((half * 256.0).round().min(65535.0) as u32)
@@ -335,12 +335,12 @@ impl Recorder {
             if out == into {
                 return (pack_direction(out), true);
             }
-            let sum = add(out, into);
+            let sum = path::add(out, into);
             // Turning straight back leaves nothing to halve.
-            if len(sum) < 0.1 {
+            if path::len(sum) < 0.1 {
                 (0, false)
             } else {
-                (pack_direction(unit(sum)), true)
+                (pack_direction(path::unit(sum)), true)
             }
         };
         let first = pieces[0].directions();
@@ -392,15 +392,17 @@ impl Recorder {
                     }
                 }
                 Piece::Arc { from, to, center } => {
-                    let radius = len(sub(from, center));
+                    let radius = path::len(path::sub(from, center));
                     if self.shows(
-                        sub(center, [radius + pad, radius + pad]),
-                        add(center, [radius + pad, radius + pad]),
+                        path::sub(center, [radius + pad, radius + pad]),
+                        path::add(center, [radius + pad, radius + pad]),
                     ) {
                         // The centre is found again from the ends: it is on one side of the line between them.
-                        let half_chord = mul(sub(to, from), 0.5);
-                        let middle = add(from, half_chord);
-                        let side = dot(sub(center, middle), [-half_chord[1], half_chord[0]]) > 0.0;
+                        let half_chord = path::mul(path::sub(to, from), 0.5);
+                        let middle = path::add(from, half_chord);
+                        let side =
+                            path::dot(path::sub(center, middle), [-half_chord[1], half_chord[0]])
+                                > 0.0;
                         self.push(
                             kind::ARC | flags | (u32::from(side) << 8),
                             [from[0], from[1], to[0], to[1]],

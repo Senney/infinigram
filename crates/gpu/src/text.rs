@@ -4,7 +4,7 @@
 //! read at the start. The system's fonts are looked for the first time a character is missing from all of those, on
 //! another thread: until they arrive the character is left blank, and no frame waits.
 
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
 use cosmic_text::{
@@ -14,7 +14,6 @@ use cosmic_text::{
 use harfrust::{Feature, Tag, UnicodeBuffer};
 use infinigram_draw::Face;
 use rustc_hash::FxHashMap;
-use skrifa::raw::TableProvider;
 
 use crate::pictures::Notify;
 
@@ -193,6 +192,8 @@ impl Fonts {
 
     /// The font size is split between ascent and descent in the proportion of the typographic ascender and descender.
     fn ascent_of(&mut self, (id, weight): (fontdb::ID, Weight)) -> f32 {
+        use skrifa::raw::TableProvider as _;
+
         let font = self.system.get_font(id, weight).expect("a bundled font");
         let os2 = skrifa::FontRef::new(font.data())
             .ok()
@@ -355,7 +356,7 @@ impl Fonts {
             return;
         }
         let wanted = std::mem::take(&mut self.wanted);
-        let (send, receive) = channel();
+        let (send, receive) = mpsc::channel();
         let notify = self.notify.clone();
         let thread = std::thread::Builder::new().name("fonts".into());
         let started = thread.spawn(move || {

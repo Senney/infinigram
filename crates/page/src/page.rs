@@ -3,11 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use infinigram_core::kinds::{is_leaf, is_row, kind_of};
-use infinigram_core::library::plural;
-use infinigram_core::links::{Link, Way, links_of};
+use infinigram_core::links::{self, Link, Way};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Kind, UNIT};
-use infinigram_scene::{Flight, Overlay, Painter, Style, Theme, View, Wheel, paint_overlay};
+use infinigram_core::{kinds, library};
+use infinigram_scene::{Flight, Overlay, Painter, Style, Theme, View, Wheel};
 use serde_json::{Value, json};
 
 use crate::surface::{CanvasSurface, Host};
@@ -215,7 +214,7 @@ impl<H: Host> Page<H> {
                 over.rings.push(r);
             }
         }
-        paint_overlay(&mut self.surface, &over, self.theme, scene.w, scene.h);
+        infinigram_scene::paint_overlay(&mut self.surface, &over, self.theme, scene.w, scene.h);
         self.surface.list()
     }
 
@@ -229,7 +228,9 @@ impl<H: Host> Page<H> {
 
     /// 1 when a box is selected, 2 when it can be flown into, 4 when an arrow is selected.
     pub fn selection(&self) -> u32 {
-        let fly = self.selected.is_some_and(|n| !is_leaf(self.d[n].kind));
+        let fly = self
+            .selected
+            .is_some_and(|n| !kinds::is_leaf(self.d[n].kind));
         u32::from(self.selected.is_some()) + 2 * u32::from(fly) + 4 * u32::from(self.edge.is_some())
     }
 
@@ -242,7 +243,7 @@ impl<H: Host> Page<H> {
     pub fn click(&mut self, x: f64, y: f64, again: bool) -> u32 {
         let d = &self.d;
         let n = self.view.hit(d, x, y);
-        if again && !is_leaf(d[n].kind) {
+        if again && !kinds::is_leaf(d[n].kind) {
             self.select(0);
             return self.number(n);
         }
@@ -268,7 +269,7 @@ impl<H: Host> Page<H> {
         match b.kind {
             // A type from a later version goes by what the file calls it.
             Kind::Other => b.extra("kind").and_then(Value::as_str).unwrap_or(""),
-            k => kind_of(k).label,
+            k => kinds::kind_of(k).label,
         }
     }
 
@@ -281,10 +282,10 @@ impl<H: Host> Page<H> {
     pub fn details(&self) -> Value {
         if let Some(n) = self.selected {
             let b = &self.d[n];
-            let links = links_of(&self.d, n);
+            let links = links::links_of(&self.d, n);
             return json!({
                 "kind": self.label(n), "name": b.name, "desc": b.desc, "code": b.code,
-                "links": count_links(&links), "fly": !is_leaf(b.kind),
+                "links": count_links(&links), "fly": !kinds::is_leaf(b.kind),
             });
         }
         let Some((e, (a, b))) = self.edge.and_then(|e| Some((e, self.d.ends(e)?))) else {
@@ -333,7 +334,7 @@ impl<H: Host> Page<H> {
                 .kids(n)
                 .iter()
                 .copied()
-                .filter(|&k| !is_leaf(self.d[k].kind))
+                .filter(|&k| !kinds::is_leaf(self.d[k].kind))
                 .collect();
             let open = self.expanded.contains(&n);
             let number = self.number(n);
@@ -362,7 +363,7 @@ impl<H: Host> Page<H> {
         let Some(n) = self.selected.filter(|&n| self.d.up(n).is_some()) else {
             return Value::Null;
         };
-        let links = links_of(&self.d, n);
+        let links = links::links_of(&self.d, n);
         let mut groups = Vec::new();
         for (way, title, side) in [
             (Way::In, "Inbound", "to"),
@@ -400,7 +401,8 @@ impl<H: Host> Page<H> {
                 }));
             }
             let more = some.len().saturating_sub(MOST_LINKS);
-            let more = (more > 0).then(|| format!("{more} more {}.", plural("link", more)));
+            let more =
+                (more > 0).then(|| format!("{more} more {}.", library::plural("link", more)));
             groups.push(json!({
                 "way": way.as_str(), "title": format!("{title} ({})", some.len()), "rows": rows, "more": more,
             }));
@@ -415,7 +417,7 @@ impl<H: Host> Page<H> {
         self.reveal(p);
         self.select(n);
         // One column or method says little on its own, so stay with the table or class around it.
-        if is_row(self.d[other].kind) {
+        if kinds::is_row(self.d[other].kind) {
             self.number(p)
         } else {
             n
@@ -538,7 +540,7 @@ impl<H: Host> Page<H> {
                     .kids(n)
                     .iter()
                     .rev()
-                    .filter(|&&k| !is_leaf(d[k].kind))
+                    .filter(|&&k| !kinds::is_leaf(d[k].kind))
                     .max_by_key(|&&k| d.kids(k).len());
                 let Some(&next) = next else { break };
                 list.push(next);
