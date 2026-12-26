@@ -1,6 +1,5 @@
 //! The diagram and everything worked out from it. No screen, window or disk code.
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod dagre;
 mod json;
