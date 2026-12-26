@@ -1,5 +1,8 @@
 //! Draws into memory and checks pixels.
 
+use std::sync::mpsc;
+use std::time::Duration;
+
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
 };
@@ -17,10 +20,18 @@ fn draw(w: f64, h: f64, f: impl FnOnce(&mut Canvas)) -> Image {
     open().render(w, h, 1.0, f).expect("a picture")
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn solid(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 1.0 })
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn half(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 0.5 })
 }
@@ -35,7 +46,7 @@ fn pen(width: f64) -> Stroke {
     }
 }
 
-fn label<'a>(text: &'a str, face: Face, px: f64, x: f64, y: f64) -> Text<'a> {
+fn label(text: &str, face: Face, px: f64, x: f64, y: f64) -> Text<'_> {
     Text {
         text,
         face,
@@ -312,7 +323,7 @@ fn text_is_as_wide_as_it_says() {
         assert!((width - unit * px).abs() < 1e-9);
         let p = off
             .render(600.0, 80.0, 1.0, |c| {
-                c.text(label(text, face, px, 10.0, 40.0))
+                c.text(label(text, face, px, 10.0, 40.0));
             })
             .expect("a picture");
         let [left, _, right, _] = inked(&p).expect("letters");
@@ -338,10 +349,11 @@ fn middle_of_the_line_is_the_middle_of_the_em_box() {
     }
 }
 
+#[expect(clippy::manual_midpoint, reason = "far from overflowing")]
 #[test]
 fn large_letters_are_filled() {
     let p = draw(200.0, 300.0, |c| {
-        c.text(label("I", Face::SansBold, 240.0, 20.0, 150.0))
+        c.text(label("I", Face::SansBold, 240.0, 20.0, 150.0));
     });
     let [left, top, right, bottom] = inked(&p).expect("a letter");
     let x = (left + right) / 2;
@@ -426,7 +438,7 @@ fn system_fonts_wait_for_a_character_that_needs_them() {
 #[test]
 fn system_fonts_are_read_elsewhere_and_announced() {
     let (device, _queue) = device();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = mpsc::channel();
     let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
         let _ = tx.send(());
     });
@@ -440,11 +452,11 @@ fn system_fonts_are_read_elsewhere_and_announced() {
     assert_eq!(frame(&mut c), 0);
     assert!(!c.has_system_fonts());
     let before = c.revision();
-    rx.recv_timeout(std::time::Duration::from_secs(60))
+    rx.recv_timeout(Duration::from_secs(60))
         .expect("told that they arrived");
     let drawn = frame(&mut c);
     assert!(c.has_system_fonts());
-    assert!(c.revision() != before);
+    assert_ne!(c.revision(), before);
     // Two letters, or two boxes on a machine without a font for them.
     assert_eq!(drawn, 2);
 }
@@ -485,14 +497,14 @@ fn device() -> (wgpu::Device, wgpu::Queue) {
 #[test]
 fn a_picture_is_read_elsewhere_and_announced() {
     let (device, _queue) = device();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = mpsc::channel();
     let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
         let _ = tx.send(());
     });
     c.begin(100.0, 100.0, 1.0, false);
     assert_eq!(c.picture_size("a", SVG), None);
     c.finish();
-    rx.recv_timeout(std::time::Duration::from_secs(20))
+    rx.recv_timeout(Duration::from_secs(20))
         .expect("told that it arrived");
     c.begin(100.0, 100.0, 1.0, false);
     assert_eq!(c.picture_size("a", SVG), Some((30.0, 20.0)));
@@ -520,7 +532,7 @@ fn paints_into_a_multisampled_pass_that_someone_else_owns() {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             })
-            .create_view(&Default::default())
+            .create_view(&wgpu::TextureViewDescriptor::default())
     };
     let (many, one) = (make(4), make(1));
     // An empty frame, then a full one.
@@ -532,7 +544,7 @@ fn paints_into_a_multisampled_pass_that_someone_else_owns() {
         }
         c.finish();
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         c.prepare(&device, &queue, &mut encoder);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

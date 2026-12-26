@@ -106,8 +106,10 @@ fn median(mut v: Vec<Duration>) -> f64 {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let instance = infinigram_gpu::instance();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
     println!(
         "{}, {FRAMES} frames each, medians in ms",
         adapter.get_info().name
@@ -138,7 +140,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 scene(&mut canvas, n, &labels, zoom);
                 canvas.finish();
                 let recorded = Instant::now();
-                let mut encoder = device.create_command_encoder(&Default::default());
+                let mut encoder =
+                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 canvas.prepare(&device, &queue, &mut encoder);
                 let done = Instant::now();
                 queue.submit([encoder.finish()]);

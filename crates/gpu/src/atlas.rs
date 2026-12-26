@@ -25,7 +25,7 @@ pub(crate) struct Entry {
 
 impl Entry {
     /// An entry with nothing to draw, such as a space.
-    pub const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         layer: u16::MAX,
         x: 0,
         y: 0,
@@ -53,7 +53,7 @@ struct Texture {
 }
 
 /// An entry that was looked up lately, by the number that stands for its key. Zero stands for none.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Recent {
     short: u64,
     entry: Entry,
@@ -107,7 +107,12 @@ pub(crate) struct Atlas<K> {
 }
 
 impl<K: Copy + Eq + Hash> Atlas<K> {
-    pub fn new(size: u32, format: wgpu::TextureFormat, soft_max: usize, hard_max: usize) -> Self {
+    pub(crate) fn new(
+        size: u32,
+        format: wgpu::TextureFormat,
+        soft_max: usize,
+        hard_max: usize,
+    ) -> Self {
         let bytes_per_pixel = format
             .block_copy_size(None)
             .expect("an uncompressed format");
@@ -121,28 +126,31 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             entries: FxHashMap::default(),
             frame: 0,
             texture: None,
-            recent: Box::new([Recent::NONE; RECENT]),
+            recent: vec![Recent::NONE; RECENT]
+                .into_boxed_slice()
+                .try_into()
+                .expect("as many as there are places"),
         }
     }
 
-    pub fn begin_frame(&mut self) {
+    pub(crate) fn begin_frame(&mut self) {
         self.frame += 1;
     }
 
-    pub fn layers(&self) -> usize {
+    pub(crate) fn layers(&self) -> usize {
         self.layers.len()
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// The largest entry, in either direction.
-    pub fn max_entry(&self) -> u32 {
+    pub(crate) fn max_entry(&self) -> u32 {
         self.size - 2 * PAD
     }
 
-    pub fn get(&mut self, key: &K) -> Option<Entry> {
+    pub(crate) fn get(&mut self, key: &K) -> Option<Entry> {
         let entry = *self.entries.get(key)?;
         if let Some(layer) = self.layers.get_mut(entry.layer as usize) {
             layer.used = self.frame;
@@ -153,7 +161,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     /// [`Atlas::get`] for a key that the number `short` (never zero) stands for, much faster when it was asked for
     /// lately.
     #[inline]
-    pub fn get_recent(&mut self, short: u64, key: &K) -> Option<Entry> {
+    pub(crate) fn get_recent(&mut self, short: u64, key: &K) -> Option<Entry> {
         let slot = (short.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - 11)) as usize;
         let Recent { short: held, entry } = self.recent[slot];
         if held == short {
@@ -167,13 +175,13 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         Some(entry)
     }
 
-    pub fn insert_empty(&mut self, key: K) -> Entry {
+    pub(crate) fn insert_empty(&mut self, key: K) -> Entry {
         self.entries.insert(key, Entry::EMPTY);
         Entry::EMPTY
     }
 
     /// Stores a bitmap. `None` only if it can never fit.
-    pub fn insert(&mut self, key: K, bitmap: &Bitmap) -> Option<Entry> {
+    pub(crate) fn insert(&mut self, key: K, bitmap: &Bitmap) -> Option<Entry> {
         let (w, h) = (bitmap.width, bitmap.height);
         if w == 0 || h == 0 {
             return Some(self.insert_empty(key));
@@ -263,7 +271,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     }
 
     /// Brings the texture up to date. True if it is a new one, so that bindings have to be made again.
-    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+    pub(crate) fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         // Two layers at least: some drivers cannot show a single layer as an array.
         let want = (self.layers.len() as u32).max(2);
         let fresh = !matches!(&self.texture, Some(held) if held.layers >= want);
@@ -325,7 +333,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         fresh
     }
 
-    pub fn view(&self) -> Option<wgpu::TextureView> {
+    pub(crate) fn view(&self) -> Option<wgpu::TextureView> {
         self.texture.as_ref().map(|held| {
             held.texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),

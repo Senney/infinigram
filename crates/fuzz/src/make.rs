@@ -46,6 +46,8 @@ const RED_DOT: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAY
 const FLAG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20'%3E%3Crect width='30' height='20' fill='%230000ff'/%3E%3Crect x='10' width='8' height='20' fill='%23ffcc00'/%3E%3C/svg%3E";
 const BROKEN: &str = "data:image/png;base64,AAAA";
 
+/// The case with this number, a drawing or a diagram. The same number always makes the same case.
+#[must_use]
 pub fn case(seed: u64) -> Case {
     let mut dice = Dice::new(seed);
     if dice.chance(3) {
@@ -116,7 +118,7 @@ fn area(dice: &mut Dice, w: f64, h: f64) -> Area {
 fn arrow(dice: &mut Dice, w: f64, h: f64) -> Vec<Step> {
     let mut pts = vec![spot(dice, w, h)];
     let mut level = dice.chance(2);
-    for _ in 0..1 + dice.below(5) {
+    for _ in 0..=dice.below(5) {
         let last = pts[pts.len() - 1];
         let to = if dice.chance(4) {
             let by = dice.of(&[0.3, 1.0, 3.0, 9.0, -0.3, -3.0, -9.0]);
@@ -144,6 +146,10 @@ fn arrow(dice: &mut Dice, w: f64, h: f64) -> Vec<Step> {
     out
 }
 
+#[expect(
+    clippy::manual_midpoint,
+    reason = "a number has to go on making the same case, to the last bit"
+)]
 fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
     let shape = |form, fill, pen| Call::Shape { form, fill, pen };
     // A fill, an outline or both.
@@ -207,11 +213,9 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
             let (c, radii) = ([x + rw / 2.0, y + rh * 0.09], [rw / 2.0, rh * 0.09]);
             if dice.chance(3) {
                 let steps = vec![Step::Arc(c, radii, 0.0, PI)];
-                return shape(
-                    Form::Path(steps),
-                    None,
-                    pen.or(Some(self::pen(dice, false))),
-                );
+                // Made even if it is not needed, so that a number goes on making the same case.
+                let spare = self::pen(dice, false);
+                return shape(Form::Path(steps), None, pen.or(Some(spare)));
             }
             let below = [c[0], y + rh * 0.91];
             let steps = vec![
@@ -319,7 +323,7 @@ fn drawing(dice: &mut Dice) -> Case {
     let (w, h) = dice.of(&[(400.0, 300.0), (640.0, 400.0), (90.0, 60.0)]);
     let mut calls = Vec::new();
     let mut deep = 0;
-    for _ in 0..1 + dice.below(14) {
+    for _ in 0..=dice.below(14) {
         if dice.chance(8) {
             calls.push(Call::Clip(area(dice, w, h)));
             deep += 1;

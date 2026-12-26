@@ -6,6 +6,7 @@ use infinigram_draw::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Across and down.
 pub type Point = [f64; 2];
 /// Left, top, width and height.
 pub type Area = [f64; 4];
@@ -13,8 +14,11 @@ pub type Area = [f64; 4];
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "SavedPaint", into = "SavedPaint")]
 pub struct Paint {
+    /// Of 255.
     pub red: u8,
+    /// Of 255.
     pub green: u8,
+    /// Of 255.
     pub blue: u8,
     /// From 0 to 1.
     pub alpha: f64,
@@ -41,30 +45,46 @@ impl From<Paint> for SavedPaint {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A [`Shape`] that owns what it is made of.
 pub enum Form {
+    /// A rectangle.
     Rect(Area),
+    /// With the radius of its corners.
     Round(Area, f64),
+    /// Its centre and radii.
     Ellipse(Point, Point),
+    /// Lines and curves.
     Path(Vec<Step>),
 }
 
 /// A piece of a path. See [`Seg`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
+    /// See [`Seg::Move`].
     Move(Point),
+    /// See [`Seg::Line`].
     Line(Point),
+    /// See [`Seg::Quad`].
     Quad(Point, Point),
+    /// Centre, radii, and the angles it goes from and to.
     Arc(Point, Point, f64, f64),
+    /// Where, towards where, and the radius.
     Corner(Point, Point, f64),
+    /// See [`Seg::Close`].
     Close,
 }
 
+/// The outline of a shape. See [`Stroke`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pen {
+    /// What it is painted with.
     pub paint: Paint,
+    /// In points.
     pub width: f64,
+    /// Round ends rather than cut off ones.
     #[serde(default)]
     pub round: bool,
+    /// How long the dashes and the gaps are.
     #[serde(default)]
     pub dash: Option<Point>,
 }
@@ -72,39 +92,61 @@ pub struct Pen {
 /// One call to a [`Surface`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Call {
+    /// See [`Surface::shape`].
     Shape {
+        /// What shape.
         form: Form,
+        /// What it is filled with, if anything.
         fill: Option<Paint>,
+        /// What it is outlined with, if at all.
         pen: Option<Pen>,
     },
+    /// See [`Surface::text`].
     Text {
+        /// What it says.
         text: String,
         /// The place of the font among [`FACES`].
         face: usize,
+        /// The font size in points.
         px: f64,
+        /// Where it is anchored.
         at: Point,
         /// 0 left, 1 centre, 2 right.
         align: u8,
+        /// Read from bottom to top.
         up: bool,
+        /// Its colour.
         paint: Paint,
     },
+    /// See [`Surface::icon`].
     Icon {
+        /// The name it has among [`icons::all`].
         name: String,
+        /// Its top left corner.
         at: Point,
+        /// How wide and high.
         size: f64,
+        /// Its colour.
         paint: Paint,
     },
+    /// See [`Surface::picture`].
     Picture {
+        /// What the picture is called.
         id: String,
+        /// Its data address.
         src: String,
+        /// Where it is shown.
         at: Area,
+        /// How strong it shows.
         alpha: f64,
     },
+    /// See [`Surface::clip`].
     Clip(Area),
+    /// See [`Surface::unclip`].
     Unclip,
 }
 
-pub const FACES: [Face; 5] = [
+pub(crate) const FACES: [Face; 5] = [
     Face::Sans,
     Face::SansMedium,
     Face::SansBold,
@@ -137,7 +179,7 @@ fn color(p: Paint) -> Color {
 }
 
 /// Makes the calls on a surface.
-pub fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
+pub(crate) fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
     for call in calls {
         match call {
             Call::Shape { form, fill, pen } => {
@@ -226,9 +268,9 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
 }
 
 /// A surface that writes down what is drawn on it, and leaves measuring to another.
-pub struct Notes<'a, S: Surface> {
-    pub calls: Vec<Call>,
-    pub measure: &'a mut S,
+pub(crate) struct Notes<'a, S: Surface> {
+    pub(crate) calls: Vec<Call>,
+    pub(crate) measure: &'a mut S,
 }
 
 impl<S: Surface> Ruler for Notes<'_, S> {
@@ -241,7 +283,7 @@ impl<S: Surface> Ruler for Notes<'_, S> {
 }
 
 impl<S: Surface> Surface for Notes<'_, S> {
-    fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
+    fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         let form = match shape {
             Shape::Rect(at) => Form::Rect(from_rect(at)),
             Shape::Round(at, radius) => Form::Round(from_rect(at), radius),
@@ -280,7 +322,7 @@ impl<S: Surface> Surface for Notes<'_, S> {
         });
     }
 
-    fn text(&mut self, t: Text) {
+    fn text(&mut self, t: Text<'_>) {
         self.calls.push(Call::Text {
             text: t.text.into(),
             face: FACES.iter().position(|&f| f == t.face).unwrap_or(0),
@@ -329,7 +371,7 @@ impl<S: Surface> Surface for Notes<'_, S> {
 }
 
 /// Every number in the calls with what it is, for checks that look at all of them.
-pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
+pub(crate) fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
     let point = |f: &mut dyn FnMut(&'static str, f64), v: Point| {
         f("place", v[0]);
         f("place", v[1]);
@@ -413,7 +455,7 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
 }
 
 /// The same call apart from its numbers, which are at most `by` apart.
-pub fn alike(a: &Call, b: &Call, by: f64) -> bool {
+pub(crate) fn alike(a: &Call, b: &Call, by: f64) -> bool {
     if a == b {
         return true;
     }

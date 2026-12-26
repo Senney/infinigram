@@ -19,6 +19,10 @@ const CLOUD: &str = "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9";
 
 const SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Crect width='40' height='30' rx='5' fill='%232257c4'/%3E%3Ccircle cx='20' cy='15' r='10' fill='%23ffe08a'/%3E%3C/svg%3E";
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn fill(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 1.0 })
 }
@@ -158,6 +162,8 @@ fn arrow(s: &mut impl Surface, points: &[Pt], radius: f64, st: Stroke) {
 
 fn png_address(w: u32, h: u32) -> String {
     use base64::Engine as _;
+    use base64::engine::general_purpose;
+
     let img = image::RgbaImage::from_fn(w, h, |x, y| {
         let on = (x / 8 + y / 8) % 2 == 0;
         let a = if x > w / 2 { 128 } else { 255 };
@@ -175,12 +181,16 @@ fn png_address(w: u32, h: u32) -> String {
     .expect("a small png");
     format!(
         "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        general_purpose::STANDARD.encode(bytes)
     )
 }
 
 const SIZE: (f64, f64) = (900.0, 640.0);
 
+#[expect(
+    clippy::manual_midpoint,
+    reason = "the picture is compared by eye with earlier ones"
+)]
 fn scene(s: &mut impl Surface) {
     s.shape(Shape::Rect(rect(0.0, 0.0, SIZE.0, SIZE.1)), fill(BG), None);
 
@@ -478,7 +488,7 @@ fn scene(s: &mut impl Surface) {
     // A pen drawing.
     let pen: Vec<(f64, f64)> = (0..40)
         .map(|i| {
-            let t = i as f64 / 39.0;
+            let t = f64::from(i) / 39.0;
             (
                 20.0 + t * 280.0,
                 590.0 + (t * 14.0).sin() * 24.0 * (1.0 - t * 0.5),

@@ -2,33 +2,35 @@
 //! curved piece of a line, small polygon, letter, picture or triangle. All of them are drawn by the same shader, so
 //! they stay in order without breaking the draw call. Positions are in physical pixels here.
 
+use std::f32::consts::{FRAC_PI_2, TAU};
+
 use crate::path::{self, Vec2};
 
 pub(crate) mod kind {
-    pub const RECT: u32 = 0;
-    pub const ELLIPSE: u32 = 1;
-    pub const CYLINDER: u32 = 2;
+    pub(crate) const RECT: u32 = 0;
+    pub(crate) const ELLIPSE: u32 = 1;
+    pub(crate) const CYLINDER: u32 = 2;
     /// The lower half of an ellipse, outline only.
-    pub const LID: u32 = 3;
-    pub const LINE: u32 = 4;
-    pub const ARC: u32 = 5;
-    pub const POLY: u32 = 6;
-    pub const MASK: u32 = 7;
-    pub const COLOR: u32 = 8;
-    pub const IMAGE: u32 = 9;
-    pub const TRIANGLE: u32 = 10;
+    pub(crate) const LID: u32 = 3;
+    pub(crate) const LINE: u32 = 4;
+    pub(crate) const ARC: u32 = 5;
+    pub(crate) const POLY: u32 = 6;
+    pub(crate) const MASK: u32 = 7;
+    pub(crate) const COLOR: u32 = 8;
+    pub(crate) const IMAGE: u32 = 9;
+    pub(crate) const TRIANGLE: u32 = 10;
 }
 
 /// Flags sit above the kind, and 24 bits of anything else above those.
 pub(crate) mod flag {
-    pub const ROUND: u32 = 1 << 4;
-    pub const JOINT0: u32 = 1 << 4;
-    pub const ROUND0: u32 = 1 << 5;
-    pub const JOINT1: u32 = 1 << 6;
-    pub const ROUND1: u32 = 1 << 7;
-    pub const ROTATED: u32 = 1 << 4;
-    pub const SCALED: u32 = 1 << 5;
-    pub const TEXT: u32 = 1 << 6;
+    pub(crate) const ROUND: u32 = 1 << 4;
+    pub(crate) const JOINT0: u32 = 1 << 4;
+    pub(crate) const ROUND0: u32 = 1 << 5;
+    pub(crate) const JOINT1: u32 = 1 << 6;
+    pub(crate) const ROUND1: u32 = 1 << 7;
+    pub(crate) const ROTATED: u32 = 1 << 4;
+    pub(crate) const SCALED: u32 = 1 << 5;
+    pub(crate) const TEXT: u32 = 1 << 6;
 }
 
 /// Where the shader reads this as a clip, nothing is clipped.
@@ -92,7 +94,7 @@ impl Piece {
                 let (a, b) = (path::sub(from, center), path::sub(to, center));
                 let (along, across) = (path::dot(a, b), path::cross(a, b).abs());
                 let angle = if along.abs() <= across * 1e-4 {
-                    std::f32::consts::FRAC_PI_2
+                    FRAC_PI_2
                 } else {
                     across.atan2(along)
                 };
@@ -128,7 +130,7 @@ fn pack_direction(d: Vec2) -> u32 {
     if d[0].abs() < 1e-6 {
         return if d[1] >= 0.0 { 0x4000 } else { 0xc000 };
     }
-    let turn = d[1].atan2(d[0]) / std::f32::consts::TAU;
+    let turn = d[1].atan2(d[0]) / TAU;
     (path::nearest(turn * 65536.0) & 0xffff) as u32
 }
 
@@ -152,7 +154,7 @@ pub(crate) struct Recorder {
 }
 
 impl Recorder {
-    pub fn begin(&mut self, width: f32, height: f32) {
+    pub(crate) fn begin(&mut self, width: f32, height: f32) {
         self.instances.clear();
         self.batches.clear();
         self.batches.push(Batch {
@@ -165,11 +167,11 @@ impl Recorder {
         self.packed = UNCLIPPED;
     }
 
-    pub fn depth(&self) -> usize {
+    pub(crate) fn depth(&self) -> usize {
         self.stack.len()
     }
 
-    pub fn clip(&mut self, to: [f32; 4]) {
+    pub(crate) fn clip(&mut self, to: [f32; 4]) {
         self.stack.push(self.clip);
         let c = self.clip;
         self.clip = [
@@ -181,7 +183,7 @@ impl Recorder {
         self.pack_clip();
     }
 
-    pub fn unclip(&mut self) {
+    pub(crate) fn unclip(&mut self) {
         if let Some(c) = self.stack.pop() {
             self.clip = c;
             self.pack_clip();
@@ -199,7 +201,7 @@ impl Recorder {
     }
 
     /// Whether anything inside these bounds can show.
-    pub fn shows(&self, min: Vec2, max: Vec2) -> bool {
+    pub(crate) fn shows(&self, min: Vec2, max: Vec2) -> bool {
         let c = self.clip;
         max[0] > c[0] - 1.0
             && max[1] > c[1] - 1.0
@@ -210,13 +212,13 @@ impl Recorder {
     }
 
     /// Whether these bounds are wholly in view.
-    pub fn contains(&self, min: Vec2, max: Vec2) -> bool {
+    pub(crate) fn contains(&self, min: Vec2, max: Vec2) -> bool {
         let c = self.clip;
         min[0] >= c[0] && min[1] >= c[1] && max[0] <= c[2] && max[1] <= c[3]
     }
 
     #[inline]
-    pub fn push(&mut self, kind: u32, a: [f32; 4], b: [f32; 4], color: u32, aux: u32) {
+    pub(crate) fn push(&mut self, kind: u32, a: [f32; 4], b: [f32; 4], color: u32, aux: u32) {
         self.instances.push(Instance {
             a,
             b,
@@ -228,7 +230,7 @@ impl Recorder {
     }
 
     /// Makes `picture` the one that is bound from here on.
-    pub fn use_picture(&mut self, picture: u32) {
+    pub(crate) fn use_picture(&mut self, picture: u32) {
         let start = self.instances.len() as u32;
         match self.batches.last_mut() {
             Some(b) if b.picture == picture => {}
@@ -238,7 +240,7 @@ impl Recorder {
     }
 
     /// A rectangle, rounded box, ellipse or cylinder: `bounds` is its path, `radius` the corner or lid radius.
-    pub fn boxed(
+    pub(crate) fn boxed(
         &mut self,
         shape: u32,
         bounds: [f32; 4],
@@ -268,7 +270,7 @@ impl Recorder {
 
     /// A convex polygon of three or four corners. Edges named in `cuts` are inside a larger shape: not outlined or
     /// softened, and meeting the other part exactly.
-    pub fn polygon(&mut self, points: &[Vec2], cuts: u32, fill: u32, pen: Option<Pen>) {
+    pub(crate) fn polygon(&mut self, points: &[Vec2], cuts: u32, fill: u32, pen: Option<Pen>) {
         let n = points.len().min(4);
         if n < 3 {
             return;
@@ -334,7 +336,7 @@ impl Recorder {
 
     /// A line made of straight pieces and arcs. Where two pieces meet, each draws its own side of the line halving
     /// the angle between them, so that a see-through line has no darker spots.
-    pub fn stroke(&mut self, pieces: &[Piece], closed: bool, pen: Pen) {
+    pub(crate) fn stroke(&mut self, pieces: &[Piece], closed: bool, pen: Pen) {
         let n = pieces.len();
         if n == 0 || pen.half <= 0.0 || alpha_of(pen.color) == 0 {
             return;
@@ -421,7 +423,7 @@ impl Recorder {
         }
     }
 
-    pub fn triangle(&mut self, p: [Vec2; 3], cover: [u8; 3], color: u32) {
+    pub(crate) fn triangle(&mut self, p: [Vec2; 3], cover: [u8; 3], color: u32) {
         let min = [
             p[0][0].min(p[1][0]).min(p[2][0]),
             p[0][1].min(p[1][1]).min(p[2][1]),

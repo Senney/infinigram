@@ -17,7 +17,7 @@ pub trait Host {
 
 /// The numbers that stand for each call. `web/main.js` has the same ones.
 pub mod op {
-    #![allow(missing_docs)]
+    #![expect(missing_docs, reason = "each is named after the call it stands for")]
     pub const BEGIN: f64 = 0.0;
     pub const MOVE: f64 = 1.0;
     pub const LINE: f64 = 2.0;
@@ -75,7 +75,7 @@ fn rgb(c: Color) -> f64 {
 impl<H: Host> CanvasSurface<H> {
     /// An empty list.
     pub fn new(host: H) -> Self {
-        CanvasSurface {
+        Self {
             host,
             list: Vec::new(),
             strings: HashMap::new(),
@@ -148,17 +148,16 @@ impl<H: Host> CanvasSurface<H> {
 impl<H: Host> Ruler for CanvasSurface<H> {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
         let kept = &mut self.widths[face_number(face) as usize];
-        let at_100 = match kept.get(text) {
-            Some(&w) => w,
-            None => {
-                let w = self.host.measure(text, face);
-                if self.kept >= MOST_WIDTHS {
-                    self.forget_widths();
-                }
-                self.kept += 1;
-                self.widths[face_number(face) as usize].insert(text.into(), w);
-                w
+        let at_100 = if let Some(&w) = kept.get(text) {
+            w
+        } else {
+            let w = self.host.measure(text, face);
+            if self.kept >= MOST_WIDTHS {
+                self.forget_widths();
             }
+            self.kept += 1;
+            self.widths[face_number(face) as usize].insert(text.into(), w);
+            w
         };
         // The hair of letter spacing that switches off joined-up code symbols does not grow with the size.
         let spacing = match face {
@@ -170,7 +169,7 @@ impl<H: Host> Ruler for CanvasSurface<H> {
 }
 
 impl<H: Host> Surface for CanvasSurface<H> {
-    fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
+    fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         if let (Shape::Rect(r), Some(f), None) = (shape, fill, stroke) {
             return self.put(&[op::FILL_RECT, r.x, r.y, r.w, r.h, rgb(f.color), f.alpha]);
         }
@@ -197,7 +196,7 @@ impl<H: Host> Surface for CanvasSurface<H> {
         }
     }
 
-    fn text(&mut self, t: Text) {
+    fn text(&mut self, t: Text<'_>) {
         let s = self.string(t.text);
         let align = match t.align {
             Align::Left => 0.0,

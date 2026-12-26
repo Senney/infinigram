@@ -185,7 +185,7 @@ on_page! {
             ctrl: keys & 1 != 0,
             meta: keys & 2 != 0,
             shift: keys & 4 != 0,
-        }, x, y)
+        }, x, y);
     }
     fly(page, number: u32, calm: u32) -> u32 { page.fly(number, calm != 0).into() }
     tick(page, t: f64) -> u32 { page.tick(t).into() }

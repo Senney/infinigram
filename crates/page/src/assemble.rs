@@ -161,7 +161,7 @@ fn contents(diagram: &Diagram) -> (String, String) {
 /// The whole diagram as one page that anyone can open and explore, but not change. The title is the diagram's name
 /// unless another is given. `start` is the file id of a box to open on, instead of the whole diagram.
 pub fn assemble(
-    parts: &PageParts,
+    parts: &PageParts<'_>,
     diagram: &Diagram,
     title: Option<&str>,
     start: Option<&str>,

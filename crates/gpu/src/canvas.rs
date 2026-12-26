@@ -21,6 +21,8 @@ use crate::renderer::Renderer;
 const OUTLINE_TEXT: f32 = 100.0;
 /// Paths and icons larger than this are drawn as triangles and lines instead of being kept as pictures.
 const MASK_LIMIT: f32 = 384.0;
+/// Icons are lines this wide on a grid of 24.
+const ICON_LINE: f32 = 1.75;
 /// How far a line piece or a curve may stray from the true curve, in pixels.
 const TOLERANCE: f32 = 0.1;
 
@@ -39,9 +41,13 @@ pub(crate) enum Key {
 /// What the last frame was made of.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
+    /// Shapes, letters, pictures and triangles.
     pub instances: usize,
+    /// Runs that bind one picture, or none.
     pub draw_calls: usize,
+    /// Entries in both atlases: letters, icons and outlines.
     pub glyphs_cached: usize,
+    /// Layers of both atlases.
     pub atlas_layers: usize,
 }
 
@@ -187,7 +193,7 @@ impl Canvas {
         let notify: Notify = Arc::new(notify);
         Self {
             recorder: Recorder::default(),
-            fonts: Fonts::new(notify.clone()),
+            fonts: Fonts::new(Arc::clone(&notify)),
             masks: Atlas::new(side, wgpu::TextureFormat::R8Unorm, 8, layers),
             colors: Atlas::new(side.min(512), wgpu::TextureFormat::Rgba8Unorm, 4, layers),
             pictures: Pictures::new(notify, limits.max_texture_dimension_2d.min(4096)),
@@ -266,6 +272,8 @@ impl Canvas {
             .paint(pass, &self.recorder.batches, &self.pictures);
     }
 
+    /// Counts of what the last frame was made of, for tests and benchmarks.
+    #[must_use]
     pub fn stats(&self) -> Stats {
         Stats {
             instances: self.recorder.instances.len(),
@@ -329,6 +337,8 @@ impl Canvas {
     }
 
     fn ellipse(&mut self, center: Vec2, radii: Vec2, fill: u32, pen: Option<Pen>) {
+        use std::f32::consts::{PI, TAU};
+
         let radii = [radii[0].abs(), radii[1].abs()];
         if let Some(p) = pen.filter(|p| p.dash.is_some()) {
             if fill != 0 {
@@ -337,10 +347,9 @@ impl Canvas {
             let mut points = std::mem::take(&mut self.points);
             points.clear();
             let big = radii[0].max(radii[1]);
-            let n =
-                ((std::f32::consts::PI * (big / (2.0 * TOLERANCE)).sqrt()) as usize).clamp(12, 512);
+            let n = ((PI * (big / (2.0 * TOLERANCE)).sqrt()) as usize).clamp(12, 512);
             points.extend((0..n).map(|i| {
-                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let a = i as f32 / n as f32 * TAU;
                 [
                     center[0] + radii[0] * a.cos(),
                     center[1] + radii[1] * a.sin(),
@@ -1047,7 +1056,7 @@ impl Canvas {
         }
     }
 
-    fn draw_text(&mut self, t: Text) {
+    fn draw_text(&mut self, t: Text<'_>) {
         let color = recorder::rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
         let px = (t.px * f64::from(self.scale)) as f32;
         if recorder::alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
@@ -1160,16 +1169,14 @@ impl Canvas {
         {
             return;
         }
-        let commands = self
+        let parsed = self
             .icons
             .entry(IconData {
                 address: data.as_ptr() as usize,
                 length: data.len(),
             })
-            .or_insert_with(|| path::parse_svg(data).into())
-            .clone();
-        // Icons are lines 1.75 wide on a grid of 24.
-        const WIDTH: f32 = 1.75;
+            .or_insert_with(|| path::parse_svg(data).into());
+        let commands = Arc::clone(parsed);
         let place = |p: zeno::Point, k: f32, o: Vec2| Vector::new(o[0] + p.x * k, o[1] + p.y * k);
         let moved = |k: f32, o: Vec2| -> Vec<Command> {
             commands
@@ -1189,7 +1196,7 @@ impl Canvas {
             let k = size / 24.0;
             let pen = Pen {
                 color,
-                half: WIDTH * k / 2.0,
+                half: ICON_LINE * k / 2.0,
                 round: true,
                 dash: None,
             };
@@ -1214,7 +1221,7 @@ impl Canvas {
         let entry = self.masks.get(&key).or_else(|| {
             let shift = [f32::from(bins & 3) / 4.0, f32::from((bins >> 2) & 3) / 4.0];
             let unit = made / 24.0;
-            let mut style = zeno::Stroke::new(WIDTH * unit);
+            let mut style = zeno::Stroke::new(ICON_LINE * unit);
             style.join(zeno::Join::Round).cap(zeno::Cap::Round);
             let outline = path::to_stroke(&moved(unit, shift), TOLERANCE, zeno::Cap::Round);
             self.masks.insert(key, &path::mask(&outline, style))
@@ -1232,6 +1239,8 @@ impl Canvas {
 
 /// The path as commands in physical pixels, with arcs and corners as curves.
 fn to_commands(segs: &[Seg], scale: f64, out: &mut Vec<Command>) {
+    use std::f64::consts::FRAC_PI_2;
+
     out.clear();
     let v = |x: f64, y: f64| Vector::new((x * scale) as f32, (y * scale) as f32);
     // Where the pen is, in points.
@@ -1239,9 +1248,7 @@ fn to_commands(segs: &[Seg], scale: f64, out: &mut Vec<Command>) {
     let mut start = Pt::default();
     let mut drawing = false;
     let arc = |out: &mut Vec<Command>, c: Pt, r: Pt, from: f64, to: f64| {
-        let n = ((to - from).abs() / std::f64::consts::FRAC_PI_2 - 1e-6)
-            .ceil()
-            .max(1.0);
+        let n = ((to - from).abs() / FRAC_PI_2 - 1e-6).ceil().max(1.0);
         let d = (to - from) / n;
         let k = 4.0 / 3.0 * (d / 4.0).tan();
         for i in 0..n as usize {
@@ -1355,7 +1362,7 @@ impl Ruler for Canvas {
 }
 
 impl Surface for Canvas {
-    fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
+    fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         let fill = fill.map_or(0, |f| {
             let c = recorder::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
             if recorder::alpha_of(c) == 0 { 0 } else { c }
@@ -1373,7 +1380,7 @@ impl Surface for Canvas {
         }
     }
 
-    fn text(&mut self, text: Text) {
+    fn text(&mut self, text: Text<'_>) {
         self.draw_text(text);
     }
 

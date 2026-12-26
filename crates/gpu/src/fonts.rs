@@ -203,7 +203,7 @@ pub(crate) struct Fonts {
     primary: Primary,
     /// The share of the font size that is above the baseline.
     ascent: [f32; 5],
-    system_fonts: SystemFonts,
+    installed: SystemFonts,
     /// Texts with a character that no bundled font has, met before the system's fonts were asked for.
     wanted: Vec<Wanted>,
     notify: Notify,
@@ -219,14 +219,14 @@ pub(crate) struct Fonts {
 
 impl Fonts {
     /// `notify` is called, from another thread, when the system's fonts have arrived.
-    pub fn new(notify: Notify) -> Self {
+    pub(crate) fn new(notify: Notify) -> Self {
         let Loaded { system, primary } = bundled();
         let mut fonts = Self {
             system,
             swash: SwashCache::new(),
             primary,
             ascent: [0.0; 5],
-            system_fonts: SystemFonts::NotAsked,
+            installed: SystemFonts::NotAsked,
             wanted: Vec::new(),
             notify,
             blocking: false,
@@ -261,16 +261,16 @@ impl Fonts {
 
     /// How far below the middle of the line the baseline is, for a font size in points: the canvas rule for
     /// `textBaseline = "middle"`, with the ascent rounded to 1/64 as Chromium rounds it.
-    pub fn middle(&self, face: Face, px: f64) -> f64 {
+    pub(crate) fn middle(&self, face: Face, px: f64) -> f64 {
         let ascent = f64::from(self.ascent[face_index(face)]) * px;
         ((ascent * 64.0 + 0.5) as i64) as f64 / 64.0 - px / 2.0
     }
 
-    pub fn has_system_fonts(&self) -> bool {
-        matches!(self.system_fonts, SystemFonts::Here)
+    pub(crate) fn has_system_fonts(&self) -> bool {
+        matches!(self.installed, SystemFonts::Here)
     }
 
-    pub fn begin_frame(&mut self) {
+    pub(crate) fn begin_frame(&mut self) {
         self.ask();
         self.collect();
         self.frame += 1;
@@ -285,7 +285,7 @@ impl Fonts {
     }
 
     /// The glyphs of a text and its width, shaped now if it has not been lately.
-    pub fn shaped(&mut self, text: &str, face: Face) -> Line {
+    pub(crate) fn shaped(&mut self, text: &str, face: Face) -> Line {
         let i = face_index(face);
         if let Some(kept) = self.cache[i].get_mut(text) {
             kept.used = self.frame;
@@ -312,7 +312,7 @@ impl Fonts {
         };
         let mut laid = self.layout(text, face);
         if laid.missing {
-            match self.system_fonts {
+            match self.installed {
                 SystemFonts::NotAsked if self.blocking => {
                     self.take(with_system_fonts(&[]));
                     laid = self.layout(text, face);
@@ -352,7 +352,7 @@ impl Fonts {
             .map(|tag| Feature::new(Tag::new(tag), 0, ..))
             .collect();
         let shaped = font.shaper().shape(buffer, &features);
-        let em = font.metrics().units_per_em as f32;
+        let em = f32::from(font.metrics().units_per_em);
         let FontNumber { number, colored } = self.number(id, weight);
         // Added up in the font's own units, which is exact.
         let mut at = 0i32;
@@ -422,13 +422,13 @@ impl Fonts {
     }
 
     /// Starts reading the system's fonts, if a text is waiting for them.
-    pub fn ask(&mut self) {
-        if self.wanted.is_empty() || !matches!(self.system_fonts, SystemFonts::NotAsked) {
+    pub(crate) fn ask(&mut self) {
+        if self.wanted.is_empty() || !matches!(self.installed, SystemFonts::NotAsked) {
             return;
         }
         let wanted = std::mem::take(&mut self.wanted);
         let (send, receive) = mpsc::channel();
-        let notify = self.notify.clone();
+        let notify = Arc::clone(&self.notify);
         let thread = std::thread::Builder::new().name("fonts".into());
         let started = thread.spawn(move || {
             if send.send(with_system_fonts(&wanted)).is_ok() {
@@ -436,14 +436,14 @@ impl Fonts {
             }
         });
         match started {
-            Ok(_) => self.system_fonts = SystemFonts::Coming(Mutex::new(receive)),
+            Ok(_) => self.installed = SystemFonts::Coming(Mutex::new(receive)),
             Err(_) => self.take(with_system_fonts(&[])),
         }
     }
 
     /// Takes in the system's fonts once they have been read.
-    pub fn collect(&mut self) {
-        let SystemFonts::Coming(receive) = &self.system_fonts else {
+    pub(crate) fn collect(&mut self) {
+        let SystemFonts::Coming(receive) = &self.installed else {
             return;
         };
         let got = match receive.lock() {
@@ -465,7 +465,7 @@ impl Fonts {
             }
         }
         (self.system, self.primary) = (system, primary);
-        self.system_fonts = SystemFonts::Here;
+        self.installed = SystemFonts::Here;
         self.wanted.clear();
         self.revision += 1;
         // Texts shaped before this may have had gaps.
@@ -486,7 +486,7 @@ impl Fonts {
             };
         }
         let colored = self.system.get_font(id, weight).is_some_and(|f| {
-            skrifa::FontRef::new(f.data()).ok().is_some_and(|f| {
+            skrifa::FontRef::new(f.data()).is_ok_and(|f| {
                 [b"CBDT", b"COLR", b"sbix"]
                     .iter()
                     .any(|t| f.table_data(skrifa::Tag::new(t)).is_some())
@@ -517,13 +517,13 @@ impl Fonts {
     }
 
     /// The pixels of one glyph, shifted right by `bin` quarters of a pixel.
-    pub fn rasterize(&mut self, glyph: &Glyph, px: f32, bin: u8) -> Option<SwashImage> {
+    pub(crate) fn rasterize(&mut self, glyph: &Glyph, px: f32, bin: u8) -> Option<SwashImage> {
         let key = self.key(glyph, px, bin);
         self.swash.get_image_uncached(&mut self.system, key)
     }
 
     /// The outline of a glyph at a font size of `px`, with y up.
-    pub fn outline(&mut self, glyph: &Glyph, px: f32) -> Option<Box<[Command]>> {
+    pub(crate) fn outline(&mut self, glyph: &Glyph, px: f32) -> Option<Box<[Command]>> {
         let key = self.key(glyph, px, 0);
         self.swash
             .get_outline_commands_uncached(&mut self.system, key)

@@ -9,7 +9,7 @@ use resvg::{tiny_skia, usvg};
 use rustc_hash::FxHashMap;
 
 /// Told that something arrived that was not ready when asked for, so that another frame is worth drawing.
-pub type Notify = Arc<dyn Fn() + Send + Sync>;
+pub(crate) type Notify = Arc<dyn Fn() + Send + Sync>;
 
 /// SVG pictures are never drawn larger than this, in either direction.
 const MAX_SVG: u32 = 4096;
@@ -100,7 +100,7 @@ fn signature(src: &str) -> u64 {
 }
 
 impl Pictures {
-    pub fn new(notify: Notify, max: u32) -> Self {
+    pub(crate) fn new(notify: Notify, max: u32) -> Self {
         Self {
             slots: Vec::new(),
             ids: FxHashMap::default(),
@@ -112,17 +112,17 @@ impl Pictures {
         }
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.slots.clear();
         self.ids.clear();
     }
 
-    pub fn get(&self, slot: u32) -> &Picture {
+    pub(crate) fn get(&self, slot: u32) -> &Picture {
         &self.slots[slot as usize]
     }
 
     /// The slot for a picture, asking for it to be read if it is new or has changed.
-    pub fn slot(&mut self, id: &str, src: &str) -> u32 {
+    pub(crate) fn slot(&mut self, id: &str, src: &str) -> u32 {
         let signature = signature(src);
         let slot = self.ids.get(id).copied();
         if let Some(i) = slot
@@ -141,17 +141,14 @@ impl Pictures {
             texture: None,
         };
         let id: Arc<str> = id.into();
-        let i = match slot {
-            Some(i) => {
-                self.slots[i as usize] = fresh;
-                i
-            }
-            None => {
-                self.slots.push(fresh);
-                let i = self.slots.len() as u32 - 1;
-                self.ids.insert(id.clone(), i);
-                i
-            }
+        let i = if let Some(i) = slot {
+            self.slots[i as usize] = fresh;
+            i
+        } else {
+            self.slots.push(fresh);
+            let i = self.slots.len() as u32 - 1;
+            self.ids.insert(Arc::clone(&id), i);
+            i
         };
         let source = Source {
             id,
@@ -174,7 +171,7 @@ impl Pictures {
         if self.jobs.is_none() {
             let (jobs, todo) = mpsc::channel::<Job>();
             let (ready, done) = mpsc::channel();
-            let notify = self.notify.clone();
+            let notify = Arc::clone(&self.notify);
             let thread = thread::Builder::new().name("pictures".into());
             let started = thread.spawn(move || {
                 for job in todo {
@@ -197,16 +194,14 @@ impl Pictures {
     }
 
     /// Takes in what the other thread has finished.
-    pub fn collect(&mut self) {
+    pub(crate) fn collect(&mut self) {
         loop {
             let next = self
                 .done
                 .as_ref()
                 .and_then(|d| d.lock().ok()?.try_recv().ok());
-            match next {
-                Some(done) => self.apply(done),
-                None => break,
-            }
+            let Some(done) = next else { break };
+            self.apply(done);
         }
     }
 
@@ -234,7 +229,7 @@ impl Pictures {
     }
 
     /// Asks for an SVG picture to be drawn again if it is shown larger than it was drawn.
-    pub fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
+    pub(crate) fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
         let max = self.max.min(MAX_SVG);
         let picture = &mut self.slots[slot as usize];
         let (Some(tree), Some((tw, th))) = (picture.tree.clone(), picture.size) else {
@@ -274,7 +269,7 @@ impl Pictures {
     }
 
     /// Puts what has arrived on the graphics card.
-    pub fn upload(
+    pub(crate) fn upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -460,14 +455,15 @@ fn read(src: &str, max: u32) -> Option<Made> {
 }
 
 fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
+    // The system's fonts are read only when a picture has text.
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+        std::sync::LazyLock::new(usvg::FontdbResolver::system);
+
     // As in a browser, a picture cannot bring in other files.
     let image_href = usvg::ImageHrefResolver {
         resolve_string: Box::new(|_, _, _| None),
         ..Default::default()
     };
-    // The system's fonts are read only when a picture has text.
-    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
-        std::sync::LazyLock::new(usvg::FontdbResolver::system);
     let resolvers = usvg::Resolvers {
         image_href,
         font: &*FONTS,

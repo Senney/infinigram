@@ -44,7 +44,7 @@ impl<H: Host> Page<H> {
             let to = view.frame(&diagram, node);
             view.look(&diagram, to);
         }
-        Page {
+        Self {
             diagram,
             view,
             painter: Painter::default(),
@@ -73,7 +73,7 @@ impl<H: Host> Page<H> {
 
     /// The number that stands for a box.
     pub fn number(&mut self, node: BoxId) -> u32 {
-        let Page { boxes, numbers, .. } = self;
+        let Self { boxes, numbers, .. } = self;
         *numbers.entry(node).or_insert_with(|| {
             boxes.push(node);
             boxes.len() as u32

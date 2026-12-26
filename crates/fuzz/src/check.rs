@@ -2,8 +2,8 @@
 
 use std::cell::OnceCell;
 use std::error::Error;
-use std::sync::Once;
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Once};
 use std::thread;
 use std::{fmt, panic};
 
@@ -141,6 +141,7 @@ fn run(case: &Case) -> Checked {
 }
 
 /// What a drawing looks like, or a scene after its steps, for a person.
+#[must_use]
 pub fn picture(case: &Case) -> Option<Image> {
     let (w, h, scale, dark, diagram, steps) = match case {
         Case::Drawing { w, h, scale, calls } => {
@@ -462,6 +463,9 @@ fn svg_of(measure: &mut Canvas, w: f64, h: f64, calls: &[Call]) -> String {
     svg.into_svg("")
 }
 
+/// It moves what is just outside its picture onto the edge, so it gets some room around.
+const ROOM: u32 = 2;
+
 fn other_renderer(
     screen: &mut Offscreen,
     w: f64,
@@ -479,8 +483,6 @@ fn other_renderer(
             Ok(tree) => tree,
             Err(e) => return failed("the exported SVG can be read", e.to_string()),
         };
-    // It moves what is just outside its picture onto the edge, so it gets some room around.
-    const ROOM: u32 = 2;
     let (wide, high) = (pw + ROOM * 2, ph + ROOM * 2);
     let mut to = tiny_skia::Pixmap::new(wide, high).expect("a size above zero");
     let fit =
@@ -573,7 +575,7 @@ fn sound(calls: &[Call], far: f64) -> Checked {
 fn same_calls(rule: &str, a: &[Call], b: &[Call], by: f64) -> Checked {
     if a.len() != b.len() {
         let at = a.iter().zip(b).position(|(a, b)| !call::alike(a, b, by));
-        let at = at.unwrap_or(a.len().min(b.len()));
+        let at = at.unwrap_or_else(|| a.len().min(b.len()));
         return failed(
             rule,
             format!(
@@ -918,7 +920,7 @@ impl Watcher {
                 let mut ops: Vec<Op> = diagram
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(diagram[e].id.clone()))
+                    .map(|&e| Op::edel(Arc::clone(&diagram[e].id)))
                     .collect();
                 ops.push(Op::del(id));
                 ops

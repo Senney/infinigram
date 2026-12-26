@@ -7,12 +7,20 @@ use crate::{Canvas, Error};
 /// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
 #[derive(Clone, Debug)]
 pub struct Image {
+    /// In pixels.
     pub width: u32,
+    /// In pixels.
     pub height: u32,
+    /// Four bytes for each pixel.
     pub rgba: Vec<u8>,
 }
 
 impl Image {
+    /// The four channels of one pixel.
+    ///
+    /// # Panics
+    /// When the pixel is past the last row.
+    #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * self.width + x) * 4) as usize;
         [
@@ -49,6 +57,7 @@ struct Opened {
 pub struct Offscreen {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    /// What draws.
     pub canvas: Canvas,
     adapter: String,
 }
@@ -58,14 +67,15 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Any adapter there is, a software one if need be, asking for as little of it as will do.
 fn open() -> Result<Opened, Error> {
     let instance = instance();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
-        .or_else(|_| {
-            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                force_fallback_adapter: true,
-                ..Default::default()
-            }))
-        })
-        .map_err(|e| Error::NoAdapter(e.to_string()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .or_else(|_| {
+                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    force_fallback_adapter: true,
+                    ..Default::default()
+                }))
+            })
+            .map_err(|e| Error::NoAdapter(e.to_string()))?;
     let info = adapter.get_info();
     // What GL from 2015 can do, but textures as large as the adapter has.
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
@@ -86,12 +96,18 @@ fn open() -> Result<Opened, Error> {
 
 impl Offscreen {
     /// Opens a device of its own.
+    ///
+    /// # Errors
+    /// [`Error::NoAdapter`] or [`Error::Device`] when there is nothing to draw with.
     pub fn new() -> Result<Self, Error> {
         Ok(Self::from_opened(open()?))
     }
 
     /// Draws with one device that is opened once and kept, for tests, which draw many pictures at a time. The software
     /// renderer of Windows crashes when two devices prepare their first drawing at once. The app only ever has one.
+    ///
+    /// # Errors
+    /// As [`Offscreen::new`]. Also [`Error::NoAdapter`] if an earlier call panicked while opening the device.
     pub fn shared() -> Result<Self, Error> {
         static OPEN: Mutex<Option<Opened>> = Mutex::new(None);
         let mut kept = OPEN
@@ -115,11 +131,13 @@ impl Offscreen {
     }
 
     /// What it draws with.
+    #[must_use]
     pub fn device(&self) -> (&wgpu::Device, &wgpu::Queue) {
         (&self.device, &self.queue)
     }
 
     /// Draws with a device that is already open, such as the window's. `adapter` names it, for [`Offscreen::adapter`].
+    #[must_use]
     pub fn on(device: wgpu::Device, queue: wgpu::Queue, adapter: String) -> Self {
         let mut canvas = Canvas::new(&device, FORMAT, 1, || {});
         canvas.set_blocking_pictures(true);
@@ -132,11 +150,15 @@ impl Offscreen {
     }
 
     /// The name of the adapter and how it is reached.
+    #[must_use]
     pub fn adapter(&self) -> &str {
         &self.adapter
     }
 
     /// Draws `width` by `height` points at `scale` pixels per point, on nothing: what is not painted stays clear.
+    ///
+    /// # Errors
+    /// As [`Offscreen::read_back`].
     pub fn render(
         &mut self,
         width: f64,
@@ -151,6 +173,10 @@ impl Offscreen {
     }
 
     /// The picture of the frame the canvas holds.
+    ///
+    /// # Errors
+    /// [`Error::TooLarge`] when the frame is larger than the device can draw, and [`Error::Lost`] when the device runs
+    /// out of memory or stops answering.
     pub fn read_back(&mut self) -> Result<Image, Error> {
         let (w, h) = self.canvas.pixel_size();
         let max = self.device.limits().max_texture_dimension_2d;
@@ -187,10 +213,12 @@ impl Offscreen {
         if let Some(e) = pollster::block_on(errors.pop()) {
             return Err(Error::Lost(e.to_string()));
         }
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.canvas.prepare(&self.device, &self.queue, &mut encoder);
         {
-            let view = target.create_view(&Default::default());
+            let view = target.create_view(&wgpu::TextureViewDescriptor::default());
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("picture out"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {

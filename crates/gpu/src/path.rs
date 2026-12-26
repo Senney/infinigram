@@ -1,5 +1,7 @@
 //! Outlines that are not simple shapes: flattening, rasterizing small ones, and triangles with soft edges for large ones.
 
+use std::mem;
+
 use lyon::geom::{CubicBezierSegment, QuadraticBezierSegment, point};
 use lyon::path::Path;
 use lyon::tessellation::{
@@ -61,6 +63,21 @@ pub(crate) fn unit(a: Vec2) -> Vec2 {
     }
 }
 
+/// Adds a point, unless the last one is as good as there.
+fn push(c: &mut Contour, v: Vec2) {
+    if c.points.last().is_none_or(|&q| len(sub(v, q)) > 1e-4) {
+        c.points.push(v);
+    }
+}
+/// Ends a piece. One that is only a place, with no line, is left out.
+fn finish(out: &mut Vec<Contour>, c: &mut Contour, bare: bool) {
+    if bare {
+        c.points.clear();
+    } else if !c.points.is_empty() {
+        out.push(mem::take(c));
+    }
+}
+
 /// Straight lines that stay within `tolerance` of the curves. A line that goes nowhere comes out as one point, a
 /// place without a line not at all.
 pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
@@ -71,18 +88,6 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
     let (mut at, mut start) = ([0.0f32; 2], [0.0f32; 2]);
     let p = |v: &zeno::Point| [v.x, v.y];
     let lp = |v: Vec2| point(v[0], v[1]);
-    fn push(c: &mut Contour, v: Vec2) {
-        if c.points.last().is_none_or(|&q| len(sub(v, q)) > 1e-4) {
-            c.points.push(v);
-        }
-    }
-    fn finish(out: &mut Vec<Contour>, c: &mut Contour, bare: bool) {
-        if bare {
-            c.points.clear();
-        } else if !c.points.is_empty() {
-            out.push(std::mem::take(c));
-        }
-    }
     for command in commands {
         // A segment after `Close` starts where that piece started.
         if c.points.is_empty() && !matches!(command, Command::MoveTo(_) | Command::Close) {
@@ -220,7 +225,7 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
     let done = FillTessellator::new().tessellate_path(
         &path.build(),
         &options,
-        &mut BuffersBuilder::new(&mut mesh, |v: FillVertex| {
+        &mut BuffersBuilder::new(&mut mesh, |v: FillVertex<'_>| {
             [v.position().x * unit_size, v.position().y * unit_size]
         }),
     );

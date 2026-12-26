@@ -70,7 +70,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (mut from, mut cases, mut minutes, mut each) = (0u64, u64::MAX, None, 3usize);
     let mut out = PathBuf::from("target/fuzz");
     while let Some(a) = args.next() {
-        let mut value = || args.next().ok_or(format!("{a} needs a value"));
+        let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
         match a.as_str() {
             "--draw" => draw = true,
             "--from" => from = value()?.parse()?,

@@ -13,7 +13,7 @@ pub struct TextRuler(Fonts);
 impl TextRuler {
     /// `notify` is called, from another thread, when the system's fonts have arrived and texts may measure anew.
     pub fn new(notify: impl Fn() + Send + Sync + 'static) -> Self {
-        TextRuler(Fonts::new(Arc::new(notify)))
+        Self(Fonts::new(Arc::new(notify)))
     }
 }
 

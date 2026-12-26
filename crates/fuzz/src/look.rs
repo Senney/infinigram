@@ -3,14 +3,14 @@
 use infinigram_gpu::Image;
 
 /// Pixels that stand out in one picture and have nothing like them around the same place in the other.
-pub struct Strangers {
+pub(crate) struct Strangers {
     pub count: usize,
     /// The middle of them.
     pub middle: [u32; 2],
 }
 
 /// `by` is how far a channel may be off, of 255.
-pub fn strangers(a: &Image, b: &Image, by: i32) -> Strangers {
+pub(crate) fn strangers(a: &Image, b: &Image, by: i32) -> Strangers {
     let mut found = 0;
     let mut sum = [0u64; 2];
     if (a.width, a.height) != (b.width, b.height) {
@@ -72,7 +72,7 @@ fn over_grey(p: &Image) -> Vec<[i32; 3]> {
 }
 
 /// A picture `k` times smaller, each pixel the mean of those it stands for.
-pub fn shrunk(p: &Image, k: u32) -> Image {
+pub(crate) fn shrunk(p: &Image, k: u32) -> Image {
     let (w, h) = (p.width / k, p.height / k);
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
