@@ -60,6 +60,7 @@ A personal Mac may be stricter than GitHub's about an app without a paid certifi
 | `windows.mjs` | Installs, upgrades and removes the app, with it open and with MCP servers running. Takes a release or a preview installer. On a CI Windows machine, or on Linux under Wine (`xvfb-run`; NSIS installers need `wine32`) |
 | `mac.mjs` | Checks the disk image and starts the app in it |
 | `update.mjs` | A release updates itself to a newer one, from a pretend release page: when the app closes, and with "Restart now". The app's update code is run by `crates/desk/examples/update.rs`. On CI, or under Wine |
+| `last-release.sh` | Runs `update.mjs` from the newest published version of the same kind to the new build. CI only |
 
 For tests, `--hidden` starts the app without ever showing its window, and `--shot=<file>` then writes a picture of it.
 

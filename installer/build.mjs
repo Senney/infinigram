@@ -1,6 +1,8 @@
 // Builds the program and its installer: node installer/build.mjs [--target <triple>] [--out <folder>] [--skip-page]
+//   [--updater]
 // On Windows that is Infinigram's Setup .exe, on a Mac a universal .app in a .dmg. On Linux it makes the Windows one,
 // with mingw-w64 and NSIS 3.
+// --updater also builds the program that installer/test/update.mjs needs.
 //
 // INFINIGRAM_RELEASE=1 makes the real app; otherwise it is a preview, which installs beside it (see flavour.mjs).
 // INFINIGRAM_VERSION sets the version, such as 1.2.3 or 1.2.3-dev.456; a release must have exactly its tag's.
@@ -17,7 +19,12 @@ import { zip } from './zip.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)),
   root = path.resolve(here, '..');
 const { values: asked } = parseArgs({
-  options: { target: { type: 'string' }, out: { type: 'string' }, 'skip-page': { type: 'boolean' } },
+  options: {
+    target: { type: 'string' },
+    out: { type: 'string' },
+    'skip-page': { type: 'boolean' },
+    updater: { type: 'boolean' },
+  },
 });
 const out = path.resolve(asked.out ?? path.join(here, 'dist'));
 const release = isRelease(),
@@ -46,11 +53,21 @@ if (release) env.INFINIGRAM_RELEASE = '1';
 else delete env.INFINIGRAM_RELEASE;
 // With the C runtime inside, the program needs no Visual C++ runtime on the computer.
 env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static';
+// Both kinds of Mac in one go, so that neither waits for the other.
+const each = targets.flatMap((target) => ['--target', target]);
+run('cargo', ['build', '--release', '-p', 'infinigram-app', '--bin', 'infinigram', ...each], { env });
 const programs = targets.map((target) => {
-  run('cargo', ['build', '--release', '-p', 'infinigram-app', '--bin', 'infinigram', '--target', target], { env });
   const name = target.includes('windows') ? 'infinigram.exe' : 'infinigram';
   return path.join(metadata.target_directory, target, 'release', name);
 });
+// The same way as the app, so that the libraries are not built twice.
+if (asked.updater) {
+  const target = mac && process.arch === 'x64' ? targets[1] : targets[0];
+  run('cargo', ['build', '--release', '-p', 'infinigram-desk', '--example', 'update', '--target', target], { env });
+  const file = target.includes('windows') ? 'update.exe' : 'update';
+  mkdirSync(out, { recursive: true });
+  copyFileSync(path.join(metadata.target_directory, target, 'release', 'examples', file), path.join(out, file));
+}
 
 const work = path.join(out, release ? 'work-release' : 'work-preview');
 rmSync(work, { recursive: true, force: true });

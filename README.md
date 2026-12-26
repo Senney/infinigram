@@ -97,7 +97,7 @@ The result is in `installer/dist/`. It is a preview, "Infinigram Rust preview", 
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | Lints and formatting |
 | `node crates/page/tests/page.mjs` | Opens exported pages in a real browser. Run `npx playwright install chromium` once first |
 | `node --test installer/test/unit.test.mjs installer/test/version.test.mjs` | Installer names, licences and version numbers |
-| `cargo build -p infinigram-desk --example mcp`, then `node crates/desk/tests/mcp.mjs` | Talks to the MCP server with a real MCP client. Linux and Mac |
+| `node crates/desk/tests/mcp.mjs`, after `cargo test --workspace` | Talks to the MCP server with a real MCP client. Linux and Mac |
 
 The other scripts in `installer/test/` install the built app for real and are meant for the build machines; each says at its top how to run it.
 

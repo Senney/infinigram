@@ -9,6 +9,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
     inputs:
       stable:
@@ -28,8 +29,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
+  # Nothing is built twice here, so what makes a second build faster and debugging easier is left out.
   CARGO_INCREMENTAL: '0'
-  # Line numbers in test failures are not worth their size in the cache.
   CARGO_PROFILE_DEV_DEBUG: '0'
 
 defaults:
@@ -83,21 +84,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup component add clippy rustfmt
-      - run: rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-test-
+          cache: test
       # A graphics adapter in software, for the pictures that the tests make.
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - run: cargo fmt --all --check
@@ -105,34 +94,27 @@ jobs:
       - run: node crates/page/build.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
-      - run: npx playwright install --with-deps chromium
-      - run: node crates/page/tests/page.mjs
+      # Without a window, which the machines have all libraries for. `cargo test` built the examples that these two use.
+      - run: npx playwright install chromium --only-shell
+      - run: BUILT=1 node crates/page/tests/page.mjs
       - run: node --test installer/test/unit.test.mjs installer/test/version.test.mjs
       - name: Test the MCP server with an MCP client
-        run: cargo build -p infinigram-desk --example mcp && node crates/desk/tests/mcp.mjs
+        run: node crates/desk/tests/mcp.mjs
 
   # The same tests of the code on the other two systems. A Mac only after merging, as those machines can be scarce.
   windows-tests:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      # Links the many test programs faster than Microsoft's.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-test-
+          cache: test
       - run: node crates/page/build.mjs
-      - run: cargo test --workspace --no-fail-fast
+      - run: cargo test --workspace --tests --no-fail-fast
 
   mac-tests:
     if: github.event_name != 'pull_request'
@@ -141,24 +123,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-test-
+          cache: test
       - run: node crates/page/build.mjs
-      - run: cargo test --workspace --no-fail-fast
+      - run: cargo test --workspace --tests --no-fail-fast
 
-  # Builds the installer, installs it for real, and lets it update itself to a still newer build made only for that.
+  # Builds the installer, installs it for real, and updates the last release to it, as installed copies will.
   windows:
     needs: version
     if: github.event_name != 'pull_request'
@@ -168,35 +139,21 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-release-
+          cache: release
       - name: Get NSIS, which makes the installer
         run: |
           [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
       - name: Make the installer
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --updater
       - name: Install, upgrade and remove it
         run: node installer/test/windows.mjs "installer/dist/Infinigram-Setup-$VERSION.exe" test-results
-      - name: Let it update itself to a newer one
-        run: |
-          if [[ $VERSION == *-dev.* ]]; then newer=99.0.0-dev.1798192800000; else newer=99.0.0; fi
-          INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$newer" node installer/build.mjs --skip-page --out installer/dist/newer
-          cargo build --release -p infinigram-desk --example update
-          node installer/test/update.mjs "installer/dist/Infinigram-Setup-$VERSION.exe" \
-            "installer/dist/newer/Infinigram-Setup-$newer.exe" target/release/examples/update.exe
+      - name: Update the last release to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer/test/last-release.sh Infinigram-Setup- .exe
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -223,32 +180,18 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable
-      - run: rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-release-
+          cache: release
+          targets: wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
       - name: Make the disk image
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --updater
       - name: Check the disk image, and the app in it
         run: node installer/test/mac.mjs "installer/dist/Infinigram-$VERSION.dmg" test-results
-      - name: Let it update itself to a newer one
-        run: |
-          if [[ $VERSION == *-dev.* ]]; then newer=99.0.0-dev.1798192800000; else newer=99.0.0; fi
-          INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$newer" node installer/build.mjs --skip-page --out installer/dist/newer
-          cargo build --release -p infinigram-desk --example update
-          node installer/test/update.mjs "installer/dist/Infinigram-$VERSION.dmg" \
-            "installer/dist/newer/Infinigram-$newer.dmg" target/release/examples/update
+      - name: Update the last release to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer/test/last-release.sh Infinigram- .dmg
       - uses: actions/upload-artifact@v7
         with:
           name: mac

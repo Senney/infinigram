@@ -1,7 +1,7 @@
 // Holds the MCP server against saved answers, in recordings/mcp.json: a pretend app listens behind the line, the official
 // client and raw lines go in, and whatever comes out has to be the same. The answers were first recorded from the
 // TypeScript server of the Electron app, so that AI apps set up with it see no difference.
-// Usage, from the root of the repository, after `cargo build -p infinigram-desk --example mcp` (Linux and Mac only):
+// Usage, from the root of the repository, after `cargo test --workspace` or `cargo build -p infinigram-desk --example mcp` (Linux and Mac only):
 //   node crates/desk/tests/mcp.mjs
 // UPDATE=1 saves what comes out instead, after a change that is meant to show.
 import assert from 'node:assert';

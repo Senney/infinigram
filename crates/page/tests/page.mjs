@@ -1,6 +1,6 @@
 // The checks of the page inside an exported HTML file, in a real browser:
 // node crates/page/tests/page.mjs [folder for screenshots]
-// Builds the parts and the export example first. Needs Playwright and its Chromium (or CHROME).
+// Builds the parts and the export example first, or with BUILT=1 uses crates/page/dist and what `cargo test` built. Needs Playwright and its Chromium (or CHROME).
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,14 +17,16 @@ const out = process.argv[2];
 if (out) mkdirSync(out, { recursive: true });
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'page-test-'));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'pipe' });
-const parts = path.join(tmp, 'parts');
-run('node', [path.join(here, '../build.mjs'), parts]);
+const built = process.env.BUILT === '1';
+const parts = built ? path.join(here, '../dist') : path.join(tmp, 'parts');
+if (!built) run('node', [path.join(here, '../build.mjs'), parts]);
 const make = (diagram, name, start) => {
   const source = path.join(tmp, name + '.izd'),
     file = path.join(tmp, name + '.html');
   writeFileSync(source, JSON.stringify(diagram));
-  const args = ['run', '-q', '-p', 'infinigram-page', '--release', '--example', 'export', '--', parts, source, file];
-  run('cargo', start ? [...args, start] : args);
+  const args = [parts, source, file, ...(start ? [start] : [])];
+  if (built) run(path.join(root, 'target/debug/examples/export'), args);
+  else run('cargo', ['run', '-q', '-p', 'infinigram-page', '--release', '--example', 'export', '--', ...args]);
   return file;
 };
 
