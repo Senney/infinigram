@@ -394,6 +394,8 @@ fn an_icon_is_searched_for_and_given_to_a_box() {
     let n = s.ed.store().selected()[0];
     assert_eq!(s.ed.diagram()[n].icon.as_deref(), Some("landmark"));
     assert!(!s.has("No icon"));
+    // The search was for the icon: the whole library is back.
+    assert!(s.has("Sticky note"));
 }
 
 #[test]

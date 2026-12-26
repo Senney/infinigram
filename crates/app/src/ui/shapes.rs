@@ -143,7 +143,8 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     kit::describe(g, outer, "shapes-node", Role::Complementary, "Shapes");
     let inner = outer.shrink(11.0);
     let picking = ed.picking_icon();
-    if picking && !ui.shapes.picking {
+    // The search starts afresh when picking an icon begins, and again when it is over.
+    if picking != ui.shapes.picking {
         ui.shapes.query.clear();
     }
     ui.shapes.picking = picking;
