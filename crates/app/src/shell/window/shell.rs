@@ -17,6 +17,7 @@ use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
 use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Theme as SystemTheme, Window};
 
+use super::error::Error;
 use super::gfx::{Drawn, Gpu, Screen};
 use super::native::{Native, Want};
 use super::trace::Trace;
@@ -35,7 +36,7 @@ pub(super) struct Shell {
     pub(super) clock: Instant,
     pub(super) display: OwnedDisplayHandle,
     /// The graphics being opened beside the start.
-    pub(super) opening: Option<JoinHandle<Result<Gpu, String>>>,
+    pub(super) opening: Option<JoinHandle<Result<Gpu, Error>>>,
     /// The desktop's colours, asked for beside the start too, so that the first frame has them.
     pub(super) colours: Option<JoinHandle<Option<bool>>>,
     pub(super) gpu: Option<Gpu>,
@@ -58,7 +59,7 @@ pub(super) struct Shell {
     /// Windows says Ctrl with the wheel for a pinch on a trackpad, though no key is down.
     pub(super) pinched: Arc<AtomicBool>,
     pub(super) frames: u64,
-    pub(super) failed: Option<String>,
+    pub(super) failed: Option<Error>,
     /// The window is never shown.
     pub(super) hidden: bool,
     /// When to write a picture of the window, and where.
@@ -102,7 +103,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn create(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
+    pub(super) fn create(&mut self, el: &ActiveEventLoop) -> Result<(), Error> {
         let mut size = LogicalSize::new(SIZE.0, SIZE.1);
         // No larger than the screen it opens on.
         if let Some(monitor) = el
@@ -123,13 +124,13 @@ impl Shell {
             .with_visible(false);
         let window = Arc::new(
             el.create_window(start::platform(attributes))
-                .map_err(|e| e.to_string())?,
+                .map_err(Error::Window)?,
         );
         self.trace.mark("window made, hidden");
 
         let gpu = match self.opening.take().map(JoinHandle::join) {
             Some(Ok(gpu)) => gpu,
-            _ => Err("the graphics could not be opened".to_owned()),
+            _ => Err(Error::NotOpened),
         };
         self.trace.mark("graphics ready");
         // The adapter was chosen before there was a window to show in: ask again if it cannot.
@@ -140,7 +141,7 @@ impl Shell {
             },
             Err(_) => Gpu::open(&self.display, Some(&window))?,
         };
-        let surface = surface.ok_or("the window cannot be drawn in")?;
+        let surface = surface.ok_or(Error::Undrawable)?;
         let physical = window.inner_size();
         let screen = self.screen(&gpu, surface, physical)?;
         self.trace.mark("pipelines made");
@@ -206,7 +207,7 @@ impl Shell {
         gpu: &Gpu,
         surface: wgpu::Surface<'static>,
         size: PhysicalSize<u32>,
-    ) -> Result<Screen, String> {
+    ) -> Result<Screen, Error> {
         let post = self.post.clone();
         Screen::new(gpu, surface, (size.width, size.height), move || {
             post(Event::Redraw)
@@ -214,12 +215,12 @@ impl Shell {
     }
 
     /// The card went away: everything that lived on it is made again.
-    pub(super) fn rebuild(&mut self) -> Result<(), String> {
+    pub(super) fn rebuild(&mut self) -> Result<(), Error> {
         let Some(win) = self.win.take() else {
             return Ok(());
         };
         let (gpu, surface) = Gpu::open(&self.display, Some(&win.window))?;
-        let surface = surface.ok_or("the window cannot be drawn in")?;
+        let surface = surface.ok_or(Error::Undrawable)?;
         let screen = self.screen(&gpu, surface, win.window.inner_size())?;
         // The panels' pictures were on the card too.
         let ctx = self.app.ctx().clone();
@@ -230,7 +231,7 @@ impl Shell {
         Ok(())
     }
 
-    pub(super) fn fail(&mut self, el: &ActiveEventLoop, why: String) {
+    pub(super) fn fail(&mut self, el: &ActiveEventLoop, why: Error) {
         self.failed = Some(why);
         el.exit();
     }
@@ -262,7 +263,7 @@ impl Shell {
         let written = win
             .screen
             .picture(gpu, &panels, scale, ground)
-            .and_then(|p| p.save(to).map_err(|e| e.to_string()));
+            .and_then(|p| p.save(to).map_err(Error::Save));
         if let Err(why) = written {
             eprintln!("The picture could not be written: {why}");
         }

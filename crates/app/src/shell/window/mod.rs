@@ -2,6 +2,7 @@
 //! something has changed.
 
 mod crash_guard;
+mod error;
 mod gfx;
 mod handler;
 mod input;

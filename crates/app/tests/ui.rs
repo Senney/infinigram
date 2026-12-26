@@ -113,7 +113,12 @@ fn the_start_window_offers_four_ways_and_the_recent_files() {
     s.ui.open_start();
     s.settle();
     assert!(s.ui.in_dialog());
-    assert!(s.focused().unwrap().name.starts_with("Blank diagram"));
+    assert!(
+        s.focused()
+            .expect("something has the keyboard")
+            .name
+            .starts_with("Blank diagram")
+    );
     s.click("Blank diagram Start from an empty canvas");
     s.click("Sample shop Explore a finished example");
     s.click("Database schema Paste SQL and get an ERD");
@@ -321,7 +326,7 @@ fn the_shortcuts_are_listed() {
 fn sql_becomes_tables_and_a_bad_paste_says_why() {
     let mut s = shop();
     menu(&mut s, "Import a database schema…");
-    assert_eq!(s.focused().unwrap().name, "SQL");
+    assert_eq!(s.focused().expect("something has the keyboard").name, "SQL");
     s.type_text("nothing here");
     s.click("Add to diagram");
     assert!(
@@ -474,8 +479,8 @@ fn an_arrow_has_ends_a_line_and_a_direction() {
         .iter()
         .copied()
         .find(|&e| d[e].label.as_deref() == Some("browses"))
-        .unwrap();
-    let was = d.ends(e).unwrap();
+        .expect("the sample has a \"browses\" arrow");
+    let was = d.ends(e).expect("an arrow has two ends");
     s.ed.select(&[], Some(e));
     s.settle();
     assert_eq!(s.get("Label").value, "browses");
@@ -487,7 +492,7 @@ fn an_arrow_has_ends_a_line_and_a_direction() {
     s.click("Dashed");
     assert!(s.ed.diagram()[e].dash.is_some());
     s.click("Swap direction");
-    let e = s.ed.store().selected_edge().unwrap();
+    let e = s.ed.store().selected_edge().expect("an arrow is selected");
     assert_eq!(s.ed.diagram().ends(e), Some((was.1, was.0)));
 }
 
@@ -524,17 +529,27 @@ fn breadcrumbs_leave_out_the_middle_of_a_long_way() {
     for _ in 0..8 {
         s.ed.run(Command::LevelAbove);
     }
-    let deep = s.ed.diagram().find("place").unwrap();
+    let deep =
+        s.ed.diagram()
+            .find("place")
+            .expect("the sample has a \"place\" box");
     s.ed.run(Command::FlyTo(deep));
     s.settle();
     let left_out = s
         .nodes()
         .into_iter()
         .find(|n| n.name.ends_with("levels"))
-        .unwrap();
+        .expect("there is a crumb that opens the levels");
     assert!(left_out.disabled);
     // The end of the way is what shows.
-    let here = s.get(&s.ed.breadcrumbs().last().unwrap().label.clone());
+    let here = s.get(
+        &s.ed
+            .breadcrumbs()
+            .last()
+            .expect("there is a way down")
+            .label
+            .clone(),
+    );
     assert!(here.rect.right() <= 560.0, "{:?}", here.rect);
 }
 
@@ -542,7 +557,10 @@ fn breadcrumbs_leave_out_the_middle_of_a_long_way() {
 fn find_jumps_to_a_nested_thing() {
     let mut s = shop();
     s.key(Key::Char('k'), CTRL);
-    assert_eq!(s.focused().unwrap().name, "Find anything in the diagram");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Find anything in the diagram"
+    );
     s.type_text("stockledger");
     press(&mut s, Key::Enter);
     s.wait(3200.0);
@@ -607,16 +625,28 @@ fn the_outline_opens_jumps_and_is_walked_with_the_arrows() {
         }
         s.tab(false);
     }
-    assert_eq!(s.focused().unwrap().name, "Online shop System");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Online shop System"
+    );
     press(&mut s, Key::Down);
-    assert_eq!(s.focused().unwrap().name, "Shopper Person");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Shopper Person"
+    );
     press(&mut s, Key::Down);
     press(&mut s, Key::Right);
     assert!(s.has("order.paid Component"));
     press(&mut s, Key::Right);
-    assert_eq!(s.focused().unwrap().name, "order.paid Component");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "order.paid Component"
+    );
     press(&mut s, Key::Left);
-    assert_eq!(s.focused().unwrap().name, "Order events Queue");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Order events Queue"
+    );
     press(&mut s, Key::Left);
     assert!(!s.has("order.paid Component"));
 }
@@ -634,7 +664,7 @@ fn the_links_of_a_box_are_listed_and_followed() {
         .nodes()
         .into_iter()
         .find(|n| n.name.starts_with("Checkout page "))
-        .unwrap();
+        .expect("the outline has the checkout page");
     let at = first.rect.center();
     s.click_at(at.x, at.y);
     s.wait(2600.0);
@@ -664,7 +694,7 @@ fn the_right_click_menu_does_things() {
         .nodes()
         .into_iter()
         .find(|n| n.role == Role::MenuItem && n.name == "Duplicate")
-        .unwrap();
+        .expect("the menu has Duplicate");
     s.click_at(
         menu_duplicate.rect.center().x,
         menu_duplicate.rect.center().y,
@@ -680,7 +710,10 @@ fn the_text_field_on_the_canvas_takes_typing_at_once() {
     let mut s = shop();
     s.select(&["Card provider"]);
     press(&mut s, Key::F2);
-    assert_eq!(s.focused().unwrap().name, "Edit text");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Edit text"
+    );
     assert!(s.ui.typing(&s.ctx));
     // All of it is selected, so typing replaces it.
     s.type_text("Bank");
@@ -705,7 +738,7 @@ fn the_field_sits_on_the_text_of_the_box() {
     let mut s = shop();
     s.select(&["Card provider"]);
     press(&mut s, Key::F2);
-    let field = s.ed.text_field().unwrap().clone();
+    let field = s.ed.text_field().expect("a text is being typed").clone();
     let shown = s.get("Edit text").rect;
     assert!((shown.left() - (field.rect.x as f32 + 8.0)).abs() < 1.5);
     assert!((shown.top() - (field.rect.y as f32 + 4.0)).abs() < 1.5);
@@ -724,7 +757,10 @@ fn input_methods_write_into_the_fields() {
     })]);
     s.frame(vec![Event::Ime(ImeEvent::Commit("日本".into()))]);
     s.settle();
-    assert_eq!(s.ed.text_field().unwrap().text, "日本");
+    assert_eq!(
+        s.ed.text_field().expect("a text is being typed").text,
+        "日本"
+    );
 }
 
 #[test]
@@ -777,7 +813,10 @@ fn tab_goes_through_the_page_and_escape_gives_it_back() {
     }
     assert_eq!(order[..4], ["Menu", "Shapes", "Outline", "Online shop"]);
     s.tab(true);
-    assert_eq!(s.focused().unwrap().name, order[3]);
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        order[3]
+    );
     // Enter presses what has the keyboard, and does not reach the canvas.
     assert!(s.ui.takes_key(&s.ctx, Key::Enter, PLAIN));
     assert!(!s.ui.takes_key(&s.ctx, Key::Delete, PLAIN));
@@ -794,7 +833,10 @@ fn a_menu_is_walked_with_the_arrows() {
         }
     }
     press(&mut s, Key::Down);
-    assert_eq!(s.focused().unwrap().name, "Open…");
+    assert_eq!(
+        s.focused().expect("something has the keyboard").name,
+        "Open…"
+    );
     press(&mut s, Key::Up);
     press(&mut s, Key::Enter);
     assert!(s.has("Blank diagram Start from an empty canvas"));
@@ -880,7 +922,7 @@ fn changes_of_theme_scale_and_fonts_leave_no_old_letters() {
             };
             let mut after = shop();
             set_up(&mut after);
-            let mut its_own = Painter::new().unwrap();
+            let mut its_own = Painter::new().expect("there was an adapter a moment ago");
             after.render(&mut its_own);
             apply(&mut after);
             after.settle();
@@ -892,7 +934,8 @@ fn changes_of_theme_scale_and_fonts_leave_no_old_letters() {
             // The carets blink by the clock.
             before.now = after.now - 16.0;
             before.settle();
-            let want = before.render(&mut Painter::new().unwrap());
+            let want =
+                before.render(&mut Painter::new().expect("there was an adapter a moment ago"));
             let off = |a: &Image| {
                 a.rgba
                     .iter()
@@ -916,7 +959,7 @@ fn typing_replaces_the_text_however_it_arrives() {
     s.ed.take_effects();
     s.frame(vec![text("B"), text("a")]);
     s.settle();
-    assert_eq!(s.ed.text_field().unwrap().text, "Ba");
+    assert_eq!(s.ed.text_field().expect("a text is being typed").text, "Ba");
     // With the button that made the field coming up after it.
     let mut s = shop();
     s.select(&["Card provider"]);
@@ -929,7 +972,10 @@ fn typing_replaces_the_text_however_it_arrives() {
         modifiers: Modifiers::NONE,
     }]);
     s.type_text("Bank");
-    assert_eq!(s.ed.text_field().unwrap().text, "Bank");
+    assert_eq!(
+        s.ed.text_field().expect("a text is being typed").text,
+        "Bank"
+    );
 }
 
 #[test]

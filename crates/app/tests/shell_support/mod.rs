@@ -84,8 +84,8 @@ impl Host for Pretend {
     fn quit(&mut self) {
         self.quit += 1;
     }
-    fn offscreen(&mut self) -> Result<Offscreen, String> {
-        Offscreen::shared().map_err(|e| e.to_string())
+    fn offscreen(&mut self) -> Result<Offscreen, infinigram_gpu::Error> {
+        Offscreen::shared()
     }
 }
 
@@ -98,7 +98,7 @@ impl Folder {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = env::temp_dir().join(format!("igs-{}-{n}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
+        fs::create_dir_all(&path).expect("a test folder can be made");
         Folder(path)
     }
 
@@ -153,7 +153,10 @@ impl Run {
         let (send, events) = mpsc::channel();
         let send = Mutex::new(send);
         let post: Post = Arc::new(move |event| {
-            let _ = send.lock().unwrap().send(event);
+            let _ = send
+                .lock()
+                .expect("no test panics while it posts")
+                .send(event);
         });
         let app = App::new(config(&post), Pretend::default(), post.clone());
         app.ctx().enable_accesskit();
@@ -406,15 +409,18 @@ impl Run {
 
 /// The name of the diagram in a file.
 pub fn name_in(path: &Path) -> String {
-    let text = fs::read_to_string(path).unwrap();
-    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-    v["root"]["name"].as_str().unwrap().to_owned()
+    let text = fs::read_to_string(path).expect("the diagram was written");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("the diagram is JSON");
+    v["root"]["name"]
+        .as_str()
+        .expect("the root has a name")
+        .to_owned()
 }
 
 /// Writes a diagram with this name, as another program would.
 pub fn write_diagram(path: &Path, name: &str) {
     let text = infinigram_desk::files::sample().to_json();
-    let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&text).expect("the sample is JSON");
     v["root"]["name"] = name.into();
-    fs::write(path, v.to_string()).unwrap();
+    fs::write(path, v.to_string()).expect("the diagram can be written");
 }

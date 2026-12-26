@@ -2,6 +2,7 @@
 //!
 //! `cargo run -p infinigram-app --example shots -- <folder> [state,state]`
 
+use std::error::Error;
 use std::path::PathBuf;
 use std::{env, fs};
 
@@ -244,11 +245,11 @@ fn arrange(screen: &mut Screen, state: &str) {
     screen.settle();
 }
 
-fn main() -> Result<(), String> {
+fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
     let out = PathBuf::from(args.next().unwrap_or_else(|| "shots".into()));
     let only = args.next();
-    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&out)?;
     for &state in STATES {
         if only
             .as_ref()

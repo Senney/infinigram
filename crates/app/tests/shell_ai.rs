@@ -34,7 +34,7 @@ fn ask(run: &mut Run, dir: &Folder, tool: &'static str, args: Value) -> Answer {
     let data = dir.join("data");
     let asked = thread::spawn(move || link::ask(&data, tool, &args, "claude-code"));
     run.until(tool, |_| asked.is_finished());
-    asked.join().unwrap()
+    asked.join().expect("the asking thread ends")
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn reads_sees_and_moves_the_view_without_changing_anything() {
     let picture = ask(&mut run, &dir, "picture", json!({ "box": "#orders" }));
     let png = STANDARD
         .decode(picture.image.expect(&picture.text))
-        .unwrap();
+        .expect("the picture is Base64");
     assert_eq!(&png[1..4], b"PNG");
 
     let cam = run.app.editor().view().cam;
@@ -79,7 +79,10 @@ fn exports_a_web_page_and_refuses_to_write_anything_else() {
     let saved = ask(&mut run, &dir, "export_html", json!({}));
     let first = dir.join("Online shop.html");
     assert!(
-        !saved.error && saved.text.contains(first.to_str().unwrap()),
+        !saved.error
+            && saved
+                .text
+                .contains(first.to_str().expect("the folder is UTF-8")),
         "{}",
         saved.text
     );
@@ -90,7 +93,7 @@ fn exports_a_web_page_and_refuses_to_write_anything_else() {
     );
     assert!(
         fs::read_to_string(&first)
-            .unwrap()
+            .expect("the page was saved")
             .starts_with("<!doctype html>")
     );
 
@@ -152,7 +155,7 @@ fn a_suggestion_waits_for_the_person_and_tells_what_they_chose() {
     assert!(!waiting.is_finished(), "it did not wait");
     run.click("Accept");
     run.until("told", |_| waiting.is_finished());
-    let answer = waiting.join().unwrap();
+    let answer = waiting.join().expect("the asking thread ends");
     assert!(answer.text.contains("was accepted"), "{}", answer.text);
     assert!(
         run.app
@@ -236,8 +239,8 @@ impl Server {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .unwrap();
-        let out = BufReader::new(child.stdout.take().unwrap());
+            .expect("the server starts");
+        let out = BufReader::new(child.stdout.take().expect("the output is piped"));
         let (send, said) = mpsc::channel();
         thread::spawn(move || {
             for line in out.lines().map_while(Result::ok) {
@@ -248,8 +251,8 @@ impl Server {
     }
 
     fn send(&mut self, message: &Value) {
-        let input = self.child.stdin.as_mut().unwrap();
-        writeln!(input, "{message}").unwrap();
+        let input = self.child.stdin.as_mut().expect("the input is piped");
+        writeln!(input, "{message}").expect("the server reads its input");
     }
 }
 
@@ -281,6 +284,6 @@ fn the_programs_mcp_server_reaches_the_app() {
             .or_else(|| server.said.try_iter().find(|v| v["id"] == 2));
         answer.is_some()
     });
-    let text = answer.unwrap()["result"]["content"][0]["text"].to_string();
+    let text = answer.expect("the server answered")["result"]["content"][0]["text"].to_string();
     assert!(text.contains("Orders service"), "{text}");
 }

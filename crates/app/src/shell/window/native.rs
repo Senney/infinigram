@@ -274,12 +274,12 @@ impl Host for Native {
         self.wants.push(Want::Quit);
     }
 
-    fn offscreen(&mut self) -> Result<Offscreen, String> {
+    fn offscreen(&mut self) -> Result<Offscreen, infinigram_gpu::Error> {
         match &self.gpu {
             Some((device, queue, name)) => {
                 Ok(Offscreen::on(device.clone(), queue.clone(), name.clone()))
             }
-            None => Offscreen::new().map_err(|e| e.to_string()),
+            None => Offscreen::new(),
         }
     }
 }

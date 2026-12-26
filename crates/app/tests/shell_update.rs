@@ -53,7 +53,10 @@ impl System for Commands {
     }
 
     fn start(&self, launch: &Launch) -> Result<(), String> {
-        self.0.lock().unwrap().push(launch.clone());
+        self.0
+            .lock()
+            .expect("no test panics while it notes a launch")
+            .push(launch.clone());
         Ok(())
     }
 }
@@ -61,9 +64,10 @@ impl System for Commands {
 /// An app installed on Windows, running 1.0.0, while `offered` is the newest release.
 fn installed(dir: &Folder, offered: &'static str, commands: &Commands) -> Run {
     let exe = dir.join("programs/Infinigram/Infinigram.exe");
-    fs::create_dir_all(exe.parent().unwrap()).unwrap();
-    fs::write(exe.with_file_name("Uninstall.exe"), "").unwrap();
-    fs::create_dir_all(dir.join("temp")).unwrap();
+    fs::create_dir_all(exe.parent().expect("the program lies in a folder"))
+        .expect("the program folder can be made");
+    fs::write(exe.with_file_name("Uninstall.exe"), "").expect("the uninstaller can be written");
+    fs::create_dir_all(dir.join("temp")).expect("the temporary folder can be made");
     let setup = Setup {
         platform: Platform::Windows,
         version: "1.0.0".into(),
@@ -102,12 +106,22 @@ fn a_new_version_is_fetched_announced_and_installed_on_closing() {
     run.until("ready", |r| r.has("Update ready"));
     let update = run.app.facts().update.clone();
     assert_eq!(update.menu.as_deref(), Some("Restart to update to 1.1.0"));
-    assert_eq!(update.notice.unwrap().1, "Restart now");
-    assert!(commands.0.lock().unwrap().is_empty(), "installed too soon");
+    assert_eq!(update.notice.expect("there is a notice").1, "Restart now");
+    assert!(
+        commands
+            .0
+            .lock()
+            .expect("nothing panics while it holds the launches")
+            .is_empty(),
+        "installed too soon"
+    );
 
     run.click("Restart now");
     assert_eq!(run.host().quit, 1);
-    let started = commands.0.lock().unwrap();
+    let started = commands
+        .0
+        .lock()
+        .expect("nothing panics while it holds the launches");
     assert_eq!(started.len(), 1, "{started:?}");
 }
 
@@ -121,5 +135,11 @@ fn a_check_from_the_menu_always_says_what_came_of_it() {
     assert!(run.app.facts().update.notice.is_none());
     run.tell(Event::CloseRequested);
     assert_eq!(run.host().quit, 1);
-    assert!(commands.0.lock().unwrap().is_empty());
+    assert!(
+        commands
+            .0
+            .lock()
+            .expect("nothing panics while it holds the launches")
+            .is_empty()
+    );
 }

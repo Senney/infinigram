@@ -128,14 +128,14 @@ fn exports_svg_png_and_a_web_page() {
             Some(format!("Orders two.{ending}").as_str())
         );
         run.until("written", |r| r.has(&format!("Saved out.{ending}")));
-        let data = fs::read(&to).unwrap();
+        let data = fs::read(&to).expect("the export was written");
         assert!(
             data.starts_with(starts),
             "{ending}: {:?}",
             String::from_utf8_lossy(&data[..data.len().min(120)])
         );
         if ending != "png" {
-            let text = String::from_utf8(data).unwrap();
+            let text = String::from_utf8(data).expect("an SVG or a page is text");
             // The page holds the whole diagram with its name; the drawing what is on screen.
             let drawn = if ending == "svg" {
                 "Orders service"
@@ -223,12 +223,12 @@ fn warns_before_replacing_what_another_program_changed() {
     fs::File::options()
         .write(true)
         .open(&file)
-        .unwrap()
+        .expect("the file that was saved opens")
         .set_modified(later)
-        .unwrap();
+        .expect("the file takes another time");
 
     run.ctrl('s');
-    let asked = run.host().questions.pop().unwrap();
+    let asked = run.host().questions.pop().expect("a question was asked");
     assert_eq!(asked.about, About::ChangedElsewhere);
     assert_eq!(asked.buttons, ["Replace", "Save a copy…", "Cancel"]);
     assert_eq!((asked.default, asked.cancel), (1, 2));
@@ -237,7 +237,7 @@ fn warns_before_replacing_what_another_program_changed() {
     assert!(run.app.files().document().is_dirty());
 
     run.ctrl('s');
-    run.host().questions.pop().unwrap();
+    run.host().questions.pop().expect("a question was asked");
     run.tell(Event::Answered(About::ChangedElsewhere, Some(0)));
     run.until("replaced", |r| !r.app.files().document().is_dirty());
     assert_eq!(shell_support::name_in(&file), "Mine");
@@ -249,11 +249,11 @@ fn warns_before_replacing_what_another_program_changed() {
     fs::File::options()
         .write(true)
         .open(&file)
-        .unwrap()
+        .expect("the file that was saved opens")
         .set_modified(later)
-        .unwrap();
+        .expect("the file takes another time");
     run.ctrl('s');
-    run.host().questions.pop().unwrap();
+    run.host().questions.pop().expect("a question was asked");
     run.tell(Event::Answered(About::ChangedElsewhere, None));
     assert_eq!(shell_support::name_in(&file), "Theirs again");
     assert_eq!(run.choose(None).purpose, Purpose::Save);
@@ -294,7 +294,7 @@ fn a_file_named_at_the_start_opens_and_recent_files_are_listed() {
 
     // A bad file is refused and the work is kept.
     let bad = dir.join("bad.izd");
-    fs::write(&bad, "{\"nope\":1}").unwrap();
+    fs::write(&bad, "{\"nope\":1}").expect("the bad file can be written");
     run.ctrl('o');
     run.choose(Some(&bad));
     assert_eq!(run.name(), "Mine");
@@ -325,7 +325,7 @@ fn closing_asks_about_unsaved_work_in_the_systems_box() {
     run.rename("Unsaved");
 
     run.tell(Event::CloseRequested);
-    let asked = run.host().questions.pop().unwrap();
+    let asked = run.host().questions.pop().expect("a question was asked");
     assert_eq!(asked.message, "Save your changes before closing?");
     assert_eq!(asked.buttons, ["Save", "Don't save", "Cancel"]);
     assert_eq!((asked.default, asked.cancel), (0, 2));
@@ -334,7 +334,7 @@ fn closing_asks_about_unsaved_work_in_the_systems_box() {
     assert!(run.app.window_open());
 
     run.tell(Event::QuitRequested);
-    run.host().questions.pop().unwrap();
+    run.host().questions.pop().expect("a question was asked");
     run.tell(Event::Answered(About::Closing, Some(0)));
     run.until("saved and gone", |r| r.app.host().quit == 1);
     assert_eq!(shell_support::name_in(&file), "Unsaved");

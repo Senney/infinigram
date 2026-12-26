@@ -4,7 +4,7 @@
 use egui::epaint::ClippedShape;
 use egui::{ClippedPrimitive, MouseWheelSource, MouseWheelUnit, RawInput, TouchPhase, ViewportId};
 use egui_wgpu::ScreenDescriptor;
-use image::ColorType;
+use image::{ColorType, ImageError};
 use std::collections::HashMap;
 use std::mem;
 use std::path::Path;
@@ -709,7 +709,7 @@ impl Painter {
 /// # Errors
 ///
 /// When the file cannot be written.
-pub fn save_png(image: &Image, path: &Path) -> Result<(), String> {
+pub fn save_png(image: &Image, path: &Path) -> Result<(), ImageError> {
     image::save_buffer(
         path,
         &image.rgba,
@@ -717,5 +717,4 @@ pub fn save_png(image: &Image, path: &Path) -> Result<(), String> {
         image.height,
         ColorType::Rgba8,
     )
-    .map_err(|e| e.to_string())
 }

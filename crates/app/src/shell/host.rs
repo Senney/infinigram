@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use infinigram_gpu::Offscreen;
+use infinigram_gpu::{Error, Offscreen};
 
 /// What a choice of files is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,5 +100,5 @@ pub trait Host {
     ///
     /// # Errors
     /// When there is no usable graphics at all.
-    fn offscreen(&mut self) -> Result<Offscreen, String>;
+    fn offscreen(&mut self) -> Result<Offscreen, Error>;
 }

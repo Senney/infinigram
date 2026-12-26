@@ -182,6 +182,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
             let why = shell
                 .failed
                 .take()
+                .map(|e| e.to_string())
                 .or_else(|| result.err().map(|e| e.to_string()));
             no_window(&why.unwrap_or_default(), hidden)
         }
@@ -347,15 +348,15 @@ mod tests {
     #[test]
     fn faults_are_written_to_a_log_that_stays_small() {
         let dir = env::temp_dir().join(format!("infinigram-log-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dir).expect("a temporary folder can be made");
         let log = dir.join(LOG);
         note(&log, "one");
         note(&log, "two");
-        let text = fs::read_to_string(&log).unwrap();
+        let text = fs::read_to_string(&log).expect("the log was written");
         assert!(text.contains("one") && text.contains("two"));
         note(&log, &"x".repeat(LOG_SIZE as usize));
         note(&log, "three");
-        assert!(fs::metadata(&log).unwrap().len() < 200);
-        fs::remove_dir_all(dir).unwrap();
+        assert!(fs::metadata(&log).expect("the log was written").len() < 200);
+        fs::remove_dir_all(dir).expect("the folder can be removed");
     }
 }

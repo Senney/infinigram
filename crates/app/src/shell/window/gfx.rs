@@ -6,6 +6,7 @@ use image::RgbaImage;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::error::Error;
 use infinigram_gpu::Canvas;
 use winit::event_loop::OwnedDisplayHandle;
 use winit::window::Window;
@@ -36,8 +37,8 @@ impl Gpu {
     pub fn open(
         display: &OwnedDisplayHandle,
         window: Option<&Arc<Window>>,
-    ) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
-        let mut why = String::new();
+    ) -> Result<(Gpu, Option<wgpu::Surface<'static>>), Error> {
+        let mut why = None;
         for backends in [NATIVE, wgpu::Backends::all() - NATIVE] {
             let mut descriptor =
                 wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone()));
@@ -46,7 +47,7 @@ impl Gpu {
             let surface = match window.map(|w| instance.create_surface(w.clone())) {
                 Some(Ok(surface)) => Some(surface),
                 Some(Err(e)) => {
-                    why = e.to_string();
+                    why = Some(Error::Surface(e));
                     continue;
                 }
                 None => None,
@@ -61,7 +62,7 @@ impl Gpu {
                 let adapter = match pollster::block_on(instance.request_adapter(&options)) {
                     Ok(adapter) => adapter,
                     Err(e) => {
-                        why = e.to_string();
+                        why = Some(Error::Adapter(e));
                         continue;
                     }
                 };
@@ -89,11 +90,11 @@ impl Gpu {
                         };
                         return Ok((gpu, surface));
                     }
-                    Err(e) => why = e,
+                    Err(e) => why = Some(Error::Device(e)),
                 }
             }
         }
-        Err(why)
+        Err(why.unwrap_or(Error::Undrawable))
     }
 
     /// Whether the device went away, so that a new one is needed.
@@ -110,7 +111,9 @@ impl Gpu {
     }
 }
 
-fn device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String> {
+fn device(
+    adapter: &wgpu::Adapter,
+) -> Result<(wgpu::Device, wgpu::Queue), wgpu::RequestDeviceError> {
     // What GL from 2015 can do, but textures as large as the adapter has.
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
     pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -119,7 +122,6 @@ fn device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String
         memory_hints: wgpu::MemoryHints::MemoryUsage,
         ..Default::default()
     }))
-    .map_err(|e| e.to_string())
 }
 
 /// What became of a frame.
@@ -148,7 +150,7 @@ impl Screen {
         surface: wgpu::Surface<'static>,
         size: (u32, u32),
         notify: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Screen, String> {
+    ) -> Result<Screen, Error> {
         let caps = surface.get_capabilities(&gpu.adapter);
         let format = caps
             .formats
@@ -161,7 +163,7 @@ impl Screen {
                 )
             })
             .or_else(|| caps.formats.first().copied())
-            .ok_or("the window cannot be drawn in")?;
+            .ok_or(Error::Undrawable)?;
         let view = format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -308,7 +310,7 @@ impl Screen {
         panels: &[ClippedPrimitive],
         pixels_per_point: f32,
         ground: [f64; 3],
-    ) -> Result<RgbaImage, String> {
+    ) -> Result<RgbaImage, Error> {
         let (width, height) = self.size();
         let size = wgpu::Extent3d {
             width,
@@ -352,8 +354,8 @@ impl Screen {
         buffer.map_async(wgpu::MapMode::Read, .., |_| {});
         gpu.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| e.to_string())?;
-        let mapped = buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
+            .map_err(Error::Poll)?;
+        let mapped = buffer.get_mapped_range(..).map_err(Error::Map)?;
         let mut pixels: Vec<u8> = mapped
             .chunks(row as usize)
             .flat_map(|r| &r[..width as usize * 4])
@@ -369,6 +371,6 @@ impl Screen {
             }
             p[3] = 255;
         }
-        RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "no pixels".to_owned())
+        RgbaImage::from_raw(width, height, pixels).ok_or(Error::NoPixels)
     }
 }
