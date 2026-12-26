@@ -23,7 +23,7 @@ pub(crate) struct Level {
 
 struct Source {
     id: Arc<str>,
-    sig: u64,
+    signature: u64,
     max: u32,
 }
 
@@ -62,7 +62,7 @@ struct Made {
 }
 
 pub(crate) struct Picture {
-    sig: u64,
+    signature: u64,
     pub size: Option<(f64, f64)>,
     tree: Option<Arc<usvg::Tree>>,
     /// The largest size made, or being made.
@@ -123,15 +123,15 @@ impl Pictures {
 
     /// The slot for a picture, asking for it to be read if it is new or has changed.
     pub fn slot(&mut self, id: &str, src: &str) -> u32 {
-        let sig = signature(src);
+        let signature = signature(src);
         let slot = self.ids.get(id).copied();
         if let Some(i) = slot
-            && self.slots[i as usize].sig == sig
+            && self.slots[i as usize].signature == signature
         {
             return i;
         }
         let fresh = Picture {
-            sig,
+            signature,
             size: None,
             tree: None,
             asked: (0, 0),
@@ -155,7 +155,7 @@ impl Pictures {
         };
         let source = Source {
             id,
-            sig,
+            signature,
             max: self.max,
         };
         self.run(Job {
@@ -214,33 +214,35 @@ impl Pictures {
         let Some(&i) = self.ids.get(&done.source.id) else {
             return;
         };
-        let p = &mut self.slots[i as usize];
-        if p.sig != done.source.sig {
+        let picture = &mut self.slots[i as usize];
+        if picture.signature != done.source.signature {
             return;
         }
-        p.drawing = false;
+        picture.drawing = false;
         let Some(made) = done.result else {
             return;
         };
-        p.size = Some(made.size);
+        picture.size = Some(made.size);
         if made.tree.is_some() {
-            p.tree = made.tree;
+            picture.tree = made.tree;
         }
         if let Some(top) = made.levels.first() {
-            p.raster = (top.w, top.h);
-            p.asked = (p.asked.0.max(top.w), p.asked.1.max(top.h));
-            p.pending = Some(made.levels);
+            picture.raster = (top.w, top.h);
+            picture.asked = (picture.asked.0.max(top.w), picture.asked.1.max(top.h));
+            picture.pending = Some(made.levels);
         }
     }
 
     /// Asks for an SVG picture to be drawn again if it is shown larger than it was drawn.
     pub fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
         let max = self.max.min(MAX_SVG);
-        let p = &mut self.slots[slot as usize];
-        let (Some(tree), Some((tw, th))) = (p.tree.clone(), p.size) else {
+        let picture = &mut self.slots[slot as usize];
+        let (Some(tree), Some((tw, th))) = (picture.tree.clone(), picture.size) else {
             return;
         };
-        if p.drawing || (w <= f64::from(p.asked.0) * 1.05 && h <= f64::from(p.asked.1) * 1.05) {
+        if picture.drawing
+            || (w <= f64::from(picture.asked.0) * 1.05 && h <= f64::from(picture.asked.1) * 1.05)
+        {
             return;
         }
         // Steps, so that zooming does not draw it again every frame.
@@ -251,14 +253,14 @@ impl Pictures {
             (tw * step).ceil().max(1.0) as u32,
             (th * step).ceil().max(1.0) as u32,
         );
-        if size.0 <= p.asked.0 && size.1 <= p.asked.1 {
+        if size.0 <= picture.asked.0 && size.1 <= picture.asked.1 {
             return;
         }
-        p.asked = size;
-        p.drawing = true;
+        picture.asked = size;
+        picture.drawing = true;
         let source = Source {
             id: id.into(),
-            sig: p.sig,
+            signature: picture.signature,
             max,
         };
         self.run(Job {
@@ -278,8 +280,8 @@ impl Pictures {
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
     ) {
-        for p in &mut self.slots {
-            let Some(levels) = p.pending.take() else {
+        for picture in &mut self.slots {
+            let Some(levels) = picture.pending.take() else {
                 continue;
             };
             let Some(top) = levels.first() else {
@@ -321,7 +323,7 @@ impl Pictures {
                 );
             }
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            p.texture = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            picture.texture = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("picture"),
                 layout,
                 entries: &[wgpu::BindGroupEntry {
@@ -547,7 +549,7 @@ mod tests {
             pictures.run(Job {
                 source: Source {
                     id: "bad".into(),
-                    sig: signature("data:,"),
+                    signature: signature("data:,"),
                     max: 4096,
                 },
                 task: Task::Panic,

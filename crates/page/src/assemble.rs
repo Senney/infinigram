@@ -120,29 +120,29 @@ fn gzip(data: &[u8]) -> Vec<u8> {
 }
 
 /// The diagram with only the pictures that it shows, and the icons that it uses. Pictures nobody placed stay private.
-fn contents(d: &Diagram) -> (String, String) {
+fn contents(diagram: &Diagram) -> (String, String) {
     use std::fmt::Write as _;
 
     let mut names = BTreeSet::new();
     let mut shown = BTreeSet::new();
-    for n in d.walk(d.root()) {
-        if let Some(icon) = &d[n].icon {
+    for node in diagram.walk(diagram.root()) {
+        if let Some(icon) = &diagram[node].icon {
             names.insert(icon.as_str());
         }
-        if let Some(img) = &d[n].img {
+        if let Some(img) = &diagram[node].img {
             shown.insert(img.as_str());
         }
     }
-    let spare: Vec<String> = d
+    let spare: Vec<String> = diagram
         .assets()
         .iter()
         .filter(|(id, _)| !shown.contains(id))
         .map(|(id, _)| id.to_owned())
         .collect();
     let json = if spare.is_empty() {
-        d.to_json()
+        diagram.to_json()
     } else {
-        let mut copy = d.clone();
+        let mut copy = diagram.clone();
         let ops = spare.into_iter().map(|id| Op::asset(id, None)).collect();
         // Taking a picture away cannot fail. Were it to, nothing of the diagram goes out rather than all of it.
         match copy.apply(ops) {
@@ -151,7 +151,7 @@ fn contents(d: &Diagram) -> (String, String) {
         }
     };
     let mut list = String::new();
-    for icon in names.iter().filter_map(|n| icons::get(n)) {
+    for icon in names.iter().filter_map(|node| icons::get(node)) {
         let _ = writeln!(list, "{}\t{}", icon.name, icon.path);
     }
     (json, list)

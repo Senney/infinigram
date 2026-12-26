@@ -104,12 +104,12 @@ unsafe extern "C" fn open(
             })
             .collect(),
     );
-    let Ok(d) = Diagram::from_json(&json) else {
+    let Ok(diagram) = Diagram::from_json(&json) else {
         return std::ptr::null_mut();
     };
     let start = (!start.is_empty()).then_some(start.as_str());
     Box::into_raw(Box::new(Held {
-        page: Page::new(d, (w, h), start, Browser::default()),
+        page: Page::new(diagram, (w, h), start, Browser::default()),
         out: String::new(),
         len: 0,
     }))
@@ -117,25 +117,25 @@ unsafe extern "C" fn open(
 
 /// Exports that act on the page. The handle is what [`open`] gave; JavaScript makes one call at a time.
 macro_rules! on_page {
-    ($($name:ident($p:ident $(, $a:ident: $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
+    ($($name:ident($page:ident $(, $a:ident: $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
         #[unsafe(no_mangle)]
         unsafe extern "C" fn $name(held: *mut Held $(, $a: $t)*) $(-> $r)? {
             // SAFETY: the handle from `open`, never freed, and no call runs inside another.
-            let $p = unsafe { &mut (*held).page };
+            let $page = unsafe { &mut (*held).page };
             $body
         }
     )*};
 }
 
 on_page! {
-    set_dark(p, dark: u32) { p.set_dark(dark != 0) }
-    fonts_changed(p) { p.fonts_changed() }
-    resize(p, w: f64, h: f64) { p.resize(w, h) }
-    show_tree(p, on: u32) { p.show_tree(on != 0) }
-    pan(p, dx: f64, dy: f64) { p.pan(dx, dy) }
-    zoom_at(p, x: f64, y: f64, z: f64) { p.zoom_at(x, y, z) }
-    wheel(p, mode: u32, dx: f64, dy: f64, keys: u32, x: f64, y: f64) {
-        p.wheel(Wheel {
+    set_dark(page, dark: u32) { page.set_dark(dark != 0) }
+    fonts_changed(page) { page.fonts_changed() }
+    resize(page, w: f64, h: f64) { page.resize(w, h) }
+    show_tree(page, on: u32) { page.show_tree(on != 0) }
+    pan(page, dx: f64, dy: f64) { page.pan(dx, dy) }
+    zoom_at(page, x: f64, y: f64, z: f64) { page.zoom_at(x, y, z) }
+    wheel(page, mode: u32, dx: f64, dy: f64, keys: u32, x: f64, y: f64) {
+        page.wheel(Wheel {
             delta_mode: mode,
             delta_x: dx,
             delta_y: dy,
@@ -144,21 +144,21 @@ on_page! {
             shift: keys & 4 != 0,
         }, x, y)
     }
-    fly(p, n: u32, calm: u32) -> u32 { p.fly(n, calm != 0).into() }
-    tick(p, t: f64) -> u32 { p.tick(t).into() }
-    select(p, n: u32) { p.select(n) }
-    selection(p) -> u32 { p.selection() }
-    selected(p) -> u32 { p.selected() }
-    click(p, x: f64, y: f64, again: u32) -> u32 { p.click(x, y, again != 0) }
-    root(p) -> u32 { p.root() }
-    up(p, n: u32) -> u32 { p.up(n) }
-    here(p) -> u32 { p.here() }
-    twist(p, n: u32) { p.twist(n) }
-    follow(p, n: u32) -> u32 { p.follow(n) }
-    reveal_here(p) { p.reveal_here() }
-    zoom_lg(p) -> f64 { p.zoom_lg() }
-    width(p) -> f64 { p.view().w }
-    height(p) -> f64 { p.view().h }
+    fly(page, number: u32, calm: u32) -> u32 { page.fly(number, calm != 0).into() }
+    tick(page, t: f64) -> u32 { page.tick(t).into() }
+    select(page, number: u32) { page.select(number) }
+    selection(page) -> u32 { page.selection() }
+    selected(page) -> u32 { page.selected() }
+    click(page, x: f64, y: f64, again: u32) -> u32 { page.click(x, y, again != 0) }
+    root(page) -> u32 { page.root() }
+    up(page, number: u32) -> u32 { page.up(number) }
+    here(page) -> u32 { page.here() }
+    twist(page, number: u32) { page.twist(number) }
+    follow(page, number: u32) -> u32 { page.follow(number) }
+    reveal_here(page) { page.reveal_here() }
+    zoom_lg(page) -> f64 { page.zoom_lg() }
+    width(page) -> f64 { page.view().w }
+    height(page) -> f64 { page.view().h }
 }
 
 /// The frame, as the address of its numbers. [`out_len`] says how many there are.
@@ -185,12 +185,12 @@ fn answer(held: &mut Held, text: String) -> *const u8 {
 }
 
 macro_rules! ask {
-    ($($name:ident($p:ident $(, $a:ident: $t:ty)*) $body:block)*) => {$(
+    ($($name:ident($page:ident $(, $a:ident: $t:ty)*) $body:block)*) => {$(
         #[unsafe(no_mangle)]
         unsafe extern "C" fn $name(held: *mut Held $(, $a: $t)*) -> *const u8 {
             // SAFETY: as in `on_page`.
             let held = unsafe { &mut *held };
-            let $p = &mut held.page;
+            let $page = &mut held.page;
             let text = $body;
             answer(held, text)
         }
@@ -198,17 +198,17 @@ macro_rules! ask {
 }
 
 ask! {
-    rect(p, n: u32) { p.rect(n).to_string() }
-    details(p) { p.details().to_string() }
-    tree(p) { p.tree().to_string() }
-    links(p) { p.links().to_string() }
-    crumbs(p) { p.crumbs().to_string() }
-    tour(p) { p.tour().to_string() }
-    state(p) { p.state() }
-    search(p, at: *mut u8, len: usize) {
+    rect(page, number: u32) { page.rect(number).to_string() }
+    details(page) { page.details().to_string() }
+    tree(page) { page.tree().to_string() }
+    links(page) { page.links().to_string() }
+    crumbs(page) { page.crumbs().to_string() }
+    tour(page) { page.tour().to_string() }
+    state(page) { page.state() }
+    search(page, at: *mut u8, len: usize) {
         // SAFETY: from `alloc`.
         let words = unsafe { take(at, len) };
-        p.search(&words).to_string()
+        page.search(&words).to_string()
     }
 }
 

@@ -6,9 +6,9 @@ use infinigram_draw::{
 };
 use serde::{Deserialize, Serialize};
 
-pub type P = [f64; 2];
+pub type Point = [f64; 2];
 /// Left, top, width and height.
-pub type R = [f64; 4];
+pub type Area = [f64; 4];
 /// A colour and how strong it shows. Saved as `[red, green, blue, alpha]`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "SavedPaint", into = "SavedPaint")]
@@ -42,20 +42,20 @@ impl From<Paint> for SavedPaint {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Form {
-    Rect(R),
-    Round(R, f64),
-    Ellipse(P, P),
+    Rect(Area),
+    Round(Area, f64),
+    Ellipse(Point, Point),
     Path(Vec<Step>),
 }
 
 /// A piece of a path. See [`Seg`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
-    Move(P),
-    Line(P),
-    Quad(P, P),
-    Arc(P, P, f64, f64),
-    Corner(P, P, f64),
+    Move(Point),
+    Line(Point),
+    Quad(Point, Point),
+    Arc(Point, Point, f64, f64),
+    Corner(Point, Point, f64),
     Close,
 }
 
@@ -66,7 +66,7 @@ pub struct Pen {
     #[serde(default)]
     pub round: bool,
     #[serde(default)]
-    pub dash: Option<P>,
+    pub dash: Option<Point>,
 }
 
 /// One call to a [`Surface`].
@@ -82,7 +82,7 @@ pub enum Call {
         /// The place of the font among [`FACES`].
         face: usize,
         px: f64,
-        at: P,
+        at: Point,
         /// 0 left, 1 centre, 2 right.
         align: u8,
         up: bool,
@@ -90,17 +90,17 @@ pub enum Call {
     },
     Icon {
         name: String,
-        at: P,
+        at: Point,
         size: f64,
         paint: Paint,
     },
     Picture {
         id: String,
         src: String,
-        at: R,
+        at: Area,
         alpha: f64,
     },
-    Clip(R),
+    Clip(Area),
     Unclip,
 }
 
@@ -112,16 +112,16 @@ pub const FACES: [Face; 5] = [
     Face::MonoSemi,
 ];
 
-fn p(v: Pt) -> P {
+fn from_pt(v: Pt) -> Point {
     [v.x, v.y]
 }
-fn r(v: Rect) -> R {
+fn from_rect(v: Rect) -> Area {
     [v.x, v.y, v.w, v.h]
 }
-fn to_pt(v: P) -> Pt {
+fn to_pt(v: Point) -> Pt {
     pt(v[0], v[1])
 }
-fn to_rect(v: R) -> Rect {
+fn to_rect(v: Area) -> Rect {
     rect(v[0], v[1], v[2], v[3])
 }
 fn paint(c: Color, alpha: f64) -> Paint {
@@ -137,7 +137,7 @@ fn color(p: Paint) -> Color {
 }
 
 /// Makes the calls on a surface.
-pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
+pub fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
     for call in calls {
         match call {
             Call::Shape { form, fill, pen } => {
@@ -181,7 +181,7 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
                         Shape::Path(&segs)
                     }
                 };
-                g.shape(shape, fill, stroke);
+                surface.shape(shape, fill, stroke);
             }
             Call::Text {
                 text,
@@ -191,7 +191,7 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
                 align,
                 up,
                 paint,
-            } => g.text(Text {
+            } => surface.text(Text {
                 text,
                 face: FACES[*face % FACES.len()],
                 px: *px,
@@ -210,17 +210,17 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
                 paint,
             } => {
                 if let Some(icon) = icons::get(name) {
-                    g.icon(icon.path, to_pt(*at), *size, color(*paint), paint.alpha);
+                    surface.icon(icon.path, to_pt(*at), *size, color(*paint), paint.alpha);
                 }
             }
             Call::Picture { id, src, at, alpha } => {
                 // Asked first, as the scene does.
-                if g.picture_size(id, src).is_some() {
-                    g.picture(id, src, to_rect(*at), *alpha);
+                if surface.picture_size(id, src).is_some() {
+                    surface.picture(id, src, to_rect(*at), *alpha);
                 }
             }
-            Call::Clip(at) => g.clip(to_rect(*at)),
-            Call::Unclip => g.unclip(),
+            Call::Clip(at) => surface.clip(to_rect(*at)),
+            Call::Unclip => surface.unclip(),
         }
     }
 }
@@ -243,26 +243,26 @@ impl<S: Surface> Ruler for Notes<'_, S> {
 impl<S: Surface> Surface for Notes<'_, S> {
     fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
         let form = match shape {
-            Shape::Rect(at) => Form::Rect(r(at)),
-            Shape::Round(at, radius) => Form::Round(r(at), radius),
-            Shape::Ellipse(c, radii) => Form::Ellipse(p(c), p(radii)),
+            Shape::Rect(at) => Form::Rect(from_rect(at)),
+            Shape::Round(at, radius) => Form::Round(from_rect(at), radius),
+            Shape::Ellipse(c, radii) => Form::Ellipse(from_pt(c), from_pt(radii)),
             Shape::Path(segs) => Form::Path(
                 segs.iter()
                     .map(|s| match *s {
-                        Seg::Move(a) => Step::Move(p(a)),
-                        Seg::Line(a) => Step::Line(p(a)),
-                        Seg::Quad(a, b) => Step::Quad(p(a), p(b)),
+                        Seg::Move(a) => Step::Move(from_pt(a)),
+                        Seg::Line(a) => Step::Line(from_pt(a)),
+                        Seg::Quad(a, b) => Step::Quad(from_pt(a), from_pt(b)),
                         Seg::Arc {
                             center,
                             radii,
                             from,
                             to,
-                        } => Step::Arc(p(center), p(radii), from, to),
+                        } => Step::Arc(from_pt(center), from_pt(radii), from, to),
                         Seg::Corner {
                             at,
                             towards,
                             radius,
-                        } => Step::Corner(p(at), p(towards), radius),
+                        } => Step::Corner(from_pt(at), from_pt(towards), radius),
                         Seg::Close => Step::Close,
                     })
                     .collect(),
@@ -285,7 +285,7 @@ impl<S: Surface> Surface for Notes<'_, S> {
             text: t.text.into(),
             face: FACES.iter().position(|&f| f == t.face).unwrap_or(0),
             px: t.px,
-            at: p(t.at),
+            at: from_pt(t.at),
             align: match t.align {
                 Align::Left => 0,
                 Align::Center => 1,
@@ -300,7 +300,7 @@ impl<S: Surface> Surface for Notes<'_, S> {
         let icon = icons::all().iter().find(|i| i.path == path);
         self.calls.push(Call::Icon {
             name: icon.map_or("", |i| i.name).into(),
-            at: p(at),
+            at: from_pt(at),
             size,
             paint: paint(color, alpha),
         });
@@ -314,13 +314,13 @@ impl<S: Surface> Surface for Notes<'_, S> {
         self.calls.push(Call::Picture {
             id: id.into(),
             src: src.into(),
-            at: r(at),
+            at: from_rect(at),
             alpha,
         });
     }
 
     fn clip(&mut self, to: Rect) {
-        self.calls.push(Call::Clip(r(to)));
+        self.calls.push(Call::Clip(from_rect(to)));
     }
 
     fn unclip(&mut self) {
@@ -330,11 +330,11 @@ impl<S: Surface> Surface for Notes<'_, S> {
 
 /// Every number in the calls with what it is, for checks that look at all of them.
 pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
-    let point = |f: &mut dyn FnMut(&'static str, f64), v: P| {
+    let point = |f: &mut dyn FnMut(&'static str, f64), v: Point| {
         f("place", v[0]);
         f("place", v[1]);
     };
-    let area = |f: &mut dyn FnMut(&'static str, f64), v: R| {
+    let area = |f: &mut dyn FnMut(&'static str, f64), v: Area| {
         f("place", v[0]);
         f("place", v[1]);
         f("size", v[2]);

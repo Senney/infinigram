@@ -1,4 +1,4 @@
-// Every instance is one thing to draw. Its kind decides what the other numbers mean; see record.rs.
+// Every instance is one thing to draw. Its kind decides what the other numbers mean; see recorder.rs.
 // Positions are physical pixels from the top left of the frame. Edges are softened from the distance to them.
 
 const RECT: u32 = 0u;

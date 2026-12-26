@@ -133,7 +133,7 @@ fn run(case: &Case) -> Checked {
             diagram,
             steps,
         } => match Diagram::from_json(&diagram.to_string()) {
-            Ok(d) => scene(d, *w, *h, *scale, *dark, steps),
+            Ok(diagram) => scene(diagram, *w, *h, *scale, *dark, steps),
             // Refusing a file is fine.
             Err(_) => Ok(()),
         },
@@ -155,15 +155,15 @@ pub fn picture(case: &Case) -> Option<Image> {
             steps,
         } => (w, h, scale, dark, diagram, steps),
     };
-    let d = Diagram::from_json(&diagram.to_string()).ok()?;
-    let mut it = Watcher::new(d, *w, *h, *dark);
+    let diagram = Diagram::from_json(&diagram.to_string()).ok()?;
+    let mut watcher = Watcher::new(diagram, *w, *h, *dark);
     for step in steps {
-        it.act(step);
+        watcher.act(step);
     }
-    let (w, h) = (it.view.w, it.view.h);
-    let view = View::at(w, h, it.view.cam);
-    let calls = it.paint(&view, &mut Painter::default());
-    draw(&mut it.screen, w, h, *scale, &calls).ok()
+    let (w, h) = (watcher.view.w, watcher.view.h);
+    let view = View::at(w, h, watcher.view.cam);
+    let calls = watcher.paint(&view, &mut Painter::default());
+    draw(&mut watcher.screen, w, h, *scale, &calls).ok()
 }
 
 fn open() -> Offscreen {
@@ -314,7 +314,8 @@ fn odd(call: &Call) -> bool {
         }
     };
     let dash = pen.as_ref().and_then(|p| p.dash);
-    let close = dash.is_some_and(|d| d[0].min(d[1]) < if round { wide * 1.5 } else { 1.0 });
+    let close = dash
+        .is_some_and(|diagram| diagram[0].min(diagram[1]) < if round { wide * 1.5 } else { 1.0 });
     bent || close
 }
 
@@ -612,7 +613,7 @@ fn same_ways(a: &Layout, b: &Layout) -> bool {
 }
 
 struct Watcher {
-    d: Diagram,
+    diagram: Diagram,
     view: View,
     style: Style,
     picked: Vec<BoxId>,
@@ -622,23 +623,29 @@ struct Watcher {
     screen: Offscreen,
 }
 
-fn scene(d: Diagram, w: f64, h: f64, scale: f64, dark: bool, steps: &[Act]) -> Checked {
+fn scene(diagram: Diagram, w: f64, h: f64, scale: f64, dark: bool, steps: &[Act]) -> Checked {
     if !(1.0..=2000.0).contains(&w) || !(1.0..=2000.0).contains(&h) || !(0.5..=3.0).contains(&scale)
     {
         return Ok(());
     }
-    let mut it = Watcher::new(d, w, h, dark);
-    let mut calls = it.frame()?;
+    let mut watcher = Watcher::new(diagram, w, h, dark);
+    let mut calls = watcher.frame()?;
     for step in steps {
-        it.act(step);
-        calls = it.frame()?;
+        watcher.act(step);
+        calls = watcher.frame()?;
         // Drawn for real too, so that what the canvas keeps from one frame to the next is of many of them.
-        draw(&mut it.screen, it.view.w, it.view.h, scale, &calls)?;
+        draw(
+            &mut watcher.screen,
+            watcher.view.w,
+            watcher.view.h,
+            scale,
+            &calls,
+        )?;
     }
-    it.held_elsewhere(&calls)?;
-    it.words_in_their_box(&calls)?;
-    let (w, h) = (it.view.w, it.view.h);
-    let kept = draw(&mut it.screen, w, h, scale, &calls)?;
+    watcher.held_elsewhere(&calls)?;
+    watcher.words_in_their_box(&calls)?;
+    let (w, h) = (watcher.view.w, watcher.view.h);
+    let kept = draw(&mut watcher.screen, w, h, scale, &calls)?;
     let mut fresh = open();
     let clean = draw(&mut fresh, w, h, scale, &calls)?;
     // Pictures and strokes are kept from nearly the same size and place, so those may differ by a shade.
@@ -647,10 +654,10 @@ fn scene(d: Diagram, w: f64, h: f64, scale: f64, dark: bool, steps: &[Act]) -> C
 }
 
 impl Watcher {
-    fn new(d: Diagram, w: f64, h: f64, dark: bool) -> Self {
+    fn new(diagram: Diagram, w: f64, h: f64, dark: bool) -> Self {
         Self {
-            view: View::new(&d, w, h),
-            d,
+            view: View::new(&diagram, w, h),
+            diagram,
             style: Style::new(if dark { Theme::Dark } else { Theme::Light }),
             picked: Vec::new(),
             arrow: None,
@@ -666,7 +673,7 @@ impl Watcher {
             measure: &mut self.screen.canvas,
         };
         let marks = (!self.marks.is_empty()).then_some(&self.marks);
-        let scene = view.scene(&self.d, &self.picked, self.arrow, marks);
+        let scene = view.scene(&self.diagram, &self.picked, self.arrow, marks);
         painter.paint(&mut notes, &scene, &self.style);
         notes.calls
     }
@@ -690,14 +697,14 @@ impl Watcher {
         // What is asked about a picture besides drawing it.
         let (w, h) = (self.view.w, self.view.h);
         for (x, y) in [(0.5, 0.5), (0.2, 0.3), (0.9, 0.7)] {
-            self.view.hit(&self.d, w * x, h * y);
+            self.view.hit(&self.diagram, w * x, h * y);
             self.view.hit_edge(layout, w * x, h * y);
-            self.view.room(&self.d, w * x, h * y, |_| false);
+            self.view.room(&self.diagram, w * x, h * y, |_| false);
         }
-        self.view.here(&self.d);
+        self.view.here(&self.diagram);
         let over = self
             .view
-            .marks(&self.d, layout, &self.picked, self.arrow, None);
+            .marks(&self.diagram, layout, &self.picked, self.arrow, None);
         let mut notes = Notes {
             calls: Vec::new(),
             measure: &mut self.screen.canvas,
@@ -711,16 +718,16 @@ impl Watcher {
 
     /// Every arrow is made of level and upright pieces, and starts and ends at its boxes.
     fn arrows_meet_boxes(&self) -> Checked {
-        let (d, layout) = (&self.d, self.painter.layout());
+        let (diagram, layout) = (&self.diagram, self.painter.layout());
         let mut at = Where::default();
-        at.reset(d, self.view.cam, self.view.w, self.view.h);
+        at.reset(diagram, self.view.cam, self.view.w, self.view.h);
         for a in &layout.arrows {
             let pts = layout.points(a);
-            let id = &d[a.e].id;
+            let id = &diagram[a.e].id;
             if pts.len() < 2 {
                 return failed("an arrow has two ends", format!("{id}"));
             }
-            let (Some((from, to)), Some(top)) = (d.ends(a.e), d.edge_top(a.e)) else {
+            let (Some((from, to)), Some(top)) = (diagram.ends(a.e), diagram.edge_top(a.e)) else {
                 continue;
             };
             if pts
@@ -730,7 +737,7 @@ impl Watcher {
                 return failed("arrows run level and upright", format!("{id}: {pts:?}"));
             }
             for (end, n) in [(pts[0], from), (pts[pts.len() - 1], to)] {
-                let r = at.anchor(d, n, top).rect;
+                let r = at.anchor(diagram, n, top).rect;
                 let off = (r.x - end.x)
                     .max(end.x - r.right())
                     .max(r.y - end.y)
@@ -753,17 +760,18 @@ impl Watcher {
 
     /// The same view held in the units of the box around the camera's has to look the same.
     fn held_elsewhere(&mut self, calls: &[Call]) -> Checked {
-        let Some(p) = self.d.up(self.view.cam.f) else {
+        let Some(p) = self.diagram.up(self.view.cam.f) else {
             return Ok(());
         };
         // A box that sticks out of the one around it is cut off there. From the inside there is nothing to show that.
-        let b = &self.d[self.view.cam.f];
+        let b = &self.diagram[self.view.cam.f];
         let (right, bottom) = (b.x + b.w, b.y + b.h);
-        let fits = b.x >= 0.0 && b.y >= 0.0 && right <= UNIT && bottom <= self.d[p].interior_h();
-        if p != self.d.root() && !fits {
+        let fits =
+            b.x >= 0.0 && b.y >= 0.0 && right <= UNIT && bottom <= self.diagram[p].interior_h();
+        if p != self.diagram.root() && !fits {
             return Ok(());
         }
-        let cam = infinigram_scene::out_of(&self.d, self.view.cam);
+        let cam = infinigram_scene::out_of(&self.diagram, self.view.cam);
         let view = View::at(self.view.w, self.view.h, cam);
         let mut painter = Painter::default();
         let other = self.paint(&view, &mut painter);
@@ -786,14 +794,15 @@ impl Watcher {
     fn words_in_their_box(&mut self, calls: &[Call]) -> Checked {
         use infinigram_draw::Ruler as _;
 
-        let d = &self.d;
-        let &[n] = d.kids(d.root()) else {
+        let diagram = &self.diagram;
+        let &[n] = diagram.kids(diagram.root()) else {
             return Ok(());
         };
-        if !d.kids(n).is_empty() || kinds::is_words(d[n].kind) || !self.marks.is_empty() {
+        if !diagram.kids(n).is_empty() || kinds::is_words(diagram[n].kind) || !self.marks.is_empty()
+        {
             return Ok(());
         }
-        let r = self.view.rect(d, n);
+        let r = self.view.rect(diagram, n);
         let mut lines: Vec<[f64; 4]> = Vec::new();
         for call in calls {
             let Call::Text {
@@ -818,9 +827,9 @@ impl Watcher {
                 .max(r.y - line[1])
                 .max(line[3] - r.bottom());
             if over > 1.0 {
-                let kind = if kinds::is_leaf(d[n].kind) {
+                let kind = if kinds::is_leaf(diagram[n].kind) {
                     "note"
-                } else if shapes::shape_of(d[n].shape).center {
+                } else if shapes::shape_of(diagram[n].shape).center {
                     "shape"
                 } else {
                     "box"
@@ -846,46 +855,46 @@ impl Watcher {
     }
 
     fn act(&mut self, act: &Act) {
-        let find = |d: &Diagram, id: &str| d.find(id).filter(|&n| n != d.root());
-        let d = &mut self.d;
+        let find = |diagram: &Diagram, id: &str| diagram.find(id).filter(|&n| n != diagram.root());
+        let diagram = &mut self.diagram;
         let view = &mut self.view;
         match act {
             Act::Zoom(x, y, by) => {
                 if *by > 0.0 {
-                    view.zoom_at(d, x * view.w, y * view.h, *by);
+                    view.zoom_at(diagram, x * view.w, y * view.h, *by);
                 }
             }
-            Act::Pan(x, y) => view.pan(d, *x, *y),
+            Act::Pan(x, y) => view.pan(diagram, *x, *y),
             Act::Frame(id, by) => {
-                if let Some(n) = d.find(id)
+                if let Some(n) = diagram.find(id)
                     && *by > 0.0
                 {
-                    view.look(d, view.frame(d, n));
-                    view.zoom_at(d, view.w / 2.0, view.h / 2.0, *by);
+                    view.look(diagram, view.frame(diagram, n));
+                    view.zoom_at(diagram, view.w / 2.0, view.h / 2.0, *by);
                 }
             }
             Act::Fly(id, part) => {
-                if let Some(n) = d.find(id) {
-                    let mut flight = Flight::new(d, view, n, false);
+                if let Some(n) = diagram.find(id) {
+                    let mut flight = Flight::new(diagram, view, n, false);
                     let mut t = 0.0;
                     // Long flights go in stages, none longer than 2.6 seconds.
-                    while !flight.tick(d, view, t) && t < part * 6000.0 {
+                    while !flight.tick(diagram, view, t) && t < part * 6000.0 {
                         t += 50.0;
                     }
                 }
             }
             Act::Resize(w, h) => {
                 if (1.0..=2000.0).contains(w) && (1.0..=2000.0).contains(h) {
-                    view.resize(d, w.round(), h.round());
+                    view.resize(diagram, w.round(), h.round());
                 }
             }
             Act::Pick(ids) => {
                 self.arrow = None;
-                self.picked = ids.iter().filter_map(|id| find(d, id)).collect();
+                self.picked = ids.iter().filter_map(|id| find(diagram, id)).collect();
             }
             Act::Arrow(id) => {
                 self.picked.clear();
-                self.arrow = d.find_edge(id);
+                self.arrow = diagram.find_edge(id);
             }
             Act::Mark(id, what) => {
                 let mark =
@@ -906,12 +915,12 @@ impl Watcher {
                     self.change(id, |_, id| vec![Op::set(id, BoxPatch::new().w(*w).h(*h))]);
                 }
             }
-            Act::Delete(id) => self.change(id, |d, id| {
-                let n = d.find(id).expect("it was found");
-                let mut ops: Vec<Op> = d
+            Act::Delete(id) => self.change(id, |diagram, id| {
+                let n = diagram.find(id).expect("it was found");
+                let mut ops: Vec<Op> = diagram
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(d[e].id.clone()))
+                    .map(|&e| Op::edel(diagram[e].id.clone()))
                     .collect();
                 ops.push(Op::del(id));
                 ops
@@ -920,15 +929,19 @@ impl Watcher {
     }
 
     fn change(&mut self, id: &str, ops: impl FnOnce(&Diagram, &str) -> Vec<Op>) {
-        if self.d.find(id).is_none_or(|n| n == self.d.root()) {
+        if self
+            .diagram
+            .find(id)
+            .is_none_or(|n| n == self.diagram.root())
+        {
             return;
         }
-        let ops = ops(&self.d, id);
-        if self.d.apply(ops).is_ok() {
-            self.view.changed(&self.d);
-            let d = &self.d;
-            self.picked.retain(|&n| d.contains(n));
-            self.arrow = self.arrow.filter(|&e| d.edges().contains(&e));
+        let ops = ops(&self.diagram, id);
+        if self.diagram.apply(ops).is_ok() {
+            self.view.changed(&self.diagram);
+            let diagram = &self.diagram;
+            self.picked.retain(|&n| diagram.contains(n));
+            self.arrow = self.arrow.filter(|&e| diagram.edges().contains(&e));
         }
     }
 }

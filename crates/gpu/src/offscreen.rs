@@ -222,14 +222,15 @@ impl Offscreen {
             size,
         );
         self.queue.submit([encoder.finish()]);
-        let (tx, rx) = mpsc::channel();
+        let (sender, receiver) = mpsc::channel();
         buffer.map_async(wgpu::MapMode::Read, .., move |r| {
-            let _ = tx.send(r);
+            let _ = sender.send(r);
         });
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| Error::Lost(e.to_string()))?;
-        rx.recv()
+        receiver
+            .recv()
             .map_err(|e| Error::Lost(e.to_string()))?
             .map_err(|e| Error::Lost(e.to_string()))?;
         let data = buffer

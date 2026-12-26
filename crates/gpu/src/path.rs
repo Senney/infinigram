@@ -9,31 +9,31 @@ use zeno::Command;
 
 use crate::atlas::Bitmap;
 
-pub(crate) type P = [f32; 2];
+pub(crate) type Vec2 = [f32; 2];
 
 /// One piece of an outline, as straight lines.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Contour {
-    pub points: Vec<P>,
+    pub points: Vec<Vec2>,
     pub closed: bool,
 }
 
-pub(crate) fn add(a: P, b: P) -> P {
+pub(crate) fn add(a: Vec2, b: Vec2) -> Vec2 {
     [a[0] + b[0], a[1] + b[1]]
 }
-pub(crate) fn sub(a: P, b: P) -> P {
+pub(crate) fn sub(a: Vec2, b: Vec2) -> Vec2 {
     [a[0] - b[0], a[1] - b[1]]
 }
-pub(crate) fn mul(a: P, k: f32) -> P {
+pub(crate) fn mul(a: Vec2, k: f32) -> Vec2 {
     [a[0] * k, a[1] * k]
 }
-pub(crate) fn dot(a: P, b: P) -> f32 {
+pub(crate) fn dot(a: Vec2, b: Vec2) -> f32 {
     a[0] * b[0] + a[1] * b[1]
 }
-pub(crate) fn cross(a: P, b: P) -> f32 {
+pub(crate) fn cross(a: Vec2, b: Vec2) -> f32 {
     a[0] * b[1] - a[1] * b[0]
 }
-pub(crate) fn len(a: P) -> f32 {
+pub(crate) fn len(a: Vec2) -> f32 {
     (a[0] * a[0] + a[1] * a[1]).sqrt()
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn nearest(v: f32) -> i32 {
     i - i32::from(t < i as f32)
 }
 #[inline]
-pub(crate) fn unit(a: P) -> P {
+pub(crate) fn unit(a: Vec2) -> Vec2 {
     // Level and upright, as arrows are, needs no square root.
     if a[1] == 0.0 && a[0].abs() > 1e-6 {
         return [1.0f32.copysign(a[0]), 0.0];
@@ -70,8 +70,8 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
     let mut bare = true;
     let (mut at, mut start) = ([0.0f32; 2], [0.0f32; 2]);
     let p = |v: &zeno::Point| [v.x, v.y];
-    let lp = |v: P| point(v[0], v[1]);
-    fn push(c: &mut Contour, v: P) {
+    let lp = |v: Vec2| point(v[0], v[1]);
+    fn push(c: &mut Contour, v: Vec2) {
         if c.points.last().is_none_or(|&q| len(sub(v, q)) > 1e-4) {
             c.points.push(v);
         }
@@ -139,7 +139,7 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
     out
 }
 
-fn area(points: &[P]) -> f32 {
+fn area(points: &[Vec2]) -> f32 {
     let mut a = 0.0;
     for (i, &p) in points.iter().enumerate() {
         a += cross(p, points[(i + 1) % points.len()]);
@@ -150,7 +150,7 @@ fn area(points: &[P]) -> f32 {
 /// A triangle and how much of the pixel each corner covers, 0 to 255.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Triangle {
-    pub p: [P; 3],
+    pub p: [Vec2; 3],
     pub cover: [u8; 3],
 }
 
@@ -169,19 +169,19 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
     let half = soft / 2.0;
     // The tessellator is made for sizes around one pixel per unit, so it works in those.
     let unit_size = soft.max(1e-6);
-    let px = |v: P| point(v[0] / unit_size, v[1] / unit_size);
+    let px = |v: Vec2| point(v[0] / unit_size, v[1] / unit_size);
     let mut out = Vec::new();
     let mut path = Path::builder();
     for c in contours.iter().filter(|c| c.points.len() > 2) {
         let n = c.points.len();
-        let normals: Vec<P> = (0..n)
+        let normals: Vec<Vec2> = (0..n)
             .map(|i| {
                 let e = unit(sub(c.points[(i + 1) % n], c.points[i]));
                 [e[1] * side, -e[0] * side]
             })
             .collect();
         // How far each corner moves, per unit of distance from the edges.
-        let miters: Vec<P> = (0..n)
+        let miters: Vec<Vec2> = (0..n)
             .map(|i| {
                 let (a, b) = (normals[(i + n - 1) % n], normals[i]);
                 let m = mul(add(a, b), 1.0 / (1.0 + dot(a, b)).max(0.25));
@@ -189,10 +189,10 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
                 if l > 2.0 { mul(m, 2.0 / l) } else { m }
             })
             .collect();
-        let inner: Vec<P> = (0..n)
+        let inner: Vec<Vec2> = (0..n)
             .map(|i| sub(c.points[i], mul(miters[i], half)))
             .collect();
-        let far: Vec<P> = (0..n)
+        let far: Vec<Vec2> = (0..n)
             .map(|i| add(c.points[i], mul(miters[i], half)))
             .collect();
         path.begin(px(inner[0]));
@@ -212,7 +212,7 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
             });
         }
     }
-    let mut mesh: VertexBuffers<P, u32> = VertexBuffers::new();
+    let mut mesh: VertexBuffers<Vec2, u32> = VertexBuffers::new();
     let options = FillOptions::default()
         .with_fill_rule(FillRule::NonZero)
         .with_tolerance(0.1);
@@ -244,7 +244,7 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
 pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, cap: zeno::Cap) -> Vec<Command> {
     const DOT: f32 = 0.05;
     let mut out = Vec::new();
-    let to = |p: P| zeno::Point::new(p[0], p[1]);
+    let to = |p: Vec2| zeno::Point::new(p[0], p[1]);
     for part in flatten(commands, tolerance) {
         let first = part.points[0];
         let short = part.points.iter().all(|&p| len(sub(p, first)) < DOT);

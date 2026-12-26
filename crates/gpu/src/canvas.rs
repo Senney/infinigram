@@ -12,7 +12,7 @@ use zeno::{Command, Vector};
 
 use crate::atlas::{Atlas, Bitmap, Entry};
 use crate::fonts::{Fonts, Glyph};
-use crate::path::{self, Contour, P, Triangle};
+use crate::path::{self, Contour, Triangle, Vec2};
 use crate::pictures::{Notify, Pictures};
 use crate::recorder::{self, Pen, Piece, Recorder, flag, kind};
 use crate::renderer::Renderer;
@@ -77,7 +77,7 @@ enum Closure {
 /// Draws frames for one target format. Between [`Canvas::begin`] and [`Canvas::finish`] it is the [`Surface`] that the
 /// scene calls; then [`Canvas::prepare`] and [`Canvas::paint`] show the frame.
 pub struct Canvas {
-    rec: Recorder,
+    recorder: Recorder,
     fonts: Fonts,
     masks: Atlas<Key>,
     colors: Atlas<Key>,
@@ -91,7 +91,7 @@ pub struct Canvas {
     frame: u64,
     // Kept to be filled again rather than allocated.
     pieces: Vec<Piece>,
-    points: Vec<P>,
+    points: Vec<Vec2>,
     commands: Vec<Command>,
 }
 
@@ -105,8 +105,8 @@ impl Closure {
     }
 }
 
-fn p32(p: Pt, s: f64) -> P {
-    [(p.x * s) as f32, (p.y * s) as f32]
+fn p32(p: Pt, scale: f64) -> Vec2 {
+    [(p.x * scale) as f32, (p.y * scale) as f32]
 }
 
 /// Sizes that glyphs, icons and paths are kept at while the view moves: each about 1.19 times the one below.
@@ -117,10 +117,10 @@ fn step_of(size: f32) -> (i32, f32) {
 
 /// The key of a glyph's pixels, packed: the size, the glyph, the font and the quarter pixel.
 #[inline]
-fn glyph_number(g: &Glyph, px: f32, bin: u8) -> u64 {
+fn glyph_number(glyph: &Glyph, px: f32, bin: u8) -> u64 {
     u64::from(px.to_bits())
-        | (u64::from(g.id) << 32)
-        | (u64::from(g.font) << 48)
+        | (u64::from(glyph.id) << 32)
+        | (u64::from(glyph.font) << 48)
         | (u64::from(bin) << 62)
 }
 
@@ -186,7 +186,7 @@ impl Canvas {
         let layers = limits.max_texture_array_layers.min(256) as usize;
         let notify: Notify = Arc::new(notify);
         Self {
-            rec: Recorder::default(),
+            recorder: Recorder::default(),
             fonts: Fonts::new(notify.clone()),
             masks: Atlas::new(side, wgpu::TextureFormat::R8Unorm, 8, layers),
             colors: Atlas::new(side.min(512), wgpu::TextureFormat::Rgba8Unorm, 4, layers),
@@ -214,7 +214,7 @@ impl Canvas {
             (height * scale).round().max(1.0) as u32,
         );
         self.frame += 1;
-        self.rec.begin(self.size.0 as f32, self.size.1 as f32);
+        self.recorder.begin(self.size.0 as f32, self.size.1 as f32);
         self.fonts.begin_frame();
         self.masks.begin_frame();
         self.colors.begin_frame();
@@ -227,8 +227,8 @@ impl Canvas {
 
     /// Ends the frame's drawing calls.
     pub fn finish(&mut self) {
-        while self.rec.depth() > 0 {
-            self.rec.unclip();
+        while self.recorder.depth() > 0 {
+            self.recorder.unclip();
         }
         // Only now, so that all the frame's missing characters are looked up before the fonts arrive.
         self.fonts.ask();
@@ -257,18 +257,19 @@ impl Canvas {
             self.renderer.bind(device, &m, &c);
         }
         self.renderer
-            .upload(device, queue, self.size, &self.rec.instances);
+            .upload(device, queue, self.size, &self.recorder.instances);
     }
 
     /// Draws the prepared frame into a pass whose viewport is [`Canvas::pixel_size`] large. Nothing is cleared.
     pub fn paint(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.renderer.paint(pass, &self.rec.batches, &self.pictures);
+        self.renderer
+            .paint(pass, &self.recorder.batches, &self.pictures);
     }
 
     pub fn stats(&self) -> Stats {
         Stats {
-            instances: self.rec.instances.len(),
-            draw_calls: self.rec.batches.len(),
+            instances: self.recorder.instances.len(),
+            draw_calls: self.recorder.batches.len(),
             glyphs_cached: self.masks.len() + self.colors.len(),
             atlas_layers: self.masks.layers() + self.colors.layers(),
         }
@@ -293,14 +294,14 @@ impl Canvas {
 
     // ---------- shapes ----------
 
-    fn pen(&self, s: Stroke) -> Option<Pen> {
-        let color = recorder::rgba(s.color.0, s.color.1, s.color.2, s.alpha);
-        let half = (s.width * f64::from(self.scale) / 2.0) as f32;
+    fn pen(&self, stroke: Stroke) -> Option<Pen> {
+        let color = recorder::rgba(stroke.color.0, stroke.color.1, stroke.color.2, stroke.alpha);
+        let half = (stroke.width * f64::from(self.scale) / 2.0) as f32;
         (half > 0.0 && recorder::alpha_of(color) > 0).then(|| Pen {
             color,
             half,
-            round: s.ends == Ends::Round,
-            dash: s
+            round: stroke.ends == Ends::Round,
+            dash: stroke
                 .dash
                 .filter(|d| d[0] > 0.0 && d[1] > 0.0)
                 .map(|d| [d[0] as f32 * self.scale, d[1] as f32 * self.scale]),
@@ -308,17 +309,17 @@ impl Canvas {
     }
 
     fn rounded(&mut self, r: Rect, radius: f64, fill: u32, pen: Option<Pen>) {
-        let s = f64::from(self.scale);
-        let (x0, x1) = (r.x.min(r.right()) * s, r.x.max(r.right()) * s);
-        let (y0, y1) = (r.y.min(r.bottom()) * s, r.y.max(r.bottom()) * s);
+        let scale = f64::from(self.scale);
+        let (x0, x1) = (r.x.min(r.right()) * scale, r.x.max(r.right()) * scale);
+        let (y0, y1) = (r.y.min(r.bottom()) * scale, r.y.max(r.bottom()) * scale);
         if x1 <= x0 && y1 <= y0 {
             return;
         }
-        let radius = ((radius * s) as f32)
+        let radius = ((radius * scale) as f32)
             .min((x1 - x0) as f32 / 2.0)
             .min((y1 - y0) as f32 / 2.0)
             .max(0.0);
-        self.rec.boxed(
+        self.recorder.boxed(
             kind::RECT,
             [x0 as f32, y0 as f32, x1 as f32, y1 as f32],
             radius,
@@ -327,7 +328,7 @@ impl Canvas {
         );
     }
 
-    fn ellipse(&mut self, center: P, radii: P, fill: u32, pen: Option<Pen>) {
+    fn ellipse(&mut self, center: Vec2, radii: Vec2, fill: u32, pen: Option<Pen>) {
         let radii = [radii[0].abs(), radii[1].abs()];
         if let Some(p) = pen.filter(|p| p.dash.is_some()) {
             if fill != 0 {
@@ -349,7 +350,7 @@ impl Canvas {
             self.points = points;
             return;
         }
-        self.rec.boxed(
+        self.recorder.boxed(
             kind::ELLIPSE,
             [
                 center[0] - radii[0],
@@ -363,7 +364,7 @@ impl Canvas {
         );
     }
 
-    fn polyline(&mut self, points: &[P], closure: Closure, pen: Pen) {
+    fn polyline(&mut self, points: &[Vec2], closure: Closure, pen: Pen) {
         // A line that goes nowhere is a dot, if its ends are round.
         if let Some(&first) = points.first()
             && points.iter().all(|&p| p == first)
@@ -385,22 +386,26 @@ impl Canvas {
         if closed && points.len() > 2 {
             pieces.push(Piece::Line(points[points.len() - 1], points[0]));
         }
-        self.rec.stroke(&pieces, closed, pen);
+        self.recorder.stroke(&pieces, closed, pen);
         self.pieces = pieces;
     }
 
     fn path(&mut self, segs: &[Seg], fill: u32, pen: Option<Pen>) {
         // A filled triangle is the head of most arrows.
         if let (&[Seg::Move(a), Seg::Line(b), Seg::Line(c), Seg::Close], None) = (segs, pen) {
-            let s = f64::from(self.scale);
-            self.rec
-                .polygon(&[p32(a, s), p32(b, s), p32(c, s)], 0, fill, None);
+            let scale = f64::from(self.scale);
+            self.recorder.polygon(
+                &[p32(a, scale), p32(b, scale), p32(c, scale)],
+                0,
+                fill,
+                None,
+            );
             return;
         }
         if self.cylinder(segs, fill, pen) || self.arc_alone(segs, fill, pen) {
             return;
         }
-        let single = !segs.iter().skip(1).any(|s| matches!(s, Seg::Move(_)));
+        let single = !segs.iter().skip(1).any(|seg| matches!(seg, Seg::Move(_)));
         let closure = if matches!(segs.last(), Some(Seg::Close)) {
             Closure::Closed
         } else {
@@ -415,11 +420,11 @@ impl Canvas {
             && matches!(body.first(), Some(Seg::Move(_)))
             && body[1..]
                 .iter()
-                .all(|s| matches!(s, Seg::Line(_) | Seg::Corner { .. }));
+                .all(|seg| matches!(seg, Seg::Line(_) | Seg::Corner { .. }));
         if !straight {
             return self.curves(segs, fill, pen);
         }
-        if body.iter().any(|s| matches!(s, Seg::Corner { .. })) {
+        if body.iter().any(|scale| matches!(scale, Seg::Corner { .. })) {
             if fill != 0 {
                 self.curves(segs, fill, None);
             }
@@ -428,12 +433,12 @@ impl Canvas {
             }
             return;
         }
-        let s = f64::from(self.scale);
+        let scale = f64::from(self.scale);
         let mut points = std::mem::take(&mut self.points);
         points.clear();
         for seg in body {
             if let Seg::Move(p) | Seg::Line(p) = *seg {
-                let p = p32(p, s);
+                let p = p32(p, scale);
                 if points
                     .last()
                     .is_none_or(|&q| path::len(path::sub(p, q)) > 1e-3)
@@ -450,7 +455,7 @@ impl Canvas {
     }
 
     /// A shape made of straight edges only.
-    fn polygon(&mut self, points: &[P], closure: Closure, fill: u32, pen: Option<Pen>) {
+    fn polygon(&mut self, points: &[Vec2], closure: Closure, fill: u32, pen: Option<Pen>) {
         let n = points.len();
         let mut turns = (0..n).map(|i| {
             path::cross(
@@ -473,13 +478,13 @@ impl Canvas {
         // An outline can go with the fill in one instance if it is a plain closed one.
         let joined = pen.filter(|p| closure == Closure::Closed && p.dash.is_none());
         if convex && n <= 4 && (fill != 0 || joined.is_some()) {
-            self.rec.polygon(points, 0, fill, joined);
+            self.recorder.polygon(points, 0, fill, joined);
         } else if convex && six && (fill != 0 || joined.is_some()) {
             // Two halves that meet along the line between the side corners.
             let q = points;
-            self.rec
+            self.recorder
                 .polygon(&[q[5], q[0], q[1], q[2]], 0b1000, fill, joined);
-            self.rec
+            self.recorder
                 .polygon(&[q[5], q[2], q[3], q[4]], 0b0001, fill, joined);
         } else {
             if fill != 0 && n >= 3 {
@@ -509,8 +514,8 @@ impl Canvas {
 
     /// Straight lines with rounded right-angle corners: the arrows.
     fn cornered(&mut self, segs: &[Seg], closure: Closure, pen: Pen) {
-        let s = f64::from(self.scale);
-        let tidy = without_jogs(segs, 0.1 / s);
+        let scale = f64::from(self.scale);
+        let tidy = without_jogs(segs, 0.1 / scale);
         let segs = tidy.as_deref().unwrap_or(segs);
         let mut pieces = std::mem::take(&mut self.pieces);
         pieces.clear();
@@ -537,19 +542,19 @@ impl Canvas {
         for seg in segs {
             match *seg {
                 Seg::Move(p) => {
-                    start = [p.x * s, p.y * s];
+                    start = [p.x * scale, p.y * scale];
                     at = start;
                 }
-                Seg::Line(p) => line(&mut pieces, &mut at, [p.x * s, p.y * s]),
+                Seg::Line(p) => line(&mut pieces, &mut at, [p.x * scale, p.y * scale]),
                 Seg::Corner {
                     at: c,
                     towards,
                     radius,
                 } => {
-                    let c = [c.x * s, c.y * s];
+                    let c = [c.x * scale, c.y * scale];
                     let din = toward(at, c);
-                    let dout = toward(c, [towards.x * s, towards.y * s]);
-                    let r = radius * s;
+                    let dout = toward(c, [towards.x * scale, towards.y * scale]);
+                    let r = radius * scale;
                     let turn = din[0] * dout[1] - din[1] * dout[0];
                     if r <= 1e-2 || turn.abs() < 1e-6 {
                         line(&mut pieces, &mut at, c);
@@ -572,7 +577,7 @@ impl Canvas {
         if closed {
             line(&mut pieces, &mut at, start);
         }
-        self.rec.stroke(&pieces, closed, pen);
+        self.recorder.stroke(&pieces, closed, pen);
         self.pieces = pieces;
     }
 
@@ -613,16 +618,16 @@ impl Canvas {
         {
             return false;
         }
-        let s = f64::from(self.scale);
-        self.rec.boxed(
+        let scale = f64::from(self.scale);
+        self.recorder.boxed(
             kind::CYLINDER,
             [
-                ((c1.x - r1.x) * s) as f32,
-                ((c1.y - r1.y) * s) as f32,
-                ((c1.x + r1.x) * s) as f32,
-                ((c2.y + r1.y) * s) as f32,
+                ((c1.x - r1.x) * scale) as f32,
+                ((c1.y - r1.y) * scale) as f32,
+                ((c1.x + r1.x) * scale) as f32,
+                ((c2.y + r1.y) * scale) as f32,
             ],
-            (r1.y * s) as f32,
+            (r1.y * scale) as f32,
             fill,
             pen,
         );
@@ -652,8 +657,8 @@ impl Canvas {
         else {
             return false;
         };
-        let s = f64::from(self.scale);
-        let (c, r) = (p32(center, s), p32(radii, s));
+        let scale = f64::from(self.scale);
+        let (c, r) = (p32(center, scale), p32(radii, scale));
         if to - from >= TAU - 1e-6 {
             self.ellipse(c, r, fill, pen);
             return true;
@@ -662,7 +667,7 @@ impl Canvas {
         let Some(pen) = pen.filter(|p| lid && fill == 0 && p.dash.is_none() && !p.round) else {
             return false;
         };
-        self.rec.boxed(
+        self.recorder.boxed(
             kind::LID,
             [c[0] - r[0], c[1] - r[1], c[0] + r[0], c[1] + r[1]],
             0.0,
@@ -706,7 +711,7 @@ impl Canvas {
             } + 1.0;
         if min[0] > max[0]
             || !self
-                .rec
+                .recorder
                 .shows(path::sub(min, [pad, pad]), path::add(max, [pad, pad]))
         {
             return;
@@ -733,7 +738,7 @@ impl Canvas {
         let parts = path::flatten(commands, TOLERANCE);
         if fill != 0 {
             for t in path::fill_triangles(&parts, 1.0) {
-                self.rec.triangle(t.p, t.cover, fill);
+                self.recorder.triangle(t.p, t.cover, fill);
             }
         }
         if let Some(pen) = pen {
@@ -748,7 +753,7 @@ impl Canvas {
     fn masked(
         &mut self,
         commands: &[Command],
-        min: P,
+        min: Vec2,
         extent: f32,
         color: u32,
         pen: Option<Pen>,
@@ -757,14 +762,14 @@ impl Canvas {
         use std::hash::{Hash as _, Hasher as _};
 
         let extent = extent.max(1.0);
-        let mut h = FxHasher::default();
-        let q = |v: f32| (v * 8192.0).round() as i32;
+        let mut hasher = FxHasher::default();
+        let quantized = |v: f32| (v * 8192.0).round() as i32;
         for c in commands {
             let mut put = |tag: u8, points: &[zeno::Point]| {
-                tag.hash(&mut h);
+                tag.hash(&mut hasher);
                 for p in points {
-                    q((p.x - min[0]) / extent).hash(&mut h);
-                    q((p.y - min[1]) / extent).hash(&mut h);
+                    quantized((p.x - min[0]) / extent).hash(&mut hasher);
+                    quantized((p.y - min[1]) / extent).hash(&mut hasher);
                 }
             };
             match *c {
@@ -776,25 +781,25 @@ impl Canvas {
             }
         }
         if let Some(p) = pen {
-            (q(p.half / extent), p.round).hash(&mut h);
+            (quantized(p.half / extent), p.round).hash(&mut hasher);
             if let Some(d) = p.dash {
-                (q(d[0] / extent), q(d[1] / extent)).hash(&mut h);
+                (quantized(d[0] / extent), quantized(d[1] / extent)).hash(&mut hasher);
             }
         } else {
-            u8::MAX.hash(&mut h);
+            u8::MAX.hash(&mut hasher);
         }
         // Moving: made at a step size and scaled. At rest: made at this size, to the quarter pixel.
         let scaled = self.moving || shrink < 1.0;
         let (scale, origin, shift) = if scaled {
             let (k, step) = step_of(extent * shrink);
-            (true, k).hash(&mut h);
+            (true, k).hash(&mut hasher);
             (step / extent, min, [0.0, 0.0])
         } else {
             let ((x, bx), (y, by)) = (quarters(min[0]), quarters(min[1]));
-            (false, (extent * 8.0).round() as i32, bx, by).hash(&mut h);
+            (false, (extent * 8.0).round() as i32, bx, by).hash(&mut hasher);
             (1.0, [x, y], [f32::from(bx) / 4.0, f32::from(by) / 4.0])
         };
-        let key = Key::Path(h.finish());
+        let key = Key::Path(hasher.finish());
         let entry = self.masks.get(&key).or_else(|| {
             let move_to = |p: zeno::Point| {
                 Vector::new(
@@ -852,15 +857,15 @@ impl Canvas {
 
     /// An atlas entry with its top left corner at `at`, `k` pixels for each of its own.
     #[inline]
-    fn quad(&mut self, shape: u32, e: Entry, at: P, k: f32, color: u32, flags: u32) {
+    fn quad(&mut self, shape: u32, e: Entry, at: Vec2, k: f32, color: u32, flags: u32) {
         if e.w == 0 {
             return;
         }
         let max = [at[0] + f32::from(e.w) * k, at[1] + f32::from(e.h) * k];
-        if !self.rec.shows(at, max) {
+        if !self.recorder.shows(at, max) {
             return;
         }
-        self.rec.push(
+        self.recorder.push(
             shape | flags | (u32::from(e.layer) << 8),
             [at[0], at[1], max[0], max[1]],
             [
@@ -876,10 +881,10 @@ impl Canvas {
 
     // ---------- text ----------
 
-    fn glyph_entry(&mut self, g: &Glyph, px: f32, bin: u8) -> Option<Entry> {
-        let number = glyph_number(g, px, bin);
+    fn glyph_entry(&mut self, glyph: &Glyph, px: f32, bin: u8) -> Option<Entry> {
+        let number = glyph_number(glyph, px, bin);
         let key = Key::Glyph(number);
-        let atlas = if g.colored {
+        let atlas = if glyph.colored {
             &mut self.colors
         } else {
             &mut self.masks
@@ -887,13 +892,13 @@ impl Canvas {
         if let Some(e) = atlas.get_recent(number, &key) {
             return Some(e);
         }
-        let Some(mut image) = self.fonts.rasterize(g, px, bin) else {
+        let Some(mut image) = self.fonts.rasterize(glyph, px, bin) else {
             return Some(atlas.insert_empty(key));
         };
         let p = image.placement;
         match image.content {
-            SwashContent::Mask if !g.colored => {}
-            SwashContent::Color if g.colored => {
+            SwashContent::Mask if !glyph.colored => {}
+            SwashContent::Color if glyph.colored => {
                 for c in image.data.as_chunks_mut::<4>().0 {
                     let a = u32::from(c[3]);
                     for v in &mut c[..3] {
@@ -932,8 +937,16 @@ impl Canvas {
     /// One glyph whose pen is at `u` along the line and whose baseline is at `v` across it. For text read from bottom
     /// to top, `u` counts upward and `v` is an x position.
     #[inline]
-    fn glyph(&mut self, g: &Glyph, (size, k): (f32, f32), u: f32, v: f32, up: bool, color: u32) {
-        let (shape, tone) = if g.colored {
+    fn glyph(
+        &mut self,
+        glyph: &Glyph,
+        (size, k): (f32, f32),
+        u: f32,
+        v: f32,
+        up: bool,
+        color: u32,
+    ) {
+        let (shape, tone) = if glyph.colored {
             (kind::COLOR, 0)
         } else {
             (kind::MASK, flag::TEXT)
@@ -944,12 +957,12 @@ impl Canvas {
             (
                 whole,
                 path::nearest(v) as f32,
-                if g.colored { 0 } else { bin },
+                if glyph.colored { 0 } else { bin },
             )
         } else {
             (u, v, 0)
         };
-        let Some(e) = self.glyph_entry(g, size, bin) else {
+        let Some(e) = self.glyph_entry(glyph, size, bin) else {
             return;
         };
         if e.w == 0 {
@@ -966,8 +979,8 @@ impl Canvas {
         let y1 = -u - left;
         let min = [v + top, y1 - w];
         let max = [min[0] + h, y1];
-        if self.rec.shows(min, max) {
-            self.rec.push(
+        if self.recorder.shows(min, max) {
+            self.recorder.push(
                 shape | flag::ROTATED | tone | scaled | (u32::from(e.layer) << 8),
                 [min[0], min[1], max[0], max[1]],
                 [
@@ -983,16 +996,16 @@ impl Canvas {
     }
 
     /// A glyph drawn from its outline, for large letters.
-    fn outlined(&mut self, g: &Glyph, px: f32, origin: P, up: bool, color: u32) {
+    fn outlined(&mut self, glyph: &Glyph, px: f32, origin: Vec2, up: bool, color: u32) {
         let (k, step) = step_of(px);
         let key = MeshKey {
-            font: g.font,
-            glyph: g.id,
+            font: glyph.font,
+            glyph: glyph.id,
             step: k,
         };
         let mesh = self.meshes.entry(key).or_insert_with(|| {
             let em = 1000.0;
-            let commands = self.fonts.outline(g, em).unwrap_or_default();
+            let commands = self.fonts.outline(glyph, em).unwrap_or_default();
             let flip = |p: Vector| Vector::new(p.x / em, -p.y / em);
             let commands: Vec<Command> = commands
                 .iter()
@@ -1023,7 +1036,7 @@ impl Canvas {
                     path::add(origin, v)
                 }
             });
-            self.rec.triangle(p, t.cover, color);
+            self.recorder.triangle(p, t.cover, color);
         }
     }
 
@@ -1063,49 +1076,49 @@ impl Canvas {
                 [start + width + px, at[1] + 2.0 * px],
             )
         };
-        if !self.rec.shows(min, max) {
+        if !self.recorder.shows(min, max) {
             return;
         }
         let plain = self.letter_size(px, false);
         // Most text: level, small, and wholly in view.
-        let simple = !t.up && px <= OUTLINE_TEXT && self.rec.contains(min, max);
-        for g in line.glyphs.iter() {
-            let (u, v) = (start + g.x * px, base + g.y * px);
-            if simple && !g.colored {
-                self.letter(g, plain, u, v, color);
-            } else if px > OUTLINE_TEXT && !g.colored {
+        let simple = !t.up && px <= OUTLINE_TEXT && self.recorder.contains(min, max);
+        for glyph in line.glyphs.iter() {
+            let (u, v) = (start + glyph.x * px, base + glyph.y * px);
+            if simple && !glyph.colored {
+                self.letter(glyph, plain, u, v, color);
+            } else if px > OUTLINE_TEXT && !glyph.colored {
                 let origin = if t.up { [v, -u] } else { [u, v] };
                 let reach = 2.0 * px;
-                if self.rec.shows(
+                if self.recorder.shows(
                     path::sub(origin, [reach, reach]),
                     path::add(origin, [reach, reach]),
                 ) {
-                    self.outlined(g, px, origin, t.up, color);
+                    self.outlined(glyph, px, origin, t.up, color);
                 }
             } else {
-                let size = if g.colored {
+                let size = if glyph.colored {
                     self.letter_size(px, true)
                 } else {
                     plain
                 };
-                self.glyph(g, size, u, v, t.up, color);
+                self.glyph(glyph, size, u, v, t.up, color);
             }
         }
     }
 
     /// [`Canvas::glyph`] for a level, plain letter that is in view.
     #[inline]
-    fn letter(&mut self, g: &Glyph, (size, k): (f32, f32), u: f32, v: f32, color: u32) {
+    fn letter(&mut self, glyph: &Glyph, (size, k): (f32, f32), u: f32, v: f32, color: u32) {
         if self.moving || k != 1.0 {
-            return self.glyph(g, (size, k), u, v, false, color);
+            return self.glyph(glyph, (size, k), u, v, false, color);
         }
         let (u, bin) = quarters(u);
-        let number = glyph_number(g, size, bin);
+        let number = glyph_number(glyph, size, bin);
         let key = Key::Glyph(number);
         let Some(e) = self
             .masks
             .get_recent(number, &key)
-            .or_else(|| self.glyph_entry(g, size, bin))
+            .or_else(|| self.glyph_entry(glyph, size, bin))
         else {
             return;
         };
@@ -1114,7 +1127,7 @@ impl Canvas {
         }
         let x = u + f32::from(e.left);
         let y = path::nearest(v) as f32 + f32::from(e.top);
-        self.rec.push(
+        self.recorder.push(
             kind::MASK | flag::TEXT | (u32::from(e.layer) << 8),
             [x, y, x + f32::from(e.w), y + f32::from(e.h)],
             [
@@ -1130,10 +1143,10 @@ impl Canvas {
 
     // ---------- icons ----------
 
-    fn draw_icon(&mut self, data: &'static str, at: P, size: f32, color: u32) {
+    fn draw_icon(&mut self, data: &'static str, at: Vec2, size: f32, color: u32) {
         if size <= 0.5
             || recorder::alpha_of(color) == 0
-            || !self.rec.shows(
+            || !self.recorder.shows(
                 [at[0] - size * 0.1, at[1] - size * 0.1],
                 [at[0] + size * 1.1, at[1] + size * 1.1],
             )
@@ -1150,8 +1163,8 @@ impl Canvas {
             .clone();
         // Icons are lines 1.75 wide on a grid of 24.
         const WIDTH: f32 = 1.75;
-        let place = |p: zeno::Point, k: f32, o: P| Vector::new(o[0] + p.x * k, o[1] + p.y * k);
-        let moved = |k: f32, o: P| -> Vec<Command> {
+        let place = |p: zeno::Point, k: f32, o: Vec2| Vector::new(o[0] + p.x * k, o[1] + p.y * k);
+        let moved = |k: f32, o: Vec2| -> Vec<Command> {
             commands
                 .iter()
                 .map(|c| match *c {
@@ -1211,9 +1224,9 @@ impl Canvas {
 }
 
 /// The path as commands in physical pixels, with arcs and corners as curves.
-fn to_commands(segs: &[Seg], s: f64, out: &mut Vec<Command>) {
+fn to_commands(segs: &[Seg], scale: f64, out: &mut Vec<Command>) {
     out.clear();
-    let v = |x: f64, y: f64| Vector::new((x * s) as f32, (y * s) as f32);
+    let v = |x: f64, y: f64| Vector::new((x * scale) as f32, (y * scale) as f32);
     // Where the pen is, in points.
     let mut at = Pt::default();
     let mut start = Pt::default();
@@ -1340,15 +1353,15 @@ impl Surface for Canvas {
             let c = recorder::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
             if recorder::alpha_of(c) == 0 { 0 } else { c }
         });
-        let pen = stroke.and_then(|s| self.pen(s));
+        let pen = stroke.and_then(|scale| self.pen(scale));
         if fill == 0 && pen.is_none() {
             return;
         }
-        let s = f64::from(self.scale);
+        let scale = f64::from(self.scale);
         match shape {
             Shape::Rect(r) => self.rounded(r, 0.0, fill, pen),
             Shape::Round(r, radius) => self.rounded(r, radius, fill, pen),
-            Shape::Ellipse(c, r) => self.ellipse(p32(c, s), p32(r, s), fill, pen),
+            Shape::Ellipse(c, r) => self.ellipse(p32(c, scale), p32(r, scale), fill, pen),
             Shape::Path(segs) => self.path(segs, fill, pen),
         }
     }
@@ -1358,9 +1371,9 @@ impl Surface for Canvas {
     }
 
     fn icon(&mut self, path: &'static str, at: Pt, size: f64, color: Color, alpha: f64) {
-        let s = f64::from(self.scale);
+        let scale = f64::from(self.scale);
         let color = recorder::rgba(color.0, color.1, color.2, alpha);
-        self.draw_icon(path, p32(at, s), (size * s) as f32, color);
+        self.draw_icon(path, p32(at, scale), (size * scale) as f32, color);
     }
 
     fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
@@ -1369,23 +1382,23 @@ impl Surface for Canvas {
     }
 
     fn picture(&mut self, id: &str, src: &str, at: Rect, alpha: f64) {
-        let s = f64::from(self.scale);
-        let (w, h) = (at.w * s, at.h * s);
+        let scale = f64::from(self.scale);
+        let (w, h) = (at.w * scale, at.h * scale);
         if w <= 0.0 || h <= 0.0 || alpha <= 0.0 {
             return;
         }
         let slot = self.pictures.slot(id, src);
-        let min = p32(Pt { x: at.x, y: at.y }, s);
+        let min = p32(Pt { x: at.x, y: at.y }, scale);
         let max = [min[0] + w as f32, min[1] + h as f32];
-        if !self.rec.shows(min, max) {
+        if !self.recorder.shows(min, max) {
             return;
         }
         self.pictures.want(slot, id, w, h);
         if self.pictures.get(slot).raster.0 == 0 {
             return;
         }
-        self.rec.use_picture(slot);
-        self.rec.push(
+        self.recorder.use_picture(slot);
+        self.recorder.push(
             kind::IMAGE,
             [min[0], min[1], max[0], max[1]],
             [0.0, 0.0, 1.0, 1.0],
@@ -1395,16 +1408,16 @@ impl Surface for Canvas {
     }
 
     fn clip(&mut self, to: Rect) {
-        let s = f64::from(self.scale);
-        self.rec.clip([
-            (to.x * s) as f32,
-            (to.y * s) as f32,
-            (to.right() * s) as f32,
-            (to.bottom() * s) as f32,
+        let scale = f64::from(self.scale);
+        self.recorder.clip([
+            (to.x * scale) as f32,
+            (to.y * scale) as f32,
+            (to.right() * scale) as f32,
+            (to.bottom() * scale) as f32,
         ]);
     }
 
     fn unclip(&mut self) {
-        self.rec.unclip();
+        self.recorder.unclip();
     }
 }

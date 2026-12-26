@@ -110,16 +110,16 @@ impl<H: Host> CanvasSurface<H> {
 
     /// The number of a string, sending it first if it is new.
     fn string(&mut self, s: &str) -> f64 {
-        if let Some(&n) = self.strings.get(s) {
-            return f64::from(n);
+        if let Some(&number) = self.strings.get(s) {
+            return f64::from(number);
         }
-        let n = self.strings.len() as u32;
+        let number = self.strings.len() as u32;
         let own: Box<str> = s.into();
         let at = own.as_ptr() as usize;
         self.list
-            .extend_from_slice(&[op::STRING, f64::from(n), at as f64, own.len() as f64]);
-        self.strings.insert(own, n);
-        f64::from(n)
+            .extend_from_slice(&[op::STRING, f64::from(number), at as f64, own.len() as f64]);
+        self.strings.insert(own, number);
+        f64::from(number)
     }
 
     fn segment(&mut self, seg: Seg) {

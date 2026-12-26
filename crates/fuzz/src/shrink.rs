@@ -193,11 +193,11 @@ pub fn shrink(case: &Case, failure: &Failure) -> Case {
 
 /// The smallest case found for which `fails` still holds.
 fn smallest(case: &Case, fails: &mut dyn FnMut(&Case) -> bool) -> Case {
-    let mut s = Shrinker {
+    let mut shrinker = Shrinker {
         best: serde_json::to_value(case).expect("a case is JSON"),
         left: TRIES,
         fails,
     };
-    while s.left > 0 && (s.lists() | s.keys() | s.values()) {}
-    serde_json::from_value(s.best).expect("only cases are kept")
+    while shrinker.left > 0 && (shrinker.lists() | shrinker.keys() | shrinker.values()) {}
+    serde_json::from_value(shrinker.best).expect("only cases are kept")
 }

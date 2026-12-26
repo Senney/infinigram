@@ -2,7 +2,7 @@
 //! curved piece of a line, small polygon, letter, picture or triangle. All of them are drawn by the same shader, so
 //! they stay in order without breaking the draw call. Positions are in physical pixels here.
 
-use crate::path::{self, P};
+use crate::path::{self, Vec2};
 
 pub(crate) mod kind {
     pub const RECT: u32 = 0;
@@ -68,19 +68,19 @@ pub(crate) struct Pen {
 /// The directions of travel at the two ends of a piece.
 #[derive(Clone, Copy)]
 struct Directions {
-    start: P,
-    end: P,
+    start: Vec2,
+    end: Vec2,
 }
 
 /// One part of a stroked line.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Piece {
-    Line(P, P),
+    Line(Vec2, Vec2),
     /// A quarter circle, or less, from one point to another around a centre.
     Arc {
-        from: P,
-        to: P,
-        center: P,
+        from: Vec2,
+        to: Vec2,
+        center: Vec2,
     },
 }
 
@@ -110,7 +110,7 @@ impl Piece {
             Self::Arc { from, to, center } => {
                 let (a, b) = (path::sub(from, center), path::sub(to, center));
                 let turn = path::cross(a, b).signum();
-                let tangent = |r: P| path::unit([-r[1] * turn, r[0] * turn]);
+                let tangent = |r: Vec2| path::unit([-r[1] * turn, r[0] * turn]);
                 Directions {
                     start: tangent(a),
                     end: tangent(b),
@@ -121,7 +121,7 @@ impl Piece {
 }
 
 /// A direction as a 16-bit fraction of a turn. Arrows run level or upright, which needs no arithmetic.
-fn pack_direction(d: P) -> u32 {
+fn pack_direction(d: Vec2) -> u32 {
     if d[1].abs() < 1e-6 {
         return if d[0] >= 0.0 { 0 } else { 0x8000 };
     }
@@ -199,7 +199,7 @@ impl Recorder {
     }
 
     /// Whether anything inside these bounds can show.
-    pub fn shows(&self, min: P, max: P) -> bool {
+    pub fn shows(&self, min: Vec2, max: Vec2) -> bool {
         let c = self.clip;
         max[0] > c[0] - 1.0
             && max[1] > c[1] - 1.0
@@ -210,7 +210,7 @@ impl Recorder {
     }
 
     /// Whether these bounds are wholly in view.
-    pub fn contains(&self, min: P, max: P) -> bool {
+    pub fn contains(&self, min: Vec2, max: Vec2) -> bool {
         let c = self.clip;
         min[0] >= c[0] && min[1] >= c[1] && max[0] <= c[2] && max[1] <= c[3]
     }
@@ -268,7 +268,7 @@ impl Recorder {
 
     /// A convex polygon of three or four corners. Edges named in `cuts` are inside a larger shape: not outlined or
     /// softened, and meeting the other part exactly.
-    pub fn polygon(&mut self, points: &[P], cuts: u32, fill: u32, pen: Option<Pen>) {
+    pub fn polygon(&mut self, points: &[Vec2], cuts: u32, fill: u32, pen: Option<Pen>) {
         let n = points.len().min(4);
         if n < 3 {
             return;
@@ -340,7 +340,7 @@ impl Recorder {
             return;
         }
         // The direction halving a joint, if there is a joint.
-        let joint = |out: P, into: P| {
+        let joint = |out: Vec2, into: Vec2| {
             if out == into {
                 return Some(pack_direction(out));
             }
@@ -421,7 +421,7 @@ impl Recorder {
         }
     }
 
-    pub fn triangle(&mut self, p: [P; 3], cover: [u8; 3], color: u32) {
+    pub fn triangle(&mut self, p: [Vec2; 3], cover: [u8; 3], color: u32) {
         let min = [
             p[0][0].min(p[1][0]).min(p[2][0]),
             p[0][1].min(p[1][1]).min(p[2][1]),

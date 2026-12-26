@@ -326,7 +326,7 @@ impl Fonts {
         }
         // Blank is better than a box that stands for the character only until the fonts are here.
         if !self.has_system_fonts() {
-            laid.glyphs.retain(|g| g.id != 0);
+            laid.glyphs.retain(|glyph| glyph.id != 0);
         }
         Line {
             glyphs: laid.glyphs.into(),
@@ -396,17 +396,21 @@ impl Fonts {
         let glyphs = laid
             .glyphs
             .iter()
-            .map(|g| {
-                if g.glyph_id == 0 && !text[g.start..g.end].chars().all(char::is_whitespace) {
+            .map(|glyph| {
+                if glyph.glyph_id == 0
+                    && !text[glyph.start..glyph.end]
+                        .chars()
+                        .all(char::is_whitespace)
+                {
                     missing = true;
                 }
-                let FontNumber { number, colored } = self.number(g.font_id, g.font_weight);
+                let FontNumber { number, colored } = self.number(glyph.font_id, glyph.font_weight);
                 Glyph {
                     font: number,
                     colored,
-                    id: g.glyph_id,
-                    x: g.x / REFERENCE + g.x_offset,
-                    y: g.y / REFERENCE - g.y_offset,
+                    id: glyph.glyph_id,
+                    x: glyph.x / REFERENCE + glyph.x_offset,
+                    y: glyph.y / REFERENCE - glyph.y_offset,
                 }
             })
             .collect();
@@ -499,11 +503,11 @@ impl Fonts {
         }
     }
 
-    fn key(&self, g: &Glyph, px: f32, bin: u8) -> CacheKey {
-        let UsedFont { id, weight, .. } = self.used[usize::from(g.font)];
+    fn key(&self, glyph: &Glyph, px: f32, bin: u8) -> CacheKey {
+        let UsedFont { id, weight, .. } = self.used[usize::from(glyph.font)];
         CacheKey::new(
             id,
-            g.id,
+            glyph.id,
             px,
             (f32::from(bin) * 0.25, 0.0),
             weight,
@@ -513,14 +517,14 @@ impl Fonts {
     }
 
     /// The pixels of one glyph, shifted right by `bin` quarters of a pixel.
-    pub fn rasterize(&mut self, g: &Glyph, px: f32, bin: u8) -> Option<SwashImage> {
-        let key = self.key(g, px, bin);
+    pub fn rasterize(&mut self, glyph: &Glyph, px: f32, bin: u8) -> Option<SwashImage> {
+        let key = self.key(glyph, px, bin);
         self.swash.get_image_uncached(&mut self.system, key)
     }
 
     /// The outline of a glyph at a font size of `px`, with y up.
-    pub fn outline(&mut self, g: &Glyph, px: f32) -> Option<Box<[Command]>> {
-        let key = self.key(g, px, 0);
+    pub fn outline(&mut self, glyph: &Glyph, px: f32) -> Option<Box<[Command]>> {
+        let key = self.key(glyph, px, 0);
         self.swash
             .get_outline_commands_uncached(&mut self.system, key)
     }

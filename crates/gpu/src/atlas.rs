@@ -94,7 +94,7 @@ const RECENT: usize = 1 << 11;
 
 pub(crate) struct Atlas<K> {
     size: u32,
-    bpp: u32,
+    bytes_per_pixel: u32,
     format: wgpu::TextureFormat,
     /// Above this many layers, old layers are reused before new ones are added.
     soft_max: usize,
@@ -108,12 +108,12 @@ pub(crate) struct Atlas<K> {
 
 impl<K: Copy + Eq + Hash> Atlas<K> {
     pub fn new(size: u32, format: wgpu::TextureFormat, soft_max: usize, hard_max: usize) -> Self {
-        let bpp = format
+        let bytes_per_pixel = format
             .block_copy_size(None)
             .expect("an uncompressed format");
         Self {
             size,
-            bpp,
+            bytes_per_pixel,
             format,
             soft_max,
             hard_max: hard_max.max(2),
@@ -143,11 +143,11 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     }
 
     pub fn get(&mut self, key: &K) -> Option<Entry> {
-        let e = *self.entries.get(key)?;
-        if let Some(layer) = self.layers.get_mut(e.layer as usize) {
+        let entry = *self.entries.get(key)?;
+        if let Some(layer) = self.layers.get_mut(entry.layer as usize) {
             layer.used = self.frame;
         }
-        Some(e)
+        Some(entry)
     }
 
     /// [`Atlas::get`] for a key that the number `short` (never zero) stands for, much faster when it was asked for
@@ -155,19 +155,16 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     #[inline]
     pub fn get_recent(&mut self, short: u64, key: &K) -> Option<Entry> {
         let slot = (short.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - 11)) as usize;
-        let Recent {
-            short: held,
-            entry: e,
-        } = self.recent[slot];
+        let Recent { short: held, entry } = self.recent[slot];
         if held == short {
-            if let Some(layer) = self.layers.get_mut(e.layer as usize) {
+            if let Some(layer) = self.layers.get_mut(entry.layer as usize) {
                 layer.used = self.frame;
             }
-            return Some(e);
+            return Some(entry);
         }
-        let e = self.get(key)?;
-        self.recent[slot] = Recent { short, entry: e };
-        Some(e)
+        let entry = self.get(key)?;
+        self.recent[slot] = Recent { short, entry };
+        Some(entry)
     }
 
     pub fn insert_empty(&mut self, key: K) -> Entry {
@@ -184,24 +181,24 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         if w > self.max_entry() || h > self.max_entry() {
             return None;
         }
-        let Place { layer, x, y } = self.place(w + 2 * PAD, h + 2 * PAD)?;
+        let Place { layer: index, x, y } = self.place(w + 2 * PAD, h + 2 * PAD)?;
         let (x, y) = (x + PAD, y + PAD);
-        let (size, bpp) = (self.size, self.bpp);
-        let l = &mut self.layers[layer];
-        let row = (w * bpp) as usize;
+        let (size, bytes_per_pixel) = (self.size, self.bytes_per_pixel);
+        let layer = &mut self.layers[index];
+        let row = (w * bytes_per_pixel) as usize;
         for (i, src) in bitmap.pixels.chunks_exact(row).take(h as usize).enumerate() {
-            let at = (((y + i as u32) * size + x) * bpp) as usize;
-            l.pixels[at..at + row].copy_from_slice(src);
+            let at = (((y + i as u32) * size + x) * bytes_per_pixel) as usize;
+            layer.pixels[at..at + row].copy_from_slice(src);
         }
         let (y0, y1) = (y - PAD, y + h + PAD);
-        l.dirty = Some(match &l.dirty {
+        layer.dirty = Some(match &layer.dirty {
             Some(dirty) => dirty.start.min(y0)..dirty.end.max(y1),
             None => y0..y1,
         });
-        l.used = self.frame;
-        l.keys.push(key);
-        let e = Entry {
-            layer: layer as u16,
+        layer.used = self.frame;
+        layer.keys.push(key);
+        let entry = Entry {
+            layer: index as u16,
             x: x as u16,
             y: y as u16,
             w: w as u16,
@@ -209,8 +206,8 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             left: bitmap.left as i16,
             top: bitmap.top as i16,
         };
-        self.entries.insert(key, e);
-        Some(e)
+        self.entries.insert(key, entry);
+        Some(entry)
     }
 
     fn place(&mut self, w: u32, h: u32) -> Option<Place> {
@@ -219,7 +216,9 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             .layers
             .iter_mut()
             .enumerate()
-            .find_map(|(layer, l)| place_in(l, size, w, h).map(|(x, y)| Place { layer, x, y }))
+            .find_map(|(index, layer)| {
+                place_in(layer, size, w, h).map(|(x, y)| Place { layer: index, x, y })
+            })
         {
             return Some(found);
         }
@@ -227,14 +226,14 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, l)| l.used < self.frame)
-            .min_by_key(|(_, l)| l.used)
+            .filter(|(_, layer)| layer.used < self.frame)
+            .min_by_key(|(_, layer)| layer.used)
             .map(|(i, _)| i);
         let i = match oldest {
             Some(i) if self.layers.len() >= self.soft_max => self.clear(i),
             _ if self.layers.len() < self.hard_max => {
                 self.layers.push(Layer {
-                    pixels: vec![0; (size * size * self.bpp) as usize],
+                    pixels: vec![0; (size * size * self.bytes_per_pixel) as usize],
                     shelves: Vec::new(),
                     next_y: 0,
                     used: self.frame,
@@ -251,15 +250,15 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
 
     fn clear(&mut self, i: usize) -> usize {
         self.recent.fill(Recent::NONE);
-        let l = &mut self.layers[i];
-        for k in l.keys.drain(..) {
-            self.entries.remove(&k);
+        let layer = &mut self.layers[i];
+        for key in layer.keys.drain(..) {
+            self.entries.remove(&key);
         }
-        l.pixels.fill(0);
-        l.shelves.clear();
-        l.next_y = 0;
-        l.used = self.frame;
-        l.dirty = Some(0..self.size);
+        layer.pixels.fill(0);
+        layer.shelves.clear();
+        layer.next_y = 0;
+        layer.used = self.frame;
+        layer.dirty = Some(0..self.size);
         i
     }
 
@@ -270,8 +269,8 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         let fresh = !matches!(&self.texture, Some(held) if held.layers >= want);
         if fresh {
             self.texture = None;
-            for l in &mut self.layers {
-                l.dirty = Some(0..self.size);
+            for layer in &mut self.layers {
+                layer.dirty = Some(0..self.size);
             }
         }
         let held = self.texture.get_or_insert_with(|| {
@@ -294,11 +293,11 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
                 layers: want,
             }
         });
-        for (i, l) in self.layers.iter_mut().enumerate() {
-            let Some(Range { start: y0, end: y1 }) = l.dirty.take() else {
+        for (i, layer) in self.layers.iter_mut().enumerate() {
+            let Some(Range { start: y0, end: y1 }) = layer.dirty.take() else {
                 continue;
             };
-            let stride = self.size * self.bpp;
+            let stride = self.size * self.bytes_per_pixel;
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &held.texture,
@@ -310,7 +309,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
                     },
                     aspect: wgpu::TextureAspect::All,
                 },
-                &l.pixels[(y0 * stride) as usize..(y1 * stride) as usize],
+                &layer.pixels[(y0 * stride) as usize..(y1 * stride) as usize],
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(stride),
@@ -337,8 +336,8 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
 }
 
 /// Shelf packing: rows of entries of about the same height.
-fn place_in<K>(l: &mut Layer<K>, size: u32, w: u32, h: u32) -> Option<(u32, u32)> {
-    let best = l
+fn place_in<K>(layer: &mut Layer<K>, size: u32, w: u32, h: u32) -> Option<(u32, u32)> {
+    let best = layer
         .shelves
         .iter_mut()
         .filter(|s| s.h >= h && s.h <= h + h / 4 + 2 && s.x + w <= size)
@@ -350,14 +349,14 @@ fn place_in<K>(l: &mut Layer<K>, size: u32, w: u32, h: u32) -> Option<(u32, u32)
     }
     // Rounded up, so that entries a pixel taller or shorter share a row.
     let tall = h.next_multiple_of(4).min(size);
-    if l.next_y + tall <= size {
-        let y = l.next_y;
-        l.next_y += tall;
-        l.shelves.push(Shelf { y, h: tall, x: w });
+    if layer.next_y + tall <= size {
+        let y = layer.next_y;
+        layer.next_y += tall;
+        layer.shelves.push(Shelf { y, h: tall, x: w });
         return Some((0, y));
     }
     // Out of rows: any row that is tall enough.
-    let s = l
+    let s = layer
         .shelves
         .iter_mut()
         .filter(|s| s.h >= h && s.x + w <= size)
