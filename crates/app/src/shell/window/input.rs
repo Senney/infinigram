@@ -45,15 +45,14 @@ pub(super) fn button(button: MouseButton) -> infinigram_editor::Button {
 
 /// How far a browser says one notch of a wheel is, in points. These are Chromium's figures, so that the wheel zooms
 /// as fast as it does today. `lines` is what Windows is set to scroll by.
-pub(super) fn notch(wayland: bool, lines: f64) -> f64 {
+pub(super) fn notch(lines: f64) -> f64 {
     if cfg!(windows) {
         100.0 * lines / 3.0
     } else if cfg!(target_os = "macos") {
         40.0
-    } else if wayland {
-        120.0
     } else {
-        53.0
+        // Under X11 and Wayland alike.
+        120.0
     }
 }
 
@@ -62,6 +61,28 @@ pub(super) fn wheel(delta: MouseScrollDelta, scale: f64, notch: f64) -> (f64, f6
     match delta {
         MouseScrollDelta::LineDelta(x, y) => (-f64::from(x) * notch, -f64::from(y) * notch),
         MouseScrollDelta::PixelDelta(p) => (-p.x / scale, -p.y / scale),
+    }
+}
+
+/// A wheel that X11 knows only as buttons, which is how some remote desktops send it: winit turns both the press
+/// and the release into a turn, so each notch would count twice. X11 names the button, and whether it went up,
+/// just before. A real mouse's wheel is told as a movement, and no button is named for it.
+#[derive(Default)]
+pub(super) struct Clicked {
+    released: bool,
+}
+
+impl Clicked {
+    pub fn button(&mut self, button: u32, pressed: bool) {
+        // 4 to 7 are up, down, left and right.
+        if (4..=7).contains(&button) {
+            self.released = !pressed;
+        }
+    }
+
+    /// Whether the turn that has come is the release of the one before.
+    pub fn again(&mut self) -> bool {
+        std::mem::take(&mut self.released)
     }
 }
 
@@ -93,6 +114,28 @@ mod tests {
         assert_eq!((x, y), (0.0, -100.0));
         let touchpad = MouseScrollDelta::PixelDelta(PhysicalPosition::new(4.0, -10.0));
         assert_eq!(wheel(touchpad, 2.0, 100.0), (-2.0, 5.0));
+    }
+
+    #[test]
+    fn a_notch_is_as_far_as_in_todays_app() {
+        // Measured in today's Electron under X11: a notch is a deltaY of 120.
+        if cfg!(all(unix, not(target_os = "macos"))) {
+            assert_eq!(notch(3.0), 120.0);
+        }
+    }
+
+    #[test]
+    fn a_notch_told_as_a_button_counts_once() {
+        let mut clicked = Clicked::default();
+        for _ in 0..2 {
+            clicked.button(4, true);
+            assert!(!clicked.again());
+            clicked.button(4, false);
+            assert!(clicked.again());
+        }
+        // A real wheel names no button, and other buttons say nothing about it.
+        clicked.button(1, false);
+        assert!(!clicked.again());
     }
 
     #[test]

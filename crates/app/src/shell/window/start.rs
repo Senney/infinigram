@@ -128,7 +128,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
     #[cfg(any(windows, target_os = "macos"))]
     menu_events(&post);
 
-    let wayland = is_wayland(&event_loop);
     let mut shell = Shell {
         app,
         single,
@@ -149,7 +148,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         again: None,
         theme: ThemeChoice::System,
         wheel_lines: 3.0,
-        wayland,
+        clicked: Default::default(),
         pinched,
         frames: 0,
         failed: None,
@@ -276,17 +275,6 @@ fn note_pinches(builder: &mut winit::event_loop::EventLoopBuilder<Msg>, pinched:
         }
         false
     });
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn is_wayland(event_loop: &EventLoop<Msg>) -> bool {
-    use winit::platform::wayland::EventLoopExtWayland as _;
-    event_loop.is_wayland()
-}
-
-#[cfg(any(windows, target_os = "macos"))]
-fn is_wayland(_: &EventLoop<Msg>) -> bool {
-    false
 }
 
 #[cfg(any(windows, target_os = "macos"))]

@@ -23,7 +23,7 @@ use infinigram_draw::Pt;
 use infinigram_editor::{Button, Pointer, PointerKind, Wheel};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
-use winit::event::{ElementState, KeyEvent, TouchPhase, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, OwnedDisplayHandle};
 use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Theme as SystemTheme, Window, WindowId};
@@ -101,7 +101,8 @@ struct Shell {
     again: Option<f64>,
     theme: ThemeChoice,
     wheel_lines: f64,
-    wayland: bool,
+    /// A wheel that is only two buttons to X11, as over some remote desktops.
+    clicked: input::Clicked,
     /// Windows says Ctrl with the wheel for a pinch on a trackpad, though no key is down.
     pinched: Arc<AtomicBool>,
     frames: u64,
@@ -561,6 +562,15 @@ impl ApplicationHandler<Msg> for Shell {
         }
     }
 
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        // Only X11's word: elsewhere these numbers are other buttons.
+        if cfg!(all(unix, not(target_os = "macos")))
+            && let DeviceEvent::Button { button, state } = event
+        {
+            self.clicked.button(button, state.is_pressed());
+        }
+    }
+
     fn user_event(&mut self, el: &ActiveEventLoop, msg: Msg) {
         match msg {
             Msg::App(event) => match *event {
@@ -596,7 +606,10 @@ impl ApplicationHandler<Msg> for Shell {
                 self.button(el, state, input::button(button));
             }
             &WindowEvent::MouseWheel { delta, .. } => {
-                let notch = input::notch(self.wayland, self.wheel_lines);
+                if self.clicked.again() {
+                    return;
+                }
+                let notch = input::notch(self.wheel_lines);
                 let (dx, dy) = input::wheel(delta, scale, notch);
                 let pinch = self.pinched.load(Ordering::Relaxed);
                 if self.turn(el, dx, dy, pinch) {
