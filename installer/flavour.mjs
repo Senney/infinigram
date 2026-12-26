@@ -13,7 +13,7 @@ export function flavour(release) {
     dmg: release ? 'Infinigram' : 'Infinigram-Rust-preview',
     progid: release ? 'Infinigram.izd' : 'InfinigramRustPreview.izd',
     bundle: release ? 'app.infinigram' : 'app.infinigram.rustpreview',
-    // Held by the window app while it runs: crates/desk/src/running.rs names the same.
+    // Held by the window app while it runs: crates/desk/src/running/mutex.rs names the same.
     appMutex: release ? 'Local\\InfinigramRunning' : 'Local\\InfinigramRustPreviewRunning',
     // Held by an installer that updates, so that there is only one.
     updateMutex: release ? 'InfinigramUpdate' : 'InfinigramRustPreviewUpdate',
