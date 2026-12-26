@@ -36,7 +36,7 @@ fn tagged(v: &str, prerelease: bool) -> Value {
 }
 fn pick(list: &[Value], platform: Platform, current: &str) -> Option<String> {
     newest(&json!(list), platform, current, None)
-        .unwrap()
+        .expect("the list is read")
         .map(|r| r.version)
 }
 
@@ -80,13 +80,18 @@ fn stable_and_dev_versions_never_replace_each_other() {
 #[test]
 fn picks_the_file_for_the_computer() {
     let r = json!({ "tag_name": "v0.5.0", "assets": [asset("Infinigram-0.5.0.dmg"), asset("Infinigram-Setup-0.5.0.exe")] });
-    let file = |p| read_release(&r, p, None).unwrap().file;
-    let windows = file(Platform::Windows).unwrap();
+    let file = |p| read_release(&r, p, None).expect("the release is read").file;
+    let windows = file(Platform::Windows).expect("there is a file for this system");
     assert_eq!(windows.name, "Infinigram-Setup-0.5.0.exe");
     assert_eq!(windows.sha256, SHA);
-    assert_eq!(file(Platform::Mac).unwrap().name, "Infinigram-0.5.0.dmg");
     assert_eq!(
-        read_release(&r, Platform::Linux, None).unwrap(),
+        file(Platform::Mac)
+            .expect("there is a file for this system")
+            .name,
+        "Infinigram-0.5.0.dmg"
+    );
+    assert_eq!(
+        read_release(&r, Platform::Linux, None).expect("the release is read"),
         Release {
             version: "0.5.0".into(),
             page: format!("{REPO}/releases/tag/v0.5.0"),
@@ -111,7 +116,9 @@ fn refuses_files_without_a_checksum_or_from_somewhere_else() {
         a[key] = value;
         let r = json!({ "tag_name": "v0.5.0", "assets": [a] });
         assert_eq!(
-            read_release(&r, Platform::Windows, None).unwrap().file,
+            read_release(&r, Platform::Windows, None)
+                .expect("the release is read")
+                .file,
             None
         );
     }
@@ -229,8 +236,11 @@ struct Server {
 
 impl Server {
     fn new() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin = format!("http://{}/", listener.local_addr().unwrap());
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a local port is free");
+        let origin = format!(
+            "http://{}/",
+            listener.local_addr().expect("the listener has an address")
+        );
         let page = Arc::new(Mutex::new(Page {
             status: 200,
             file: FILE.to_vec(),
@@ -261,16 +271,23 @@ impl Server {
 
     fn offer(&self, v: &str) {
         let list = json!([self.release(v)]);
-        self.page.lock().unwrap().pages = vec![list];
+        self.page
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .pages = vec![list];
     }
 
     fn asked(&self) -> usize {
-        self.page.lock().unwrap().seen.len()
+        self.page
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .seen
+            .len()
     }
 }
 
 fn serve(stream: TcpStream, page: &Mutex<Page>) {
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut reader = BufReader::new(stream.try_clone().expect("the stream is cloned"));
     let mut head = String::new();
     loop {
         let mut line = String::new();
@@ -281,14 +298,16 @@ fn serve(stream: TcpStream, page: &Mutex<Page>) {
     }
     let path = head.split(' ').nth(1).unwrap_or("").to_string();
     let (status, extra, body, stall) = {
-        let mut p = page.lock().unwrap();
+        let mut p = page
+            .lock()
+            .expect("no test thread panicked while holding it");
         p.seen.push(head);
         if let Some(to) = path.strip_prefix("/moved").and(p.redirect.clone()) {
             (302, format!("location: {to}\r\n"), Vec::new(), false)
         } else if path.starts_with("/latest") {
             let n: usize = path
                 .rsplit_once("page=")
-                .map_or(1, |(_, n)| n.parse().unwrap());
+                .map_or(1, |(_, n)| n.parse().expect("it is a number"));
             let list = p.pages.get(n - 1).cloned().unwrap_or(json!([]));
             (
                 p.status,
@@ -328,7 +347,10 @@ struct Pretend(Arc<Mutex<Commands>>);
 
 impl System for Pretend {
     fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String> {
-        let mut c = self.0.lock().unwrap();
+        let mut c = self
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it");
         let mut line = vec![OsString::from(program)];
         line.extend(args.iter().map(|a| a.to_os_string()));
         c.ran.push(line);
@@ -337,13 +359,17 @@ impl System for Pretend {
         }
         // ditto "copies" the app.
         if program.ends_with("ditto") {
-            fs::create_dir_all(Path::new(args[1]).join("Contents")).unwrap();
+            fs::create_dir_all(Path::new(args[1]).join("Contents")).expect("a folder is made");
         }
         Ok(())
     }
 
     fn start(&self, launch: &Launch) -> Result<(), String> {
-        self.0.lock().unwrap().started.push(launch.clone());
+        self.0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .started
+            .push(launch.clone());
         Ok(())
     }
 }
@@ -357,7 +383,7 @@ impl Folder {
         let path =
             std::env::temp_dir().join(format!("infinigram-update-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
+        fs::create_dir_all(&path).expect("a folder is made");
         Self(path)
     }
 }
@@ -374,11 +400,11 @@ fn installed(dir: &Folder, server: &Server, platform: Platform, version: &str) -
         Platform::Mac => dir.0.join("apps/Infinigram.app/Contents/MacOS/Infinigram"),
         _ => dir.0.join("My Programs/Infinigram/Infinigram.exe"),
     };
-    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    fs::create_dir_all(exe.parent().expect("the path has a folder")).expect("a folder is made");
     if platform == Platform::Windows {
-        fs::write(exe.with_file_name("Uninstall.exe"), "").unwrap();
+        fs::write(exe.with_file_name("Uninstall.exe"), "").expect("the file is written");
     }
-    fs::create_dir_all(dir.0.join("temp")).unwrap();
+    fs::create_dir_all(dir.0.join("temp")).expect("a folder is made");
     Setup {
         platform,
         version: version.into(),
@@ -402,13 +428,18 @@ fn open(setup: &Setup, commands: &Pretend) -> (Updater, Heard) {
         setup.clone(),
         Http::new(setup.test_origin()),
         commands.clone(),
-        move |s| into.lock().unwrap().push(s),
+        move |s| {
+            into.lock()
+                .expect("no test thread panicked while holding it")
+                .push(s)
+        },
     );
     (updater, heard)
 }
 
 fn state(setup: &Setup) -> Value {
-    serde_json::from_slice(&fs::read(setup.data.join("updates.json")).unwrap()).unwrap()
+    serde_json::from_slice(&fs::read(setup.data.join("updates.json")).expect("the file is read"))
+        .expect("it is JSON")
 }
 
 fn names(folder: &Path) -> Vec<String> {
@@ -442,26 +473,41 @@ fn says_nothing_when_there_is_nothing_newer_and_answers_when_asked() {
     assert_eq!(s.notice(), None);
     assert_eq!(s.menu_label(), "Check for updates");
     assert_eq!(
-        s.answer(false).unwrap(),
+        s.answer(false).expect("there is something to say"),
         "You have the newest version, 0.4.0."
     );
 
-    server.page.lock().unwrap().status = 500;
-    let s = updater.check_in_background().recv().unwrap();
+    server
+        .page
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .status = 500;
+    let s = updater
+        .check_in_background()
+        .recv()
+        .expect("the check ends");
     assert_eq!(s.phase, Phase::Failed);
     assert_eq!(s.notice(), None);
-    assert_eq!(updater.error().unwrap(), "GitHub answered 500.");
     assert_eq!(
-        s.answer(false).unwrap(),
+        updater.error().expect("the check failed"),
+        "GitHub answered 500."
+    );
+    assert_eq!(
+        s.answer(false).expect("there is something to say"),
         "GitHub could not be reached to look for updates."
     );
     assert_eq!(
-        s.answer(true).unwrap(),
+        s.answer(true).expect("there is something to say"),
         "The update could not be downloaded. Please try again later."
     );
 
     // The app says who it is, and nothing about the computer.
-    let head = server.page.lock().unwrap().seen[0].to_lowercase();
+    let head = server
+        .page
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .seen[0]
+        .to_lowercase();
     assert!(head.starts_with("get /latest?page=1 "), "{head}");
     assert!(head.contains("user-agent: infinigram\r\n"), "{head}");
     assert!(
@@ -477,7 +523,14 @@ fn looks_for_nothing_when_automatic_updates_are_off() {
     let setup = installed(&dir, &server, Platform::Windows, "0.4.0");
     let (updater, heard) = open(&setup, &Pretend::default());
     updater.set_auto(false);
-    assert!(!heard.lock().unwrap().last().unwrap().auto);
+    assert!(
+        !heard
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .last()
+            .expect("something was heard")
+            .auto
+    );
     assert_eq!(state(&setup), json!({ "auto": false, "ready": null }));
     drop(updater);
 
@@ -531,7 +584,7 @@ fn a_copy_that_cannot_update_itself_points_to_the_download() {
         let (updater, _) = open(&setup, &Pretend::default());
         let s = updater.check();
         assert_eq!(s.phase, Phase::Manual, "{setup:?}");
-        let notice = s.notice().unwrap();
+        let notice = s.notice().expect("there is a notice");
         assert_eq!(notice.text, "Version 99.0.0 is out");
         assert_eq!(notice.button, "Download");
         assert_eq!(notice.title, "You have version 0.4.0.");
@@ -549,9 +602,16 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
         .map(|i| server.release(&format!("100.0.{i}-dev.1798192800000")))
         .collect();
     let mut mac_only = server.release("99.0.1");
-    mac_only["assets"].as_array_mut().unwrap().remove(0);
+    mac_only["assets"]
+        .as_array_mut()
+        .expect("it is a list")
+        .remove(0);
     let list = vec![json!(other), json!([mac_only, server.release("99.0.0")])];
-    server.page.lock().unwrap().pages = list;
+    server
+        .page
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .pages = list;
 
     let setup = installed(&dir, &server, Platform::Windows, "0.4.0");
     let commands = Pretend::default();
@@ -559,13 +619,23 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
     updater.start();
     // It is told just after the state changes.
     until("the news of the download", || {
-        heard.lock().unwrap().last().map(|s| s.phase) == Some(Phase::Ready)
+        heard
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .last()
+            .map(|s| s.phase)
+            == Some(Phase::Ready)
     });
-    let phases: Vec<Phase> = heard.lock().unwrap().iter().map(|s| s.phase).collect();
+    let phases: Vec<Phase> = heard
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .iter()
+        .map(|s| s.phase)
+        .collect();
     assert_eq!(phases, [Phase::Checking, Phase::Downloading, Phase::Ready]);
     let s = updater.status();
     assert_eq!(s.version, "99.0.0");
-    let notice = s.notice().unwrap();
+    let notice = s.notice().expect("there is a notice");
     assert_eq!(
         (notice.text.as_str(), notice.button),
         ("Update ready", "Restart now")
@@ -586,9 +656,14 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
 
     // Closing installs, and stays closed.
     updater.install();
-    let started = commands.0.lock().unwrap().started.clone();
+    let started = commands
+        .0
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .started
+        .clone();
     let mut to = OsString::from("/D=");
-    to.push(setup.exe.parent().unwrap());
+    to.push(setup.exe.parent().expect("the path has a folder"));
     assert_eq!(
         started,
         [Launch {
@@ -613,7 +688,13 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
     assert!(!updater.is_restarting());
     assert!(updater.restart());
     updater.install();
-    let last = commands.0.lock().unwrap().started.pop().unwrap();
+    let last = commands
+        .0
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .started
+        .pop()
+        .expect("something was started");
     assert_eq!(
         last.args,
         ["/S".into(), "/UPDATE".into(), "/RELAUNCH".into(), to]
@@ -634,9 +715,20 @@ fn stops_after_three_tries_and_takes_a_newer_version() {
     let (updater, _) = open(&setup, &commands);
     let s = updater.check();
     assert_eq!(s.phase, Phase::Manual);
-    assert_eq!(s.notice().unwrap().text, "Version 99.0.0 is out");
+    assert_eq!(
+        s.notice().expect("there is a notice").text,
+        "Version 99.0.0 is out"
+    );
     updater.install();
-    assert_eq!(commands.0.lock().unwrap().started.len(), 3);
+    assert_eq!(
+        commands
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .started
+            .len(),
+        3
+    );
 
     server.offer("99.0.1");
     assert_eq!(updater.check().phase, Phase::Ready);
@@ -657,11 +749,26 @@ fn nothing_is_installed_while_shutting_down() {
     updater.check();
     updater.shutdown(true);
     updater.install();
-    assert!(commands.0.lock().unwrap().started.is_empty());
+    assert!(
+        commands
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .started
+            .is_empty()
+    );
     assert_eq!(state(&setup)["ready"]["tries"], 0);
     updater.shutdown(false);
     updater.install();
-    assert_eq!(commands.0.lock().unwrap().started.len(), 1);
+    assert_eq!(
+        commands
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .started
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -671,19 +778,23 @@ fn takes_up_what_today_left_and_drops_what_is_no_good() {
     let folder = setup.data.join("updates");
     let file = folder.join("Infinigram-Setup-0.4.1.exe");
     let leave = |version: &str, contents: &[u8]| {
-        fs::create_dir_all(folder.join("Infinigram-0.3.0.app")).unwrap();
-        fs::write(folder.join("part"), "half").unwrap();
-        fs::write(&file, contents).unwrap();
+        fs::create_dir_all(folder.join("Infinigram-0.3.0.app")).expect("a folder is made");
+        fs::write(folder.join("part"), "half").expect("the file is written");
+        fs::write(&file, contents).expect("the file is written");
         // As `JSON.stringify` writes it.
         let text = format!(
             r#"{{"auto":true,"ready":{{"version":"{version}","path":{},"sha256":"{}","tries":2}}}}"#,
             json!(file),
             sha(FILE)
         );
-        fs::write(setup.data.join("updates.json"), text).unwrap();
+        fs::write(setup.data.join("updates.json"), text).expect("the file is written");
     };
     let resumed = || {
-        server.page.lock().unwrap().status = 500;
+        server
+            .page
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .status = 500;
         let (updater, _) = open(&setup, &Pretend::default());
         updater.check()
     };
@@ -702,7 +813,7 @@ fn takes_up_what_today_left_and_drops_what_is_no_good() {
     }
 
     // A file that cannot be read starts afresh.
-    fs::write(setup.data.join("updates.json"), "{").unwrap();
+    fs::write(setup.data.join("updates.json"), "{").expect("the file is written");
     assert!(resumed().auto);
 }
 
@@ -721,22 +832,39 @@ fn refuses_a_damaged_download() {
             "The download is larger than it should be.",
         ),
     ] {
-        server.page.lock().unwrap().file = file;
+        server
+            .page
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .file = file;
         let s = updater.check();
         assert_eq!(s.phase, Phase::Failed);
         assert_eq!(s.notice(), None);
-        assert_eq!(updater.error().unwrap(), why);
+        assert_eq!(updater.error().expect("the check failed"), why);
         updater.install();
     }
-    assert!(commands.0.lock().unwrap().started.is_empty());
+    assert!(
+        commands
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .started
+            .is_empty()
+    );
 }
 
 #[test]
 fn gives_up_a_stalled_download() {
     let server = Server::new();
-    server.page.lock().unwrap().stall = true;
+    server
+        .page
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .stall = true;
     let http = Http::with_stall(Some(server.origin.clone()), Duration::from_millis(300));
-    let mut body = http.file(&format!("{}file", server.origin)).unwrap();
+    let mut body = http
+        .file(&format!("{}file", server.origin))
+        .expect("the answer starts");
     let started = Instant::now();
     assert!(body.read_to_end(&mut Vec::new()).is_err());
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -748,22 +876,37 @@ fn follows_redirects_only_where_allowed() {
     let http = Http::new(Some(server.origin.clone()));
     let moved = format!("{}moved", server.origin);
     let get = |to: &str| {
-        server.page.lock().unwrap().redirect = Some(to.into());
+        server
+            .page
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .redirect = Some(to.into());
         let mut body = Vec::new();
         http.file(&moved)
             .map(|mut r| r.read_to_end(&mut body).map(|_| body))
     };
     for to in ["/file", &format!("{}file", server.origin)] {
-        assert_eq!(get(to).unwrap().unwrap(), FILE);
+        assert_eq!(
+            get(to)
+                .expect("the address is allowed")
+                .expect("the answer is read"),
+            FILE
+        );
     }
     for to in [
         "https://example.com/file",
         "http://github.com/file",
         "//example.com/file",
     ] {
-        assert!(get(to).unwrap_err().starts_with("Refused"), "{to}");
+        assert!(
+            get(to).expect_err("it is refused").starts_with("Refused"),
+            "{to}"
+        );
     }
-    assert_eq!(get("/moved").unwrap_err(), "Too many redirects.");
+    assert_eq!(
+        get("/moved").expect_err("it is refused"),
+        "Too many redirects."
+    );
     assert!(http.file("https://example.com/x").is_err());
 }
 
@@ -782,7 +925,12 @@ fn takes_the_app_out_of_the_disk_image_and_swaps_it() {
     let folder = setup.data.join("updates");
     let app = folder.join("Infinigram-99.0.0.app");
     assert_eq!(names(&folder), ["Infinigram-99.0.0.app"]);
-    let ran = commands.0.lock().unwrap().ran.clone();
+    let ran = commands
+        .0
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .ran
+        .clone();
     let mount = ran[0][6].clone();
     assert!(Path::new(&mount).starts_with(&setup.temp));
     assert!(!Path::new(&mount).exists());
@@ -816,7 +964,13 @@ fn takes_the_app_out_of_the_disk_image_and_swaps_it() {
 
     updater.restart();
     updater.install();
-    let started = commands.0.lock().unwrap().started.pop().unwrap();
+    let started = commands
+        .0
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .started
+        .pop()
+        .expect("something was started");
     assert_eq!(started.program, Path::new("/bin/sh"));
     assert_eq!(started.cwd, folder);
     let home = dir.0.join("apps/Infinigram.app");
@@ -833,9 +987,17 @@ fn takes_the_app_out_of_the_disk_image_and_swaps_it() {
     assert_eq!(started.args, expected);
 
     // A signature that no longer holds drops the waiting app at the next start.
-    commands.0.lock().unwrap().fail = Some("codesign");
+    commands
+        .0
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .fail = Some("codesign");
     let (updater, _) = open(&setup, &commands);
-    server.page.lock().unwrap().status = 500;
+    server
+        .page
+        .lock()
+        .expect("no test thread panicked while holding it")
+        .status = 500;
     assert_eq!(updater.check().phase, Phase::Failed);
     assert!(!app.exists());
 }
@@ -850,7 +1012,11 @@ fn a_disk_image_that_cannot_be_used_is_a_failed_download() {
     }
     for fail in ["hdiutil", "ditto", "codesign"] {
         let commands = Pretend::default();
-        commands.0.lock().unwrap().fail = Some(fail);
+        commands
+            .0
+            .lock()
+            .expect("no test thread panicked while holding it")
+            .fail = Some(fail);
         let (updater, _) = open(&setup, &commands);
         assert_eq!(updater.check().phase, Phase::Failed, "{fail}");
         assert!(names(&setup.temp).is_empty());
@@ -866,23 +1032,28 @@ fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
 
     let dir = Folder::new("swap");
     let bin = dir.0.join("bin");
-    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&bin).expect("a folder is made");
     let opened = dir.0.join("opened");
     fs::write(
         bin.join("open"),
         format!("#!/bin/sh\necho \"$1\" >> '{}'\n", opened.display()),
     )
-    .unwrap();
-    fs::set_permissions(bin.join("open"), fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    .expect("the file is written");
+    fs::set_permissions(bin.join("open"), fs::Permissions::from_mode(0o755))
+        .expect("the permissions are set");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").expect("the system sets PATH")
+    );
     let (home, new, old) = (
         dir.0.join("My Apps.app"),
         dir.0.join("new.app"),
         dir.0.join("old.app"),
     );
     let app = |at: &Path, what: &str| {
-        fs::create_dir_all(at).unwrap();
-        fs::write(at.join("v"), what).unwrap();
+        fs::create_dir_all(at).expect("a folder is made");
+        fs::write(at.join("v"), what).expect("the file is written");
     };
     let swap = |pid: u32, relaunch: &str| {
         Command::new("/bin/sh")
@@ -893,28 +1064,42 @@ fn the_swap_waits_for_the_app_and_keeps_the_old_one_if_it_fails() {
             // The failing case complains, as it should.
             .stderr(std::process::Stdio::null())
             .spawn()
-            .unwrap()
+            .expect("the program starts")
     };
 
     app(&home, "old");
     app(&new, "new");
-    let mut running = Command::new("sleep").arg("30").spawn().unwrap();
+    let mut running = Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("the program starts");
     let mut script = swap(running.id(), "1");
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(fs::read_to_string(home.join("v")).unwrap(), "old");
-    running.kill().unwrap();
-    running.wait().unwrap();
-    assert!(script.wait().unwrap().success());
-    assert_eq!(fs::read_to_string(home.join("v")).unwrap(), "new");
+    assert_eq!(
+        fs::read_to_string(home.join("v")).expect("the file is read"),
+        "old"
+    );
+    running.kill().expect("the program is ended");
+    running.wait().expect("the program ends");
+    assert!(script.wait().expect("the program ends").success());
+    assert_eq!(
+        fs::read_to_string(home.join("v")).expect("the file is read"),
+        "new"
+    );
     assert!(!new.exists() && !old.exists());
     assert_eq!(
-        fs::read_to_string(&opened).unwrap().trim(),
-        home.to_str().unwrap()
+        fs::read_to_string(&opened)
+            .expect("the file is read")
+            .trim(),
+        home.to_str().expect("the path is text")
     );
 
     // There is no new one to move in: the old one goes back, and nothing is opened.
-    fs::remove_file(&opened).unwrap();
-    swap(running.id(), "0").wait().unwrap();
-    assert_eq!(fs::read_to_string(home.join("v")).unwrap(), "new");
+    fs::remove_file(&opened).expect("the file is removed");
+    swap(running.id(), "0").wait().expect("the program ends");
+    assert_eq!(
+        fs::read_to_string(home.join("v")).expect("the file is read"),
+        "new"
+    );
     assert!(!old.exists() && !opened.exists());
 }

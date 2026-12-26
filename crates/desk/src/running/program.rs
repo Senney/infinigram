@@ -58,7 +58,7 @@ mod tests {
     #[test]
     fn old_versions_are_cleared_and_nothing_else() {
         let dir = std::env::temp_dir().join(format!("infinigram-old-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&dir).expect("a folder is made");
         for name in [
             "Z.exe",
             "Z.exe.old-0",
@@ -66,16 +66,21 @@ mod tests {
             "Z.exe.bak",
             "mine.old-1",
         ] {
-            std::fs::write(dir.join(name), "").unwrap();
+            std::fs::write(dir.join(name), "").expect("the file is written");
         }
         clear_old(&dir.join("Z.exe"));
         let mut left: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .expect("the folder is listed")
+            .map(|e| {
+                e.expect("the entry is read")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         left.sort();
         assert_eq!(left, ["Z.exe", "Z.exe.bak", "mine.old-1"]);
-        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(dir).expect("the folder is removed");
     }
 
     #[cfg(windows)]

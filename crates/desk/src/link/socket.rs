@@ -33,7 +33,7 @@ impl Listener {
         Ok(Stopper)
     }
 
-    pub fn accept(&self) -> io::Result<Conn> {
+    pub fn accept(&mut self) -> io::Result<Conn> {
         let (stream, _) = self.0.accept()?;
         Ok(Conn {
             stream,

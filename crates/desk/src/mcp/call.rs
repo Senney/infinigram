@@ -5,7 +5,6 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-use super::out::lock;
 use super::protocol::{CLIENT_KEY, stamp};
 use super::schema::check;
 use super::server::Server;
@@ -18,7 +17,7 @@ const AT_ONCE: usize = 32;
 impl Server {
     /// Checks a call, sends it to the app, and answers when the app does. `meta` is there in the newer protocol.
     pub(super) fn call(&self, id: &Value, params: Option<&Value>, meta: Option<&Value>) {
-        let refuse = |why: &str| lock(&self.out).error(id, -32602, why, None);
+        let refuse = |why: &str| self.out.error(id, -32602, why, None);
         let Some(params) = params else {
             return refuse("Invalid tools/call request: params: expected an object.");
         };
@@ -61,7 +60,7 @@ impl Server {
                 "Input validation error: Invalid arguments for tool {name}: {}",
                 issues.join(", ")
             );
-            lock(&self.out).result(id, finish(Answer::error(why)));
+            self.out.result(id, finish(Answer::error(why)));
             return;
         }
         let client = meta
@@ -72,21 +71,20 @@ impl Server {
         let pending = match link::open(&self.config.settings, name, &args, client) {
             Ok(pending) => pending,
             Err(answer) => {
-                lock(&self.out).result(id, finish(answer));
+                self.out.result(id, finish(answer));
                 return;
             }
         };
         let key = id.to_string();
         let full = {
-            let mut out = lock(&self.out);
-            out.waiting.insert(key.clone());
-            out.waiting.len() > AT_ONCE
+            let mut waiting = self.out.waiting();
+            waiting.insert(key.clone());
+            waiting.len() > AT_ONCE
         };
         let (out, id) = (self.out.clone(), id.clone());
         let wait = move || {
             let result = finish(pending.wait());
-            let mut out = lock(&out);
-            if out.waiting.remove(&key) {
+            if out.waiting().remove(&key) {
                 out.result(&id, result);
             }
         };

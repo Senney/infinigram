@@ -14,6 +14,7 @@ mod saved;
 mod setup;
 mod status;
 mod system;
+mod update_error;
 mod updater;
 
 pub use install::SWAP;

@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::download::digest;
 use super::release::UNREADABLE;
 use super::saved::Ready;
+use super::update_error::UpdateError;
 use super::updater::{Updater, lock};
 use super::{FEED, PER_PAGE, Phase, Platform, Release, newer, newest};
 
@@ -66,7 +67,7 @@ impl Updater {
         }
     }
 
-    pub(super) fn look(&self) -> Result<(), String> {
+    pub(super) fn look(&self) -> Result<(), UpdateError> {
         let setup = &self.0.setup;
         let (waiting, phase) = {
             let state = lock(&self.0.state);
@@ -95,7 +96,7 @@ impl Updater {
         };
         self.set(Phase::Downloading);
         let folder = self.folder();
-        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&folder)?;
         self.tidy();
         let part = folder.join("part");
         self.download(&file, &part)?;
@@ -105,7 +106,7 @@ impl Updater {
             to
         } else {
             let to = folder.join(&file.name);
-            fs::rename(&part, &to).map_err(|e| e.to_string())?;
+            fs::rename(&part, &to)?;
             to
         };
         {
@@ -125,14 +126,14 @@ impl Updater {
 
     /// GitHub lists the latest releases first. Many dev versions can come after the last stable one, so it may be pages
     /// down.
-    pub(super) fn latest(&self) -> Result<Option<Release>, String> {
+    pub(super) fn latest(&self) -> Result<Option<Release>, UpdateError> {
         let setup = &self.0.setup;
         let from = setup.test_origin();
         let feed = setup.feed().unwrap_or(FEED);
         let and = if feed.contains('?') { '&' } else { '?' };
         for page in 1..=PAGES {
             let text = self.0.net.list(&format!("{feed}{and}page={page}"))?;
-            let list: Value = serde_json::from_str(&text).map_err(|_| UNREADABLE)?;
+            let list: Value = serde_json::from_str(&text).map_err(|_| UNREADABLE.to_owned())?;
             let best = newest(&list, setup.platform, &setup.version, from.as_deref())?;
             if best.is_some() || list.as_array().is_none_or(|l| l.len() < PER_PAGE) {
                 return Ok(best);

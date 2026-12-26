@@ -59,14 +59,14 @@ fn hands_over_in(dir: &Path) {
 fn a_second_start_hands_its_file_to_the_first() {
     let dir = folder("single");
     hands_over_in(&dir);
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 #[test]
 fn a_long_settings_path_still_works() {
     let dir = folder("long");
     hands_over_in(&dir.join("x".repeat(90)).join("y".repeat(40)));
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 #[cfg(unix)]
@@ -78,19 +78,25 @@ fn the_line_is_private_and_takes_no_strangers() {
     let dir = folder("private");
     let s = Settings::at(&dir);
     let one = first(&s, Arc::default());
-    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let mode = |p: &Path| {
+        std::fs::metadata(p)
+            .expect("the file is there")
+            .permissions()
+            .mode()
+            & 0o777
+    };
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&dir.join("single.addr")), 0o600);
     assert_eq!(mode(&dir.join("single.sock")), 0o600);
-    let mut c = UnixStream::connect(dir.join("single.sock")).unwrap();
+    let mut c = UnixStream::connect(dir.join("single.sock")).expect("the first copy listens");
     c.write_all(b"{\"token\":\"guess\",\"files\":[]}\n")
-        .unwrap();
+        .expect("it is sent");
     let mut answer = String::new();
     let _ = BufReader::new(c).read_line(&mut answer);
     assert_eq!(answer, "");
     assert_eq!(one.next(), None);
     drop(one);
-    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).expect("the folder is removed");
 }
 
 /// Run by the next test in a process of its own, which is then killed.
@@ -109,27 +115,28 @@ fn a_copy_that_was_killed_is_no_hindrance() {
     for (name, tail) in [("crash", String::new()), ("crash-long", "z".repeat(120))] {
         let top = folder(name);
         let dir = top.join(tail);
-        let mut child = Command::new(std::env::current_exe().unwrap())
+        let mut child = Command::new(std::env::current_exe().expect("the test program has a path"))
             .args(["--exact", "holds_until_killed", "--nocapture"])
             .env(HOLD, &dir)
             .stdout(Stdio::piped())
             .spawn()
-            .unwrap();
-        let out = BufReader::new(child.stdout.take().unwrap());
+            .expect("the program starts");
+        let out = BufReader::new(child.stdout.take().expect("the output is piped"));
         assert!(
-            out.lines().any(|l| l.unwrap().ends_with("held")),
+            out.lines()
+                .any(|l| l.expect("a line is read").ends_with("held")),
             "{name}: the other copy did not start"
         );
         let s = Settings::at(&dir);
         hand_over(&s, &[]);
-        child.kill().unwrap();
-        child.wait().unwrap();
+        child.kill().expect("the program is ended");
+        child.wait().expect("the program ends");
         assert!(dir.join("single.addr").exists(), "left behind");
         let one = first(&s, Arc::default());
         hand_over(&s, &[]);
         assert_eq!(one.wait(Duration::from_secs(5)), Some(Second::default()));
         drop(one);
-        std::fs::remove_dir_all(&top).unwrap();
+        std::fs::remove_dir_all(&top).expect("the folder is removed");
     }
 }
 

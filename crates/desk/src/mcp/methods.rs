@@ -2,7 +2,6 @@
 
 use serde_json::{Value, json};
 
-use super::out::lock;
 use super::protocol::{
     CAPABILITIES_KEY, INSTRUCTIONS, LEGACY, MODERN, SUBSCRIPTION_KEY, VERSION_KEY, envelope_fault,
     server_info, stamp, unsupported,
@@ -22,7 +21,7 @@ impl Server {
                     p["clientInfo"]["name"].as_str(),
                     p["clientInfo"]["version"].is_string(),
                 ) else {
-                    lock(&self.out).error(
+                    self.out.error(
                         id,
                         -32602,
                         "Invalid params for initialize: protocolVersion, capabilities and clientInfo with a name and a version are needed.",
@@ -36,7 +35,7 @@ impl Server {
                     LEGACY[0]
                 };
                 self.client = Some(name.to_owned());
-                lock(&self.out).result(
+                self.out.result(
                     id,
                     json!({
                         "protocolVersion": spoken,
@@ -46,10 +45,10 @@ impl Server {
                     }),
                 );
             }
-            "ping" => lock(&self.out).result(id, json!({})),
-            "tools/list" => lock(&self.out).result(id, json!({ "tools": tools() })),
+            "ping" => self.out.result(id, json!({})),
+            "tools/list" => self.out.result(id, json!({ "tools": tools() })),
             "tools/call" => self.call(id, params, None),
-            _ => lock(&self.out).error(id, -32601, "Method not found", None),
+            _ => self.out.error(id, -32601, "Method not found", None),
         }
     }
 
@@ -64,26 +63,26 @@ impl Server {
         // An older way of starting, on a connection that has settled on the newer one.
         if method == "initialize" && envelope_fault(meta).is_some() {
             let asked = params.map_or(&Value::Null, |p| &p["protocolVersion"]);
-            unsupported(&mut lock(&self.out), id, asked);
+            unsupported(&self.out, id, asked);
             return;
         }
         if !matches!(
             method,
             "server/discover" | "tools/list" | "tools/call" | "subscriptions/listen"
         ) {
-            lock(&self.out).error(id, -32601, "Method not found", None);
+            self.out.error(id, -32601, "Method not found", None);
             return;
         }
         if meta.get(VERSION_KEY).is_none() {
             let why = format!(
                 "Request is missing the required _meta envelope for protocol revision {MODERN} ({VERSION_KEY}, {CAPABILITIES_KEY})"
             );
-            lock(&self.out).error(id, -32602, &why, None);
+            self.out.error(id, -32602, &why, None);
             return;
         }
         if let Some((_, problem)) = envelope_fault(meta) {
             let why = format!("Invalid _meta envelope for protocol revision {MODERN}: {problem}");
-            lock(&self.out).error(id, -32602, &why, None);
+            self.out.error(id, -32602, &why, None);
             return;
         }
         let cached = |mut result: Value| {
@@ -93,7 +92,7 @@ impl Server {
             result
         };
         match method {
-            "server/discover" => lock(&self.out).result(
+            "server/discover" => self.out.result(
                 id,
                 cached(json!({
                     "supportedVersions": [MODERN],
@@ -101,7 +100,7 @@ impl Server {
                     "instructions": INSTRUCTIONS,
                 })),
             ),
-            "tools/list" => lock(&self.out).result(id, cached(json!({ "tools": tools() }))),
+            "tools/list" => self.out.result(id, cached(json!({ "tools": tools() }))),
             "tools/call" => self.call(id, params, Some(meta)),
             _ => {
                 let asked = params.map_or(&Value::Null, |p| &p["notifications"]);
@@ -110,7 +109,7 @@ impl Server {
                     agreed["toolsListChanged"] = json!(true);
                 }
                 // Nothing else is ever sent on a subscription: the tools do not change.
-                lock(&self.out).send(&json!({
+                self.out.send(&json!({
                     "jsonrpc": "2.0",
                     "method": "notifications/subscriptions/acknowledged",
                     "params": { "notifications": agreed, "_meta": { SUBSCRIPTION_KEY: id } },

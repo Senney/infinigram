@@ -58,7 +58,7 @@ pub(super) fn envelope_fault(meta: &Value) -> Option<(&'static str, String)> {
     None
 }
 
-pub(super) fn unsupported(out: &mut Out, id: &Value, asked: &Value) {
+pub(super) fn unsupported(out: &Out, id: &Value, asked: &Value) {
     let asked = asked.as_str().unwrap_or("unknown");
     out.error(
         id,

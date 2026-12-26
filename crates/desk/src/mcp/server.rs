@@ -1,13 +1,12 @@
 //! Reads messages, and settles which of the two forms of the protocol is spoken.
 
-use std::collections::HashSet;
 use std::io::{self, BufRead, Read, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use super::Config;
-use super::out::{Out, lock};
+use super::out::Out;
 use super::protocol::{MODERN, VERSION_KEY, envelope_fault, unsupported};
 use crate::link;
 
@@ -35,10 +34,7 @@ pub fn serve(
         config,
         era: Era::Opening,
         client: None,
-        out: Arc::new(Mutex::new(Out {
-            to: Some(Box::new(output)),
-            waiting: HashSet::new(),
-        })),
+        out: Arc::new(Out::new(output)),
     };
     let mut line = Vec::new();
     loop {
@@ -53,7 +49,7 @@ pub fn serve(
         }
     }
     // Nothing is written after this, so the program can end without cutting a line in two.
-    lock(&server.out).to = None;
+    server.out.close();
     Ok(())
 }
 
@@ -71,7 +67,7 @@ pub(super) struct Server {
     pub(super) era: Era,
     /// What an older AI app called itself when it started.
     pub(super) client: Option<String>,
-    pub(super) out: Arc<Mutex<Out>>,
+    pub(super) out: Arc<Out>,
 }
 
 impl Server {
@@ -106,13 +102,13 @@ impl Server {
                         let why = format!(
                             "Invalid _meta envelope for protocol revision {MODERN}: {key}: {problem}"
                         );
-                        lock(&self.out).error(id, -32602, &why, None);
+                        self.out.error(id, -32602, &why, None);
                     }
                     return;
                 }
                 if meta[VERSION_KEY] != MODERN {
                     if let Some(id) = id {
-                        unsupported(&mut lock(&self.out), id, &meta[VERSION_KEY]);
+                        unsupported(&self.out, id, &meta[VERSION_KEY]);
                     }
                     return;
                 }
@@ -128,7 +124,7 @@ impl Server {
             if method == "notifications/cancelled"
                 && let Some(id) = params.map(|p| p["requestId"].to_string())
             {
-                lock(&self.out).waiting.remove(&id);
+                self.out.waiting().remove(&id);
             }
             return;
         };

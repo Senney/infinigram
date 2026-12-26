@@ -59,7 +59,7 @@ impl Link {
         std::fs::create_dir_all(dir)?;
         let token = random_hex(32)?;
         let address = sys::address(dir)?;
-        let listener = sys::Listener::bind(&address)?;
+        let mut listener = sys::Listener::bind(&address)?;
         let stopper = listener.stopper()?;
         let note = dir.join("link.json");
         let written = json!({ "address": address, "token": token }).to_string();

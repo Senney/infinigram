@@ -7,39 +7,40 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::Asset;
+use super::update_error::UpdateError;
 use super::updater::Updater;
 
 impl Updater {
-    pub(super) fn download(&self, file: &Asset, to: &Path) -> Result<(), String> {
-        const DAMAGED: &str = "The download was damaged.";
-        let mut out = fs::File::create(to).map_err(|e| e.to_string())?;
+    pub(super) fn download(&self, file: &Asset, to: &Path) -> Result<(), UpdateError> {
+        let mut out = fs::File::create(to)?;
         let mut from = self.0.net.file(&file.url)?;
         let mut hash = Sha256::new();
         let mut size = 0;
         let mut part = vec![0; 64 * 1024];
         loop {
-            let n = from.read(&mut part).map_err(|e| e.to_string())?;
+            let n = from.read(&mut part)?;
             if n == 0 {
                 break;
             }
             size += n as u64;
             if size > file.size {
-                return Err("The download is larger than it should be.".into());
+                return Err(UpdateError::TooLarge);
             }
             hash.update(&part[..n]);
-            out.write_all(&part[..n]).map_err(|e| e.to_string())?;
+            out.write_all(&part[..n])?;
         }
         if size != file.size || hex(&hash.finalize()) != file.sha256 {
-            return Err(DAMAGED.into());
+            return Err(UpdateError::Damaged);
         }
         // All of it has to be on disk before it is run.
-        out.sync_all().map_err(|e| e.to_string())
+        out.sync_all()?;
+        Ok(())
     }
 
     /// Takes the app out of the disk image, so that only a quick swap is left for when the app closes.
-    pub(super) fn unpack(&self, dmg: &Path, to: &Path) -> Result<(), String> {
+    pub(super) fn unpack(&self, dmg: &Path, to: &Path) -> Result<(), UpdateError> {
         let system = &self.0.system;
-        let mount = fresh_folder(&self.0.setup.temp).map_err(|e| e.to_string())?;
+        let mount = fresh_folder(&self.0.setup.temp)?;
         let copied = system
             .run(
                 "/usr/bin/hdiutil",
@@ -64,7 +65,8 @@ impl Updater {
         // Only if it is empty: never what a disk image that stayed mounted holds.
         let _ = fs::remove_dir(&mount);
         copied?;
-        self.verify_app(to)
+        self.verify_app(to)?;
+        Ok(())
     }
 
     pub(super) fn verify_app(&self, app: &Path) -> Result<(), String> {

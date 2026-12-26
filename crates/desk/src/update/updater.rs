@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use super::saved::{Saved, load};
@@ -43,8 +43,11 @@ pub(super) struct Inner {
     pub(super) timer: Mutex<Option<Sender<()>>>,
 }
 
-pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
+/// For the state and the timer. The listener, the net and the system are never called while one of them is held.
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .expect("nothing that can panic runs while this lock is held")
 }
 
 /// Finds, fetches and installs new versions. Clones share one state.
@@ -176,12 +179,14 @@ impl Updater {
     /// phase. A call made while another runs waits for that one instead.
     pub fn check(&self) -> Status {
         let seen = self.0.looks.load(Ordering::SeqCst);
-        let _busy = lock(&self.0.busy);
+        // Looking calls the listener, the net and the system, which may panic. The lock guards no data, and the result
+        // holds it either way, so a look that panicked does not stop the next one.
+        let _busy = self.0.busy.lock();
         if self.0.looks.load(Ordering::SeqCst) == seen {
             self.resume();
             lock(&self.0.state).error = None;
             if let Err(why) = self.look() {
-                lock(&self.0.state).error = Some(why);
+                lock(&self.0.state).error = Some(why.to_string());
                 self.set(Phase::Failed);
             }
             self.0.looks.fetch_add(1, Ordering::SeqCst);
@@ -233,7 +238,8 @@ fn tick(weak: &Weak<Inner>, stop: &Receiver<()>, first: Duration, every: Duratio
     };
     let me = Updater(inner);
     {
-        let _busy = lock(&me.0.busy);
+        // As in `check`: held, poisoned or not.
+        let _busy = me.0.busy.lock();
         me.resume();
     }
     drop(me);

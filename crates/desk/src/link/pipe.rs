@@ -6,7 +6,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use std::path::Path;
 use std::ptr::{null, null_mut};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -201,7 +201,7 @@ fn overlapped(
 
 pub struct Listener {
     name: Vec<u16>,
-    next: Mutex<Option<OwnedHandle>>,
+    next: Option<OwnedHandle>,
     stop: Arc<OwnedHandle>,
 }
 
@@ -211,7 +211,7 @@ impl Listener {
         let first = instance(&name, true)?;
         Ok(Listener {
             name,
-            next: Mutex::new(Some(first)),
+            next: Some(first),
             stop: Arc::new(event()?),
         })
     }
@@ -220,9 +220,8 @@ impl Listener {
         Ok(Stopper(self.stop.clone()))
     }
 
-    pub fn accept(&self) -> io::Result<Conn> {
-        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
-        let pipe = match next.take() {
+    pub fn accept(&mut self) -> io::Result<Conn> {
+        let pipe = match self.next.take() {
             Some(p) => p,
             None => instance(&self.name, false)?,
         };
@@ -233,7 +232,7 @@ impl Listener {
             unsafe { ConnectNamedPipe(handle, o) }
         })?;
         // The next one is made at once, so the name never goes missing.
-        *next = instance(&self.name, false).ok();
+        self.next = instance(&self.name, false).ok();
         Ok(Conn {
             pipe,
             done,
