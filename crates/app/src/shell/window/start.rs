@@ -324,13 +324,12 @@ pub(super) fn show_menu(window: &Window, menu: Option<&muda::Menu>, show: bool) 
     let (Some(menu), Some(hwnd)) = (menu, hwnd(window)) else {
         return;
     };
-    // SAFETY: the handle is the live window's, the one the menu was put on.
-    let _ = unsafe {
-        if show {
-            menu.show_for_hwnd(hwnd)
-        } else {
-            menu.hide_for_hwnd(hwnd)
-        }
+    let _ = if show {
+        // SAFETY: the handle is the live window's, the one the menu was put on.
+        unsafe { menu.show_for_hwnd(hwnd) }
+    } else {
+        // SAFETY: the handle is the live window's, the one the menu was put on.
+        unsafe { menu.hide_for_hwnd(hwnd) }
     };
 }
 
