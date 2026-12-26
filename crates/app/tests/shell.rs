@@ -75,7 +75,10 @@ fn saves_to_disk_and_shows_unsaved_changes_in_the_title() {
     // Saving again needs no window.
     run.ctrl('s');
     run.until("saved", |r| !r.app.files().document().is_dirty());
-    assert!(run.host().asked.is_empty());
+    assert_eq!(
+        run.host().asked,
+        [] as [infinigram_app::shell::FileDialog; 0]
+    );
     assert_eq!(shell_support::name_in(&file), "Orders three");
 }
 
@@ -158,7 +161,10 @@ fn a_build_without_the_page_says_so() {
     let mut run = Run::with(config);
     run.click("Sample shop Explore a finished example");
     run.tell(Event::Menu(MenuAction::ExportHtml));
-    assert!(run.host().asked.is_empty());
+    assert_eq!(
+        run.host().asked,
+        [] as [infinigram_app::shell::FileDialog; 0]
+    );
     assert!(
         run.has("built without the parts of a web page"),
         "{:?}",
@@ -274,7 +280,7 @@ fn a_file_named_at_the_start_opens_and_recent_files_are_listed() {
 
     shell_support::write_diagram(&other, "From the desktop");
     let mut config = shell_support::config(&dir);
-    config.open = Some(other.clone());
+    config.open = Some(other);
     let mut run = Run::with(config);
     assert_eq!(run.name(), "From the desktop");
     assert!(run.host().title.starts_with("other file.izd"));

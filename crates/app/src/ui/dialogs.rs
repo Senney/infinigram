@@ -24,19 +24,19 @@ pub(crate) enum Dialog {
 impl Dialog {
     fn key(self) -> &'static str {
         match self {
-            Dialog::Start => "start",
-            Dialog::Sql => "sql",
-            Dialog::Unsaved => "unsaved",
-            Dialog::Connect => "connect",
-            Dialog::Keys => "keys",
+            Self::Start => "start",
+            Self::Sql => "sql",
+            Self::Unsaved => "unsaved",
+            Self::Connect => "connect",
+            Self::Keys => "keys",
         }
     }
 
     /// The width it takes in a window this wide, and the room inside its border.
     fn frame(self, screen: f32) -> (f32, f32) {
         let (width, of, pad) = match self {
-            Dialog::Start => (620.0, 0.94, 28.0),
-            Dialog::Sql => (680.0, 0.94, 22.0),
+            Self::Start => (620.0, 0.94, 28.0),
+            Self::Sql => (680.0, 0.94, 22.0),
             _ => (520.0, 0.92, 22.0),
         };
         (f32::min(width, screen * of).min(screen - 38.0), pad)
@@ -45,11 +45,11 @@ impl Dialog {
     /// The control that has the keyboard when it opens.
     fn first(self) -> Id {
         kit::id(match self {
-            Dialog::Start => "sblank",
-            Dialog::Sql => "sqltext",
-            Dialog::Unsaved => "unsaved-no",
-            Dialog::Connect => "cshow",
-            Dialog::Keys => "kclose",
+            Self::Start => "sblank",
+            Self::Sql => "sqltext",
+            Self::Unsaved => "unsaved-no",
+            Self::Connect => "cshow",
+            Self::Keys => "kclose",
         })
     }
 }
@@ -83,11 +83,11 @@ pub(crate) struct Dialogs {
 }
 
 impl Dialogs {
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.open.is_empty()
     }
 
-    pub fn open(&mut self, dialog: Dialog, from: Option<Id>, kit: &mut Kit) {
+    pub(crate) fn open(&mut self, dialog: Dialog, from: Option<Id>, kit: &mut Kit) {
         if self.open.iter().any(|o| o.dialog == dialog) {
             return;
         }
@@ -101,20 +101,20 @@ impl Dialogs {
         kit.focus_next = Some(dialog.first());
     }
 
-    pub fn fill_sql(&mut self, text: &str, name: &str) {
+    pub(crate) fn fill_sql(&mut self, text: &str, name: &str) {
         text.clone_into(&mut self.sql);
         name.clone_into(&mut self.name);
         self.error.clear();
     }
 
-    pub fn close(&mut self, dialog: Dialog, kit: &mut Kit) {
+    pub(crate) fn close(&mut self, dialog: Dialog, kit: &mut Kit) {
         if let Some(i) = self.open.iter().position(|o| o.dialog == dialog) {
             kit.focus_next = self.open.remove(i).focus_before;
         }
     }
 
     /// Escape: the topmost goes away, and the question about unsaved changes is answered with "Cancel".
-    pub fn cancel(&mut self, kit: &mut Kit) {
+    pub(crate) fn cancel(&mut self, kit: &mut Kit) {
         let Some(&Opened { dialog: top, .. }) = self.open.last() else {
             return;
         };
@@ -212,11 +212,11 @@ fn block(above: f32, height: f32, below: f32, part: Part) -> Block {
 impl Dialog {
     fn title(self) -> &'static str {
         match self {
-            Dialog::Start => "Infinigram",
-            Dialog::Sql => "Import a database schema",
-            Dialog::Unsaved => "Save your changes first?",
-            Dialog::Connect => "Connect Claude",
-            Dialog::Keys => "Keyboard shortcuts",
+            Self::Start => "Infinigram",
+            Self::Sql => "Import a database schema",
+            Self::Unsaved => "Save your changes first?",
+            Self::Connect => "Connect Claude",
+            Self::Keys => "Keyboard shortcuts",
         }
     }
 }
@@ -404,7 +404,7 @@ fn window(
     ui.kit.covered.push(screen);
     kit::boxed(layer.painter(), outer, 10, palette.panel, palette.line, 1.0);
     let node = kit::describe(&layer, outer, dialog.key(), Role::Dialog, dialog.title());
-    ctx.accesskit_node_builder(node, |n| n.set_modal());
+    ctx.accesskit_node_builder(node, egui::accesskit::Node::set_modal);
 
     let inner = outer.shrink(1.0);
     let scroll = Id::unique(("ig-dialog", dialog.key()));
@@ -638,7 +638,7 @@ impl Pieces<'_> {
                         .desired_width(r.width() - 20.0)
                         .desired_rows(1)
                         .font(CODE.id())
-                        .layouter(&mut |_: &Egui, _: &dyn TextBuffer, _: f32| command.clone()),
+                        .layouter(&mut |_: &Egui, _: &dyn TextBuffer, _: f32| Arc::clone(&command)),
                 );
                 if response.gained_focus() {
                     kit::select_all(&ctx, response.id, text.chars().count());

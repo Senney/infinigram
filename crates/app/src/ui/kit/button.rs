@@ -45,26 +45,26 @@ pub(crate) struct Button<'a> {
 }
 
 impl<'a> Button<'a> {
-    pub fn new(text: &'a str) -> Button<'a> {
+    pub(crate) fn new(text: &'a str) -> Self {
         Button {
             text,
             ..Button::default()
         }
     }
 
-    pub fn look(mut self, look: Look) -> Self {
+    pub(crate) fn look(mut self, look: Look) -> Self {
         self.look = look;
         self
     }
-    pub fn tip(mut self, tip: &'a str) -> Self {
+    pub(crate) fn tip(mut self, tip: &'a str) -> Self {
         self.tip = Some(tip);
         self
     }
-    pub fn name(mut self, name: &'a str) -> Self {
+    pub(crate) fn name(mut self, name: &'a str) -> Self {
         self.name = Some(name);
         self
     }
-    pub fn disabled(mut self, disabled: bool) -> Self {
+    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
@@ -72,7 +72,11 @@ impl<'a> Button<'a> {
 
 impl Kit {
     /// A button in the look of the app.
-    pub fn button(&mut self, ui: &Ui, rect: Rect, id: Id, button: Button) -> Response {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a button is written out in the call"
+    )]
+    pub(crate) fn button(&mut self, ui: &Ui, rect: Rect, id: Id, button: Button<'_>) -> Response {
         let reach = match (button.disabled, button.look) {
             (true, _) => Reach::Off,
             (false, Look::Menu) => Reach::Arrows,
@@ -84,9 +88,8 @@ impl Kit {
         let hover = response.hovered() && !button.disabled;
         let (mut fill, mut border) = match button.look {
             Look::Plain => (palette.panel, palette.line),
-            Look::Set => (Color32::TRANSPARENT, Color32::TRANSPARENT),
             Look::Go => (palette.hot, palette.hot),
-            Look::Menu | Look::Bare => (Color32::TRANSPARENT, Color32::TRANSPARENT),
+            Look::Set | Look::Menu | Look::Bare => (Color32::TRANSPARENT, Color32::TRANSPARENT),
         };
         let mut ink = button.color.unwrap_or(match button.look {
             Look::Go => palette.onhot,
@@ -109,10 +112,12 @@ impl Kit {
         let radius = button.radius.unwrap_or(6);
         let painter = ui.painter();
         paint::boxed(painter, rect, radius, fill, border, 1.0);
-        let font = button.font.unwrap_or(if button.look == Look::Go {
-            Type::bold(16.0)
-        } else {
-            BODY
+        let font = button.font.unwrap_or_else(|| {
+            if button.look == Look::Go {
+                Type::bold(16.0)
+            } else {
+                BODY
+            }
         });
         let icon = button.icon.map(|_| 18.0);
         if button.text.is_empty() {
@@ -159,7 +164,8 @@ impl Kit {
     }
 
     /// The width a button with these words takes: the text, padding on both sides and the border.
-    pub fn button_width(&self, ui: &Ui, text: &str, font: Type, pad: f32) -> f32 {
+    #[expect(clippy::unused_self, reason = "called on the kit, as the widgets are")]
+    pub(crate) fn button_width(&self, ui: &Ui, text: &str, font: Type, pad: f32) -> f32 {
         text::width(ui, text, font) + pad * 2.0 + 2.0
     }
 }

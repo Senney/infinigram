@@ -22,7 +22,7 @@ pub(crate) struct State {
 
 impl State {
     /// The window asked for the arrow's label to be typed.
-    pub fn focus_label(&mut self) {
+    pub(crate) fn focus_label(&mut self) {
         self.label = true;
     }
 }
@@ -53,7 +53,10 @@ enum Part {
 }
 
 fn parts(properties: &Properties, state: &State) -> Vec<(Part, f32)> {
-    use Part::*;
+    use Part::{
+        Aligns, Auto, Code, Count, Desc, Dup, Fly, Head, Kind, Label, Line, Links, Name, Swap,
+        Swatches, Tail, Wrap,
+    };
     let field = 20.3 + 3.0 + 40.0;
     let mut out = Vec::new();
     if properties.one.is_some() {
@@ -170,7 +173,7 @@ pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
             let w = (width - 8.0) / 2.0;
             Rect::from_min_size(pos2(left + i as f32 * (w + 8.0), r.top()), vec2(w, h))
         };
-        let button = |ui: &mut Ui, at: Rect, key: &str, b: Button| {
+        let button = |ui: &mut Ui, at: Rect, key: &str, b: Button<'_>| {
             let response = ui.kit.button(&list, at, kit::id(key), b);
             ui.kit.follow(&ctx, scroll, inner, &response);
             response.clicked()
@@ -387,9 +390,10 @@ fn swatches(ui: &mut Ui, layer: &Egui, editor: &mut Editor, properties: &Propert
         if properties.color == c || ui.kit.ringed(&response) {
             painter.circle_stroke(at.center(), 17.5, Stroke::new(3.0, palette.hot));
         }
-        let name = c.map_or("Default colour".to_owned(), |c| {
-            format!("{c:?}").to_lowercase()
-        });
+        let name = c.map_or_else(
+            || "Default colour".to_owned(),
+            |c| format!("{c:?}").to_lowercase(),
+        );
         let pressed = properties.color == c;
         response.widget_info(|| WidgetInfo::selected(Role::Button, true, pressed, &name));
         let tip = if c.is_none() { "Default" } else { &name };

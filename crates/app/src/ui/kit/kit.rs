@@ -93,12 +93,12 @@ const TIP_AFTER: f64 = 600.0;
 
 impl Kit {
     /// Changes when letters may come out another size, so that nothing measured before is kept.
-    pub fn letters(&self, ctx: &Context) -> u64 {
+    pub(crate) fn letters(&self, ctx: &Context) -> u64 {
         u64::from(ctx.pixels_per_point().to_bits()) << 32 | u64::from(self.font_changes)
     }
 
-    pub fn new(icons: Icons) -> Kit {
-        Kit {
+    pub(crate) fn new(icons: Icons) -> Self {
+        Self {
             palette: Palette::new(false),
             now: 0.0,
             keyboard: true,
@@ -117,7 +117,7 @@ impl Kit {
         }
     }
 
-    pub fn begin(&mut self, now: f64) {
+    pub(crate) fn begin(&mut self, now: f64) {
         self.now = now;
         self.covered.clear();
         self.fields.clear();
@@ -127,7 +127,7 @@ impl Kit {
     }
 
     /// Draws the title the pointer is resting on.
-    pub fn end(&mut self, ctx: &Context) {
+    pub(crate) fn end(&mut self, ctx: &Context) {
         if !self.tip_seen {
             self.tip = None;
         }
@@ -167,13 +167,13 @@ impl Kit {
     }
 
     /// When a title is due.
-    pub fn next_wake(&self) -> Option<f64> {
+    pub(crate) fn next_wake(&self) -> Option<f64> {
         let due = self.tip.as_ref()?.since + TIP_AFTER;
         (due > self.now).then_some(due)
     }
 
     /// Remembers that the pointer rests on something with a title.
-    pub fn title(&mut self, response: &Response, text: &str) {
+    pub(crate) fn title(&mut self, response: &Response, text: &str) {
         if !response.hovered() || text.is_empty() || response.ctx.input(|i| i.pointer.any_down()) {
             return;
         }
@@ -187,18 +187,20 @@ impl Kit {
                 id: response.id,
                 since: self.now,
                 text: text.to_owned(),
-                at: response.hover_pos().unwrap_or(response.rect.left_bottom()),
+                at: response
+                    .hover_pos()
+                    .unwrap_or_else(|| response.rect.left_bottom()),
             });
         }
     }
 
     /// Whether to show that this has the keyboard.
-    pub fn ringed(&self, response: &Response) -> bool {
+    pub(crate) fn ringed(&self, response: &Response) -> bool {
         self.keyboard && response.has_focus()
     }
 
     /// Takes the turn of the wheel over `view`, unless something above has had it.
-    pub fn wheel(&mut self, ctx: &Context, view: Rect, part_of: Scrolls) -> Vec2 {
+    pub(crate) fn wheel(&mut self, ctx: &Context, view: Rect, part_of: Scrolls) -> Vec2 {
         if self.wheel_taken || (self.modal && part_of != Scrolls::Dialog) {
             return Vec2::ZERO;
         }
@@ -216,7 +218,7 @@ impl Kit {
     }
 
     /// Makes an interaction of `rect` that Tab reaches, and gives it the keyboard if that was asked for.
-    pub fn control(&mut self, ui: &Ui, rect: Rect, id: Id, reach: Reach) -> Response {
+    pub(crate) fn control(&mut self, ui: &Ui, rect: Rect, id: Id, reach: Reach) -> Response {
         let disabled = reach == Reach::Off;
         let sense = if disabled {
             Sense::hover()
@@ -239,7 +241,14 @@ impl Kit {
     }
 
     /// A box that panels sit on: it covers the canvas and takes the pointer.
-    pub fn panel(&mut self, ui: &Ui, rect: Rect, radius: u8, name: &str, shade: Shade) -> Response {
+    pub(crate) fn panel(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        radius: u8,
+        name: &str,
+        shade: Shade,
+    ) -> Response {
         let response = ui.interact(rect, Id::unique(("ig-panel", name)), Sense::hover());
         if shade == Shade::Cast {
             paint::drop_shadow(ui.painter(), rect, radius);
@@ -257,7 +266,7 @@ impl Kit {
     }
 
     /// Draws a built-in icon by name.
-    pub fn icon(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
+    pub(crate) fn icon(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
         self.icons.paint(painter, at, name, color);
     }
 }

@@ -26,19 +26,19 @@ fn field_id() -> Id {
 }
 
 impl State {
-    pub fn start(&mut self) {
+    pub(crate) fn start(&mut self) {
         self.fresh = true;
         self.select = true;
         self.held = false;
     }
 
-    pub fn end(&mut self) {
+    pub(crate) fn end(&mut self) {
         self.fresh = false;
         self.held = false;
     }
 
     /// The field has the keyboard, or is about to.
-    pub fn focused(&self, ctx: &Context) -> bool {
+    pub(crate) fn focused(&self, ctx: &Context) -> bool {
         self.fresh || ctx.memory(|m| m.has_focus(field_id()))
     }
 }
@@ -154,7 +154,7 @@ pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
     let inner = Rect::from_min_size(at + vec2(8.0, 4.0), vec2(inner_w, rows as f32 * line));
     let mut child = kit::child(&top, inner, key.with("in"));
     child.set_clip_rect(outer);
-    let mut text = field.text.clone();
+    let mut text = field.text;
     let used = ui.field.select && ctx.input(|i| i.events.iter().any(|e| uses_selection(e, outer)));
     if ui.field.select {
         kit::select_all(&ctx, key, text.chars().count());

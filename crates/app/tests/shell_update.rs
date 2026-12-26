@@ -81,7 +81,7 @@ fn installed(dir: &Folder, offered: &'static str, commands: &Commands) -> Run {
         pid: 4242,
     };
     let mut run = Run::wired(|post| {
-        let post = post.clone();
+        let post = Arc::clone(post);
         let mut config = shell_support::config(dir);
         config.updater = Some(Updater::new(
             setup,

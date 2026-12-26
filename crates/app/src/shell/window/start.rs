@@ -20,12 +20,14 @@ use infinigram_desk::single::{self, Start};
 use infinigram_desk::update::{Http, Os, Setup, Updater};
 use infinigram_draw::Pt;
 use winit::event_loop::EventLoop;
+use winit::keyboard::ModifiersState;
 #[cfg(any(windows, target_os = "macos"))]
 use winit::window::Window;
 use winit::window::WindowAttributes;
 
 use super::crash_guard::CrashGuard;
 use super::gfx::Gpu;
+use super::input::Clicked;
 use super::msg::Message;
 use super::native::Native;
 use super::shell::{Shell, Shot};
@@ -71,7 +73,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let pinched = Arc::new(AtomicBool::new(false));
     let mut builder = EventLoop::<Message>::with_user_event();
     #[cfg(windows)]
-    note_pinches(&mut builder, pinched.clone());
+    note_pinches(&mut builder, Arc::clone(&pinched));
     // A Mac's menu is ours, not winit's.
     #[cfg(target_os = "macos")]
     {
@@ -91,13 +93,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
         })
     };
     #[cfg(target_os = "macos")]
-    super::mac::install(post.clone());
+    super::mac::install(Arc::clone(&post));
     trace.mark("event loop");
 
     let cwd = env::current_dir().unwrap_or_default();
     let file = single::file_from_args(args, &cwd);
     let notify = {
-        let proxy = proxy.clone();
+        let proxy = proxy;
         move || {
             let _ = proxy.send_event(Message::Second);
         }
@@ -134,7 +136,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut config = Config::new(settings.clone());
     config.open = file;
     config.updater = Some(updater(&settings, &post, hidden));
-    let app = App::new(config, Native::new(post.clone()), post.clone());
+    let app = App::new(config, Native::new(Arc::clone(&post)), Arc::clone(&post));
     trace.mark("diagram brought back");
 
     #[cfg(any(windows, target_os = "macos"))]
@@ -151,7 +153,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         colours,
         gpu: None,
         open: None,
-        keys: Default::default(),
+        keys: ModifiersState::default(),
         at: Pt { x: 0.0, y: 0.0 },
         held: None,
         moved: Vec::new(),
@@ -160,7 +162,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         again: None,
         theme: ThemeChoice::System,
         wheel_lines: 3.0,
-        clicked: Default::default(),
+        clicked: Clicked::default(),
         pinched,
         frames: 0,
         failed: None,
@@ -200,11 +202,11 @@ fn clear_old_versions() {
 }
 
 fn updater(settings: &Settings, post: &Post, hidden: bool) -> Updater {
-    let post = post.clone();
+    let post = Arc::clone(post);
     let mut setup = Setup::here(VERSION, settings.dir().to_owned(), PACKAGED);
     setup.hidden = hidden;
     Updater::new(setup, Http::new(None), Os, move |status| {
-        post(Event::Update(status))
+        post(Event::Update(status));
     })
 }
 
@@ -293,7 +295,7 @@ fn note_pinches(builder: &mut EventLoopBuilder<Message>, pinched: Arc<AtomicBool
 
 #[cfg(any(windows, target_os = "macos"))]
 fn menu_events(post: &Post) {
-    let post = post.clone();
+    let post = Arc::clone(post);
     muda::MenuEvent::set_event_handler(Some(Arc::new(move |event: muda::MenuEvent| {
         if let Some(action) = super::menu::action(&event.id) {
             post(Event::Menu(action));

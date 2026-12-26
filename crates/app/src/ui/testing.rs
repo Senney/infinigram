@@ -3,13 +3,14 @@
 
 use egui::epaint::ClippedShape;
 use egui::{ClippedPrimitive, MouseWheelSource, MouseWheelUnit, RawInput, TouchPhase, ViewportId};
-use egui_wgpu::ScreenDescriptor;
+use egui_wgpu::{RendererOptions, ScreenDescriptor};
 use image::{ColorType, ImageError};
 use std::collections::HashMap;
 use std::mem;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Instant;
+use wgpu::{CommandEncoderDescriptor, TextureViewDescriptor};
 
 use egui::accesskit::{Node as AccessNode, NodeId, Role, Toggled};
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect, TexturesDelta, pos2, vec2};
@@ -79,7 +80,7 @@ fn ms(now: f64) -> f64 {
 
 impl Screen {
     /// A window of `width` by `height` points showing `diagram`, with nothing selected.
-    pub fn new(width: f32, height: f32, diagram: Diagram) -> Screen {
+    pub fn new(width: f32, height: f32, diagram: Diagram) -> Self {
         let ctx = Context::default();
         ctx.enable_accesskit();
         let ruler = TextRuler::new(|| {});
@@ -101,7 +102,7 @@ impl Screen {
             },
             ..Facts::default()
         };
-        let mut screen = Screen {
+        let mut screen = Self {
             ctx,
             ui,
             ed: editor,
@@ -129,8 +130,9 @@ impl Screen {
     }
 
     /// The sample shop.
-    pub fn sample(width: f32, height: f32) -> Screen {
-        Screen::new(width, height, infinigram_desk::files::sample())
+    #[must_use]
+    pub fn sample(width: f32, height: f32) -> Self {
+        Self::new(width, height, infinigram_desk::files::sample())
     }
 
     /// Pixels per point of what [`Screen::render`] draws.
@@ -244,7 +246,7 @@ impl Screen {
                 });
                 Some(Node {
                     role: n.role(),
-                    name: name.clone().or_else(|| value.clone()).unwrap_or_default(),
+                    name: name.or_else(|| value.clone()).unwrap_or_default(),
                     value: value.unwrap_or_default(),
                     rect,
                     on: n
@@ -523,7 +525,7 @@ impl Screen {
         let primitives = self.ctx.tessellate(self.shapes.clone(), self.scale);
         let mut delta = mem::take(&mut self.textures);
         // Textures are kept by the renderer, so one painter is for one screen.
-        let image = painter.over(canvas, &primitives, &delta, self.scale);
+        let image = painter.over(&canvas, &primitives, &delta, self.scale);
         delta.clear();
         image
     }
@@ -574,12 +576,13 @@ pub struct Painter {
 
 impl Painter {
     /// On the device that all tests share. `None` when there is no adapter, not even a software one.
-    pub fn new() -> Option<Painter> {
+    #[must_use]
+    pub fn new() -> Option<Self> {
         let canvas = Offscreen::shared().ok()?;
         let (device, queue) = canvas.device();
         let (device, queue) = (device.clone(), queue.clone());
-        let egui = egui_wgpu::Renderer::new(&device, FORMAT, Default::default());
-        Some(Painter {
+        let egui = egui_wgpu::Renderer::new(&device, FORMAT, RendererOptions::default());
+        Some(Self {
             canvas,
             device,
             queue,
@@ -590,7 +593,7 @@ impl Painter {
     /// The panels over a picture of the canvas.
     fn over(
         &mut self,
-        ground: Image,
+        ground: &Image,
         primitives: &[ClippedPrimitive],
         textures: &TexturesDelta,
         scale: f32,
@@ -640,12 +643,14 @@ impl Painter {
             size_in_pixels: [w, h],
             pixels_per_point: scale,
         };
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
         let extra =
             self.egui
                 .update_buffers(&self.device, &self.queue, &mut encoder, primitives, &screen);
         {
-            let view = target.create_view(&Default::default());
+            let view = target.create_view(&TextureViewDescriptor::default());
             let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("screen"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {

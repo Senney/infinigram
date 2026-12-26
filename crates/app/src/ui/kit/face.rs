@@ -14,14 +14,14 @@ pub(crate) enum Face {
 impl Face {
     fn name(self) -> &'static str {
         match self {
-            Face::Sans => "s4",
-            Face::Medium => "s5",
-            Face::Bold => "s7",
-            Face::Mono => "m4",
+            Self::Sans => "s4",
+            Self::Medium => "s5",
+            Self::Bold => "s7",
+            Self::Mono => "m4",
         }
     }
 
-    pub fn family(self) -> FontFamily {
+    pub(crate) fn family(self) -> FontFamily {
         FontFamily::Name(self.name().into())
     }
 }
@@ -35,20 +35,20 @@ pub(crate) struct Type {
 }
 
 impl Type {
-    pub const fn new(face: Face, size: f32, line: f32) -> Type {
-        Type { face, size, line }
+    pub(crate) const fn new(face: Face, size: f32, line: f32) -> Self {
+        Self { face, size, line }
     }
 
     /// The same font at the same line spacing of 1.45.
-    pub fn sans(size: f32) -> Type {
-        Type::new(Face::Sans, size, size * 1.45)
+    pub(crate) fn sans(size: f32) -> Self {
+        Self::new(Face::Sans, size, size * 1.45)
     }
 
-    pub fn bold(size: f32) -> Type {
-        Type::new(Face::Bold, size, size * 1.45)
+    pub(crate) fn bold(size: f32) -> Self {
+        Self::new(Face::Bold, size, size * 1.45)
     }
 
-    pub fn id(self) -> FontId {
+    pub(crate) fn id(self) -> FontId {
         FontId::new(self.size, self.face.family())
     }
 }

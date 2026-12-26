@@ -40,6 +40,7 @@ pub(super) enum Then {
 }
 
 /// What takes the place of the diagram on screen.
+#[derive(Clone, Copy)]
 enum Replacement {
     Blank,
     Sample,
@@ -89,7 +90,7 @@ impl<H: Host> App<H> {
                 }
                 self.proceed(then);
             }
-            Unsaved::Cancel => self.called_off(Some(then)),
+            Unsaved::Cancel => self.called_off(Some(&then)),
         }
     }
 
@@ -160,12 +161,12 @@ impl<H: Host> App<H> {
 
     pub(super) fn save(&mut self, as_new: bool, then: Option<Then>) {
         if self.native.is_some() {
-            return self.called_off(then);
+            return self.called_off(then.as_ref());
         }
         let name = export::suggested_name(self.editor.store().real(), "izd");
         match self.files.save_step(as_new, &name) {
             // One is being written already.
-            None => self.called_off(then),
+            None => self.called_off(then.as_ref()),
             Some(SaveStep::Write(path)) => self.write(&path, then),
             Some(SaveStep::AskWhere(start)) => self.ask_where(start, then),
             Some(SaveStep::ChangedElsewhere { path, message }) => {
@@ -198,9 +199,9 @@ impl<H: Host> App<H> {
     }
 
     /// Something that waited for a save will not happen.
-    fn called_off(&mut self, then: Option<Then>) {
+    fn called_off(&mut self, then: Option<&Then>) {
         self.updates.stay();
-        if then == Some(Then::Close) {
+        if then == Some(&Then::Close) {
             self.quitting = false;
         }
     }
@@ -222,7 +223,7 @@ impl<H: Host> App<H> {
                 Written::NotSaved(why) => {
                     self.toast(why);
                     let then = self.after_save.take();
-                    self.called_off(then);
+                    self.called_off(then.as_ref());
                 }
                 Written::Exported { name } => self.toast(format!("Saved {name}")),
                 Written::NotExported(why) => self.toast(why),
@@ -360,7 +361,7 @@ impl<H: Host> App<H> {
         });
     }
 
-    pub(super) fn chosen(&mut self, purpose: Purpose, paths: Vec<PathBuf>) {
+    pub(super) fn chosen(&mut self, purpose: Purpose, paths: &[PathBuf]) {
         let first = paths.first().cloned();
         match (purpose, self.native.take()) {
             (Purpose::Open, Some(Native::Open)) => {
@@ -370,7 +371,7 @@ impl<H: Host> App<H> {
             }
             (Purpose::Save, Some(Native::Save(then))) => match first {
                 Some(path) => self.write(&path, then),
-                None => self.called_off(then),
+                None => self.called_off(then.as_ref()),
             },
             (Purpose::Export, Some(Native::Export(data))) => {
                 if let Some(path) = first {
@@ -382,7 +383,7 @@ impl<H: Host> App<H> {
                     self.read_sql(&path);
                 }
             }
-            (Purpose::Icons, Some(Native::Icons)) => self.add_icons(&paths, None),
+            (Purpose::Icons, Some(Native::Icons)) => self.add_icons(paths, None),
             // Not the box that is open.
             (_, open) => self.native = open,
         }
@@ -399,7 +400,7 @@ impl<H: Host> App<H> {
                     self.toast(format!("{name} was changed by another program."));
                     self.ask_where(path, then);
                 }
-                Some(_) => self.called_off(then),
+                Some(_) => self.called_off(then.as_ref()),
             },
             (About::Closing, Some(Native::Closing)) => match button {
                 Some(0) => self.save(/* as_new */ false, Some(Then::Close)),
@@ -409,7 +410,7 @@ impl<H: Host> App<H> {
                 }
                 // The panels can ask the same.
                 None => self.leave(Then::Close),
-                Some(_) => self.called_off(Some(Then::Close)),
+                Some(_) => self.called_off(Some(&Then::Close)),
             },
             (_, open) => self.native = open,
         }
@@ -452,6 +453,10 @@ impl<H: Host> App<H> {
             let name = session::base_name(path);
             let lower = name.to_lowercase();
             // The editor reads these itself. Pixel pictures are made ready here.
+            #[expect(
+                clippy::case_sensitive_file_extension_comparisons,
+                reason = "the name is already in lower case"
+            )]
             let as_text = lower.ends_with(".svg") || lower.ends_with(".excalidrawlib");
             if !as_text && pictures::kind_of(path) != FileKind::Picture {
                 incoming.push(Incoming::Text {

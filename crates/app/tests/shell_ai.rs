@@ -232,7 +232,7 @@ struct Server {
 }
 
 impl Server {
-    fn start(data: &Path) -> Server {
+    fn start(data: &Path) -> Self {
         let mut child = Program::new(env!("CARGO_BIN_EXE_infinigram"))
             .arg("mcp")
             .arg(format!("--user-data-dir={}", data.display()))
@@ -247,7 +247,7 @@ impl Server {
                 let _ = send.send(serde_json::from_str(&line).unwrap_or(Value::Null));
             }
         });
-        Server { child, said }
+        Self { child, said }
     }
 
     fn send(&mut self, message: &Value) {

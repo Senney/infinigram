@@ -1,10 +1,11 @@
 //! The graphics card: a device, and the window's surface with the canvas and then egui drawn in one pass.
 
 use egui::{ClippedPrimitive, TexturesDelta};
-use egui_wgpu::ScreenDescriptor;
+use egui_wgpu::{RendererOptions, ScreenDescriptor};
 use image::RgbaImage;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use wgpu::{CommandEncoderDescriptor, TextureViewDescriptor};
 
 use super::error::Error;
 use infinigram_gpu::Canvas;
@@ -34,17 +35,17 @@ pub(super) struct Gpu {
 impl Gpu {
     /// Opens an adapter, the thriftiest there is, or one in software when there is no other. With a window, it is
     /// one that can show in it. `display` is needed for OpenGL to show anything.
-    pub fn open(
+    pub(crate) fn open(
         display: &OwnedDisplayHandle,
         window: Option<&Arc<Window>>,
-    ) -> Result<(Gpu, Option<wgpu::Surface<'static>>), Error> {
+    ) -> Result<(Self, Option<wgpu::Surface<'static>>), Error> {
         let mut why = None;
         for backends in [NATIVE, wgpu::Backends::all() - NATIVE] {
             let mut descriptor =
                 wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display.clone()));
             descriptor.backends = backends;
             let instance = wgpu::Instance::new(descriptor.with_env());
-            let surface = match window.map(|w| instance.create_surface(w.clone())) {
+            let surface = match window.map(|w| instance.create_surface(Arc::clone(w))) {
                 Some(Ok(surface)) => Some(surface),
                 Some(Err(e)) => {
                     why = Some(Error::Surface(e));
@@ -70,7 +71,7 @@ impl Gpu {
                     Ok((device, queue)) => {
                         let info = adapter.get_info();
                         let lost = Arc::new(AtomicBool::new(false));
-                        let flag = lost.clone();
+                        let flag = Arc::clone(&lost);
                         device.set_device_lost_callback(move |reason, _| {
                             if reason != wgpu::DeviceLostReason::Destroyed {
                                 flag.store(true, Ordering::Relaxed);
@@ -80,7 +81,7 @@ impl Gpu {
                         device.on_uncaptured_error(Arc::new(|e: wgpu::Error| {
                             eprintln!("Graphics: {e}");
                         }));
-                        let gpu = Gpu {
+                        let gpu = Self {
                             name: format!("{} ({:?})", info.name, info.backend),
                             instance,
                             adapter,
@@ -98,13 +99,13 @@ impl Gpu {
     }
 
     /// Whether the device went away, so that a new one is needed.
-    pub fn is_lost(&self) -> bool {
+    pub(crate) fn is_lost(&self) -> bool {
         self.lost.load(Ordering::Relaxed)
     }
 
     /// The surface of a window, if this adapter can show in it.
-    pub fn surface(&self, window: &Arc<Window>) -> Option<wgpu::Surface<'static>> {
-        let surface = self.instance.create_surface(window.clone()).ok()?;
+    pub(crate) fn surface(&self, window: &Arc<Window>) -> Option<wgpu::Surface<'static>> {
+        let surface = self.instance.create_surface(Arc::clone(window)).ok()?;
         self.adapter
             .is_surface_supported(&surface)
             .then_some(surface)
@@ -145,12 +146,12 @@ pub(super) struct Screen {
 }
 
 impl Screen {
-    pub fn new(
+    pub(crate) fn new(
         gpu: &Gpu,
         surface: wgpu::Surface<'static>,
         size: (u32, u32),
         notify: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Screen, Error> {
+    ) -> Result<Self, Error> {
         let caps = surface.get_capabilities(&gpu.adapter);
         let format = caps
             .formats
@@ -177,9 +178,9 @@ impl Screen {
             view_formats: if view == format { vec![] } else { vec![view] },
         };
         surface.configure(&gpu.device, &config);
-        Ok(Screen {
+        Ok(Self {
             canvas: Canvas::new(&gpu.device, view, 1, notify),
-            egui: egui_wgpu::Renderer::new(&gpu.device, view, Default::default()),
+            egui: egui_wgpu::Renderer::new(&gpu.device, view, RendererOptions::default()),
             surface,
             config,
             view,
@@ -187,11 +188,11 @@ impl Screen {
     }
 
     /// The size in pixels.
-    pub fn size(&self) -> (u32, u32) {
+    pub(crate) fn size(&self) -> (u32, u32) {
         (self.config.width, self.config.height)
     }
 
-    pub fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
         if width == 0 || height == 0 || (width, height) == self.size() {
             return;
         }
@@ -200,7 +201,7 @@ impl Screen {
     }
 
     /// Sends the panels' new pictures to the card. Do it for every frame, shown or not.
-    pub fn textures(&mut self, gpu: &Gpu, delta: &TexturesDelta) {
+    pub(crate) fn textures(&mut self, gpu: &Gpu, delta: &TexturesDelta) {
         for (id, images) in &delta.set {
             for image in images {
                 self.egui
@@ -210,14 +211,14 @@ impl Screen {
     }
 
     /// Lets go of the pictures the panels are done with, after the frame that last used them.
-    pub fn free(&mut self, delta: &TexturesDelta) {
+    pub(crate) fn free(&mut self, delta: &TexturesDelta) {
         for id in &delta.free {
             self.egui.free_texture(id);
         }
     }
 
     /// Draws the canvas, which has its frame recorded, and the panels over it, and shows the result.
-    pub fn draw(
+    pub(crate) fn draw(
         &mut self,
         gpu: &Gpu,
         window: &Arc<Window>,
@@ -271,7 +272,9 @@ impl Screen {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
         };
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
         self.canvas.prepare(&gpu.device, &gpu.queue, &mut encoder);
         let mut commands =
             self.egui
@@ -304,7 +307,7 @@ impl Screen {
     }
 
     /// What [`Screen::draw`] would show, as a picture.
-    pub fn picture(
+    pub(crate) fn picture(
         &mut self,
         gpu: &Gpu,
         panels: &[ClippedPrimitive],
@@ -327,7 +330,7 @@ impl Screen {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.create_view(&TextureViewDescriptor::default());
         self.record(gpu, &view, panels, pixels_per_point, ground);
         // Rows in a buffer start at multiples of 256 bytes.
         let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -337,7 +340,9 @@ impl Screen {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
         encoder.copy_texture_to_buffer(
             texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {

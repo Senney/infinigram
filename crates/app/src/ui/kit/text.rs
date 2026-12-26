@@ -67,7 +67,7 @@ pub(crate) fn tail(ui: &Ui, text: &str, font: Type, room: f32) -> String {
     let shown = |i: usize| format!("…{}", &text[cuts[i]..]);
     let (mut low, mut high) = (0, cuts.len());
     while low < high {
-        let mid = (low + high) / 2;
+        let mid = usize::midpoint(low, high);
         if width(ui, &shown(mid), font) <= room {
             high = mid;
         } else {

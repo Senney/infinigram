@@ -1,3 +1,6 @@
+//! What the app does with each thing winit tells it.
+
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -135,7 +138,7 @@ impl ApplicationHandler<Message> for Shell {
                 self.held = None;
                 self.tell(event_loop, Event::Blur);
             }
-            WindowEvent::Focused(true) => system::look(self.post.clone()),
+            WindowEvent::Focused(true) => system::look(Arc::clone(&self.post)),
             &WindowEvent::ThemeChanged(theme) => {
                 self.tell(event_loop, Event::SystemDark(theme == SystemTheme::Dark));
             }

@@ -64,10 +64,10 @@ enum Entry {
 impl Entry {
     fn height(self) -> f32 {
         match self {
-            Entry::Name | Entry::Wheel | Entry::Colours => 63.3,
-            Entry::Do(..) => 40.0,
-            Entry::Rule => 13.0,
-            Entry::Auto => 36.0,
+            Self::Name | Self::Wheel | Self::Colours => 63.3,
+            Self::Do(..) => 40.0,
+            Self::Rule => 13.0,
+            Self::Auto => 36.0,
         }
     }
 }
@@ -76,10 +76,10 @@ const HTML_TIP: &str =
     "One file with the whole diagram, to explore in any browser. It cannot be edited.";
 
 pub(crate) fn menu(ui: &mut Ui, layer: &Egui, editor: &mut Editor, facts: &Facts) {
+    use Entry::{Auto, Colours, Do, Name, Rule, Wheel};
     if !matches!(ui.popup, Some(Popup::Menu)) {
         return;
     }
-    use Entry::{Auto, Colours, Do, Name, Rule, Wheel};
     let mut entries = vec![
         Name,
         Do("new", "New…"),
@@ -503,7 +503,7 @@ pub(crate) fn context(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
     }
     ui.kit.walk(layer.ctx(), &ids);
     // Down from nothing goes to the first.
-    if layer.ctx().memory(|m| m.focused()).is_none()
+    if layer.ctx().memory(egui::Memory::focused).is_none()
         && kit::key(layer.ctx(), Key::ArrowDown)
         && let Some(&first) = ids.first()
     {

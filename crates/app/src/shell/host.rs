@@ -34,11 +34,13 @@ pub struct FileDialog {
 
 impl FileDialog {
     /// Whether it asks where to write, rather than what to read.
+    #[must_use]
     pub fn saves(&self) -> bool {
         matches!(self.purpose, Purpose::Save | Purpose::Export)
     }
 
     /// Whether more than one file can be chosen.
+    #[must_use]
     pub fn many(&self) -> bool {
         self.purpose == Purpose::Icons
     }

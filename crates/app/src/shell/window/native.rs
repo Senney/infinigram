@@ -42,8 +42,8 @@ pub(super) struct Native {
 }
 
 impl Native {
-    pub fn new(post: Post) -> Native {
-        Native {
+    pub(crate) fn new(post: Post) -> Self {
+        Self {
             post,
             window: None,
             gpu: None,
@@ -62,7 +62,7 @@ impl Native {
 
     /// Runs `open` on a thread, since it may wait for another program, and says when nothing would.
     fn opening(&self, path: PathBuf, open: impl FnOnce(&Path) -> bool + Send + 'static) {
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         let _ = thread::Builder::new().name("open".into()).spawn(move || {
             if !open(&path) {
                 post(Event::NotOpened(path));
@@ -129,7 +129,7 @@ impl Host for Native {
             }
         }
         // The window is asked for on this thread, which a Mac insists on; the answer is waited for on another.
-        let (purpose, post) = (dialog.purpose, self.post.clone());
+        let (purpose, post) = (dialog.purpose, Arc::clone(&self.post));
         let chosen: Pin<Box<dyn Future<Output = Vec<PathBuf>> + Send>> = if dialog.saves() {
             let answer = picker.save_file();
             Box::pin(async move {
@@ -189,7 +189,7 @@ impl Host for Native {
             dialog = dialog.set_parent(window.as_ref());
         }
         let answer = dialog.show();
-        let (buttons, cancel, post) = (question.buttons, question.cancel, self.post.clone());
+        let (buttons, cancel, post) = (question.buttons, question.cancel, Arc::clone(&self.post));
         let spawned = thread::Builder::new()
             .name("question".into())
             .spawn(move || {

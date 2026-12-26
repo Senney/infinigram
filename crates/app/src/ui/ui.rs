@@ -1,3 +1,5 @@
+//! The panels' state, and one frame of them.
+
 use egui::Theme;
 use infinigram_draw::Pt;
 use kit::{Added, BODY};
@@ -67,12 +69,13 @@ const CANVAS: &str = "Zoomable system diagram. Scroll to zoom, drag to pan, doub
 
 impl Ui {
     /// Sets the fonts and sizes of `ctx`. The bar and the canvas are there from the first frame.
-    pub fn new(ctx: &Context) -> Ui {
+    #[must_use]
+    pub fn new(ctx: &Context) -> Self {
         let missing = symbols::Missing::default();
         ctx.set_fonts(kit::fonts(&[]));
         symbols::install(ctx, &missing);
         kit::style(ctx, Palette::new(false));
-        Ui {
+        Self {
             ctx: ctx.clone(),
             kit: Kit::new(icons::Icons::new(ctx)),
             dark: None,
@@ -280,6 +283,7 @@ impl Ui {
     }
 
     /// Whether a point of the window belongs to a panel, menu or dialog and not to the canvas.
+    #[must_use]
     pub fn covers(&self, _ctx: &Context, x: f64, y: f64) -> bool {
         let p = pos2(x as f32, y as f32);
         !self.dialogs.is_empty()
@@ -288,18 +292,20 @@ impl Ui {
     }
 
     /// Whether a text field has the keyboard, so that keys are not for the canvas.
+    #[must_use]
     pub fn typing(&self, ctx: &Context) -> bool {
         self.typing_in_panel(ctx) || self.field.focused(ctx)
     }
 
     fn typing_in_panel(&self, ctx: &Context) -> bool {
-        ctx.memory(|m| m.focused())
+        ctx.memory(egui::Memory::focused)
             .is_some_and(|id| self.kit.fields.contains(&id))
     }
 
     /// Whether the panels use this key themselves, so that it should not also go to [`Editor::key`]. It covers
     /// text fields, dialogs, Enter and Space on a focused button, and the arrow keys in lists. Escape goes to
     /// [`Ui::escape`] first.
+    #[must_use]
     pub fn takes_key(&self, ctx: &Context, key: EditorKey, mods: Mods) -> bool {
         // These work from any field of a panel.
         let anywhere =
@@ -313,7 +319,7 @@ impl Ui {
         if self.typing_in_panel(ctx) {
             return !anywhere && key != EditorKey::Escape;
         }
-        let focused = ctx.memory(|m| m.focused());
+        let focused = ctx.memory(egui::Memory::focused);
         let Some(&Control { arrows, .. }) = self
             .kit
             .controls
@@ -330,6 +336,7 @@ impl Ui {
     }
 
     /// Whether a dialog is open. The system's menu and the canvas then do nothing but save.
+    #[must_use]
     pub fn in_dialog(&self) -> bool {
         !self.dialogs.is_empty()
     }
@@ -408,7 +415,7 @@ impl Ui {
     }
 
     pub(super) fn open(&mut self, dialog: Dialog) {
-        let focused = self.ctx.memory(|m| m.focused());
+        let focused = self.ctx.memory(egui::Memory::focused);
         self.dialogs.open(dialog, focused, &mut self.kit);
         self.kit.list = None;
         self.ctx.request_repaint();
@@ -445,6 +452,7 @@ impl Ui {
     }
 
     /// The characters that were to be shown and that no font in use has. After [`Ui::add_font`] it starts again.
+    #[must_use]
     pub fn missing(&self) -> Vec<char> {
         self.missing.chars()
     }

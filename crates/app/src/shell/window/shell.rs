@@ -1,3 +1,5 @@
+//! The open window and what surrounds the app in it: the clipboard, the menu and the file dialogs.
+
 use arboard::Clipboard;
 use egui::{Key, Modifiers, OutputCommand, ViewportId};
 use std::mem;
@@ -170,13 +172,13 @@ impl Shell {
             Some(gpu.device.limits().max_texture_dimension_2d.min(2048) as usize),
         );
         let host = self.app.host();
-        host.window = Some(window.clone());
+        host.window = Some(Arc::clone(&window));
         host.gpu = Some(card(&gpu));
         self.gpu = Some(gpu);
         #[cfg(any(windows, target_os = "macos"))]
         let menu = start::menu(&window);
         self.open = Some(OpenWindow {
-            window: window.clone(),
+            window: Arc::clone(&window),
             screen,
             panels,
             visible: false,
@@ -211,7 +213,7 @@ impl Shell {
         self.app.handle(Event::Redraw, 0.0);
         self.trace.mark("window shown");
         self.app.start_services();
-        system::look(self.post.clone());
+        system::look(Arc::clone(&self.post));
         self.wheel_lines = system::wheel_lines();
         self.wants(event_loop);
         Ok(())
@@ -223,9 +225,9 @@ impl Shell {
         surface: wgpu::Surface<'static>,
         size: PhysicalSize<u32>,
     ) -> Result<Screen, Error> {
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         Screen::new(gpu, surface, (size.width, size.height), move || {
-            post(Event::Redraw)
+            post(Event::Redraw);
         })
     }
 

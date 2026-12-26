@@ -11,7 +11,7 @@ use egui::{
 
 impl Kit {
     /// A `select`: the choice, and a list of the others when pressed. Gives back a newly picked one.
-    pub fn select(
+    pub(crate) fn select(
         &mut self,
         ui: &Ui,
         rect: Rect,

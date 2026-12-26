@@ -2,6 +2,7 @@
 //! `src/update.ts`; the finding and fetching are `infinigram-desk`'s.
 
 use infinigram_desk::update::{self, LOOKING, Phase, Status, Updater};
+use std::sync::Arc;
 use std::thread;
 use ui::{Notice, Update};
 
@@ -20,41 +21,41 @@ pub(super) struct Updates {
 }
 
 impl Updates {
-    pub fn new(updater: Option<Updater>) -> Updates {
-        Updates {
+    pub(crate) fn new(updater: Option<Updater>) -> Self {
+        Self {
             updater,
             dismissed: String::new(),
             asking: None,
         }
     }
 
-    pub fn start(&self) {
+    pub(crate) fn start(&self) {
         if let Some(u) = &self.updater {
             u.start();
         }
     }
 
-    pub fn status(&self) -> Option<Status> {
+    pub(crate) fn status(&self) -> Option<Status> {
         self.updater.as_ref().map(Updater::status)
     }
 
-    pub fn set_auto(&self, on: bool) {
+    pub(crate) fn set_auto(&self, on: bool) {
         if let Some(u) = &self.updater {
             u.set_auto(on);
         }
     }
 
-    pub fn restarting(&self) -> bool {
+    pub(crate) fn restarting(&self) -> bool {
         self.updater.as_ref().is_some_and(Updater::is_restarting)
     }
 
-    pub fn stay(&self) {
+    pub(crate) fn stay(&self) {
         if let Some(u) = &self.updater {
             u.stay();
         }
     }
 
-    pub fn install(&self) {
+    pub(crate) fn install(&self) {
         if let Some(u) = &self.updater {
             u.install();
         }
@@ -106,7 +107,7 @@ impl<H: Host> App<H> {
         self.toast(LOOKING);
         self.updates.asking = Some(false);
         let done = updater.check_in_background();
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         let _ = thread::Builder::new().spawn(move || {
             if let Ok(status) = done.recv() {
                 post(Event::UpdateLooked(status));

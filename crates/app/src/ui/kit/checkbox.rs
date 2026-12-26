@@ -8,7 +8,14 @@ use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos
 
 impl Kit {
     /// A tick box with words beside it. `rect` is the whole row.
-    pub fn checkbox(&mut self, ui: &Ui, rect: Rect, id: Id, on: bool, text: &str) -> Response {
+    pub(crate) fn checkbox(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        id: Id,
+        on: bool,
+        text: &str,
+    ) -> Response {
         let response = self.control(ui, rect, id, Reach::Press);
         let palette = self.palette;
         let painter = ui.painter();

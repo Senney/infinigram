@@ -15,14 +15,13 @@ use super::icons;
 pub(crate) struct Missing(Arc<Mutex<BTreeSet<char>>>);
 
 impl Missing {
-    pub fn chars(&self) -> Vec<char> {
+    pub(crate) fn chars(&self) -> Vec<char> {
         self.0
             .lock()
-            .map(|set| set.iter().copied().collect())
-            .unwrap_or_default()
+            .map_or_default(|set| set.iter().copied().collect())
     }
 
-    pub fn clear(&self) {
+    pub(crate) fn clear(&self) {
         if let Ok(mut set) = self.0.lock() {
             set.clear();
         }

@@ -26,9 +26,9 @@ pub(super) const fn hex(v: u32) -> Color32 {
 }
 
 impl Palette {
-    pub fn new(dark: bool) -> Palette {
+    pub(crate) fn new(dark: bool) -> Self {
         let pick = |light: u32, night: u32| hex(if dark { night } else { light });
-        Palette {
+        Self {
             dark,
             bg: pick(0xe7e4df, 0x171513),
             ink: pick(0x171513, 0xf1eeea),

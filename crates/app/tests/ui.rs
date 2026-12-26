@@ -171,7 +171,7 @@ fn a_window_keeps_tab_and_the_pointer_to_itself() {
     s.settle();
     let mut seen = Vec::new();
     for _ in 0..6 {
-        seen.push(s.focused().map(|n| n.name).unwrap_or_default());
+        seen.push(s.focused().map_or_default(|n| n.name));
         s.tab(false);
     }
     assert!(
@@ -706,7 +706,7 @@ fn the_right_click_menu_does_things() {
     assert!(count(&s) > before);
     s.right_click_at(at.x, at.y);
     press(&mut s, Key::Escape);
-    assert!(names(&s, Role::MenuItem).is_empty());
+    assert_eq!(names(&s, Role::MenuItem), [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -753,7 +753,10 @@ fn input_methods_write_into_the_fields() {
     let mut s = shop();
     s.select(&["Card provider"]);
     press(&mut s, Key::F2);
-    #[allow(deprecated)]
+    #[expect(
+        deprecated,
+        reason = "egui still sends it, so the fields must cope with it"
+    )]
     s.frame(vec![Event::Ime(ImeEvent::Enabled)]);
     s.frame(vec![Event::Ime(ImeEvent::Preedit {
         text: "にほ".into(),
@@ -813,7 +816,7 @@ fn tab_goes_through_the_page_and_escape_gives_it_back() {
     let mut order = Vec::new();
     for _ in 0..5 {
         s.tab(false);
-        order.push(s.focused().map(|n| n.name).unwrap_or_default());
+        order.push(s.focused().map_or_default(|n| n.name));
     }
     assert_eq!(order[..4], ["Menu", "Shapes", "Outline", "Online shop"]);
     s.tab(true);

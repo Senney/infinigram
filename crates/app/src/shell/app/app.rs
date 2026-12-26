@@ -1,3 +1,5 @@
+//! The app itself: what is open, and what happens to it when something arrives.
+
 use egui::{Context, FullOutput, RawInput, ViewportId};
 use infinigram_core::model::BoxId;
 use std::collections::BTreeSet;
@@ -41,9 +43,9 @@ pub(super) struct Zoom {
 pub type Post = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// The window's size before the system says otherwise, as today's.
-pub const SIZE: (f64, f64) = (1400.0, 900.0);
+pub(crate) const SIZE: (f64, f64) = (1400.0, 900.0);
 /// The smallest the window can be made.
-pub const MIN_SIZE: (f64, f64) = (420.0, 400.0);
+pub(crate) const MIN_SIZE: (f64, f64) = (420.0, 400.0);
 
 /// How long after the last change of zoom letters are drawn at their exact size.
 const REST: f64 = 120.0;
@@ -111,11 +113,11 @@ pub struct App<H: Host> {
 
 impl<H: Host> App<H> {
     /// Brings back what was open last time. Nothing slow happens here: see [`App::start_services`].
-    pub fn new(config: Config, host: H, post: Post) -> App<H> {
+    pub fn new(config: Config, host: H, post: Post) -> Self {
         let prefs = Prefs::load(&config.settings);
         let (files, restored) = start_files(config.settings, &post);
         let ruler = {
-            let post = post.clone();
+            let post = Arc::clone(&post);
             TextRuler::new(move || post(Event::Redraw))
         };
         let mut editor = Editor::new(Diagram::blank(), SIZE.0, SIZE.1, Box::new(ruler));
@@ -136,7 +138,7 @@ impl<H: Host> App<H> {
             mac: config.mac,
             ..Facts::default()
         };
-        let mut app = App {
+        let mut app = Self {
             host,
             post,
             editor,
@@ -221,7 +223,7 @@ impl<H: Host> App<H> {
         self.set_line();
         if self.connect {
             let dir = self.files.settings().dir().to_owned();
-            let (version, post) = (self.version.clone(), self.post.clone());
+            let (version, post) = (self.version.clone(), Arc::clone(&self.post));
             let _ = thread::Builder::new()
                 .name("connect".into())
                 .spawn(move || match connect::prepare(&dir, &version) {
@@ -330,7 +332,7 @@ impl<H: Host> App<H> {
             Event::KeyUp(key) => self.editor.key_up(key),
             Event::Blur => self.editor.blur(),
             Event::Menu(action) => return self.menu(action),
-            Event::Chosen(purpose, paths) => self.chosen(purpose, paths),
+            Event::Chosen(purpose, paths) => self.chosen(purpose, &paths),
             Event::Answered(about, button) => self.answered(about, button),
             Event::Clipboard(clip) => self.pasted(clip),
             Event::NotOpened(path) => self.not_opened(&path),
@@ -437,7 +439,7 @@ impl<H: Host> App<H> {
         if new.is_empty() {
             return;
         }
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         let _ = thread::Builder::new()
             .name("fonts".into())
             .spawn(move || post(Event::Fonts(system_fonts::find(&new))));
@@ -475,12 +477,12 @@ impl<H: Host> App<H> {
             Ask::ChooseIcons => self.choose_icons(),
             Ask::Unsaved(answer) => self.unsaved(answer),
             Ask::Theme(choice) => {
-                self.prefs.theme = match choice {
+                match choice {
                     ThemeChoice::System => "",
                     ThemeChoice::Light => "light",
                     ThemeChoice::Dark => "dark",
                 }
-                .to_owned();
+                .clone_into(&mut self.prefs.theme);
                 self.keep_prefs();
                 self.set_theme(choice);
             }
@@ -779,6 +781,6 @@ impl<H: Host> App<H> {
 }
 
 pub(super) fn start_files(settings: Settings, post: &Post) -> (Files, Restored) {
-    let post = post.clone();
+    let post = Arc::clone(post);
     Files::start(settings, move || post(Event::FilesDone))
 }

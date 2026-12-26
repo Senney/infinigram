@@ -28,16 +28,16 @@ pub(super) enum Error {
 impl Display for Error {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Window(e) => e.fmt(f),
-            Error::NotOpened => f.write_str("the graphics could not be opened"),
-            Error::Surface(e) => e.fmt(f),
-            Error::Adapter(e) => e.fmt(f),
-            Error::Device(e) => e.fmt(f),
-            Error::Undrawable => f.write_str("the window cannot be drawn in"),
-            Error::Poll(e) => e.fmt(f),
-            Error::Map(e) => e.fmt(f),
-            Error::NoPixels => f.write_str("no pixels"),
-            Error::Save(e) => e.fmt(f),
+            Self::Window(e) => e.fmt(f),
+            Self::NotOpened => f.write_str("the graphics could not be opened"),
+            Self::Surface(e) => e.fmt(f),
+            Self::Adapter(e) => e.fmt(f),
+            Self::Device(e) => e.fmt(f),
+            Self::Undrawable => f.write_str("the window cannot be drawn in"),
+            Self::Poll(e) => e.fmt(f),
+            Self::Map(e) => e.fmt(f),
+            Self::NoPixels => f.write_str("no pixels"),
+            Self::Save(e) => e.fmt(f),
         }
     }
 }

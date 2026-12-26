@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use base64::engine::general_purpose::STANDARD;
@@ -47,9 +48,9 @@ impl<H: Host> App<H> {
         if self.line.is_some() || !self.services {
             return;
         }
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         match Link::start(self.files.settings().dir(), move || {
-            post(Event::LinkWaiting)
+            post(Event::LinkWaiting);
         }) {
             Ok((link, requests)) => {
                 self.line = Some(Line {
@@ -69,7 +70,7 @@ impl<H: Host> App<H> {
     }
 
     pub(super) fn connected(&mut self, setup: Setup) {
-        self.facts.claude.command = setup.command.clone();
+        self.facts.claude.command.clone_from(&setup.command);
         self.extension_file = Some(setup.extension);
         self.changed = true;
     }

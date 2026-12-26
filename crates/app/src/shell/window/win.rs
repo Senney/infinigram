@@ -1,3 +1,5 @@
+//! A window with what draws in it.
+
 use std::sync::Arc;
 
 use winit::window::Window;

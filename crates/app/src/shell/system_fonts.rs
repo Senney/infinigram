@@ -56,6 +56,7 @@ fn covers(db: &Database, id: ID, wanted: &[char]) -> Vec<char> {
 
 /// Looks for fonts of the system that have these characters. It reads the system's fonts, which takes a while:
 /// run it on a thread of its own.
+#[must_use]
 pub fn find(missing: &[char]) -> Vec<SystemFont> {
     let mut db = Database::new();
     db.load_system_fonts();

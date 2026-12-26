@@ -1,3 +1,5 @@
+//! Times and counts, for measuring.
+
 use std::time::Instant;
 
 /// Times and counts, printed when `INFINIGRAM_TRACE` is set, for measuring how fast the app starts and that it

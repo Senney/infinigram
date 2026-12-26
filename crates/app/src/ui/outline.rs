@@ -19,12 +19,12 @@ pub(crate) struct State {
 
 impl State {
     /// A link was followed: bring the box it led to into view.
-    pub fn follow(&mut self) {
+    pub(crate) fn follow(&mut self) {
         self.follow = true;
     }
 
     /// The outline was opened.
-    pub fn opened(&mut self) {
+    pub(crate) fn opened(&mut self) {
         self.links_of.clear();
     }
 }
@@ -99,7 +99,7 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
     };
 
     // The arrow keys go through the tree.
-    let focused = ctx.memory(|m| m.focused());
+    let focused = ctx.memory(egui::Memory::focused);
     let at = focused.and_then(|f| {
         outline
             .rows

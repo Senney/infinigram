@@ -1,3 +1,5 @@
+//! What the app is told when it starts.
+
 use std::path::PathBuf;
 
 use infinigram_desk::export;
@@ -29,8 +31,9 @@ pub struct Config {
 
 impl Config {
     /// What the released app uses, with the settings in this folder.
-    pub fn new(settings: Settings) -> Config {
-        Config {
+    #[must_use]
+    pub fn new(settings: Settings) -> Self {
+        Self {
             settings,
             open: None,
             mac: cfg!(target_os = "macos"),

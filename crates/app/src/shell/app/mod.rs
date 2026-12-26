@@ -12,5 +12,6 @@ mod input;
 mod updates;
 
 use app::Pictures;
-pub use app::{App, MIN_SIZE, Post, SIZE};
+pub use app::{App, Post};
+pub(crate) use app::{MIN_SIZE, SIZE};
 pub use config::Config;

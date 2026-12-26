@@ -75,7 +75,7 @@ pub(super) struct Clicked {
 }
 
 impl Clicked {
-    pub fn button(&mut self, button: u32, pressed: bool) {
+    pub(crate) fn button(&mut self, button: u32, pressed: bool) {
         // 4 to 7 are up, down, left and right.
         if (4..=7).contains(&button) {
             self.released = !pressed;
@@ -83,13 +83,16 @@ impl Clicked {
     }
 
     /// Whether the turn that has come is the release of the one before.
-    pub fn again(&mut self) -> bool {
+    pub(crate) fn again(&mut self) -> bool {
         mem::take(&mut self.released)
     }
 }
 
 /// What a pinch on a trackpad is as a turn of the wheel with Ctrl, as a browser does it.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(dead_code, reason = "only a Mac reports a pinch by itself")
+)]
 pub(super) fn pinch(magnification: f64) -> f64 {
     -100.0 * (1.0 + magnification).max(0.01).ln()
 }

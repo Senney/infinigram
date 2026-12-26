@@ -19,7 +19,7 @@ pub(crate) fn scrolled(ctx: &Context, id: Id) -> f32 {
 impl Kit {
     /// Scrolls content `height` tall in `view`: by the wheel, a finger or the bar. Gives a `Ui` that shows only
     /// what is in `view`, and how far down it is.
-    pub fn scroll(
+    pub(crate) fn scroll(
         &mut self,
         ui: &Ui,
         view: Rect,
@@ -45,7 +45,7 @@ impl Kit {
     }
 
     /// The thin bar of a scrolled list, over its right edge while the pointer is there.
-    pub fn scrollbar(&mut self, ui: &Ui, view: Rect, id: Id, height: f32) {
+    pub(crate) fn scrollbar(&mut self, ui: &Ui, view: Rect, id: Id, height: f32) {
         let ctx = ui.ctx();
         let max = height - view.height();
         if max <= 0.5 {
@@ -79,7 +79,8 @@ impl Kit {
     }
 
     /// Scrolls list `id` so that `item`, in window coordinates, shows in `view`.
-    pub fn reveal(&mut self, ctx: &Context, id: Id, view: Rect, item: Rect) {
+    #[expect(clippy::unused_self, reason = "called on the kit, as the widgets are")]
+    pub(crate) fn reveal(&mut self, ctx: &Context, id: Id, view: Rect, item: Rect) {
         let by = if item.top() < view.top() {
             item.top() - view.top()
         } else if item.bottom() > view.bottom() {
@@ -94,20 +95,22 @@ impl Kit {
     }
 
     /// Keeps a control that the keyboard has just moved to in view.
-    pub fn follow(&mut self, ctx: &Context, id: Id, view: Rect, response: &Response) {
+    pub(crate) fn follow(&mut self, ctx: &Context, id: Id, view: Rect, response: &Response) {
         if self.keyboard && response.gained_focus() {
             self.reveal(ctx, id, view, response.rect.expand(5.0));
         }
     }
 
     /// Starts a list from the top again.
-    pub fn rewind(&mut self, ctx: &Context, id: Id) {
+    #[expect(clippy::unused_self, reason = "called on the kit, as the widgets are")]
+    pub(crate) fn rewind(&mut self, ctx: &Context, id: Id) {
         ctx.data_mut(|d| d.insert_temp(id, Scroll::default()));
     }
 
     /// Up and Down move along these controls while one of them has the keyboard.
-    pub fn walk(&mut self, ctx: &Context, ids: &[Id]) {
-        let focused = ctx.memory(|m| m.focused());
+    #[expect(clippy::unused_self, reason = "called on the kit, as the widgets are")]
+    pub(crate) fn walk(&mut self, ctx: &Context, ids: &[Id]) {
+        let focused = ctx.memory(egui::Memory::focused);
         let Some(at) = ids.iter().position(|&i| Some(i) == focused) else {
             return;
         };

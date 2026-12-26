@@ -38,7 +38,7 @@ pub(crate) struct Area<'a> {
 
 impl Kit {
     /// A box for one line of text, as `input` looks today.
-    pub fn field(
+    pub(crate) fn field(
         &mut self,
         ui: &Ui,
         rect: Rect,
@@ -100,7 +100,17 @@ impl Kit {
 
     /// A box for several lines, as `textarea` looks today. Its lower right corner can be dragged to make it
     /// taller: `rect` is as tall as it is drawn.
-    pub fn area(&mut self, ui: &Ui, rect: Rect, text: &mut String, area: Area<'_>) -> Response {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "an area is written out in the call"
+    )]
+    pub(crate) fn area(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        text: &mut String,
+        area: Area<'_>,
+    ) -> Response {
         let Area {
             id,
             hint,
@@ -165,7 +175,8 @@ impl Kit {
     }
 
     /// The corner of a text area, which changes its height by dragging.
-    pub fn grip(&mut self, ui: &Ui, rect: Rect, id: Id) -> f32 {
+    #[expect(clippy::unused_self, reason = "called on the kit, as the widgets are")]
+    pub(crate) fn grip(&mut self, ui: &Ui, rect: Rect, id: Id) -> f32 {
         let corner = Rect::from_min_max(rect.max - vec2(14.0, 14.0), rect.max);
         let response = ui
             .interact(corner, id.with("grip"), Sense::DRAG)

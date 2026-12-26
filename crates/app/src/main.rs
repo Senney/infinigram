@@ -38,7 +38,7 @@ fn serve(args: &[OsString]) -> ExitCode {
         .any(|a| a.to_str().is_some_and(|a| a.starts_with(settings::DIR_ARG)))
         || env::var_os(settings::DIR_ENV).is_some_and(|v| !v.is_empty());
     if let Some(settings) = named.then(|| Settings::locate(args)).flatten() {
-        config.settings = settings.dir().to_owned();
+        settings.dir().clone_into(&mut config.settings);
     }
     match mcp::run_stdio(config) {
         Ok(()) => ExitCode::SUCCESS,

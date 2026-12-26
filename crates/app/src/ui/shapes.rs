@@ -23,7 +23,7 @@ pub(crate) struct State {
 
 impl State {
     /// A shape is on its way to the canvas.
-    pub fn dragging(&self) -> bool {
+    pub(crate) fn dragging(&self) -> bool {
         self.drag.as_ref().is_some_and(|d| d.moving)
     }
 }

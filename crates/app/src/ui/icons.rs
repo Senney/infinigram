@@ -71,8 +71,8 @@ pub(crate) struct Icons {
 }
 
 impl Icons {
-    pub fn new(ctx: &Context) -> Icons {
-        Icons {
+    pub(crate) fn new(ctx: &Context) -> Self {
+        Self {
             ctx: ctx.clone(),
             atlas: None,
             places: HashMap::new(),
@@ -82,7 +82,7 @@ impl Icons {
     }
 
     /// Draws a built-in icon to fill the square `at`.
-    pub fn paint(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
+    pub(crate) fn paint(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
         let Some(icon) = infinigram_core::icons::get(name) else {
             return;
         };
@@ -138,7 +138,7 @@ impl Icons {
     }
 
     /// Draws an imported picture, given by its data address, inside `at` without bending it.
-    pub fn picture(&mut self, painter: &Painter, at: Rect, id: &str, src: &str, alpha: f32) {
+    pub(crate) fn picture(&mut self, painter: &Painter, at: Rect, id: &str, src: &str, alpha: f32) {
         let ppp = self.ctx.pixels_per_point();
         let px = (at.width().max(at.height()) * ppp).round().max(1.0) as u32;
         let ctx = &self.ctx;
