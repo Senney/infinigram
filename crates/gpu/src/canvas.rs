@@ -614,11 +614,20 @@ impl Canvas {
         let extent = (max[0] - min[0]).max(max[1] - min[1]);
         if extent + 2.0 * pad <= MASK_LIMIT {
             if fill != 0 {
-                self.masked(commands, min, extent, fill, None);
+                self.masked(commands, min, extent, fill, None, 1.0);
             }
             if let Some(pen) = pen {
-                self.masked(commands, min, extent, pen.color, Some(pen));
+                self.masked(commands, min, extent, pen.color, Some(pen), 1.0);
             }
+            return;
+        }
+        // Drawn in pieces, a see-through line is darker where it crosses itself or turns sharply. As one mask it is
+        // not: made smaller and scaled up if it has to be, with room for the step sizes to round up.
+        let see_through = fill == 0 && pen.is_some_and(|p| alpha_of(p.color) < 255);
+        if let Some(pen) = pen.filter(|_| see_through) {
+            let room = self.masks.max_entry() as f32 * 0.88;
+            let shrink = (room / (extent + 2.0 * pad)).min(1.0);
+            self.masked(commands, min, extent, pen.color, Some(pen), shrink);
             return;
         }
         let parts = path::flatten(commands, TOLERANCE);
@@ -634,8 +643,17 @@ impl Canvas {
         }
     }
 
-    /// Draws a path as coverage kept in the atlas, stroked if there is a pen.
-    fn masked(&mut self, commands: &[Command], min: P, extent: f32, color: u32, pen: Option<Pen>) {
+    /// Draws a path as coverage kept in the atlas, stroked if there is a pen. Below 1, `shrink` makes the coverage
+    /// that much smaller than it is shown.
+    fn masked(
+        &mut self,
+        commands: &[Command],
+        min: P,
+        extent: f32,
+        color: u32,
+        pen: Option<Pen>,
+        shrink: f32,
+    ) {
         let extent = extent.max(1.0);
         let mut h = FxHasher::default();
         let q = |v: f32| (v * 8192.0).round() as i32;
@@ -664,8 +682,9 @@ impl Canvas {
             u8::MAX.hash(&mut h);
         }
         // Moving: made at a step size and scaled. At rest: made at this size, to the quarter pixel.
-        let (scale, origin, shift) = if self.moving {
-            let (k, step) = step_of(extent);
+        let scaled = self.moving || shrink < 1.0;
+        let (scale, origin, shift) = if scaled {
+            let (k, step) = step_of(extent * shrink);
             (true, k).hash(&mut h);
             (step / extent, min, [0.0, 0.0])
         } else {
@@ -724,7 +743,7 @@ impl Canvas {
                 at,
                 1.0 / scale,
                 color,
-                if self.moving { flag::SCALED } else { 0 },
+                if scaled { flag::SCALED } else { 0 },
             );
         }
     }

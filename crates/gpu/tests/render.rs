@@ -222,6 +222,32 @@ fn see_through_lines_have_no_darker_joints() {
 }
 
 #[test]
+fn large_see_through_lines_are_no_darker_where_they_cross() {
+    // A loop of pen strokes, as a highlighter makes them: too large for the masks kept at full size, or for the atlas.
+    for size in [500.0, 1500.0] {
+        let k = size / 500.0;
+        let p = draw(size, size, |c| {
+            let at = |x: f64, y: f64| pt(x * k, y * k);
+            let path = [
+                Seg::Move(at(50.0, 50.0)),
+                Seg::Quad(at(450.0, 450.0), at(450.0, 250.0)),
+                Seg::Quad(at(450.0, 50.0), at(50.0, 450.0)),
+            ];
+            let st = Stroke {
+                alpha: 0.5,
+                ends: Ends::Round,
+                ..pen(30.0 * k)
+            };
+            c.shape(Shape::Path(&path), None, Some(st));
+        });
+        let most = p.rgba.iter().skip(3).step_by(4).max().copied();
+        assert!(most.is_some_and(|a| a <= 129), "{size}: {most:?}");
+        let near = (50.0 * k) as u32;
+        assert!(alpha(&p, near, near) >= 126, "{size}: the line is there");
+    }
+}
+
+#[test]
 fn shapes_made_of_parts_have_no_seams() {
     let p = draw(200.0, 80.0, |c| {
         let mut hexagon = lines(&[
