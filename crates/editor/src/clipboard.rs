@@ -1,6 +1,8 @@
 //! Copy, cut and paste, in the formats of the TypeScript app: copying between the two works. Sizes on the clipboard
 //! are screen pixels, so a paste looks the same size at any depth.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use infinigram_core::model;
@@ -28,8 +30,8 @@ fn renew(tree: &mut Tree, ids: &mut HashMap<Id, Id>, of: &mut HashMap<Id, usize>
     let mut left = vec![tree];
     while let Some(tree) = left.pop() {
         let id: Id = model::uid().into();
-        of.insert(tree.id.clone(), root);
-        ids.insert(std::mem::replace(&mut tree.data.id, id.clone()), id);
+        of.insert(Arc::clone(&tree.id), root);
+        ids.insert(std::mem::replace(&mut tree.data.id, Arc::clone(&id)), id);
         left.extend(tree.kids.iter_mut());
     }
 }
@@ -56,7 +58,8 @@ impl Editor {
                 let data: &EdgeData = &diagram[edge];
                 let (from, to) = (ids.get(&data.from)?, ids.get(&data.to)?);
                 let mut copy = data.clone();
-                (copy.id, copy.from, copy.to) = (model::uid().into(), from.clone(), to.clone());
+                (copy.id, copy.from, copy.to) =
+                    (model::uid().into(), Arc::clone(from), Arc::clone(to));
                 Some((edge, copy))
             })
             .collect();
@@ -92,8 +95,8 @@ impl Editor {
             let scale = self.view.space(diagram, diagram.up(node)?).k;
             (tree.x, tree.y) = (area.x - middle_x, area.y - middle_y);
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
-            tree.fs = tree.fs.map(|v| if v != 0.0 { v * scale } else { v });
-            tree.sw = tree.sw.map(|v| if v != 0.0 { v * scale } else { v });
+            tree.fs = tree.fs.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.sw = tree.sw.map(|v| if v == 0.0 { v } else { v * scale });
         }
         let mut assets = Assets::default();
         let mut left: Vec<&Tree> = boxes.iter().rev().collect();
@@ -139,7 +142,7 @@ impl Editor {
         let at = self.pointer;
         let parent = self.view.room(diagram, at.x, at.y, |_| false);
         let space = self.view.space(diagram, parent);
-        let parent = diagram[parent].id.clone();
+        let parent = Arc::clone(&diagram[parent].id);
         // Line ends as they are inside the app, whatever the system's clipboard uses.
         let text = text.replace("\r\n", "\n");
         let node = self.text_box(
@@ -148,7 +151,7 @@ impl Editor {
             (at.y - space.y) / space.k,
             18.0 / space.k,
         );
-        let id = node.id.clone();
+        let id = Arc::clone(&node.id);
         self.change(vec![Op::add(parent, node)], None);
         self.select_ids([&*id]);
     }
@@ -170,8 +173,8 @@ impl Editor {
                 (at.y + tree.y - space.y) / space.k,
             );
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
-            tree.fs = tree.fs.map(|v| if v != 0.0 { v * scale } else { v });
-            tree.sw = tree.sw.map(|v| if v != 0.0 { v * scale } else { v });
+            tree.fs = tree.fs.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.sw = tree.sw.map(|v| if v == 0.0 { v } else { v * scale });
         }
         let mut ops: Vec<Op> = clip
             .assets
@@ -179,9 +182,9 @@ impl Editor {
             .filter(|(id, _)| diagram.assets().get(id).is_none())
             .map(|(id, asset)| Op::asset(id, Some(asset.clone())))
             .collect();
-        let into = diagram[parent].id.clone();
-        let added: Vec<Id> = boxes.iter().map(|t| t.id.clone()).collect();
-        ops.extend(boxes.into_iter().map(|t| Op::add(into.clone(), t)));
+        let into = Arc::clone(&diagram[parent].id);
+        let added: Vec<Id> = boxes.iter().map(|t| Arc::clone(&t.id)).collect();
+        ops.extend(boxes.into_iter().map(|t| Op::add(Arc::clone(&into), t)));
         for mut edge in clip.edges {
             let (Some(from), Some(to)) = (ids.get(&edge.from), ids.get(&edge.to)) else {
                 continue;
@@ -201,7 +204,7 @@ impl Editor {
                     .collect();
                 edge.via = Some(via.into());
             }
-            (edge.from, edge.to, edge.id) = (from.clone(), to.clone(), model::uid().into());
+            (edge.from, edge.to, edge.id) = (Arc::clone(from), Arc::clone(to), model::uid().into());
             ops.push(Op::eadd(edge));
         }
         self.change(ops, None);

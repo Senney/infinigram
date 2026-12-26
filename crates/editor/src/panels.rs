@@ -1,6 +1,8 @@
 //! What the panels, the breadcrumbs, the zoom label and the find box show. Ported from `src/browse.ts` and
 //! `src/panels.ts`.
 
+use std::sync::Arc;
+
 use std::collections::HashSet;
 
 use infinigram_core::library::KINDS;
@@ -205,15 +207,15 @@ pub(crate) struct Places {
 
 impl Places {
     /// Another diagram is open, so start afresh.
-    pub fn forget(&mut self) {
-        *self = Places::default();
+    pub(crate) fn forget(&mut self) {
+        *self = Self::default();
     }
 
     fn reveal(&mut self, diagram: &Diagram, node: BoxId) {
         self.open.extend(
             std::iter::once(node)
                 .chain(diagram.ancestors(node))
-                .map(|q| diagram[q].id.clone()),
+                .map(|q| Arc::clone(&diagram[q].id)),
         );
     }
 }
@@ -304,9 +306,7 @@ impl Editor {
         }
         let node = self.single_selected();
         let holder = node.filter(|&node| !kinds::is_leaf(diagram[node].kind));
-        let links = node
-            .map(|node| links::links_of(diagram, node))
-            .unwrap_or_default();
+        let links = node.map_or_default(|node| links::links_of(diagram, node));
         let color = match edge {
             Some(e) => diagram[e].color,
             None => selected.first().and_then(|&node| diagram[node].color),
@@ -409,7 +409,7 @@ impl Editor {
         if !diagram.contains(node) {
             return;
         }
-        let id = diagram[node].id.clone();
+        let id = Arc::clone(&diagram[node].id);
         if !self.places.open.remove(&id) {
             self.places.open.insert(id);
         }
@@ -425,14 +425,16 @@ impl Editor {
 
     /// The outline. Call it while it is shown: it opens rows as the view moves.
     pub fn outline(&mut self) -> Outline {
+        use std::fmt::Write as _;
+
         const MAX: usize = 400;
         let here = self.here();
         let diagram = self.store.diagram();
-        let way: String = diagram
-            .path(here)
-            .iter()
-            .map(|&level| format!("{}{}/", diagram[level].id, diagram[level].name))
-            .collect();
+        let mut way = String::new();
+        for &level in &diagram.path(here) {
+            let b = &diagram[level];
+            write!(way, "{}{}/", b.id, b.name).expect("writing to a string cannot fail");
+        }
         if way != self.places.way {
             self.places.way = way;
             self.places.reveal(diagram, here);

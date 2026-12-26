@@ -1,6 +1,8 @@
 //! Adding things: from the library of shapes and icons, pictures and icon libraries, and tables from SQL. Ported
 //! from the panel on the left in `src/panels.ts` and from `src/edit.ts`.
 
+use std::sync::Arc;
+
 use infinigram_core::library::{LIBRARY, LibraryItem};
 use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
 use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
@@ -232,7 +234,7 @@ impl Editor {
         let space = self.view.space(diagram, parent);
         let pw = shapes::shape_of(item.shape)
             .placed
-            .or(kinds::kind_of(item.kind).placed)
+            .or_else(|| kinds::kind_of(item.kind).placed)
             .unwrap_or(170.0);
         let ph = pw * item.ratio.unwrap_or(0.76);
         let (w, h) = (pw / space.k, ph / space.k);
@@ -254,16 +256,20 @@ impl Editor {
             node.x = util::clamp(node.x, 0.0, (UNIT - w).max(0.0));
             node.y = util::clamp(node.y, 0.0, (diagram[parent].interior_h() - h).max(0.0));
         }
-        let id = node.id.clone();
+        let id = Arc::clone(&node.id);
         let mut ops = Vec::new();
         if let (Some(asset), Some(img)) = (asset, &item.img) {
             ops.push(Op::asset(img.as_str(), Some(asset)));
         }
-        ops.push(Op::add(diagram[parent].id.clone(), node));
+        ops.push(Op::add(Arc::clone(&diagram[parent].id), node));
         self.change(ops, None);
         self.select_ids([&*id]);
     }
 
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "the sum is rounded as it always was"
+    )]
     /// Somewhere near the middle of the window with nothing in the way.
     fn free_spot(&self) -> Pt {
         let diagram = self.store.diagram();
@@ -289,6 +295,7 @@ impl Editor {
     }
 
     /// The name a picture gets from its file.
+    #[must_use]
     pub fn picture_name(file: &str) -> String {
         let name = match file.rsplit_once('.') {
             Some((name, end))
@@ -333,7 +340,12 @@ impl Editor {
                         }
                         continue;
                     }
-                    if !lower.ends_with(".svg") {
+                    #[expect(
+                        clippy::case_sensitive_file_extension_comparisons,
+                        reason = "the name was made lower case"
+                    )]
+                    let is_svg = lower.ends_with(".svg");
+                    if !is_svg {
                         self.notice(format!(
                             "{file} is not a picture, an icon library, a database schema or a diagram."
                         ));
@@ -424,9 +436,9 @@ impl Editor {
             );
         }
         (tree.x, tree.y, tree.w, tree.h) = (x, y, w, h);
-        let id = tree.id.clone();
+        let id = Arc::clone(&tree.id);
         let (tables, relationships) = (tree.kids.len(), edges.len());
-        let mut ops = vec![Op::add(diagram[parent].id.clone(), tree)];
+        let mut ops = vec![Op::add(Arc::clone(&diagram[parent].id), tree)];
         ops.extend(edges.into_iter().map(Op::eadd));
         self.change(ops, None);
         self.select(&[], None);

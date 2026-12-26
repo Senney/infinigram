@@ -31,13 +31,10 @@ fn every_recorded_change_is_one_step_to_undo_and_redo() {
         for (i, step) in case["steps"].as_array().expect("a list").iter().enumerate() {
             let at = format!("{name}, step {i}: {}", step["ops"]);
             let before = now(&app);
-            let ops: Vec<Op> = match serde_json::from_value(step["ops"].clone()) {
-                Ok(ops) => ops,
+            let Ok(ops) = serde_json::from_value::<Vec<Op>>(step["ops"].clone()) else {
                 // A change nothing knows cannot even be written down here.
-                Err(_) => {
-                    assert!(!step["error"].is_null(), "{at}");
-                    continue;
-                }
+                assert!(!step["error"].is_null(), "{at}");
+                continue;
             };
             let empty = ops.is_empty();
             app.notices.clear();
@@ -60,7 +57,7 @@ fn every_recorded_change_is_one_step_to_undo_and_redo() {
             assert_eq!(&now(&app), want.unwrap_or(&before), "{at}");
             app.run(Command::Redo);
             let want = Some(&step["redone"]).filter(|v| !v.is_null());
-            assert_eq!(&now(&app), want.unwrap_or(&step["after"]), "{at}");
+            assert_eq!(&now(&app), want.unwrap_or_else(|| &step["after"]), "{at}");
         }
     }
     assert!(steps > 400, "{steps}");
@@ -166,7 +163,7 @@ fn the_links_list_the_arrow_ends_and_what_goes_with_a_deleted_box() {
                 .map(|e| e.as_str().expect("a string"))
                 .collect();
             gone.sort();
-            want.sort();
+            want.sort_unstable();
             assert_eq!(gone, want, "{name}: {}", group["boxes"]);
             app.run(Command::Undo);
             assert_eq!(now(&app), before, "{name}: {}", group["boxes"]);

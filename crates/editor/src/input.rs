@@ -55,8 +55,9 @@ pub struct Pointer {
 
 impl Pointer {
     /// The mouse at a place, with its main button and no keys.
-    pub fn new(x: f64, y: f64, time: f64) -> Pointer {
-        Pointer {
+    #[must_use]
+    pub fn new(x: f64, y: f64, time: f64) -> Self {
+        Self {
             id: 1,
             kind: PointerKind::Mouse,
             at: Pt { x, y },
@@ -106,6 +107,10 @@ pub(crate) struct Pinch {
     mid: Pt,
 }
 
+#[expect(
+    clippy::manual_midpoint,
+    reason = "the sum is rounded as it always was"
+)]
 fn pair(touches: &[Touch]) -> Pinch {
     let (a, b) = (touches[0].at, touches[1].at);
     Pinch {

@@ -18,38 +18,41 @@ pub enum Tool {
 
 impl Tool {
     /// In the order of the toolbar.
-    pub const ALL: [Tool; 5] = [Tool::Move, Tool::Box, Tool::Arrow, Tool::Text, Tool::Pen];
+    pub const ALL: [Self; 5] = [Self::Move, Self::Box, Self::Arrow, Self::Text, Self::Pen];
 
     /// The key that picks it.
+    #[must_use]
     pub fn key(self) -> char {
         match self {
-            Tool::Move => 'v',
-            Tool::Box => 'b',
-            Tool::Arrow => 'a',
-            Tool::Text => 't',
-            Tool::Pen => 'p',
+            Self::Move => 'v',
+            Self::Box => 'b',
+            Self::Arrow => 'a',
+            Self::Text => 't',
+            Self::Pen => 'p',
         }
     }
 
     /// What the toolbar calls it.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Tool::Move => "Move",
-            Tool::Box => "Box",
-            Tool::Arrow => "Arrow",
-            Tool::Text => "Text",
-            Tool::Pen => "Pen",
+            Self::Move => "Move",
+            Self::Box => "Box",
+            Self::Arrow => "Arrow",
+            Self::Text => "Text",
+            Self::Pen => "Pen",
         }
     }
 
     /// The name of its icon.
+    #[must_use]
     pub fn icon(self) -> &'static str {
         match self {
-            Tool::Move => "mouse-pointer-2",
-            Tool::Box => "square",
-            Tool::Arrow => "move-right",
-            Tool::Text => "type",
-            Tool::Pen => "pencil",
+            Self::Move => "mouse-pointer-2",
+            Self::Box => "square",
+            Self::Arrow => "move-right",
+            Self::Text => "type",
+            Self::Pen => "pencil",
         }
     }
 }

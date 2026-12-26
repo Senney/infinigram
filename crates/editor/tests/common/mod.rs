@@ -5,7 +5,7 @@
 #[path = "../../../scene/tests/common/mod.rs"]
 mod scene_common;
 
-pub use scene_common::{
+pub(crate) use scene_common::{
     Report, compare_svg, diagram, json, list, measured, num, pretty, save, str, text, updating,
 };
 
@@ -15,7 +15,7 @@ use infinigram_editor::{Button, Camera, Command, Editor, Effect, Key, Mods, Poin
 use serde_json::{Value, json};
 
 /// An editor in a window, with what it asked the window to do.
-pub struct App {
+pub(crate) struct App {
     pub editor: Editor,
     pub time: f64,
     pub mods: Mods,
@@ -27,8 +27,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(diagram: Diagram, w: f64, h: f64) -> App {
-        App {
+    pub(crate) fn new(diagram: Diagram, w: f64, h: f64) -> Self {
+        Self {
             editor: Editor::new(diagram, w, h, Box::new(scene_common::measured())),
             time: 1000.0,
             mods: Mods::default(),
@@ -41,7 +41,7 @@ impl App {
     }
 
     /// Does what a window would with what the editor asks for.
-    pub fn drain(&mut self) {
+    pub(crate) fn drain(&mut self) {
         for effect in self.editor.take_effects() {
             match &effect {
                 Effect::Notice(text) => self.notices.push(text.clone()),
@@ -70,7 +70,7 @@ impl App {
         }
     }
 
-    pub fn move_to(&mut self, x: f64, y: f64) {
+    pub(crate) fn move_to(&mut self, x: f64, y: f64) {
         self.mouse = (x, y);
         self.time += 1.0;
         let p = self.pointer(x, y, Button::Left);
@@ -78,50 +78,54 @@ impl App {
         self.drain();
     }
 
-    pub fn down(&mut self, x: f64, y: f64, button: Button) {
+    pub(crate) fn down(&mut self, x: f64, y: f64, button: Button) {
         self.move_to(x, y);
         let p = self.pointer(x, y, button);
         self.editor.pointer_down(p);
         self.drain();
     }
 
-    pub fn up(&mut self, button: Button) {
+    pub(crate) fn up(&mut self, button: Button) {
         self.time += 1.0;
         let p = self.pointer(self.mouse.0, self.mouse.1, button);
         self.editor.pointer_up(p);
         self.drain();
     }
 
-    pub fn click(&mut self, x: f64, y: f64) {
+    pub(crate) fn click(&mut self, x: f64, y: f64) {
         self.down(x, y, Button::Left);
         self.up(Button::Left);
     }
 
-    pub fn double_click(&mut self, x: f64, y: f64) {
+    pub(crate) fn double_click(&mut self, x: f64, y: f64) {
         self.wait(400.0);
         self.click(x, y);
         self.click(x, y);
     }
 
-    pub fn drag(&mut self, from: (f64, f64), to: (f64, f64)) {
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "the sum is rounded as it always was"
+    )]
+    pub(crate) fn drag(&mut self, from: (f64, f64), to: (f64, f64)) {
         self.down(from.0, from.1, Button::Left);
         self.move_to((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
         self.move_to(to.0, to.1);
         self.up(Button::Left);
     }
 
-    pub fn key(&mut self, key: Key) -> bool {
+    pub(crate) fn key(&mut self, key: Key) -> bool {
         let used = self.editor.key(key, self.mods);
         self.drain();
         used
     }
 
-    pub fn ch(&mut self, c: char) -> bool {
+    pub(crate) fn ch(&mut self, c: char) -> bool {
         self.key(Key::Char(c))
     }
 
     /// With Control held.
-    pub fn command(&mut self, c: char) -> bool {
+    pub(crate) fn command(&mut self, c: char) -> bool {
         let held = Mods {
             ctrl: true,
             ..self.mods
@@ -131,13 +135,13 @@ impl App {
         used
     }
 
-    pub fn run(&mut self, command: Command) {
+    pub(crate) fn run(&mut self, command: Command) {
         self.editor.run(command);
         self.drain();
     }
 
     /// Lets time pass, as frames do.
-    pub fn wait(&mut self, ms: f64) {
+    pub(crate) fn wait(&mut self, ms: f64) {
         let end = self.time + ms;
         while self.time < end {
             self.time = (self.time + 16.0).min(end);
@@ -147,7 +151,7 @@ impl App {
     }
 
     /// Lets flights arrive.
-    pub fn land(&mut self) {
+    pub(crate) fn land(&mut self) {
         for _ in 0..2000 {
             if !self.editor.needs_frame() {
                 return;
@@ -173,26 +177,26 @@ impl App {
         before != self.editor.view().cam
     }
 
-    pub fn box_of(&self, id: &str) -> BoxId {
+    pub(crate) fn box_of(&self, id: &str) -> BoxId {
         self.editor
             .diagram()
             .find(id)
             .unwrap_or_else(|| panic!("no box {id}"))
     }
 
-    pub fn select(&mut self, ids: &[&str]) {
+    pub(crate) fn select(&mut self, ids: &[&str]) {
         let boxes: Vec<BoxId> = ids.iter().map(|id| self.box_of(id)).collect();
         self.editor.select(&boxes, None);
         self.drain();
     }
 
-    pub fn pick(&mut self, edge: &str) {
+    pub(crate) fn pick(&mut self, edge: &str) {
         let e = self.editor.diagram().find_edge(edge);
         self.editor.select(&[], e);
         self.drain();
     }
 
-    pub fn selected(&self) -> Vec<String> {
+    pub(crate) fn selected(&self) -> Vec<String> {
         let diagram = self.editor.diagram();
         self.editor
             .store()
@@ -203,14 +207,14 @@ impl App {
     }
 
     /// Looks from here: a box and a camera in its units.
-    pub fn look(&mut self, id: &str, x: f64, y: f64, k: f64) {
+    pub(crate) fn look(&mut self, id: &str, x: f64, y: f64, k: f64) {
         let f = self.box_of(id);
         self.editor.look(Camera { f, x, y, k });
         self.drain();
     }
 
     /// The middle of a box on screen.
-    pub fn middle(&self, id: &str) -> (f64, f64) {
+    pub(crate) fn middle(&self, id: &str) -> (f64, f64) {
         let r = self
             .editor
             .view()
@@ -219,7 +223,7 @@ impl App {
     }
 
     /// What is drawn, as SVG.
-    pub fn picture(&mut self) -> String {
+    pub(crate) fn picture(&mut self) -> String {
         let (w, h) = (self.editor.view().w, self.editor.view().h);
         let mut surface = SvgSurface::new(w, h, scene_common::measured());
         self.editor.paint(&mut surface, Theme::Light);
@@ -228,7 +232,7 @@ impl App {
 }
 
 /// A box for a diagram written in a test, with the things in it.
-pub fn node(id: &str, kind: &str, at: [f64; 4], more: Value) -> Value {
+pub(crate) fn node(id: &str, kind: &str, at: [f64; 4], more: Value) -> Value {
     let [x, y, w, h] = at;
     let mut v = json!({"id": id, "kind": kind, "name": id, "desc": "", "code": "", "kids": [], "x": x, "y": y, "w": w, "h": h});
     if let Value::Object(more) = more {
@@ -239,7 +243,8 @@ pub fn node(id: &str, kind: &str, at: [f64; 4], more: Value) -> Value {
     v
 }
 
-pub fn diagram_of(kids: Vec<Value>, edges: Value, w: f64, h: f64) -> Diagram {
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
+pub(crate) fn diagram_of(kids: Vec<Value>, edges: Value, w: f64, h: f64) -> Diagram {
     let v = json!({
         "version": 3,
         "root": {"id": "root", "kind": "system", "name": "Test", "desc": "", "code": "", "x": 0, "y": 0, "w": w, "h": h, "kids": kids},
@@ -248,6 +253,6 @@ pub fn diagram_of(kids: Vec<Value>, edges: Value, w: f64, h: f64) -> Diagram {
     Diagram::from_json(&v.to_string()).expect("the test's diagram is sound")
 }
 
-pub fn sample() -> Diagram {
+pub(crate) fn sample() -> Diagram {
     Diagram::from_json(infinigram_core::sample()).expect("the test's diagram is sound")
 }

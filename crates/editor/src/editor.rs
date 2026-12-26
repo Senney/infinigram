@@ -1,5 +1,7 @@
 //! The [`Editor`] itself: what it holds, changing the diagram through it, the camera, time and drawing.
 
+use std::sync::Arc;
+
 use infinigram_core::model::{Assets, BoxId, BoxPatch, Diagram, EdgeId, Id, Kind, Op, Tree};
 use infinigram_core::store::{EditError, Event, Store};
 use infinigram_draw::{Face, Pt, Ruler, Surface};
@@ -65,9 +67,9 @@ pub struct Editor {
 
 impl Editor {
     /// An editor with this diagram open in a window `w` by `h`. The ruler measures text as the window draws it.
-    pub fn new(diagram: Diagram, w: f64, h: f64, ruler: Box<dyn Ruler>) -> Editor {
+    pub fn new(diagram: Diagram, w: f64, h: f64, ruler: Box<dyn Ruler>) -> Self {
         let view = View::new(&diagram, w, h);
-        Editor {
+        Self {
             store: Store::new(diagram),
             view,
             painter: Painter::default(),
@@ -280,7 +282,7 @@ impl Editor {
 
     /// The box that was added with this file id.
     fn id_of(&self, node: BoxId) -> Option<Id> {
-        self.store.diagram().get(node).map(|b| b.id.clone())
+        self.store.diagram().get(node).map(|b| Arc::clone(&b.id))
     }
 
     pub(crate) fn select_ids<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
@@ -516,6 +518,6 @@ impl Editor {
     /// The changes made since the last call.
     #[doc(hidden)]
     pub fn take_changes(&mut self) -> Vec<Vec<Op>> {
-        self.log.as_mut().map(std::mem::take).unwrap_or_default()
+        self.log.as_mut().map_or_default(std::mem::take)
     }
 }

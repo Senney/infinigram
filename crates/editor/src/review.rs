@@ -60,11 +60,11 @@ pub(crate) struct Review {
 const BAR: f64 = 150.0;
 
 impl Review {
-    pub fn marks(&self, store: &Store) -> Option<&Marks> {
+    pub(crate) fn marks(&self, store: &Store) -> Option<&Marks> {
         self.shown.as_ref().filter(|_| store.suggesting())
     }
 
-    pub fn waiting(&self) -> Option<&Suggestion> {
+    pub(crate) fn waiting(&self) -> Option<&Suggestion> {
         self.last.as_ref().filter(|s| s.state == State::Waiting)
     }
 }

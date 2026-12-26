@@ -3,7 +3,9 @@
 
 mod common;
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 
 use common::{App, Report};
 use infinigram_core::model::{BoxId, Diagram};
@@ -58,7 +60,7 @@ fn things(
             .collect();
         let parent = diagram
             .up(n)
-            .map_or("-".into(), |p| name(was, ids, &diagram[p].id));
+            .map_or_else(|| "-".into(), |p| name(was, ids, &diagram[p].id));
         let mut line = format!(
             "{} \"{}\" in {parent} at {}",
             b.kind.as_str(),
@@ -66,7 +68,7 @@ fn things(
             r.join(",")
         );
         if let Some(fs) = b.fs.filter(|&v| v != 0.0) {
-            line.push_str(&format!(" size {fs:.1}"));
+            write!(line, " size {fs:.1}").expect("writing to a string cannot fail");
         }
         if let Some(pts) = &b.pts {
             let many = if pts.len() > 8 {
@@ -74,7 +76,7 @@ fn things(
             } else {
                 pts.len().to_string()
             };
-            line.push_str(&format!(" with {many} numbers"));
+            write!(line, " with {many} numbers").expect("writing to a string cannot fail");
         }
         out.push((b.id.to_string(), line));
     }
@@ -90,7 +92,8 @@ fn things(
                 .iter()
                 .map(|p| format!("{},{}", js(round(p[0])), js(round(p[1]))))
                 .collect();
-            line.push_str(&format!(" through {}", via.join(" and ")));
+            write!(line, " through {}", via.join(" and "))
+                .expect("writing to a string cannot fail");
         }
         out.push((a.id.to_string(), line));
     }
@@ -258,24 +261,28 @@ impl Play {
 
     fn touch(&mut self, to: Vec<(f64, f64)>) {
         let was = std::mem::take(&mut self.fingers);
-        if to.len() > was.len() {
-            for (i, &at) in to.iter().enumerate().skip(was.len()) {
-                let p = self.finger(i, at);
-                self.app.editor.pointer_down(p);
-                self.app.drain();
-            }
-        } else if to.len() < was.len() {
-            for (i, &at) in was.iter().enumerate().skip(to.len()) {
-                let p = self.finger(i, at);
-                self.app.editor.pointer_up(p);
-                self.app.drain();
-            }
-        } else {
-            for (i, &at) in to.iter().enumerate() {
-                if at != was[i] {
+        match to.len().cmp(&was.len()) {
+            Ordering::Greater => {
+                for (i, &at) in to.iter().enumerate().skip(was.len()) {
                     let p = self.finger(i, at);
-                    self.app.editor.pointer_move(p, &[]);
+                    self.app.editor.pointer_down(p);
                     self.app.drain();
+                }
+            }
+            Ordering::Less => {
+                for (i, &at) in was.iter().enumerate().skip(to.len()) {
+                    let p = self.finger(i, at);
+                    self.app.editor.pointer_up(p);
+                    self.app.drain();
+                }
+            }
+            Ordering::Equal => {
+                for (i, &at) in to.iter().enumerate() {
+                    if at != was[i] {
+                        let p = self.finger(i, at);
+                        self.app.editor.pointer_move(p, &[]);
+                        self.app.drain();
+                    }
                 }
             }
         }
@@ -436,6 +443,7 @@ fn renamed_ids(
     }
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 /// Writes the gestures back, in the form they are in: the words to one file and everything else to the other.
 fn keep(all: &Value, cases: Vec<Value>, lines: &Value) {
     let head: String = all
@@ -443,7 +451,7 @@ fn keep(all: &Value, cases: Vec<Value>, lines: &Value) {
         .expect("the recording is an object")
         .iter()
         .filter(|(k, _)| *k != "cases")
-        .map(|(k, v)| format!("\"{k}\":{v},\n"))
+        .flat_map(|(k, v)| ["\"", k, "\":", &v.to_string(), ",\n"].map(str::to_owned))
         .collect();
     let cases: Vec<String> = cases.iter().map(Value::to_string).collect();
     let cases = cases.join(",\n");

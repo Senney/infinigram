@@ -762,7 +762,10 @@ fn sql_a_small_window_and_the_export() {
     let sql = std::fs::read_to_string(path).expect("the SQL file of the tests is there");
 
     go(&mut app, "root");
-    let error = app.editor.import_sql("nothing here", "").unwrap_err();
+    let error = app
+        .editor
+        .import_sql("nothing here", "")
+        .expect_err("there is no table in it");
     assert!(error.contains("No CREATE TABLE"), "{error}");
     app.editor
         .import_sql(&sql, "Warehouse")
@@ -946,7 +949,7 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
             .steered
     );
     app.run(Command::AutomaticPath);
-    assert!(via(&app).is_empty());
+    assert_eq!(via(&app), [] as [[f64; 2]; 0]);
     assert!(
         !app.editor
             .properties()

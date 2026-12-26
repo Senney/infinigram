@@ -107,6 +107,7 @@ fn corner(app: &App) -> (f64, f64) {
     (r.right(), r.bottom())
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 /// All that can be done to one closed box.
 fn try_out(kind: &str, more: Value) -> Value {
     let (w, h) = (
@@ -281,6 +282,7 @@ fn recorded() -> Value {
     common::json(FILE)
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 /// Saves what came out now in the place of what was recorded under a name.
 fn keep(name: &str, got: Value) {
     let _turn = turn();
@@ -322,24 +324,21 @@ fn same(report: &mut Report, was: &Value, name: &str, got: Value) {
     if common::updating() && got != *expected {
         return keep(name, got);
     }
-    match (got.as_object(), expected.as_object()) {
-        (Some(got), Some(expected)) => {
-            let mut keys: Vec<&String> = got.keys().chain(expected.keys()).collect();
-            keys.sort();
-            keys.dedup();
-            for key in keys {
-                report.checked += 1;
-                report.same(
-                    || format!("{name} {key}"),
-                    got.get(key).map(Value::to_string),
-                    expected.get(key).map(Value::to_string),
-                );
-            }
-        }
-        _ => {
+    if let (Some(got), Some(expected)) = (got.as_object(), expected.as_object()) {
+        let mut keys: Vec<&String> = got.keys().chain(expected.keys()).collect();
+        keys.sort();
+        keys.dedup();
+        for key in keys {
             report.checked += 1;
-            report.same(|| name.to_owned(), got.to_string(), expected.to_string());
+            report.same(
+                || format!("{name} {key}"),
+                got.get(key).map(Value::to_string),
+                expected.get(key).map(Value::to_string),
+            );
         }
+    } else {
+        report.checked += 1;
+        report.same(|| name.to_owned(), got.to_string(), expected.to_string());
     }
 }
 
@@ -536,7 +535,7 @@ fn tidy_leaves_notes_beside_their_boxes_and_lays_rows_in_a_column() {
 #[test]
 fn a_diagram_can_be_empty() {
     let mut app = App::new(Diagram::blank(), 800.0, 600.0);
-    assert!(app.editor.find("x").is_empty());
+    assert_eq!(app.editor.find("x"), [] as [infinigram_editor::Found; 0]);
     assert_eq!(app.editor.breadcrumbs().len(), 1);
     app.run(Command::LevelAbove);
     assert_eq!(

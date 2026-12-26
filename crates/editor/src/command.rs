@@ -1,6 +1,8 @@
 //! Everything that a key, a menu, the right-click menu or a button can do, the keys that do it, and the right-click
 //! menu.
 
+use std::sync::Arc;
+
 use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
 use infinigram_scene::Dot;
@@ -38,42 +40,44 @@ pub enum Align {
 
 impl Align {
     /// In the order of the buttons.
-    pub const ALL: [Align; 8] = [
-        Align::Left,
-        Align::Center,
-        Align::Right,
-        Align::Across,
-        Align::Top,
-        Align::Middle,
-        Align::Bottom,
-        Align::Down,
+    pub const ALL: [Self; 8] = [
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::Across,
+        Self::Top,
+        Self::Middle,
+        Self::Bottom,
+        Self::Down,
     ];
 
     /// What its button is called.
+    #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Align::Left => "Left edges",
-            Align::Center => "Centres, side to side",
-            Align::Right => "Right edges",
-            Align::Across => "Space evenly across",
-            Align::Top => "Top edges",
-            Align::Middle => "Centres, up and down",
-            Align::Bottom => "Bottom edges",
-            Align::Down => "Space evenly down",
+            Self::Left => "Left edges",
+            Self::Center => "Centres, side to side",
+            Self::Right => "Right edges",
+            Self::Across => "Space evenly across",
+            Self::Top => "Top edges",
+            Self::Middle => "Centres, up and down",
+            Self::Bottom => "Bottom edges",
+            Self::Down => "Space evenly down",
         }
     }
 
     /// The name of its icon.
+    #[must_use]
     pub fn icon(self) -> &'static str {
         match self {
-            Align::Left => "align-start-vertical",
-            Align::Center => "align-center-vertical",
-            Align::Right => "align-end-vertical",
-            Align::Across => "align-horizontal-space-between",
-            Align::Top => "align-start-horizontal",
-            Align::Middle => "align-center-horizontal",
-            Align::Bottom => "align-end-horizontal",
-            Align::Down => "align-vertical-space-between",
+            Self::Left => "align-start-vertical",
+            Self::Center => "align-center-vertical",
+            Self::Right => "align-end-vertical",
+            Self::Across => "align-horizontal-space-between",
+            Self::Top => "align-start-horizontal",
+            Self::Middle => "align-center-horizontal",
+            Self::Bottom => "align-end-horizontal",
+            Self::Down => "align-vertical-space-between",
         }
     }
 }
@@ -332,6 +336,7 @@ pub const BINDINGS: &[(Chord, Command)] = &[
 ];
 
 /// What the shortcuts window lists: keys and what they do.
+#[must_use]
 pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
     let modifier = if mac { "⌘" } else { "Ctrl+" };
     let plain = |keys: &str, does| (keys.to_owned(), does);
@@ -528,11 +533,11 @@ impl Editor {
             }
             Command::SetName(name) => self.set_selected("name", BoxPatch::new().name(name)),
             Command::SetDescription(words) => {
-                self.set_selected("desc", BoxPatch::new().desc(words))
+                self.set_selected("desc", BoxPatch::new().desc(words));
             }
             Command::SetCode(code) => self.set_selected("code", BoxPatch::new().code(code)),
             Command::SetLabel(label) => {
-                self.set_arrow(Some("l"), EdgePatch::new().label(Some(label)))
+                self.set_arrow(Some("l"), EdgePatch::new().label(Some(label)));
             }
             Command::SetDiagramName(name) => {
                 let root = self.store.diagram().root();
@@ -592,19 +597,16 @@ impl Editor {
             Command::Undo => edit && self.store.can_undo(),
             Command::Redo => edit && self.store.can_redo(),
             Command::Copy => boxes,
-            Command::Cut => edit && boxes,
-            Command::Duplicate => edit && boxes && edge.is_none(),
-            Command::Group => edit && boxes && edge.is_none(),
-            Command::Delete => edit && (boxes || edge.is_some()),
+            Command::Cut | Command::BringToFront | Command::SendToBack => edit && boxes,
+            Command::Duplicate | Command::Group => edit && boxes && edge.is_none(),
+            Command::Delete | Command::SetColor(_) => edit && (boxes || edge.is_some()),
             Command::Align(_) => edit && self.roots().len() > 1,
-            Command::BringToFront | Command::SendToBack => edit && boxes,
             Command::Paste | Command::Tidy | Command::LevelAbove | Command::SetDiagramName(_) => {
                 edit
             }
             Command::FlyTo(node) | Command::FlyInto(node) => diagram.contains(*node),
             Command::Enter => single.is_some(),
             Command::StepOut => self.here() != diagram.root(),
-            Command::SetColor(_) => edit && (boxes || edge.is_some()),
             Command::SetKind(_)
             | Command::SetShape(_)
             | Command::SetName(_)
@@ -686,7 +688,7 @@ impl Editor {
             .map(|c| {
                 let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.k);
                 Op::eset(
-                    diagram[c.e].id.clone(),
+                    Arc::clone(&diagram[c.e].id),
                     EdgePatch::new().via(Some(via.into())),
                 )
             })
@@ -699,7 +701,7 @@ impl Editor {
             let patch = BoxPatch::new()
                 .x(diagram[node].x + dx * step / scale)
                 .y(diagram[node].y + dy * step / scale);
-            ops.push(Op::set(diagram[node].id.clone(), patch));
+            ops.push(Op::set(Arc::clone(&diagram[node].id), patch));
         }
         let ids: Vec<&str> = self
             .store

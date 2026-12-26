@@ -187,6 +187,7 @@ fn edits() -> Value {
     ])
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 fn ask(app: &mut App, tool: &str, args: Value) -> Reply {
     let request = json!({"tool": tool, "args": args, "client": "A test"});
     let reply = app.editor.answer(&request, app.time);

@@ -1,6 +1,8 @@
 //! Typing straight onto the canvas: what is being typed over, where its text field goes, and what happens with what
 //! was typed. The window has the text field itself.
 
+use std::sync::Arc;
+
 use infinigram_core::kinds::Leaf;
 use infinigram_core::model::{BoxId, BoxPatch, Id, Kind, Op, Tree};
 use infinigram_core::{kinds, util};
@@ -56,7 +58,7 @@ pub(crate) struct Editing {
 
 impl Editing {
     /// The box whose words are not to be drawn while they are typed over.
-    pub fn hides(&self) -> Option<BoxId> {
+    pub(crate) fn hides(&self) -> Option<BoxId> {
         match self.target {
             Target::Rename(node) => Some(node),
             Target::New { .. } => None,
@@ -149,7 +151,7 @@ impl Editor {
         let diagram = self.store.diagram();
         let space = self.view.space(diagram, parent);
         let target = Target::New {
-            parent: diagram[parent].id.clone(),
+            parent: Arc::clone(&diagram[parent].id),
             x: (at.x - space.x) / space.k,
             y: (at.y - space.y) / space.k - 10.0 / space.k,
             font_size: 20.0 / space.k,
@@ -174,7 +176,7 @@ impl Editor {
     pub(crate) fn text_box(&mut self, text: &str, x: f64, y: f64, font_size: f64) -> Tree {
         let TextSize { w, h } = self.size_text(text, font_size);
         let mut node = make::tree(Kind::Text, x, y, w, h);
-        node.name = text.to_owned();
+        text.clone_into(&mut node.name);
         node.fs = Some(font_size);
         node
     }
@@ -198,7 +200,7 @@ impl Editor {
                 let (words, font_size, id) = (
                     kinds::is_words(diagram[node].kind),
                     diagram[node].fs,
-                    diagram[node].id.clone(),
+                    Arc::clone(&diagram[node].id),
                 );
                 if typed_text.is_empty() && words {
                     self.select(&[node], None);
@@ -223,7 +225,7 @@ impl Editor {
                     return;
                 }
                 let node = self.text_box(typed_text, x, y, font_size);
-                let id = node.id.clone();
+                let id = Arc::clone(&node.id);
                 self.change(vec![Op::add(parent, node)], None);
                 self.select_ids([&*id]);
             }

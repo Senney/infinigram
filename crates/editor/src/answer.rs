@@ -2,6 +2,8 @@
 //! `electron/link.ts` hands them on. Making pictures and writing files is left to the window. Ported from
 //! `src/link.ts`.
 
+use std::sync::Arc;
+
 use std::error::Error;
 use std::fmt;
 
@@ -36,16 +38,16 @@ enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Refusal::Busy => "The person is in the middle of something in the app. Try again later.",
-            Refusal::StillWaiting => {
+            Self::Busy => "The person is in the middle of something in the app. Try again later.",
+            Self::StillWaiting => {
                 "A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer."
             }
-            Refusal::NoChanges => "There are no changes in that.",
-            Refusal::Unknown => {
+            Self::NoChanges => "There are no changes in that.",
+            Self::Unknown => {
                 "This version of the app does not know that request. Update the app or the MCP server."
             }
-            Refusal::Lost => FAILED,
-            Refusal::Unfit(why) => why,
+            Self::Lost => FAILED,
+            Self::Unfit(why) => why,
         })
     }
 }
@@ -53,8 +55,8 @@ impl fmt::Display for Refusal {
 impl Error for Refusal {}
 
 impl From<String> for Refusal {
-    fn from(why: String) -> Refusal {
-        Refusal::Unfit(why)
+    fn from(why: String) -> Self {
+        Self::Unfit(why)
     }
 }
 
@@ -70,8 +72,8 @@ pub struct Answer {
 }
 
 impl Answer {
-    fn text(text: impl Into<String>) -> Answer {
-        Answer {
+    fn text(text: impl Into<String>) -> Self {
+        Self {
             text: text.into(),
             image: None,
             error: false,
@@ -79,12 +81,12 @@ impl Answer {
     }
 
     /// A request that failed, such as when a picture could not be made.
-    pub fn failed(why: impl Into<String>) -> Answer {
+    pub fn failed(why: impl Into<String>) -> Self {
         let mut text = why.into();
         if text.is_empty() {
             text = FAILED.into();
         }
-        Answer {
+        Self {
             text,
             image: None,
             error: true,
@@ -92,6 +94,7 @@ impl Answer {
     }
 
     /// The form that the MCP server reads.
+    #[must_use]
     pub fn to_value(&self) -> Value {
         let mut value = json!({ "text": self.text });
         if let Some(image) = &self.image {
@@ -119,6 +122,7 @@ impl PictureJob {
     pub const SIZE: (f64, f64) = (1200.0, 800.0);
 
     /// The answer, with the PNG in base64.
+    #[must_use]
     pub fn answer(&self, png: String) -> Answer {
         Answer {
             image: Some(png),
@@ -245,7 +249,7 @@ impl Editor {
                     "."
                 });
                 Ok(Reply::Picture(PictureJob {
-                    of: shown[node].id.clone(),
+                    of: Arc::clone(&shown[node].id),
                     suggested: plan.is_some(),
                     text: about,
                 }))
@@ -256,7 +260,9 @@ impl Editor {
                     return Err(Refusal::Busy);
                 }
                 let shown = self.store.diagram();
-                let seen = shown.find(&diagram[node].id).unwrap_or(shown.root());
+                let seen = shown
+                    .find(&diagram[node].id)
+                    .unwrap_or_else(|| shown.root());
                 let reply = format!("The app now shows {}.", ask::tag(diagram, node));
                 self.fly_to(seen);
                 said(reply)
@@ -284,7 +290,7 @@ impl Editor {
                     .plan
                     .notes
                     .iter()
-                    .map(|l| format!("{l}\n"))
+                    .flat_map(|l| [l.as_str(), "\n"])
                     .collect();
                 said(format!(
                     "Suggestion {} is now shown in the app. The diagram has not changed: the person has to accept it.\n{}\n{notes}\nUse picture to check how it looks, and suggestion_status to see what the person decides.",
@@ -380,8 +386,8 @@ impl Editor {
             .waiting()
             .map(|s| &s.plan)
             .filter(|_| job.suggested);
-        let diagram = plan.map_or(self.store.real(), |p| &p.diagram);
-        let node = diagram.find(&job.of).unwrap_or(diagram.root());
+        let diagram = plan.map_or_else(|| self.store.real(), |p| &p.diagram);
+        let node = diagram.find(&job.of).unwrap_or_else(|| diagram.root());
         let (w, h) = PictureJob::SIZE;
         let mut scene = Scene::new(
             diagram,

@@ -7,7 +7,6 @@
 //! when something will happen with no input. Panels read [`Editor::properties`], [`Editor::outline`] and the other
 //! data, and change things with [`Editor::run`].
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod answer;
 mod clipboard;

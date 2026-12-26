@@ -1,5 +1,7 @@
 //! The editing commands. Each one is a single undo step.
 
+use std::sync::Arc;
+
 use infinigram_core::model::{
     BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, Pt as Point, UNIT,
 };
@@ -17,16 +19,16 @@ pub(crate) struct Fit {
 }
 
 impl Fit {
-    pub fn x(&self, value: f64) -> f64 {
+    pub(crate) fn x(&self, value: f64) -> f64 {
         self.x + value * self.scale
     }
 
-    pub fn y(&self, value: f64) -> f64 {
+    pub(crate) fn y(&self, value: f64) -> f64 {
         self.y + value * self.scale
     }
 
     /// A box's position and size in the new units.
-    pub fn scaled(&self, data: &BoxData) -> BoxPatch {
+    pub(crate) fn scaled(&self, data: &BoxData) -> BoxPatch {
         let mut patch = BoxPatch::new()
             .x(self.x(data.x))
             .y(self.y(data.y))
@@ -153,7 +155,7 @@ impl Editor {
     pub(crate) fn remove(&mut self) {
         let diagram = self.store.diagram();
         if let Some(edge) = self.store.selected_edge() {
-            let op = Op::edel(diagram[edge].id.clone());
+            let op = Op::edel(Arc::clone(&diagram[edge].id));
             return self.change(vec![op], None);
         }
         let nodes = self.roots();
@@ -163,8 +165,12 @@ impl Editor {
         let arrows = diagram.touching(&nodes);
         let ops = arrows
             .iter()
-            .map(|&edge| Op::edel(diagram[edge].id.clone()))
-            .chain(nodes.iter().map(|&node| Op::del(diagram[node].id.clone())))
+            .map(|&edge| Op::edel(Arc::clone(&diagram[edge].id)))
+            .chain(
+                nodes
+                    .iter()
+                    .map(|&node| Op::del(Arc::clone(&diagram[node].id))),
+            )
             .collect();
         self.change(ops, None);
     }
@@ -190,10 +196,10 @@ impl Editor {
             let by = 18.0 / self.view.space(diagram, parent).k;
             tree.x += by;
             tree.y += by;
-            ops.push(Op::add(diagram[parent].id.clone(), tree.clone()));
+            ops.push(Op::add(Arc::clone(&diagram[parent].id), tree.clone()));
         }
         ops.extend(edges.into_iter().map(|(_, edge)| Op::eadd(edge)));
-        let ids: Vec<_> = boxes.iter().map(|t| t.id.clone()).collect();
+        let ids: Vec<_> = boxes.iter().map(|t| Arc::clone(&t.id)).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
     }
@@ -216,12 +222,12 @@ impl Editor {
         let Around { x, y, w, h, fit } = around(diagram, &nodes);
         let mut new = make::tree(Kind::Group, x, y, w, h);
         new.name = "New boundary".into();
-        let id = new.id.clone();
-        let mut ops = vec![Op::add(diagram[parent].id.clone(), new)];
+        let id = Arc::clone(&new.id);
+        let mut ops = vec![Op::add(Arc::clone(&diagram[parent].id), new)];
         ops.extend(nodes.iter().map(|&node| {
             Op::mv(
-                diagram[node].id.clone(),
-                id.clone(),
+                Arc::clone(&diagram[node].id),
+                Arc::clone(&id),
                 None,
                 fit.scaled(&diagram[node]),
             )
@@ -250,18 +256,18 @@ impl Editor {
             .edges()
             .iter()
             .filter(|&&edge| diagram[edge].from == data.id || diagram[edge].to == data.id)
-            .map(|&edge| Op::edel(diagram[edge].id.clone()))
+            .map(|&edge| Op::edel(Arc::clone(&diagram[edge].id)))
             .collect();
         ops.extend(kids.iter().map(|&k| {
             Op::mv(
-                diagram[k].id.clone(),
-                diagram[parent].id.clone(),
+                Arc::clone(&diagram[k].id),
+                Arc::clone(&diagram[parent].id),
                 None,
                 fit.scaled(&diagram[k]),
             )
         }));
-        ops.push(Op::del(data.id.clone()));
-        let ids: Vec<_> = kids.iter().map(|&k| diagram[k].id.clone()).collect();
+        ops.push(Op::del(Arc::clone(&data.id)));
+        let ids: Vec<_> = kids.iter().map(|&k| Arc::clone(&diagram[k].id)).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
     }
@@ -286,22 +292,22 @@ impl Editor {
             w * scale,
             h * scale,
         );
-        new.name = diagram[root].name.clone();
-        new.desc = diagram[root].desc.clone();
-        let id = new.id.clone();
+        new.name.clone_from(&diagram[root].name);
+        new.desc.clone_from(&diagram[root].desc);
+        let id = Arc::clone(&new.id);
         let (middle_x, middle_y) = (new.x + new.w / 2.0, new.y + new.h / 2.0);
         let (new_w, new_h) = (new.w, new.h);
-        let mut ops = vec![Op::add(diagram[root].id.clone(), new)];
+        let mut ops = vec![Op::add(Arc::clone(&diagram[root].id), new)];
         ops.extend(nodes.iter().map(|&node| {
             Op::mv(
-                diagram[node].id.clone(),
-                id.clone(),
+                Arc::clone(&diagram[node].id),
+                Arc::clone(&id),
                 None,
                 fit.scaled(&diagram[node]),
             )
         }));
         ops.push(Op::set(
-            diagram[root].id.clone(),
+            Arc::clone(&diagram[root].id),
             BoxPatch::new().name("Landscape").desc(""),
         ));
         self.change(ops, None);
@@ -374,7 +380,7 @@ impl Editor {
             return self.notice("Pick boxes that sit in the same box to line them up.");
         }
         let Span { x0, y0, x1, y1 } = span(diagram, &nodes);
-        let set = |node: BoxId, patch| Op::set(diagram[node].id.clone(), patch);
+        let set = |node: BoxId, patch| Op::set(Arc::clone(&diagram[node].id), patch);
         let ops = if matches!(how, Align::Across | Align::Down) {
             let across = how == Align::Across;
             let (from, to) = if across { (x0, x1) } else { (y0, y1) };
@@ -445,8 +451,8 @@ impl Editor {
                     Stack::Back => 0,
                 };
                 Some(Op::mv(
-                    diagram[node].id.clone(),
-                    diagram[parent].id.clone(),
+                    Arc::clone(&diagram[node].id),
+                    Arc::clone(&diagram[parent].id),
                     Some(i),
                     BoxPatch::new(),
                 ))
@@ -464,7 +470,7 @@ impl Editor {
             .store
             .selected()
             .iter()
-            .map(|&node| Op::set(diagram[node].id.clone(), BoxPatch::new().color(color)))
+            .map(|&node| Op::set(Arc::clone(&diagram[node].id), BoxPatch::new().color(color)))
             .collect();
         self.change(ops, None);
     }
@@ -482,7 +488,7 @@ impl Editor {
         let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let id = self.store.diagram()[edge].id.clone();
+        let id = Arc::clone(&self.store.diagram()[edge].id);
         let tag = tag.map(|t| format!("{id}{t}"));
         self.change(vec![Op::eset(id, patch)], tag.as_deref());
     }
@@ -513,8 +519,8 @@ impl Editor {
             .as_deref()
             .map(|patch| patch.iter().rev().copied().collect::<Vec<Point>>().into());
         let patch = EdgePatch::new()
-            .from(data.to.clone())
-            .to(data.from.clone())
+            .from(Arc::clone(&data.to))
+            .to(Arc::clone(&data.from))
             .tail(Some(tail))
             .head(Some(head))
             .heads(None)
@@ -530,8 +536,7 @@ impl Editor {
         let mut via = diagram[edge]
             .via
             .as_deref()
-            .map(<[Point]>::to_vec)
-            .unwrap_or_default();
+            .map_or_default(<[Point]>::to_vec);
         via.insert(i.min(via.len()), at);
         let op = infinigram_scene::set_via(diagram, edge, via);
         self.change(vec![op], None);

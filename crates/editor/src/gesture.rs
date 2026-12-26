@@ -107,40 +107,40 @@ fn inside(outer: Rect, area: Rect) -> bool {
 }
 
 impl Gesture {
-    pub fn panning(at: Pt) -> Gesture {
-        Gesture::Panning { last: at }
+    pub(crate) fn panning(at: Pt) -> Self {
+        Self::Panning { last: at }
     }
 
     /// Selects what is wholly inside a frame.
-    pub fn framing(at: Pt) -> Gesture {
-        Gesture::Framing {
+    pub(crate) fn framing(at: Pt) -> Self {
+        Self::Framing {
             from: at,
             frame: rect(at.x, at.y, 0.0, 0.0),
         }
     }
 
-    pub fn drawing(at: Pt) -> Gesture {
-        Gesture::Drawing {
+    pub(crate) fn drawing(at: Pt) -> Self {
+        Self::Drawing {
             from: at,
             frame: rect(at.x, at.y, 0.0, 0.0),
         }
     }
 
     /// Draws by hand in box `p`.
-    pub fn inking(at: Pt, parent: BoxId) -> Gesture {
-        Gesture::Inking {
+    pub(crate) fn inking(at: Pt, parent: BoxId) -> Self {
+        Self::Inking {
             parent,
             points: vec![at],
         }
     }
 
-    pub fn moving(
+    pub(crate) fn moving(
         view: &View,
         diagram: &Diagram,
         at: Pt,
         nodes: Vec<BoxId>,
         pick: Option<BoxId>,
-    ) -> Gesture {
+    ) -> Self {
         let was = nodes
             .iter()
             .filter_map(|&node| {
@@ -152,7 +152,7 @@ impl Gesture {
                 })
             })
             .collect();
-        Gesture::Moving(Box::new(Moving {
+        Self::Moving(Box::new(Moving {
             from: at,
             along: infinigram_scene::carried(view, diagram, &nodes),
             nodes,
@@ -164,14 +164,14 @@ impl Gesture {
         }))
     }
 
-    pub fn resizing(view: &View, diagram: &Diagram, at: Pt, node: BoxId) -> Gesture {
+    pub(crate) fn resizing(view: &View, diagram: &Diagram, at: Pt, node: BoxId) -> Self {
         let data = &diagram[node];
         let need = diagram
             .kids(node)
             .iter()
             .fold(0f64, |most, &q| most.max(diagram[q].y + diagram[q].h))
             / UNIT;
-        Gesture::Resizing(Resizing {
+        Self::Resizing(Resizing {
             from: at,
             node,
             w: data.w,
@@ -184,71 +184,70 @@ impl Gesture {
     }
 
     /// Pulls an arrow to somewhere it has to pass.
-    pub fn steering(at: Pt, diagram: &Diagram, edge: EdgeId, dot: Dot) -> Gesture {
-        Gesture::Steering(Steering {
+    pub(crate) fn steering(at: Pt, diagram: &Diagram, edge: EdgeId, dot: Dot) -> Self {
+        Self::Steering(Steering {
             from: at,
             edge,
             dot,
             via: diagram[edge]
                 .via
                 .as_deref()
-                .map(<[Point]>::to_vec)
-                .unwrap_or_default(),
+                .map_or_default(<[Point]>::to_vec),
             tweaks: Vec::new(),
             guides: Vec::new(),
         })
     }
 
     /// The pointer's shape while moving, if it changes.
-    pub fn cursor(&self) -> Option<Cursor> {
+    pub(crate) fn cursor(&self) -> Option<Cursor> {
         match self {
-            Gesture::Panning { .. } => Some(Cursor::Grabbing),
-            Gesture::Steering(_) => Some(Cursor::Move),
+            Self::Panning { .. } => Some(Cursor::Grabbing),
+            Self::Steering(_) => Some(Cursor::Move),
             _ => None,
         }
     }
 
     /// The selected arrow keeps its dots meanwhile.
-    pub fn keeps_dots(&self) -> bool {
-        matches!(self, Gesture::Panning { .. } | Gesture::Steering(_))
+    pub(crate) fn keeps_dots(&self) -> bool {
+        matches!(self, Self::Panning { .. } | Self::Steering(_))
     }
 
     /// Whether what it works on is still there.
     fn alive(&self, diagram: &Diagram) -> bool {
         match self {
-            Gesture::Moving(moving) => moving.nodes.iter().all(|&node| diagram.contains(node)),
-            Gesture::Resizing(resizing) => diagram.contains(resizing.node),
-            Gesture::Steering(steering) => diagram.edge(steering.edge).is_some(),
-            Gesture::Inking { parent, .. } => diagram.contains(*parent),
-            Gesture::Linking { from, .. } => diagram.contains(*from),
+            Self::Moving(moving) => moving.nodes.iter().all(|&node| diagram.contains(node)),
+            Self::Resizing(resizing) => diagram.contains(resizing.node),
+            Self::Steering(steering) => diagram.edge(steering.edge).is_some(),
+            Self::Inking { parent, .. } => diagram.contains(*parent),
+            Self::Linking { from, .. } => diagram.contains(*from),
             _ => true,
         }
     }
 
     /// Adds what it shows to what is drawn over the diagram.
-    pub fn draw(&self, view: &View, diagram: &Diagram, theme: Theme, over: &mut Overlay) {
+    pub(crate) fn draw(&self, view: &View, diagram: &Diagram, theme: Theme, over: &mut Overlay) {
         if !self.alive(diagram) {
             return;
         }
         match self {
-            Gesture::Framing { frame, .. } | Gesture::Drawing { frame, .. } => {
+            Self::Framing { frame, .. } | Self::Drawing { frame, .. } => {
                 over.frame = Some(*frame);
             }
-            Gesture::Moving(moving) => {
+            Self::Moving(moving) => {
                 over.guides.clone_from(&moving.guides);
                 over.drop = moving
                     .into
                     .filter(|&node| diagram.contains(node))
                     .map(|node| view.rect(diagram, node));
             }
-            Gesture::Steering(steering) => over.guides.clone_from(&steering.guides),
-            Gesture::Inking { parent, points } => {
+            Self::Steering(steering) => over.guides.clone_from(&steering.guides),
+            Self::Inking { parent, points } => {
                 over.ink = Some(Stroking {
                     pts: points.clone(),
                     color: infinigram_scene::look(theme, diagram, *parent).ink,
                 });
             }
-            Gesture::Linking { at, from } => {
+            Self::Linking { at, from } => {
                 let to = view.hit(diagram, at.x, at.y);
                 over.link = Some(Pull {
                     from: view.rect(diagram, *from),
@@ -258,7 +257,7 @@ impl Gesture {
                         .then(|| view.rect(diagram, to)),
                 });
             }
-            Gesture::Panning { .. } | Gesture::Resizing(_) | Gesture::Writing { .. } => {}
+            Self::Panning { .. } | Self::Resizing(_) | Self::Writing { .. } => {}
         }
     }
 }
@@ -326,7 +325,7 @@ fn hundredths(value: f64) -> f64 {
 
 impl Editor {
     /// The pointer went somewhere.
-    pub(crate) fn move_gesture(&mut self, gesture: &mut Gesture, to: To) {
+    pub(crate) fn move_gesture(&mut self, gesture: &mut Gesture, to: To<'_>) {
         if !gesture.alive(self.store.diagram()) {
             self.take_back();
             return;
@@ -391,7 +390,7 @@ impl Editor {
         self.change(ops, None);
     }
 
-    fn move_boxes(&mut self, moving: &mut Moving, to: To) {
+    fn move_boxes(&mut self, moving: &mut Moving, to: To<'_>) {
         if let Some(node) = moving.pick.take() {
             self.select(&[node], None);
         }
@@ -425,11 +424,11 @@ impl Editor {
         let diagram = self.store.diagram();
         let along = moving.along.iter().filter_map(|c| {
             let via: Arc<[Point]> = infinigram_scene::shifted(&c.via, dx, dy, c.k).into();
-            let id = diagram.edge(c.e)?.id.clone();
+            let id = Arc::clone(&diagram.edge(c.e)?.id);
             Some(Op::eset(id, EdgePatch::new().via(Some(via))))
         });
         let boxes = moving.was.iter().filter_map(|was| {
-            let id = diagram.get(was.node)?.id.clone();
+            let id = Arc::clone(&diagram.get(was.node)?.id);
             let patch = BoxPatch::new()
                 .x(was.x + dx / was.scale)
                 .y(was.y + dy / was.scale);
@@ -456,8 +455,8 @@ impl Editor {
             };
             let patch = self.between(parent, into).scaled(&diagram[node]);
             ops.push(Op::mv(
-                diagram[node].id.clone(),
-                diagram[into].id.clone(),
+                Arc::clone(&diagram[node].id),
+                Arc::clone(&diagram[into].id),
                 None,
                 patch,
             ));
@@ -465,7 +464,7 @@ impl Editor {
         self.keep(ops);
     }
 
-    fn resize_box(&mut self, resizing: &mut Resizing, to: To) {
+    fn resize_box(&mut self, resizing: &mut Resizing, to: To<'_>) {
         let diagram = self.store.diagram();
         let data = &diagram[resizing.node];
         let wide =
@@ -482,7 +481,7 @@ impl Editor {
                 .max(resizing.need * wide);
             BoxPatch::new().w(wide).h(tall)
         };
-        resizing.tweaks = vec![Op::set(data.id.clone(), patch)];
+        resizing.tweaks = vec![Op::set(Arc::clone(&data.id), patch)];
         self.show_preview(resizing.tweaks.clone());
     }
 
@@ -497,14 +496,14 @@ impl Editor {
         } else {
             via.insert(i, units);
         }
-        let Some(id) = diagram.edge(steering.edge).map(|e| e.id.clone()) else {
+        let Some(id) = diagram.edge(steering.edge).map(|e| Arc::clone(&e.id)) else {
             return;
         };
         steering.tweaks = vec![Op::eset(id, EdgePatch::new().via(Some(via.into())))];
         self.show_preview(steering.tweaks.clone());
     }
 
-    fn steer(&mut self, steering: &mut Steering, to: To) {
+    fn steer(&mut self, steering: &mut Steering, to: To<'_>) {
         let at = pt(
             steering.dot.at.x + to.at.x - steering.from.x,
             steering.dot.at.y + to.at.y - steering.from.y,
@@ -573,13 +572,13 @@ impl Editor {
             frame.h / space.k,
         );
         node.name = format!("New {}", kinds::label_of(kind).to_lowercase());
-        let parent = diagram[parent].id.clone();
+        let parent = Arc::clone(&diagram[parent].id);
         self.add_and_name(parent, node, Vec::new());
     }
 
     /// Adds a box that was just made by hand, and lets the person name it.
     fn add_and_name(&mut self, parent: Id, node: Tree, more: Vec<Op>) {
-        let id = node.id.clone();
+        let id = Arc::clone(&node.id);
         let mut ops = vec![Op::add(parent, node)];
         ops.extend(more);
         self.change(ops, None);
@@ -619,7 +618,7 @@ impl Editor {
             .map(hundredths)
             .collect();
         node.pts = Some(flat.into());
-        let op = Op::add(diagram[parent].id.clone(), node);
+        let op = Op::add(Arc::clone(&diagram[parent].id), node);
         self.change(vec![op], None);
     }
 
@@ -628,7 +627,7 @@ impl Editor {
         let diagram = self.store.diagram();
         if self.view.can_link(diagram, Some(from), Some(to)) {
             let edge = arrow(&diagram[from].id, &diagram[to].id);
-            let id = edge.id.clone();
+            let id = Arc::clone(&edge.id);
             self.change(vec![Op::eadd(edge)], None);
             self.set_tool(Tool::Move);
             if let Some(edge) = self.store.diagram().find_edge(&id) {
@@ -682,7 +681,7 @@ impl Editor {
             return;
         }
         let edge = arrow(&first.id, &node.id);
-        let parent = diagram[parent].id.clone();
+        let parent = Arc::clone(&diagram[parent].id);
         self.add_and_name(parent, node, vec![Op::eadd(edge)]);
     }
 

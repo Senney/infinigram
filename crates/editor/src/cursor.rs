@@ -20,14 +20,15 @@ pub enum Cursor {
 
 impl Cursor {
     /// The CSS name.
+    #[must_use]
     pub fn css(self) -> &'static str {
         match self {
-            Cursor::Default => "default",
-            Cursor::Text => "text",
-            Cursor::Crosshair => "crosshair",
-            Cursor::Grab => "grab",
-            Cursor::Grabbing => "grabbing",
-            Cursor::Move => "move",
+            Self::Default => "default",
+            Self::Text => "text",
+            Self::Crosshair => "crosshair",
+            Self::Grab => "grab",
+            Self::Grabbing => "grabbing",
+            Self::Move => "move",
         }
     }
 }

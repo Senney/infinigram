@@ -13,6 +13,7 @@ fn shop() -> App {
     app
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 fn ask(app: &mut App, tool: &str, args: Value) -> Reply {
     let request = json!({"tool": tool, "args": args, "client": "claude-code"});
     let reply = app.editor.answer(&request, app.time);
@@ -146,7 +147,7 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
 
     // While it is shown, nothing can be selected or edited.
     app.select(&["stripe"]);
-    assert!(app.selected().is_empty());
+    assert_eq!(app.selected(), [] as [std::string::String; 0]);
     app.run(Command::SetDiagramName("Mine".into()));
     assert!(
         app.notices
@@ -163,7 +164,7 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
     };
     assert!(app.editor.next_wake().is_some());
     app.wait(1000.0);
-    assert!(answered(&app).is_empty());
+    assert_eq!(answered(&app), [] as [(u64, std::string::String); 0]);
     app.run(Command::Accept);
     assert_eq!(
         answered(&app),
@@ -267,7 +268,7 @@ fn copying_and_pasting_work_between_windows() {
     assert_eq!(to.editor.store().selected().len(), 2);
     let diagram = to.editor.diagram();
     assert!(diagram.len() > 10);
-    assert!(!diagram.edges().is_empty());
+    assert_ne!(diagram.edges(), []);
     // New ids, so that pasting twice gives two of everything.
     assert!(diagram.find("orders").is_none());
     let len = diagram.len();

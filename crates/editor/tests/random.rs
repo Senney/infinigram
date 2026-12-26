@@ -117,7 +117,7 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         End::Diamond,
     ];
     match dice.below(52) {
-        0 => Command::Undo,
+        0 | 50 => Command::Undo,
         1 => Command::Redo,
         2 => Command::Copy,
         3 => Command::Cut,
@@ -140,7 +140,6 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         16 => Command::FlyInto(some_box(app, dice)),
         17 => Command::Enter,
         18 => Command::StepOut,
-        19 => Command::Escape,
         20 => Command::ZoomBy(dice.of(&[1.6, 1.0 / 1.6, 1.3, 20.0, 0.05])),
         21 => Command::SelectAll,
         22 => Command::SetColor(dice.of(&[None, Some(Color::Red), Some(Color::Dark)])),
@@ -181,7 +180,6 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         47 => Command::Reject,
         48 => Command::Save,
         49 => Command::Export(ExportKind::Svg),
-        50 => Command::Undo,
         _ => Command::Escape,
     }
 }
@@ -205,7 +203,7 @@ fn request(app: &App, dice: &mut Dice) -> Value {
             return json!({"tool": "suggestion_status", "args": {"wait_seconds": dice.below(3)}});
         }
         _ => {
-            let changes: Vec<Value> = (0..1 + dice.below(4))
+            let changes: Vec<Value> = (0..=dice.below(4))
                 .map(|i| match dice.below(5) {
                     0 => json!({"do": "add", "in": name(dice), "name": "New thing", "type": "Service",
                                 "key": format!("k{i}")}),
@@ -380,7 +378,7 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             }
         }
         84..86 => {
-            *clip = app.editor.clip_text().or(clip.take());
+            *clip = app.editor.clip_text().or_else(|| clip.take());
             match (&*clip, dice.below(3)) {
                 (Some(text), 0 | 1) => app.editor.paste_text(text),
                 _ => app.editor.paste_text(dice.of(&WORDS)),
@@ -512,7 +510,7 @@ fn same_text(now: &str, was: &str, what: &str) {
         .bytes()
         .zip(was.bytes())
         .position(|(a, b)| a != b)
-        .unwrap_or(now.len().min(was.len()));
+        .unwrap_or_else(|| now.len().min(was.len()));
     let around = |s: &str| {
         let end = (at + 150).min(s.len());
         String::from_utf8_lossy(&s.as_bytes()[at.saturating_sub(150)..end]).into_owned()
