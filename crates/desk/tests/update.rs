@@ -557,7 +557,10 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
     let commands = Pretend::default();
     let (updater, heard) = open(&setup, &commands);
     updater.start();
-    until("the download", || updater.status().phase == Phase::Ready);
+    // It is told just after the state changes.
+    until("the news of the download", || {
+        heard.lock().unwrap().last().map(|s| s.phase) == Some(Phase::Ready)
+    });
     let phases: Vec<Phase> = heard.lock().unwrap().iter().map(|s| s.phase).collect();
     assert_eq!(phases, [Phase::Checking, Phase::Downloading, Phase::Ready]);
     let s = updater.status();
