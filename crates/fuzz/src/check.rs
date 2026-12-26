@@ -957,9 +957,7 @@ mod tests {
             panic!("a panic is a failure");
         };
         assert!(
-            failure
-                .rule
-                .starts_with("no panic, crates/fuzz/src/check.rs:"),
+            failure.rule.starts_with(&format!("no panic, {}:", file!())),
             "{}",
             failure.rule
         );
