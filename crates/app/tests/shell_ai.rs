@@ -61,10 +61,10 @@ fn reads_sees_and_moves_the_view_without_changing_anything() {
         .expect("the picture is Base64");
     assert_eq!(&png[1..4], b"PNG");
 
-    let cam = run.app.editor().view().cam;
+    let cam = run.app.editor().view().camera;
     let shown = ask(&mut run, &dir, "show", json!({ "box": "#pay" }));
     assert!(!shown.error, "{}", shown.text);
-    assert_ne!(run.app.editor().view().cam, cam);
+    assert_ne!(run.app.editor().view().camera, cam);
     assert_eq!(run.app.editor().store().real().to_json(), before);
     assert!(!run.app.files().document().is_dirty());
 }

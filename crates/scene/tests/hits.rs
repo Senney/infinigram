@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Report, view};
-use infinigram_scene::Layouter;
+use infinigram_scene::{Hit, Layouter};
 
 #[test]
 fn what_is_under_the_pointer_is_as_recorded() {
@@ -32,7 +32,18 @@ fn what_is_under_the_pointer_is_as_recorded() {
             out.hits.len(),
             segments.len(),
         );
-        for (i, (&(e, p, q), want)) in out.hits.iter().zip(segments).enumerate() {
+        for (
+            i,
+            (
+                &Hit {
+                    edge: e,
+                    from: p,
+                    to: q,
+                },
+                want,
+            ),
+        ) in out.hits.iter().zip(segments).enumerate()
+        {
             r.same(
                 || format!("{name} segment {i}"),
                 &*d[e].id,
@@ -60,7 +71,7 @@ fn what_is_under_the_pointer_is_as_recorded() {
                 continue;
             }
             r.same(what, &*d[top].id, common::str(&want[1]));
-            let places = layouter.places();
+            let places = layouter.positions();
             for (end, want) in [(a, &want[2]), (b, &want[3])] {
                 let ours = places.anchor(d, end, top);
                 let q = ours.rect;

@@ -127,9 +127,9 @@ impl Editor {
         let source: Space = self.view.space(diagram, from);
         let target: Space = self.view.space(diagram, to);
         Fit {
-            scale: source.k / target.k,
-            x: (source.x - target.x) / target.k,
-            y: (source.y - target.y) / target.k,
+            scale: source.scale / target.scale,
+            x: (source.x - target.x) / target.scale,
+            y: (source.y - target.y) / target.scale,
         }
     }
 
@@ -185,8 +185,8 @@ impl Editor {
         let loose = infinigram_scene::carried(&self.view, diagram, &nodes);
         let (mut boxes, mut edges) = self.copies(&nodes);
         for (edge, copy) in &mut edges {
-            if let Some(c) = loose.iter().find(|c| c.e == *edge) {
-                copy.via = Some(infinigram_scene::shifted(&c.via, 18.0, 18.0, c.k).into());
+            if let Some(c) = loose.iter().find(|c| c.edge == *edge) {
+                copy.via = Some(infinigram_scene::shifted(&c.via, 18.0, 18.0, c.scale).into());
             }
         }
         let mut ops = Vec::new();
@@ -194,7 +194,7 @@ impl Editor {
             let Some(parent) = diagram.up(*node) else {
                 continue;
             };
-            let by = 18.0 / self.view.space(diagram, parent).k;
+            let by = 18.0 / self.view.space(diagram, parent).scale;
             tree.x += by;
             tree.y += by;
             ops.push(Op::add(Arc::clone(&diagram[parent].id), tree.clone()));
@@ -325,11 +325,11 @@ impl Editor {
         } else {
             self.view.w / infinigram_scene::extent(diagram, root).w
         };
-        self.view.cam = Camera {
-            f: root,
+        self.view.camera = Camera {
+            box_id: root,
             x: middle_x,
             y: middle_y,
-            k: scale,
+            scale,
         };
         self.view.rebase(diagram);
         self.takeoff(root);

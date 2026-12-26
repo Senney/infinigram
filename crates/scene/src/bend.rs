@@ -36,7 +36,7 @@ pub fn via_of(view: &View, diagram: &Diagram, edge: EdgeId) -> Vec<Pt> {
     let space = view.space(diagram, top);
     diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
         via.iter()
-            .map(|p| pt(space.x + p.x * space.k, space.y + p.y * space.k))
+            .map(|p| pt(space.x + p.x * space.scale, space.y + p.y * space.scale))
             .collect()
     })
 }
@@ -46,8 +46,8 @@ pub fn to_units(view: &View, diagram: &Diagram, edge: EdgeId, at: Pt) -> Pt {
     let top = diagram.edge_top(edge).unwrap_or_else(|| diagram.root());
     let space = view.space(diagram, top);
     pt(
-        tidy_number((at.x - space.x) / space.k),
-        tidy_number((at.y - space.y) / space.k),
+        tidy_number((at.x - space.x) / space.scale),
+        tidy_number((at.y - space.y) / space.scale),
     )
 }
 
@@ -101,7 +101,7 @@ pub fn dots(view: &View, diagram: &Diagram, layout: &Layout, edge: EdgeId) -> Ve
     let Some(path) = layout.path(edge) else {
         return Vec::new();
     };
-    let (pts, spot) = (path.pts, path.spot.map(|s| s.rect));
+    let (pts, spot) = (path.points, path.spot.map(|s| s.rect));
     let via = via_of(view, diagram, edge);
     let mut found: Vec<Dot> = Vec::new();
     let mut along = 0.0;
@@ -188,7 +188,7 @@ pub fn grab(
         return Some(first);
     }
     let path = layout.path(edge)?;
-    let on_line = nearest(path.pts, p, 0.0);
+    let on_line = nearest(path.points, p, 0.0);
     if on_line.off > 7.0 {
         return None;
     }
@@ -196,7 +196,7 @@ pub fn grab(
     let i = via_of(view, diagram, edge)
         .into_iter()
         .filter(|&v| {
-            along = nearest(path.pts, v, along).along;
+            along = nearest(path.points, v, along).along;
             along < on_line.along
         })
         .count();
@@ -225,7 +225,7 @@ pub fn straighten(
     i: usize,
     from: Pt,
 ) -> (Pt, Vec<Guide>) {
-    let pts = layout.path(edge).map_or(&[][..], |p| p.pts);
+    let pts = layout.path(edge).map_or(&[][..], |p| p.points);
     let via = via_of(view, diagram, edge);
     let (x, y) = (from.x, from.y);
     let mut guides: [Option<Guide>; 2] = [None, None];
@@ -285,11 +285,11 @@ pub fn remove_dot(diagram: &Diagram, edge: EdgeId, i: usize) -> Option<Op> {
 #[derive(Clone, Debug)]
 pub struct Carried {
     /// Which arrow.
-    pub e: EdgeId,
+    pub edge: EdgeId,
     /// Its points before the move.
     pub via: Arc<[Pt]>,
     /// Pixels per unit where they are.
-    pub k: f64,
+    pub scale: f64,
 }
 
 /// Arrows whose points should come along when these boxes move together: both ends are in the boxes, the points are
@@ -304,9 +304,9 @@ pub fn carried(view: &View, diagram: &Diagram, ids: &[BoxId]) -> Vec<Carried> {
             let (a, b) = diagram.ends(edge)?;
             let top = diagram.shared(a, b);
             (holds(a) && holds(b) && !holds(top)).then(|| Carried {
-                e: edge,
+                edge,
                 via,
-                k: view.space(diagram, top).k,
+                scale: view.space(diagram, top).scale,
             })
         })
         .collect()

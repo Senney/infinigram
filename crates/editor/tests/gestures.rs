@@ -189,7 +189,7 @@ fn state(app: &mut App, began: &mut Began) -> String {
             js(round(r.w))
         ),
     ];
-    let held: BoxId = app.editor.view().cam.f;
+    let held: BoxId = app.editor.view().camera.box_id;
     if held != diagram.root() {
         parts.push(format!(
             "view held in {}",
@@ -381,7 +381,7 @@ impl Play {
             "up" => self.app.up(button(1)),
             "click" => self.app.click(at(1), at(2)),
             "pan" => {
-                let mut cam = self.app.editor.view().cam;
+                let mut cam = self.app.editor.view().camera;
                 cam.x += at(1);
                 self.app.editor.look(cam);
                 self.app.drain();

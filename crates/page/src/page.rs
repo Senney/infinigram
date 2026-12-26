@@ -135,7 +135,7 @@ impl<H: Host> Page<H> {
             self.view.inset = 0.0;
         }
         if fitted {
-            self.view.cam = self.view.frame(&self.diagram, self.diagram.root());
+            self.view.camera = self.view.frame(&self.diagram, self.diagram.root());
         }
         self.view.rebase(&self.diagram);
     }
@@ -477,13 +477,13 @@ impl<H: Host> Page<H> {
     /// How far in the view is, as the logarithm to base 10 of how many times bigger than "Fit".
     pub fn zoom_lg(&self) -> f64 {
         let diagram = &self.diagram;
-        let mut lg = self.view.cam.k.log10();
-        let mut q = self.view.cam.f;
+        let mut lg = self.view.camera.scale.log10();
+        let mut q = self.view.camera.box_id;
         while let Some(p) = diagram.up(q) {
             lg -= (diagram[q].w / UNIT).log10();
             q = p;
         }
-        lg - self.view.frame(diagram, diagram.root()).k.log10()
+        lg - self.view.frame(diagram, diagram.root()).scale.log10()
     }
 
     /// Boxes whose name or type holds the words, the best first, 30 at most.

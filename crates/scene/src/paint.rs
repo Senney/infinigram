@@ -23,7 +23,7 @@ use crate::{text, theme};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Typing {
     /// Its words are left out, as the text box shows them.
-    pub n: Option<BoxId>,
+    pub node: Option<BoxId>,
     /// A text box shows, so empty boxes give no hint.
     pub open: bool,
 }
@@ -302,7 +302,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     }
 
     fn picture(&mut self, id: &str, bounds: Rect, alpha: f64) {
-        let diagram = self.scene.d;
+        let diagram = self.scene.diagram;
         let Some((key, asset)) = diagram.assets().iter().find(|(k, _)| *k == id) else {
             return;
         };
@@ -351,10 +351,11 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     }
 
     fn paint(&mut self, i: usize, host: Look) {
-        let (diagram, theme) = (self.scene.d, self.style.theme);
+        let (diagram, theme) = (self.scene.diagram, self.style.theme);
         let layout = self.layout;
         let seen = &layout.seen[i];
-        let (id, bounds, alpha, open, inner) = (seen.n, seen.r, seen.alpha, seen.open, seen.inner);
+        let (id, bounds, alpha, open, inner) =
+            (seen.node, seen.rect, seen.alpha, seen.open, seen.inner);
         let node = &diagram[id];
         if kinds::is_leaf(node.kind) {
             return self.leaf(id, bounds, host, alpha);
@@ -719,7 +720,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                 }
                 if !center
                     && !kind.brief
-                    && let Some(inside) = contents(self.scene.d, node)
+                    && let Some(inside) = contents(self.scene.diagram, node)
                 {
                     words.align(Align::Left).put(
                         self.surface,
@@ -791,13 +792,13 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     }
 
     fn leaf(&mut self, id: BoxId, bounds: Rect, host: Look, alpha: f64) {
-        let (diagram, theme) = (self.scene.d, self.style.theme);
+        let (diagram, theme) = (self.scene.diagram, self.style.theme);
         let node = &diagram[id];
         let scale = bounds.w / node.w;
         if kinds::is_ink(node.kind) {
             return self.ink(node, bounds, host, alpha);
         }
-        let typed = self.style.typing.n == Some(id);
+        let typed = self.style.typing.node == Some(id);
         if kinds::is_words(node.kind) {
             let px = node.font_size.unwrap_or(0.0) * scale;
             if !(2.5..=4000.0).contains(&px) || typed {
@@ -868,10 +869,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             return mark_color(theme, note);
         }
         if arrow.on {
-            let inward = arrow.way == Some(Way::In) && self.scene.edge != Some(arrow.e);
+            let inward = arrow.way == Some(Way::In) && self.scene.edge != Some(arrow.edge);
             return hot.tone(if inward { Tone::Inward } else { Tone::Hot });
         }
-        self.scene.d[arrow.e]
+        self.scene.diagram[arrow.edge]
             .color
             .and_then(|c| theme.pen(c))
             .unwrap_or(look.ink)
@@ -886,7 +887,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             let to = self.cut(bounds);
             self.surface.clip(to);
         }
-        let edge = &self.scene.d[arrow.e];
+        let edge = &self.scene.diagram[arrow.edge];
         let width = if arrow.on || arrow.note.is_some() {
             2.5
         } else {
@@ -933,7 +934,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     fn arrow_label(&mut self, label: &Label, bounds: Rect, alpha: f64, look: &Look) {
         let layout = self.layout;
         let arrow = &layout.arrows[label.arrow as usize];
-        let text = self.scene.d[arrow.e].label.as_deref().unwrap_or_default();
+        let text = self.scene.diagram[arrow.edge]
+            .label
+            .as_deref()
+            .unwrap_or_default();
         let color = self.color_of(arrow, look);
         if arrow.clipped {
             let to = self.cut(bounds);
@@ -950,7 +954,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             );
         }
         let at = label.spot.rect.center();
-        let words = Words::new(Face::SansMedium, label.px, color, alpha);
+        let words = Words::new(Face::SansMedium, label.font_size, color, alpha);
         self.surface.text(Text {
             text,
             face: words.face,
@@ -1140,7 +1144,7 @@ impl Painter {
         }
         self.layouter.layout(scene, g);
         let layout = self.layouter.last();
-        let diagram = scene.d;
+        let diagram = scene.diagram;
         let mut draw = Draw {
             surface: g,
             scene,
@@ -1172,7 +1176,7 @@ impl Painter {
             if scene.marks.is_some() {
                 for seen in &layout.seen {
                     if let Some(note) = seen.note {
-                        draw.badge(seen.r, note, seen.alpha);
+                        draw.badge(seen.rect, note, seen.alpha);
                     }
                 }
             }

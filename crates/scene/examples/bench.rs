@@ -205,7 +205,7 @@ fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> Level {
     let mut screen = Screen::new(gpu);
     let mut view = View::new(d, w, h);
     view.look(d, view.frame(d, d.root()));
-    let home = view.cam;
+    let home = view.camera;
     let first = screen.frame(gpu, d, &view, false).total;
     let mut all = Vec::new();
     for i in 0..FRAMES + 3 {
@@ -213,7 +213,7 @@ fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> Level {
             "fresh" => screen.forget(),
             "panning" => view.pan(d, if i % 40 < 20 { 3.0 } else { -3.0 }, 1.0),
             _ => {
-                view.cam = home;
+                view.camera = home;
                 view.zoom_at(d, w / 2.0, h / 2.0, 1.0 + (i % 40) as f64 * 0.004);
             }
         }

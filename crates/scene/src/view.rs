@@ -8,8 +8,8 @@ use infinigram_core::propose::Marks;
 use infinigram_core::{kinds, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 
-use crate::layout::{Layout, Scene};
-use crate::places::{self, Camera, Frame, Space, Where};
+use crate::layout::{Hit, Layout, Scene};
+use crate::places::{self, Camera, Frame, Positions, Space};
 
 /// A turn of the wheel or a trackpad pinch, with the fields a browser gives it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -35,12 +35,12 @@ pub struct View {
     /// Height of the window.
     pub h: f64,
     /// Where the person is looking. Set it with [`View::look`] so that it stays settled.
-    pub cam: Camera,
+    pub camera: Camera,
     /// Space taken by the panel on the left.
     pub inset: f64,
     /// Space taken by the suggested changes bar at the bottom.
     pub foot: f64,
-    positions: RefCell<Where>,
+    positions: RefCell<Positions>,
 }
 
 fn over(bounds: Rect, x: f64, y: f64) -> bool {
@@ -82,10 +82,10 @@ impl View {
             w,
             h,
             Camera {
-                f: diagram.root(),
+                box_id: diagram.root(),
                 x: 0.0,
                 y: 0.0,
-                k: 1.0,
+                scale: 1.0,
             },
         );
         view.look(diagram, view.frame(diagram, diagram.root()));
@@ -94,11 +94,11 @@ impl View {
 
     /// A window with a camera that is taken as it is.
     #[must_use]
-    pub fn at(w: f64, h: f64, cam: Camera) -> Self {
+    pub fn at(w: f64, h: f64, camera: Camera) -> Self {
         Self {
             w,
             h,
-            cam,
+            camera,
             inset: 0.0,
             foot: 0.0,
             positions: RefCell::default(),
@@ -124,8 +124,8 @@ impl View {
         marks: Option<&'diagram Marks>,
     ) -> Scene<'diagram> {
         Scene {
-            d: diagram,
-            cam: self.cam,
+            diagram,
+            camera: self.camera,
             w: self.w,
             h: self.h,
             inset: self.inset,
@@ -136,21 +136,21 @@ impl View {
     }
 
     /// Positions on screen, worked out afresh.
-    fn with<T>(&self, diagram: &Diagram, ask: impl FnOnce(&mut Where) -> T) -> T {
+    fn with<T>(&self, diagram: &Diagram, ask: impl FnOnce(&mut Positions) -> T) -> T {
         let mut positions = self.positions.borrow_mut();
-        positions.reset(diagram, self.cam, self.w, self.h);
+        positions.reset(diagram, self.camera, self.w, self.h);
         ask(&mut positions)
     }
 
     /// Holds the camera in the deepest box that fills the window. Call after the window or the diagram changed.
     pub fn rebase(&mut self, diagram: &Diagram) {
-        self.cam = places::settle(diagram, self.cam, self.w, self.h);
+        self.camera = places::settle(diagram, self.camera, self.w, self.h);
     }
 
     /// Makes sure the camera's box is still there, after a change to the diagram, and settles the view.
     pub fn changed(&mut self, diagram: &Diagram) {
-        if !diagram.contains(self.cam.f) {
-            self.cam = self.frame(diagram, diagram.root());
+        if !diagram.contains(self.camera.box_id) {
+            self.camera = self.frame(diagram, diagram.root());
         }
         self.rebase(diagram);
     }
@@ -160,36 +160,36 @@ impl View {
         let fitted = self.is_fitted(diagram);
         (self.w, self.h) = (w, h);
         if fitted {
-            self.cam = self.frame(diagram, diagram.root());
+            self.camera = self.frame(diagram, diagram.root());
         }
         self.rebase(diagram);
     }
 
     /// Looks from here. A flight under way should be dropped first.
     pub fn look(&mut self, diagram: &Diagram, at: Camera) {
-        self.cam = at;
+        self.camera = at;
         self.rebase(diagram);
     }
 
     /// Zooms by `z` while the point `(px, py)` stays where it is.
     pub fn zoom_at(&mut self, diagram: &Diagram, px: f64, py: f64, factor: f64) {
-        let mut camera = self.cam;
-        let held_x = camera.x + (px - self.w / 2.0) / camera.k;
-        let held_y = camera.y + (py - self.h / 2.0) / camera.k;
-        camera.k *= factor;
-        camera.x = held_x - (px - self.w / 2.0) / camera.k;
-        camera.y = held_y - (py - self.h / 2.0) / camera.k;
+        let mut camera = self.camera;
+        let held_x = camera.x + (px - self.w / 2.0) / camera.scale;
+        let held_y = camera.y + (py - self.h / 2.0) / camera.scale;
+        camera.scale *= factor;
+        camera.x = held_x - (px - self.w / 2.0) / camera.scale;
+        camera.y = held_y - (py - self.h / 2.0) / camera.scale;
         self.look(diagram, camera);
     }
 
     /// Moves the diagram by a distance on screen.
     pub fn pan(&mut self, diagram: &Diagram, dx: f64, dy: f64) {
-        let camera = self.cam;
+        let camera = self.camera;
         self.look(
             diagram,
             Camera {
-                x: camera.x - dx / camera.k,
-                y: camera.y - dy / camera.k,
+                x: camera.x - dx / camera.scale,
+                y: camera.y - dy / camera.scale,
                 ..camera
             },
         );
@@ -224,8 +224,8 @@ impl View {
 
     /// Whether the whole diagram is shown, as "Fit" does it.
     pub fn is_fitted(&self, diagram: &Diagram) -> bool {
-        self.cam.f == diagram.root()
-            && (self.cam.k / self.frame(diagram, diagram.root()).k - 1.0).abs() < 0.01
+        self.camera.box_id == diagram.root()
+            && (self.camera.scale / self.frame(diagram, diagram.root()).scale - 1.0).abs() < 0.01
     }
 
     /// Where the inside of a box starts on screen, and pixels per unit there.
@@ -274,7 +274,7 @@ impl View {
     )]
     pub fn here(&self, diagram: &Diagram) -> BoxId {
         self.with(diagram, |positions| {
-            let mut id = self.cam.f;
+            let mut id = self.camera.box_id;
             loop {
                 let found = diagram.kids(id).iter().copied().find(|&k| {
                     if kinds::is_leaf(diagram[k].kind) {
@@ -300,7 +300,7 @@ impl View {
         skip: impl Fn(BoxId) -> bool,
     ) -> BoxId {
         self.with(diagram, |positions| {
-            let mut id = self.cam.f;
+            let mut id = self.camera.box_id;
             while let Some(parent) = diagram.up(id) {
                 if over(positions.rect(diagram, id), x, y) {
                     break;
@@ -354,7 +354,12 @@ impl View {
     pub fn hit_edge(&self, layout: &Layout, x: f64, y: f64) -> Option<EdgeId> {
         let mut best = None;
         let mut near = 7.0;
-        for &(edge, p, q) in &layout.hits {
+        for &Hit {
+            edge,
+            from: p,
+            to: q,
+        } in &layout.hits
+        {
             let away = to_segment(x, y, p, q);
             if away < 7.0 && away <= near {
                 best = Some(edge);

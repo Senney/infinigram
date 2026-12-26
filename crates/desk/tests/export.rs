@@ -141,10 +141,10 @@ fn svg_is_the_drawing_that_to_svg_gives() {
                 num(&c["W"]),
                 num(&c["H"]),
                 Camera {
-                    f: framed,
+                    box_id: framed,
                     x: num(&cam["x"]),
                     y: num(&cam["y"]),
-                    k: num(&cam["k"]),
+                    scale: num(&cam["k"]),
                 },
             );
             let theme = if c["theme"] == "dark" {

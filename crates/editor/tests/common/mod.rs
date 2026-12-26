@@ -168,13 +168,13 @@ impl App {
 
     /// Whether the view still moves. The first frame of each stage of a flight may stand still, so it takes two.
     fn flying(&mut self) -> bool {
-        let before = self.editor.view().cam;
+        let before = self.editor.view().camera;
         for _ in 0..2 {
             self.time += 16.0;
             self.editor.tick(self.time);
             self.drain();
         }
-        before != self.editor.view().cam
+        before != self.editor.view().camera
     }
 
     pub(crate) fn box_of(&self, id: &str) -> BoxId {
@@ -209,7 +209,12 @@ impl App {
     /// Looks from here: a box and a camera in its units.
     pub(crate) fn look(&mut self, id: &str, x: f64, y: f64, k: f64) {
         let f = self.box_of(id);
-        self.editor.look(Camera { f, x, y, k });
+        self.editor.look(Camera {
+            box_id: f,
+            x,
+            y,
+            scale: k,
+        });
         self.drain();
     }
 

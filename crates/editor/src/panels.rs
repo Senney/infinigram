@@ -381,13 +381,13 @@ impl Editor {
     /// How far in the view is, against the whole diagram, such as "3.5×".
     pub fn zoom_label(&self) -> String {
         let diagram = self.store.diagram();
-        let mut lg = self.view.cam.k.log10();
-        let mut level = self.view.cam.f;
+        let mut lg = self.view.camera.scale.log10();
+        let mut level = self.view.camera.box_id;
         while let Some(parent) = diagram.up(level) {
             lg -= (diagram[level].w / UNIT).log10();
             level = parent;
         }
-        lg -= self.view.frame(diagram, diagram.root()).k.log10();
+        lg -= self.view.frame(diagram, diagram.root()).scale.log10();
         let factor = 10f64.powf(lg);
         if lg < 1.0 {
             format!("{factor:.1}×")

@@ -80,7 +80,7 @@ impl Editor {
         let edges = edges
             .into_iter()
             .map(|(edge, mut copy)| {
-                if bent.iter().any(|c| c.e == edge) {
+                if bent.iter().any(|c| c.edge == edge) {
                     let via: Vec<Pt> = infinigram_scene::via_of(&self.view, diagram, edge)
                         .into_iter()
                         .map(|p| pt(p.x - middle_x, p.y - middle_y))
@@ -92,7 +92,7 @@ impl Editor {
             .collect();
         for (&node, tree) in nodes.iter().zip(&mut boxes) {
             let area = self.view.rect(diagram, node);
-            let scale = self.view.space(diagram, diagram.up(node)?).k;
+            let scale = self.view.space(diagram, diagram.up(node)?).scale;
             (tree.x, tree.y) = (area.x - middle_x, area.y - middle_y);
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
             tree.font_size = tree.font_size.map(|v| if v == 0.0 { v } else { v * scale });
@@ -149,9 +149,9 @@ impl Editor {
         let text = text.replace("\r\n", "\n");
         let node = self.text_box(
             start_of(&text),
-            (at.x - space.x) / space.k,
-            (at.y - space.y) / space.k,
-            18.0 / space.k,
+            (at.x - space.x) / space.scale,
+            (at.y - space.y) / space.scale,
+            18.0 / space.scale,
         );
         let id = Arc::clone(&node.id);
         self.change(vec![Op::add(parent, node)], None);
@@ -169,10 +169,10 @@ impl Editor {
         let mut boxes = clip.boxes;
         for (i, tree) in boxes.iter_mut().enumerate() {
             renew(tree, &mut ids, &mut of, i);
-            let scale = 1.0 / space.k;
+            let scale = 1.0 / space.scale;
             (tree.x, tree.y) = (
-                (at.x + tree.x - space.x) / space.k,
-                (at.y + tree.y - space.y) / space.k,
+                (at.x + tree.x - space.x) / space.scale,
+                (at.y + tree.y - space.y) / space.scale,
             );
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
             tree.font_size = tree.font_size.map(|v| if v == 0.0 { v } else { v * scale });
@@ -201,8 +201,8 @@ impl Editor {
                     .iter()
                     .map(|p| {
                         pt(
-                            (at.x + p.x - space.x) / space.k,
-                            (at.y + p.y - space.y) / space.k,
+                            (at.x + p.x - space.x) / space.scale,
+                            (at.y + p.y - space.y) / space.scale,
                         )
                     })
                     .collect();

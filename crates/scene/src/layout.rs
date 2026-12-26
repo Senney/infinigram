@@ -16,7 +16,7 @@ use infinigram_core::{kinds, lanes, links, routes, steer, util};
 use infinigram_draw::{Face, Pt, Rect, Ruler, pt, rect};
 
 use crate::grid::Grid;
-use crate::places::{Camera, Where};
+use crate::places::{Camera, Positions};
 use crate::slots::Slots;
 use crate::{places, text};
 
@@ -24,9 +24,9 @@ use crate::{places, text};
 #[derive(Clone, Copy)]
 pub struct Scene<'diagram> {
     /// The diagram.
-    pub d: &'diagram Diagram,
+    pub diagram: &'diagram Diagram,
     /// Where it is seen from, settled.
-    pub cam: Camera,
+    pub camera: Camera,
     /// Width of the window.
     pub w: f64,
     /// Height of the window.
@@ -43,10 +43,10 @@ pub struct Scene<'diagram> {
 
 impl<'diagram> Scene<'diagram> {
     /// A scene with nothing selected or pointed out.
-    pub fn new(diagram: &'diagram Diagram, cam: Camera, w: f64, h: f64) -> Self {
+    pub fn new(diagram: &'diagram Diagram, camera: Camera, w: f64, h: f64) -> Self {
         Scene {
-            d: diagram,
-            cam,
+            diagram,
+            camera,
             w,
             h,
             inset: 0.0,
@@ -93,7 +93,7 @@ struct Piece {
 #[derive(Clone, Copy, Debug)]
 pub struct Arrow {
     /// Which arrow.
-    pub e: EdgeId,
+    pub edge: EdgeId,
     points: Points,
     /// How big its line and ends are. 1 is full size.
     pub size: f64,
@@ -124,7 +124,7 @@ pub struct Label {
     /// Which of [`Layout::arrows`] it belongs to.
     pub arrow: u32,
     /// Its text size.
-    pub px: f64,
+    pub font_size: f64,
     /// Where it is.
     pub spot: Spot,
 }
@@ -133,9 +133,9 @@ pub struct Label {
 #[derive(Clone, Debug)]
 pub struct Seen {
     /// Which box.
-    pub n: BoxId,
+    pub node: BoxId,
     /// Its rectangle on screen.
-    pub r: Rect,
+    pub rect: Rect,
     /// How strong it shows.
     pub alpha: f64,
     /// 0 when it is closed, 1 when its contents are fully shown.
@@ -156,7 +156,7 @@ pub struct Seen {
 #[derive(Clone, Copy, Debug)]
 pub struct Path<'layout> {
     /// Its points.
-    pub pts: &'layout [Pt],
+    pub points: &'layout [Pt],
     /// Where its label is.
     pub spot: Option<Spot>,
 }
@@ -170,6 +170,17 @@ struct Found {
     spot: Option<Spot>,
 }
 
+/// A straight piece of an arrow that a click can find.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// The arrow it is a piece of.
+    pub edge: EdgeId,
+    /// Where it starts.
+    pub from: Pt,
+    /// Where it ends.
+    pub to: Pt,
+}
+
 /// What [`Layouter::layout`] worked out.
 #[derive(Default)]
 pub struct Layout {
@@ -180,7 +191,7 @@ pub struct Layout {
     /// Their labels, in drawing order.
     pub labels: Vec<Label>,
     /// The arrow pieces that a click can find.
-    pub hits: Vec<(EdgeId, Pt, Pt)>,
+    pub hits: Vec<Hit>,
     points: Vec<Pt>,
     found: Slots<Found>,
 }
@@ -189,7 +200,7 @@ impl Layout {
     /// The box that the drawing begins at.
     #[must_use]
     pub fn start(&self) -> Option<BoxId> {
-        self.seen.first().map(|s| s.n)
+        self.seen.first().map(|s| s.node)
     }
 
     /// The path of an arrow that was needed, unless it has none.
@@ -197,7 +208,7 @@ impl Layout {
     pub fn path(&self, edge: EdgeId) -> Option<Path<'_>> {
         let found = self.found.get(edge).filter(|found| found.points.len > 0)?;
         Some(Path {
-            pts: &self.points[found.points.range()],
+            points: &self.points[found.points.range()],
             spot: found.spot,
         })
     }
@@ -231,7 +242,7 @@ fn touch(a: Rect, b: Rect) -> bool {
 /// out afresh after a slide may take the other one. Kept paths hold on to the first.
 struct Level {
     rev: u64,
-    k: f64,
+    scale: f64,
     /// Where the level started on screen.
     at: Pt,
     /// Tells a box of a newly loaded diagram from one of the last.
@@ -280,7 +291,7 @@ struct Scratch {
 /// slides.
 #[derive(Default)]
 pub struct Layouter {
-    positions: Where,
+    positions: Positions,
     result: Layout,
     levels: HashMap<BoxId, Level>,
     scratch: Scratch,
@@ -301,15 +312,16 @@ impl Layouter {
     }
 
     /// The positions of the last layout. Ask only about the diagram it was made from, unchanged.
-    pub fn places(&mut self) -> &mut Where {
+    pub fn positions(&mut self) -> &mut Positions {
         &mut self.positions
     }
 
     /// Works out what a scene shows.
     pub fn layout<R: Ruler + ?Sized>(&mut self, scene: &Scene<'_>, ruler: &mut R) -> &Layout {
-        let diagram = scene.d;
+        let diagram = scene.diagram;
         self.frame += 1;
-        self.positions.reset(diagram, scene.cam, scene.w, scene.h);
+        self.positions
+            .reset(diagram, scene.camera, scene.w, scene.h);
         let result = &mut self.result;
         result.seen.clear();
         result.arrows.clear();
@@ -326,7 +338,7 @@ impl Layouter {
         scratch.piece_grid.clear(scene.w, scene.h);
         scratch.taken_grid.clear(scene.w, scene.h);
 
-        let mut start = scene.cam.f;
+        let mut start = scene.camera.box_id;
         while let Some(parent) = diagram.up(start) {
             let bounds = self.positions.rect(diagram, start);
             if self.positions.covers(bounds)
@@ -360,8 +372,8 @@ impl Layouter {
         while let Some(parent) = diagram.up(id) {
             let space = self.positions.space(diagram, parent);
             // The window, in the units of the box around.
-            let (x0, y0) = (-space.x / space.k, -space.y / space.k);
-            let (x1, y1) = ((w - space.x) / space.k, (h - space.y) / space.k);
+            let (x0, y0) = (-space.x / space.scale, -space.y / space.scale);
+            let (x1, y1) = ((w - space.x) / space.scale, (h - space.y) / space.scale);
             let over = diagram
                 .kids(parent)
                 .iter()
@@ -390,14 +402,14 @@ struct Pass<'diagram, 'run, R: Ruler + ?Sized> {
 impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
     /// What to point out about a box. Something new is marked once, not again on everything in it.
     fn note_on(&self, id: BoxId) -> Option<Mark> {
-        let (diagram, marks) = (self.scene.d, self.scene.marks?);
+        let (diagram, marks) = (self.scene.diagram, self.scene.marks?);
         let mark = marks.get(&diagram[id].id)?;
         let parent = diagram.up(id)?;
         (mark != Mark::Add || marks.get(&diagram[parent].id) != Some(Mark::Add)).then_some(mark)
     }
 
     fn note_on_edge(&self, edge: EdgeId) -> Option<Mark> {
-        let (diagram, marks) = (self.scene.d, self.scene.marks?);
+        let (diagram, marks) = (self.scene.diagram, self.scene.marks?);
         let mark = marks.get(&diagram[edge].id)?;
         if mark != Mark::Add {
             return Some(mark);
@@ -410,7 +422,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
     }
 
     fn see(&mut self, id: BoxId, mut alpha: f64) {
-        let diagram = self.scene.d;
+        let diagram = self.scene.diagram;
         let (w, h) = (self.scene.w, self.scene.h);
         let bounds = self.layouter.positions.rect(diagram, id);
         let root = id == diagram.root();
@@ -440,8 +452,8 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             self.layouter.result.labels.len() as u32,
         );
         self.layouter.result.seen.push(Seen {
-            n: id,
-            r: bounds,
+            node: id,
+            rect: bounds,
             alpha,
             open,
             note,
@@ -473,7 +485,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         let found = if let Some(found) = self.layouter.result.found.get(edge) {
             Some(found)
         } else {
-            let top = self.scene.d.edge_top(edge)?;
+            let top = self.scene.diagram.edge_top(edge)?;
             self.find(top);
             self.layouter.result.found.get(edge)
         };
@@ -482,7 +494,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
 
     /// The paths of all the arrows on a level, from those kept or worked out together, so that none hides another.
     fn find(&mut self, top: BoxId) {
-        let diagram = self.scene.d;
+        let diagram = self.scene.diagram;
         let (w, h) = (self.scene.w, self.scene.h);
         let origin = self.layouter.positions.space(diagram, top);
         let loaded = diagram[top].id.as_ptr() as usize;
@@ -490,7 +502,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         let number = self.layouter.frame;
         let level = self.layouter.levels.entry(top).or_insert_with(|| Level {
             rev,
-            k: f64::NAN,
+            scale: f64::NAN,
             at: pt(0.0, 0.0),
             loaded,
             edges: Vec::new(),
@@ -498,17 +510,18 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             used: number,
         });
         level.used = number;
-        let kept =
-            level.rev == rev && level.loaded == loaded && (origin.k / level.k - 1.0).abs() <= 1e-12;
+        let kept = level.rev == rev
+            && level.loaded == loaded
+            && (origin.scale / level.scale - 1.0).abs() <= 1e-12;
         if !kept {
-            (level.rev, level.k, level.loaded) = (rev, origin.k, loaded);
+            (level.rev, level.scale, level.loaded) = (rev, origin.scale, loaded);
             level.at = pt(origin.x, origin.y);
             level.edges.clear();
             level.pts.clear();
             route_level(diagram, &mut self.layouter.positions, top, level);
         }
         let result = &mut self.layouter.result;
-        let wide = UNIT * origin.k;
+        let wide = UNIT * origin.scale;
         // Exactly zero for paths just found, which are then used to the last bit.
         let (dx, dy) = (origin.x - level.at.x, origin.y - level.at.y);
         for &(edge, path) in &level.edges {
@@ -537,7 +550,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
 
     /// The arrows in a box, and then their labels, so that no arrow runs through the text of another.
     fn arrows_in(&mut self, id: BoxId, bounds: Rect, clip: Option<Rect>) {
-        let (scene, diagram) = (self.scene, self.scene.d);
+        let (scene, diagram) = (self.scene, self.scene.diagram);
         let (w, h) = (scene.w, scene.h);
         self.layouter.scratch.waiting.clear();
         for &edge in diagram.edges_in(id) {
@@ -564,7 +577,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             let scratch = &mut self.layouter.scratch;
             let arrow = result.arrows.len() as u32;
             result.arrows.push(Arrow {
-                e: edge,
+                edge,
                 points: found.points,
                 size: util::clamp((if top { bounds.w } else { found.wide }) / 900.0, 0.25, 1.0),
                 way,
@@ -581,7 +594,11 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
                     continue;
                 }
                 if top || found.spot.is_none() {
-                    result.hits.push((edge, p, q));
+                    result.hits.push(Hit {
+                        edge,
+                        from: p,
+                        to: q,
+                    });
                 }
                 scratch.pieces.push(Piece {
                     edge,
@@ -616,7 +633,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
     }
 
     fn labels_in(&mut self, id: BoxId, clip: Option<Rect>) {
-        let (scene, diagram) = (self.scene, self.scene.d);
+        let (scene, diagram) = (self.scene, self.scene.diagram);
         let (w, h) = (scene.w, scene.h);
         let scratch = &mut self.layouter.scratch;
         scratch.near.clear();
@@ -643,30 +660,33 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         waiting.sort_by_key(|next| (!next.must, !arrows[next.arrow as usize].on));
         for next in &waiting {
             let arrow = self.layouter.result.arrows[next.arrow as usize];
-            let Some(found) = self.layouter.result.found.get(arrow.e) else {
+            let Some(found) = self.layouter.result.found.get(arrow.edge) else {
                 continue;
             };
-            let px = util::clamp(found.wide * 0.0135, 0.0, 14.0);
-            if px <= 6.0 || found.spot.is_some() {
+            let font_size = util::clamp(found.wide * 0.0135, 0.0, 14.0);
+            if font_size <= 6.0 || found.spot.is_some() {
                 continue;
             }
-            let label = diagram[arrow.e].label.as_deref().unwrap_or_default();
+            let label = diagram[arrow.edge].label.as_deref().unwrap_or_default();
             // The font is set with one decimal, so it is measured that way too.
-            let wide = self.ruler.width(label, Face::SansMedium, text::round1(px)) + px * 0.9;
+            let wide = self
+                .ruler
+                .width(label, Face::SansMedium, text::round1(font_size))
+                + font_size * 0.9;
             let clip = if arrow.clipped { clip } else { None };
             let Some(spot) = place(
                 scene,
                 &mut self.layouter.scratch,
-                arrow.e,
+                arrow.edge,
                 next,
                 wide,
-                px,
+                font_size,
                 clip,
             ) else {
                 continue;
             };
             self.layouter.result.found.set(
-                arrow.e,
+                arrow.edge,
                 Found {
                     spot: Some(spot),
                     ..found
@@ -679,7 +699,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             scratch.taken.push(spot.rect);
             self.layouter.result.labels.push(Label {
                 arrow: next.arrow,
-                px,
+                font_size,
                 spot,
             });
         }
@@ -693,8 +713,8 @@ const MOST_WALLS: usize = 60;
 const MOST_NEIGHBOURS: usize = 80;
 
 /// Finds the paths of the arrows on a level and keeps them in `level`.
-fn route_level(diagram: &Diagram, positions: &mut Where, top: BoxId, level: &mut Level) {
-    let wide = UNIT * positions.space(diagram, top).k;
+fn route_level(diagram: &Diagram, positions: &mut Positions, top: BoxId, level: &mut Level) {
+    let wide = UNIT * positions.space(diagram, top).scale;
     let mut solid: Vec<BoxId> = diagram
         .kids(top)
         .iter()
@@ -813,10 +833,10 @@ fn place(
     edge: EdgeId,
     label: &Waiting,
     w: f64,
-    px: f64,
+    font_size: f64,
     clip: Option<Rect>,
 ) -> Option<Spot> {
-    let h = px * 1.15;
+    let h = font_size * 1.15;
     let left = scene.inset.max(clip.map_or(f64::NEG_INFINITY, |c| c.x));
     let right = scene.w.min(clip.map_or(f64::INFINITY, |c| c.x + c.w));
     let top = 60f64.max(clip.map_or(f64::NEG_INFINITY, |c| c.y));
@@ -859,14 +879,14 @@ fn place(
     // The label with its middle at a point.
     let at = |x: f64, mut y: f64, up: bool, flat: bool, len: f64| {
         let (width, height) = if up { (h, w) } else { (w, h) };
-        if flat && len < w + px * 2.0 {
-            y -= px * 1.1; // too short to break the line: sit above it
+        if flat && len < w + font_size * 2.0 {
+            y -= font_size * 1.1; // too short to break the line: sit above it
         }
         let bounds = rect(x - width / 2.0, y - height / 2.0, width, height);
         Spot {
             rect: bounds,
             up,
-            back: (!flat || len >= w + px * 2.0).then_some(bounds),
+            back: (!flat || len >= w + font_size * 2.0).then_some(bounds),
         }
     };
     let mut second = None;

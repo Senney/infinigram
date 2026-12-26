@@ -43,17 +43,17 @@ impl Cameras {
             common::num(&want[2]),
             common::num(&want[3]),
         ];
-        let mine = [ours.x, ours.y, ours.k];
+        let mine = [ours.x, ours.y, ours.scale];
         let close = mine
             .iter()
             .zip(theirs)
             .all(|(&a, b)| (a - b).abs() <= WITHIN * b.abs().max(1.0));
-        if *d[ours.f].id != *common::str(&want[0]) || !close {
+        if *d[ours.box_id].id != *common::str(&want[0]) || !close {
             if self.failed.len() < 30 {
                 self.failed.push(format!(
                     "{}: {} {mine:?} is not {} {theirs:?}",
                     what(),
-                    d[ours.f].id,
+                    d[ours.box_id].id,
                     common::str(&want[0])
                 ));
             }
@@ -67,17 +67,17 @@ fn view(d: &Diagram, c: &Value) -> View {
     let mut view = View::new(d, common::num(&c["W"]), common::num(&c["H"]));
     view.inset = common::num(&c["inset"]);
     view.foot = common::num(&c["foot"]);
-    view.cam = view.frame(d, d.root());
+    view.camera = view.frame(d, d.root());
     view.rebase(d);
     view
 }
 
 fn camera(d: &Diagram, v: &Value) -> Camera {
     Camera {
-        f: view::id(d, &v[0]),
+        box_id: view::id(d, &v[0]),
         x: common::num(&v[1]),
         y: common::num(&v[2]),
-        k: common::num(&v[3]),
+        scale: common::num(&v[3]),
     }
 }
 
@@ -94,7 +94,7 @@ fn moves_end_where_recorded() {
         r.same(
             || format!("{name} start"),
             d,
-            view.cam,
+            view.camera,
             common::list(&c["start"]),
         );
         for (i, m) in common::list(&c["moves"]).iter().enumerate() {
@@ -129,7 +129,7 @@ fn moves_end_where_recorded() {
                 other => panic!("move {other}"),
             }
             let what = || format!("{name} move {i} {}", common::str(&m["do"]));
-            r.same(what, d, view.cam, common::list(&m["cam"]));
+            r.same(what, d, view.camera, common::list(&m["cam"]));
             if *d[view.here(d)].id != *common::str(&m["here"])
                 || view.is_fitted(d) != (m["fitted"] == true)
             {
@@ -205,7 +205,7 @@ fn flights_pass_where_recorded() {
         r.same(
             || format!("{name} start"),
             d,
-            view.cam,
+            view.camera,
             common::list(&c["start"]),
         );
         let mut flight = Flight::new(d, &mut view, view::id(d, &c["to"]), c["calm"] == true);
@@ -214,14 +214,14 @@ fn flights_pass_where_recorded() {
             r.same(
                 || format!("{name} tick {i}"),
                 d,
-                view.cam,
+                view.camera,
                 &common::list(tick)[1..],
             );
         }
         r.same(
             || format!("{name} end"),
             d,
-            view.cam,
+            view.camera,
             common::list(&c["end"]),
         );
         if flight.done() != (c["arrived"] == true) {

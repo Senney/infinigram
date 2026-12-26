@@ -687,9 +687,9 @@ impl Editor {
         let mut ops: Vec<Op> = infinigram_scene::carried(&self.view, diagram, &roots)
             .into_iter()
             .map(|c| {
-                let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.k);
+                let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.scale);
                 Op::eset(
-                    Arc::clone(&diagram[c.e].id),
+                    Arc::clone(&diagram[c.edge].id),
                     EdgePatch::new().via(Some(via.into())),
                 )
             })
@@ -698,7 +698,7 @@ impl Editor {
             let Some(parent) = diagram.up(node) else {
                 continue;
             };
-            let scale = self.view.space(diagram, parent).k;
+            let scale = self.view.space(diagram, parent).scale;
             let patch = BoxPatch::new()
                 .x(diagram[node].x + dx * step / scale)
                 .y(diagram[node].y + dy * step / scale);

@@ -734,10 +734,10 @@ impl<H: Host> App<H> {
 
     /// Whether the zoom changed just now, so that letters may be drawn from sizes already made.
     pub fn moving(&mut self) -> bool {
-        let cam = self.editor.view().cam;
+        let camera = self.editor.view().camera;
         let zoom = Zoom {
-            inside: Some(cam.f),
-            scale: cam.k,
+            inside: Some(camera.box_id),
+            scale: camera.scale,
         };
         if zoom != self.zoom {
             if self.zoom.inside.is_some() {

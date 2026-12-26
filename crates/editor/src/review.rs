@@ -232,7 +232,7 @@ impl Editor {
             Some((copy, _)) => copy,
             None => self.store.real(),
         };
-        let mut node = self.view.cam.f;
+        let mut node = self.view.camera.box_id;
         let mut kept = true;
         let same: BoxId = loop {
             if let Some(same) = to.find(&was[node].id) {
@@ -244,20 +244,20 @@ impl Editor {
             };
             node = parent;
         };
-        let cam = if kept {
+        let camera = if kept {
             Camera {
-                f: same,
-                ..self.view.cam
+                box_id: same,
+                ..self.view.camera
             }
         } else {
             Camera {
-                f: same,
+                box_id: same,
                 x: 0.0,
                 y: 0.0,
-                k: 1.0,
+                scale: 1.0,
             }
         };
-        let lost = cam.k == 1.0 && cam.x == 0.0 && cam.y == 0.0;
+        let lost = camera.scale == 1.0 && camera.x == 0.0 && camera.y == 0.0;
         let event = match suggestion {
             Some((copy, marks)) => {
                 self.review.shown = Some(marks);
@@ -266,13 +266,13 @@ impl Editor {
             None => self.store.hide(),
         };
         let Some(event) = event else { return };
-        self.view.cam = cam;
+        self.view.camera = camera;
         self.painter.forget();
         self.icon_for = None;
         self.effect(Effect::ClosePopups);
         self.changed(event);
         if lost {
-            self.view.cam = self.view.frame(self.store.diagram(), same);
+            self.view.camera = self.view.frame(self.store.diagram(), same);
             self.redraw();
         }
     }

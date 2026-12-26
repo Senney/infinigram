@@ -418,7 +418,7 @@ impl Editor {
     pub fn paint_export<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
         let diagram = self.store.diagram();
         let Size { w, h } = self.export_size();
-        let mut scene = Scene::new(diagram, self.view.cam, w, h);
+        let mut scene = Scene::new(diagram, self.view.camera, w, h);
         scene.marks = self.review.marks(&self.store);
         Painter::default().paint(surface, &scene, &Style::new(theme));
     }

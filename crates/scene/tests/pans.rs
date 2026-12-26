@@ -45,7 +45,9 @@ fn same(kept: &Layout, fresh: &Layout) -> bool {
         && kept.labels.len() == fresh.labels.len()
         && kept.arrows.iter().zip(&fresh.arrows).all(|(a, b)| {
             let (p, q) = (kept.points(a), fresh.points(b));
-            a.e == b.e && p.len() == q.len() && p.iter().zip(q).all(|(&p, &q)| off(p, q) <= 0.01)
+            a.edge == b.edge
+                && p.len() == q.len()
+                && p.iter().zip(q).all(|(&p, &q)| off(p, q) <= 0.01)
         })
         && kept.labels.iter().zip(&fresh.labels).all(|(a, b)| {
             let (p, q) = (a.spot.rect, b.spot.rect);
@@ -106,7 +108,9 @@ fn kept_paths_are_as_fresh_ones() {
                 let now = origin(&view, d);
                 for arrow in &a.arrows {
                     let pts = a.points(arrow);
-                    let (was, at) = first.entry(arrow.e).or_insert_with(|| (pts.to_vec(), now));
+                    let (was, at) = first
+                        .entry(arrow.edge)
+                        .or_insert_with(|| (pts.to_vec(), now));
                     // Points that were cut off far outside the window say nothing.
                     let cut = |p: Pt| p.x.abs() > 3900.0 || p.y.abs() > 3900.0;
                     let moved = pts.len() == was.len()
@@ -120,7 +124,7 @@ fn kept_paths_are_as_fresh_ones() {
                     if !moved {
                         failed.push(format!(
                             "{name} stop {stop} step {step}: {} did not just move",
-                            d[arrow.e].id
+                            d[arrow.edge].id
                         ));
                     }
                 }

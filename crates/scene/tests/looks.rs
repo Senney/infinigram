@@ -18,10 +18,10 @@ fn case_diagram(path: &str) -> Diagram {
 fn setup(c: &Value) -> (Diagram, View, Option<Marks>, Style) {
     let d = case_diagram(common::str(&c["diagram"]));
     let cam = Camera {
-        f: view::id(&d, &c["camera"]["box"]),
+        box_id: view::id(&d, &c["camera"]["box"]),
         x: common::num(&c["camera"]["x"]),
         y: common::num(&c["camera"]["y"]),
-        k: common::num(&c["camera"]["k"]),
+        scale: common::num(&c["camera"]["k"]),
     };
     let mut view = View::at(common::num(&c["W"]), common::num(&c["H"]), cam);
     view.inset = common::num(&c["inset"]);

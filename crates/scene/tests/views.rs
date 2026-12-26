@@ -47,8 +47,8 @@ fn retake(c: &Value, s: &Setup, svg: &str, painter: &Painter) -> Value {
         .seen
         .iter()
         .map(|b| {
-            let r = b.r;
-            let mut row = vec![id(b.n)];
+            let r = b.rect;
+            let mut row = vec![id(b.node)];
             row.extend([r.x, r.y, r.w, r.h, b.open].map(common::number));
             Value::from(row)
         })
@@ -60,7 +60,7 @@ fn retake(c: &Value, s: &Setup, svg: &str, painter: &Painter) -> Value {
             .iter()
             .filter_map(|&e| Some((e, out.path(e)?)))
             .map(|(e, path)| {
-                let pts: Vec<Value> = path.pts.iter().map(|p| pair(p.x, p.y)).collect();
+                let pts: Vec<Value> = path.points.iter().map(|p| pair(p.x, p.y)).collect();
                 let spot = path.spot.map_or(Value::Null, |spot| {
                     let q = spot.rect;
                     let up = f64::from(u8::from(spot.up));
@@ -133,19 +133,23 @@ fn every_view_is_drawn_as_recorded() {
             common::num(&c["shown"]),
         );
         for (seen, b) in out.seen.iter().zip(common::list(&c["boxes"])) {
-            r.same(|| format!("{name} box"), &*d[seen.n].id, common::str(&b[0]));
-            for (ours, at) in [seen.r.x, seen.r.y, seen.r.w, seen.r.h]
+            r.same(
+                || format!("{name} box"),
+                &*d[seen.node].id,
+                common::str(&b[0]),
+            );
+            for (ours, at) in [seen.rect.x, seen.rect.y, seen.rect.w, seen.rect.h]
                 .into_iter()
                 .zip(1..)
             {
                 r.near(
-                    || format!("{name} box {}", d[seen.n].id),
+                    || format!("{name} box {}", d[seen.node].id),
                     ours,
                     common::num(&b[at]),
                 );
             }
             r.near(
-                || format!("{name} openness {}", d[seen.n].id),
+                || format!("{name} openness {}", d[seen.node].id),
                 seen.open,
                 common::num(&b[5]),
             );
@@ -161,8 +165,8 @@ fn every_view_is_drawn_as_recorded() {
             for ((e, path), want) in paths.iter().zip(recorded) {
                 let what = || format!("{name} path {}", d[*e].id);
                 r.same(what, &*d[*e].id, common::str(&want[0]));
-                r.same(what, path.pts.len(), common::list(&want[1]).len());
-                for (p, w) in path.pts.iter().zip(common::list(&want[1])) {
+                r.same(what, path.points.len(), common::list(&want[1]).len());
+                for (p, w) in path.points.iter().zip(common::list(&want[1])) {
                     r.near(what, p.x, common::num(&w[0]));
                     r.near(what, p.y, common::num(&w[1]));
                 }

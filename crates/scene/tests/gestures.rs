@@ -318,10 +318,10 @@ fn overlays_are_as_recorded() {
             let [x, y, wide] = s.root;
             let k = wide / 1000.0;
             let cam = Camera {
-                f: d.root(),
+                box_id: d.root(),
                 x: (w / 2.0 - x) / k,
                 y: (h / 2.0 - y) / k,
-                k,
+                scale: k,
             };
             let mut view = View::at(w, h, cam);
             view.rebase(&d);
@@ -376,7 +376,7 @@ fn overlays_are_as_recorded() {
                 } else if p.tool == 'p' {
                     let inside = view.room(&d, p.at.x, p.at.y, |_| false);
                     over.ink = Some(Stroking {
-                        pts: pointer.line,
+                        points: pointer.line,
                         color: infinigram_scene::look(Theme::Light, &d, inside).ink,
                     });
                 }

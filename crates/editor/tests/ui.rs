@@ -825,7 +825,7 @@ fn sql_a_small_window_and_the_export() {
     for (w, h) in [(300.0, 100.0), (WIDTH, HEIGHT)] {
         app.editor.resize(w, h, 276.0);
         app.wait(200.0);
-        assert!(app.editor.view().cam.k > 0.0);
+        assert!(app.editor.view().camera.scale > 0.0);
     }
 
     // The export is well formed and shows what is on screen.

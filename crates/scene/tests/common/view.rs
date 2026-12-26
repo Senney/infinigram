@@ -20,10 +20,10 @@ pub struct Setup {
 pub fn setup(c: &Value) -> Setup {
     let d = super::scene_diagram(super::str(&c["diagram"]));
     let cam = Camera {
-        f: id(&d, &c["camera"]["box"]),
+        box_id: id(&d, &c["camera"]["box"]),
         x: super::num(&c["camera"]["x"]),
         y: super::num(&c["camera"]["y"]),
-        k: super::num(&c["camera"]["k"]),
+        scale: super::num(&c["camera"]["k"]),
     };
     let mut view = View::at(super::num(&c["W"]), super::num(&c["H"]), cam);
     view.inset = super::num(&c["inset"]);

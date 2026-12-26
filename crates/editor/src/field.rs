@@ -152,9 +152,9 @@ impl Editor {
         let space = self.view.space(diagram, parent);
         let target = Target::New {
             parent: Arc::clone(&diagram[parent].id),
-            x: (at.x - space.x) / space.k,
-            y: (at.y - space.y) / space.k - 10.0 / space.k,
-            font_size: 20.0 / space.k,
+            x: (at.x - space.x) / space.scale,
+            y: (at.y - space.y) / space.scale - 10.0 / space.scale,
+            font_size: 20.0 / space.scale,
         };
         self.open_edit(target, at.x - 8.0, at.y - 16.0, 260.0, 20.0, String::new());
     }

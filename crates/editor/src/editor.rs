@@ -213,7 +213,7 @@ impl Editor {
         match event {
             Event::Load => {
                 self.preview.clear();
-                self.view.cam = self
+                self.view.camera = self
                     .view
                     .frame(self.store.diagram(), self.store.diagram().root());
                 self.painter.forget();
@@ -223,8 +223,8 @@ impl Editor {
             }
             Event::Edit | Event::Swap => {
                 let diagram = self.store.diagram();
-                if !diagram.contains(self.view.cam.f) {
-                    self.view.cam = self.view.frame(diagram, diagram.root());
+                if !diagram.contains(self.view.camera.box_id) {
+                    self.view.camera = self.view.frame(diagram, diagram.root());
                 }
             }
             Event::Select => {}
@@ -354,7 +354,7 @@ impl Editor {
     /// Looks from here.
     pub fn look(&mut self, at: Camera) {
         self.stop();
-        if self.store.diagram().contains(at.f) {
+        if self.store.diagram().contains(at.box_id) {
             self.view.look(self.store.diagram(), at);
             self.redraw();
         }
@@ -381,7 +381,7 @@ impl Editor {
         }
         (self.view.w, self.view.h, self.view.inset) = (w, h, inset);
         if fitted {
-            self.view.cam = self.view.frame(diagram, diagram.root());
+            self.view.camera = self.view.frame(diagram, diagram.root());
         }
         self.view.rebase(diagram);
         self.redraw();
@@ -454,7 +454,7 @@ impl Editor {
     pub fn paint<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
         let style = Style {
             typing: Typing {
-                n: self.field.as_ref().and_then(field::Editing::hides),
+                node: self.field.as_ref().and_then(field::Editing::hides),
                 open: self.field.is_some(),
             },
             read_only: self.store.read_only(),

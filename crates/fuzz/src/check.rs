@@ -10,7 +10,7 @@ use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
 use infinigram_core::{kinds, shapes};
 use infinigram_draw::svg::SvgSurface;
 use infinigram_gpu::{Canvas, Image, Offscreen};
-use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Style, Theme, View, Where};
+use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Positions, Style, Theme, View};
 use resvg::{tiny_skia, usvg};
 
 use crate::call::{self, Call, FACES, Form, Notes, Paint, Step};
@@ -161,7 +161,7 @@ pub fn picture(case: &Case) -> Option<Image> {
         watcher.act(step);
     }
     let (w, h) = (watcher.view.w, watcher.view.h);
-    let view = View::at(w, h, watcher.view.cam);
+    let view = View::at(w, h, watcher.view.camera);
     let calls = watcher.paint(&view, &mut Painter::default());
     draw(&mut watcher.screen, w, h, *scale, &calls).ok()
 }
@@ -680,7 +680,7 @@ impl Watcher {
     /// Draws what is on screen now, and checks it.
     fn frame(&mut self) -> Result<Vec<Call>, Failure> {
         let mut painter = std::mem::take(&mut self.painter);
-        let nothing = View::at(1.0, 1.0, self.view.cam);
+        let nothing = View::at(1.0, 1.0, self.view.camera);
         let view = std::mem::replace(&mut self.view, nothing);
         let mut fresh = Painter::default();
         let calls = self.paint(&view, &mut painter);
@@ -718,15 +718,16 @@ impl Watcher {
     /// Every arrow is made of level and upright pieces, and starts and ends at its boxes.
     fn arrows_meet_boxes(&self) -> Checked {
         let (diagram, layout) = (&self.diagram, self.painter.layout());
-        let mut at = Where::default();
-        at.reset(diagram, self.view.cam, self.view.w, self.view.h);
+        let mut at = Positions::default();
+        at.reset(diagram, self.view.camera, self.view.w, self.view.h);
         for a in &layout.arrows {
             let pts = layout.points(a);
-            let id = &diagram[a.e].id;
+            let id = &diagram[a.edge].id;
             if pts.len() < 2 {
                 return failed("an arrow has two ends", format!("{id}"));
             }
-            let (Some((from, to)), Some(top)) = (diagram.ends(a.e), diagram.edge_top(a.e)) else {
+            let (Some((from, to)), Some(top)) = (diagram.ends(a.edge), diagram.edge_top(a.edge))
+            else {
                 continue;
             };
             if pts
@@ -759,23 +760,23 @@ impl Watcher {
 
     /// The same view held in the units of the box around the camera's has to look the same.
     fn held_elsewhere(&mut self, calls: &[Call]) -> Checked {
-        let Some(p) = self.diagram.up(self.view.cam.f) else {
+        let Some(p) = self.diagram.up(self.view.camera.box_id) else {
             return Ok(());
         };
         // A box that sticks out of the one around it is cut off there. From the inside there is nothing to show that.
-        let b = &self.diagram[self.view.cam.f];
+        let b = &self.diagram[self.view.camera.box_id];
         let (right, bottom) = (b.x + b.w, b.y + b.h);
         let fits =
             b.x >= 0.0 && b.y >= 0.0 && right <= UNIT && bottom <= self.diagram[p].interior_h();
         if p != self.diagram.root() && !fits {
             return Ok(());
         }
-        let cam = infinigram_scene::out_of(&self.diagram, self.view.cam);
-        let view = View::at(self.view.w, self.view.h, cam);
+        let camera = infinigram_scene::out_of(&self.diagram, self.view.camera);
+        let view = View::at(self.view.w, self.view.h, camera);
         let mut painter = Painter::default();
         let other = self.paint(&view, &mut painter);
         let mut first = Painter::default();
-        let now = View::at(self.view.w, self.view.h, self.view.cam);
+        let now = View::at(self.view.w, self.view.h, self.view.camera);
         self.paint(&now, &mut first);
         if same_ways(first.layout(), painter.layout())
             && same_ways(first.layout(), self.painter.layout())

@@ -413,7 +413,7 @@ fn draws_a_box_with_the_pointer_and_zooms_with_the_wheel() {
     assert_eq!(run.app.editor().store().real().len(), before + 1);
     assert!(run.app.files().document().is_dirty());
 
-    let k = run.app.editor().view().cam.k;
+    let k = run.app.editor().view().camera.scale;
     let turn = Wheel {
         delta_mode: 0,
         delta_x: 0.0,
@@ -423,11 +423,11 @@ fn draws_a_box_with_the_pointer_and_zooms_with_the_wheel() {
         shift: false,
     };
     run.tell(Event::Wheel(turn, Pt { x: 700.0, y: 500.0 }));
-    assert!(run.app.editor().view().cam.k > k);
+    assert!(run.app.editor().view().camera.scale > k);
     // Over a panel the wheel is the panel's.
-    let k = run.app.editor().view().cam.k;
+    let k = run.app.editor().view().camera.scale;
     assert!(!run.tell(Event::Wheel(turn, Pt { x: 100.0, y: 400.0 })));
-    assert_eq!(run.app.editor().view().cam.k, k);
+    assert_eq!(run.app.editor().view().camera.scale, k);
 }
 
 #[test]

@@ -9,7 +9,7 @@ use infinigram_scene::{Painter, Scene, Style};
 /// window: it gives the widths of texts and the sizes of pictures.
 pub fn svg<M: Surface>(scene: &Scene<'_>, style: &Style, measure: &mut M) -> String {
     let scene = scene.for_export();
-    svg_with(scene.d, scene.w, scene.h, measure, |surface| {
+    svg_with(scene.diagram, scene.w, scene.h, measure, |surface| {
         Painter::default().paint(surface, &scene, style);
     })
 }

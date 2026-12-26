@@ -242,11 +242,11 @@ impl Editor {
             .or_else(|| kinds::kind_of(item.kind).placed)
             .unwrap_or(170.0);
         let ph = pw * item.ratio.unwrap_or(0.76);
-        let (w, h) = (pw / space.k, ph / space.k);
+        let (w, h) = (pw / space.scale, ph / space.scale);
         let mut node = make::tree(
             item.kind,
-            (at.x - space.x) / space.k - w / 2.0,
-            (at.y - space.y) / space.k - h / 2.0,
+            (at.x - space.x) / space.scale - w / 2.0,
+            (at.y - space.y) / space.scale - h / 2.0,
             w,
             h,
         );
@@ -433,9 +433,9 @@ impl Editor {
         } else if !empty {
             let space = self.view.space(diagram, parent);
             let free = self.free_spot();
-            x = util::clamp((free.x - space.x) / space.k - w / 2.0, 0.0, UNIT - w);
+            x = util::clamp((free.x - space.x) / space.scale - w / 2.0, 0.0, UNIT - w);
             y = util::clamp(
-                (free.y - space.y) / space.k - h / 2.0,
+                (free.y - space.y) / space.scale - h / 2.0,
                 0.0,
                 (tall - h).max(0.0),
             );

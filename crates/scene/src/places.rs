@@ -9,17 +9,17 @@ use infinigram_draw::{Pt, Rect, pt, rect};
 
 use crate::slots::Slots;
 
-/// The middle of the view, held in the units of one box (`f`), and pixels per unit there (`k`).
+/// The middle of the view, held in the units of one box, and pixels per unit there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     /// The box whose units `x` and `y` are in.
-    pub f: BoxId,
+    pub box_id: BoxId,
     /// The middle of the view, across.
     pub x: f64,
     /// The middle of the view, down.
     pub y: f64,
     /// Pixels per unit.
-    pub k: f64,
+    pub scale: f64,
 }
 
 /// The window or picture to fill.
@@ -56,37 +56,37 @@ pub struct Space {
     /// Top.
     pub y: f64,
     /// Pixels per unit.
-    pub k: f64,
+    pub scale: f64,
 }
 
 /// Positions on screen for one camera and window, each worked out once. The diagram given to each method has to be the
-/// one given to the last [`Where::reset`], unchanged.
+/// one given to the last [`Positions::reset`], unchanged.
 #[derive(Default)]
-pub struct Where {
+pub struct Positions {
     pub(crate) w: f64,
     pub(crate) h: f64,
     memo: Slots<Space>,
     chain: Vec<BoxId>,
 }
 
-impl Where {
+impl Positions {
     /// Starts over for another camera, window or diagram.
-    pub fn reset(&mut self, diagram: &Diagram, cam: Camera, w: f64, h: f64) {
+    pub fn reset(&mut self, diagram: &Diagram, camera: Camera, w: f64, h: f64) {
         (self.w, self.h) = (w, h);
         self.memo.clear();
-        let mut held = cam.f;
+        let mut held = camera.box_id;
         let mut space = Space {
-            x: w / 2.0 - cam.x * cam.k,
-            y: h / 2.0 - cam.y * cam.k,
-            k: cam.k,
+            x: w / 2.0 - camera.x * camera.scale,
+            y: h / 2.0 - camera.y * camera.scale,
+            scale: camera.scale,
         };
         self.memo.set(held, space);
         // The boxes around the camera's are worked out from it outwards.
         while let Some(parent) = diagram.up(held) {
             let node = &diagram[held];
-            let scale = space.k / (node.w / UNIT);
+            let scale = space.scale / (node.w / UNIT);
             space = Space {
-                k: scale,
+                scale,
                 x: space.x - node.x * scale,
                 y: space.y - node.y * scale,
             };
@@ -109,7 +109,7 @@ impl Where {
                 break Space {
                     x: 0.0,
                     y: 0.0,
-                    k: 1.0,
+                    scale: 1.0,
                 };
             };
             if let Some(space) = self.memo.get(parent) {
@@ -120,9 +120,9 @@ impl Where {
         while let Some(at) = self.chain.pop() {
             let node = &diagram[at];
             space = Space {
-                x: space.x + node.x * space.k,
-                y: space.y + node.y * space.k,
-                k: (space.k * node.w) / UNIT,
+                x: space.x + node.x * space.scale,
+                y: space.y + node.y * space.scale,
+                scale: (space.scale * node.w) / UNIT,
             };
             self.memo.set(at, space);
         }
@@ -135,14 +135,9 @@ impl Where {
         rect(
             space.x,
             space.y,
-            UNIT * space.k,
-            diagram[id].interior_h() * space.k,
+            UNIT * space.scale,
+            diagram[id].interior_h() * space.scale,
         )
-    }
-
-    /// 0 when a box is closed, 1 when its contents are fully shown. `r` is its rectangle.
-    pub fn openness(&self, diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
-        openness(diagram, id, bounds)
     }
 
     /// Whether a rectangle fills the window.
@@ -215,7 +210,7 @@ impl Where {
         let space = self.space(diagram, top);
         diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
             via.iter()
-                .map(|p| pt(space.x + p.x * space.k, space.y + p.y * space.k))
+                .map(|p| pt(space.x + p.x * space.scale, space.y + p.y * space.scale))
                 .collect()
         })
     }
@@ -249,13 +244,13 @@ pub(crate) fn openness(diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
 
 /// The same view, held in the units of the box around the camera's. The camera's box must not be the outermost.
 pub fn out_of(diagram: &Diagram, camera: Camera) -> Camera {
-    let node = &diagram[camera.f];
+    let node = &diagram[camera.box_id];
     let scale = node.w / UNIT;
     Camera {
-        f: node.parent().unwrap_or(camera.f),
+        box_id: node.parent().unwrap_or(camera.box_id),
         x: node.x + camera.x * scale,
         y: node.y + camera.y * scale,
-        k: camera.k / scale,
+        scale: camera.scale / scale,
     }
 }
 
@@ -263,10 +258,10 @@ fn into(diagram: &Diagram, camera: Camera, id: BoxId) -> Camera {
     let node = &diagram[id];
     let scale = node.w / UNIT;
     Camera {
-        f: id,
+        box_id: id,
         x: (camera.x - node.x) / scale,
         y: (camera.y - node.y) / scale,
-        k: camera.k * scale,
+        scale: camera.scale * scale,
     }
 }
 
@@ -274,8 +269,8 @@ fn into(diagram: &Diagram, camera: Camera, id: BoxId) -> Camera {
 /// floor. It also stops people from getting lost outside the diagram.
 pub fn settle(diagram: &Diagram, mut camera: Camera, w: f64, h: f64) -> Camera {
     loop {
-        let (hw, hh) = (w / 2.0 / camera.k, h / 2.0 / camera.k);
-        let node = &diagram[camera.f];
+        let (hw, hh) = (w / 2.0 / camera.scale, h / 2.0 / camera.scale);
+        let node = &diagram[camera.box_id];
         if node.parent().is_some()
             && (camera.x - hw < 0.0
                 || camera.y - hh < 0.0
@@ -288,8 +283,8 @@ pub fn settle(diagram: &Diagram, mut camera: Camera, w: f64, h: f64) -> Camera {
         }
     }
     loop {
-        let (hw, hh) = (w / 2.0 / camera.k, h / 2.0 / camera.k);
-        let found = diagram.kids(camera.f).iter().copied().find(|&child| {
+        let (hw, hh) = (w / 2.0 / camera.scale, h / 2.0 / camera.scale);
+        let found = diagram.kids(camera.box_id).iter().copied().find(|&child| {
             let child = &diagram[child];
             !kinds::is_leaf(child.kind)
                 && camera.x - hw >= child.x
@@ -300,9 +295,9 @@ pub fn settle(diagram: &Diagram, mut camera: Camera, w: f64, h: f64) -> Camera {
         let Some(node) = found else { break };
         camera = into(diagram, camera, node);
     }
-    if camera.f == diagram.root() {
-        let bounds = extent(diagram, camera.f);
-        camera.k = camera.k.max((w / bounds.w).min(h / bounds.h) * 0.3);
+    if camera.box_id == diagram.root() {
+        let bounds = extent(diagram, camera.box_id);
+        camera.scale = camera.scale.max((w / bounds.w).min(h / bounds.h) * 0.3);
         camera.x = util::clamp(
             camera.x,
             bounds.x - bounds.w * 0.6,
@@ -349,10 +344,10 @@ pub fn fit(diagram: &Diagram, mut id: BoxId, frame: Frame) -> Camera {
     let scale = (((w - inset).max(40.0) * share) / bounds.w)
         .min(((h - top - bottom).max(40.0) * share) / bounds.h);
     Camera {
-        f: id,
+        box_id: id,
         x: bounds.x + bounds.w / 2.0 - inset / 2.0 / scale,
         y: bounds.y + bounds.h / 2.0 - (top - bottom) / 2.0 / scale,
-        k: scale,
+        scale,
     }
 }
 

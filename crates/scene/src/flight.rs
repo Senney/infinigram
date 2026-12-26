@@ -39,15 +39,15 @@ struct Hop {
 impl Hop {
     fn new(diagram: &Diagram, view: &View, id: BoxId) -> Self {
         let to = view.frame(diagram, id);
-        let shared = diagram.shared(view.cam.f, id);
+        let shared = diagram.shared(view.camera.box_id, id);
         let bring = |mut camera: Camera| {
-            while camera.f != shared {
+            while camera.box_id != shared {
                 camera = places::out_of(diagram, camera);
             }
             camera
         };
-        let (p, q) = (bring(view.cam), bring(to));
-        let (w0, w1) = (view.w / p.k, view.w / q.k);
+        let (p, q) = (bring(view.camera), bring(to));
+        let (w0, w1) = (view.w / p.scale, view.w / q.scale);
         let (dx, dy) = (q.x - p.x, q.y - p.y);
         let d2 = dx * dx + dy * dy;
         let dist = d2.sqrt();
@@ -122,9 +122,9 @@ impl Flight {
         if kinds::is_leaf(diagram[id].kind) {
             id = diagram.up(id).unwrap_or(id);
         }
-        let from_path = diagram.path(view.cam.f);
+        let from_path = diagram.path(view.camera.box_id);
         let to_path = diagram.path(id);
-        let top = diagram.shared(view.cam.f, id);
+        let top = diagram.shared(view.camera.box_id, id);
         let i = from_path.iter().position(|&q| q == top).unwrap_or(0);
         let mut stops = Vec::new();
         let mut depth = from_path.len() - 1;
@@ -170,13 +170,13 @@ impl Flight {
         let start = *hop.started.get_or_insert(now);
         let part = util::clamp((now - start) / hop.time, 0.0, 1.0);
         let hop = *hop;
-        if !diagram.contains(hop.from.f) || !diagram.contains(hop.to.f) {
+        if !diagram.contains(hop.from.box_id) || !diagram.contains(hop.to.box_id) {
             self.hop = None;
             view.changed(diagram);
             return true;
         }
         if part == 1.0 {
-            view.cam = hop.to;
+            view.camera = hop.to;
         } else {
             let eased = if part < 0.5 {
                 2.0 * part * part
@@ -184,11 +184,11 @@ impl Flight {
                 1.0 - 2.0 * (1.0 - part) * (1.0 - part)
             };
             let (across, width) = hop.at(eased * hop.len);
-            view.cam = Camera {
-                f: hop.from.f,
+            view.camera = Camera {
+                box_id: hop.from.box_id,
                 x: hop.from.x + hop.dx * across,
                 y: hop.from.y + hop.dy * across,
-                k: view.w / width,
+                scale: view.w / width,
             };
         }
         view.rebase(diagram);

@@ -27,7 +27,7 @@ pub struct Pull {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stroking {
     /// The places so far.
-    pub pts: Vec<Pt>,
+    pub points: Vec<Pt>,
     /// The ink of the box that it is drawn in.
     pub color: Color,
 }
@@ -230,7 +230,7 @@ pub fn paint_overlay<S: Surface + ?Sized>(
     }
     if let Some(ink) = &overlay.ink {
         let segs: Vec<Seg> = ink
-            .pts
+            .points
             .iter()
             .enumerate()
             .map(|(i, &p)| if i == 0 { Seg::Move(p) } else { Seg::Line(p) })

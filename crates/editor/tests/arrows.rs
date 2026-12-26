@@ -28,8 +28,8 @@ fn stand(app: &mut App, id: &str, closer: f64) {
         .view()
         .frame(app.editor.diagram(), app.box_of(id));
     app.editor.look(at);
-    at = app.editor.view().cam;
-    at.k *= closer;
+    at = app.editor.view().camera;
+    at.scale *= closer;
     app.editor.look(at);
     app.drain();
 }
@@ -231,7 +231,7 @@ fn a_picture_for_an_ai_app_leaves_the_view_and_the_selection_alone() {
             .editor
             .view()
             .rect(app.editor.diagram(), app.box_of("due"));
-        (app.editor.view().cam, app.selected(), due, app.picture())
+        (app.editor.view().camera, app.selected(), due, app.picture())
     };
     let was = state(&mut app);
     let take = |app: &mut App| {

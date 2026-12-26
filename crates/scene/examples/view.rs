@@ -44,10 +44,10 @@ fn case(name: &str) -> Result<Shot, Box<dyn Error>> {
         repo().join("recordings").join(text(&c["diagram"])),
     )?)?;
     let cam = Camera {
-        f: d.find(&text(&c["camera"]["box"])).ok_or("no camera box")?,
+        box_id: d.find(&text(&c["camera"]["box"])).ok_or("no camera box")?,
         x: number(&c["camera"]["x"]),
         y: number(&c["camera"]["y"]),
-        k: number(&c["camera"]["k"]),
+        scale: number(&c["camera"]["k"]),
     };
     let view = View::at(number(&c["W"]), number(&c["H"]), cam);
     Ok(Shot {

@@ -143,7 +143,7 @@ impl Gesture {
                     node,
                     x: diagram[node].x,
                     y: diagram[node].y,
-                    scale: view.space(diagram, diagram.up(node)?).k,
+                    scale: view.space(diagram, diagram.up(node)?).scale,
                 })
             })
             .collect();
@@ -172,7 +172,7 @@ impl Gesture {
             w: data.w,
             h: data.h,
             font_size: data.font_size.filter(|&fs| fs != 0.0),
-            scale: view.space(diagram, diagram.up(node).unwrap_or(node)).k,
+            scale: view.space(diagram, diagram.up(node).unwrap_or(node)).scale,
             need,
             tweaks: Vec::new(),
         })
@@ -235,7 +235,7 @@ impl Gesture {
             Self::Steering(steering) => over.guides.clone_from(&steering.guides),
             Self::Inking { parent, points } => {
                 over.ink = Some(Stroking {
-                    pts: points.clone(),
+                    points: points.clone(),
                     color: infinigram_scene::look(theme, diagram, *parent).ink,
                 });
             }
@@ -411,8 +411,8 @@ impl Editor {
         self.take_back();
         let diagram = self.store.diagram();
         let along = moving.along.iter().filter_map(|c| {
-            let via: Arc<[Pt]> = infinigram_scene::shifted(&c.via, dx, dy, c.k).into();
-            let id = Arc::clone(&diagram.edge(c.e)?.id);
+            let via: Arc<[Pt]> = infinigram_scene::shifted(&c.via, dx, dy, c.scale).into();
+            let id = Arc::clone(&diagram.edge(c.edge)?.id);
             Some(Op::eset(id, EdgePatch::new().via(Some(via))))
         });
         let boxes = moving.was.iter().filter_map(|was| {
@@ -554,10 +554,10 @@ impl Editor {
         );
         let mut node = make::tree(
             kind,
-            (frame.x - space.x) / space.k,
-            (frame.y - space.y) / space.k,
-            frame.w / space.k,
-            frame.h / space.k,
+            (frame.x - space.x) / space.scale,
+            (frame.y - space.y) / space.scale,
+            frame.w / space.scale,
+            frame.h / space.scale,
         );
         node.name = format!("New {}", kinds::label_of(kind).to_lowercase());
         let parent = Arc::clone(&diagram[parent].id);
@@ -594,12 +594,12 @@ impl Editor {
         let h = (y1 - y0).max(4.0);
         let mut node = make::tree(
             Kind::Ink,
-            (x0 - space.x) / space.k,
-            (y0 - space.y) / space.k,
-            w / space.k,
-            h / space.k,
+            (x0 - space.x) / space.scale,
+            (y0 - space.y) / space.scale,
+            w / space.scale,
+            h / space.scale,
         );
-        node.stroke_width = Some(2.5 / space.k);
+        node.stroke_width = Some(2.5 / space.scale);
         let flat: Vec<f64> = points
             .iter()
             .flat_map(|q| [(q.x - x0) / w * UNIT, (q.y - y0) / w * UNIT])
@@ -635,8 +635,8 @@ impl Editor {
         let space = self.view.space(diagram, parent);
         let mut node = make::tree(
             first.kind,
-            (at.x - space.x) / space.k - first.w / 2.0,
-            (at.y - space.y) / space.k - first.h / 2.0,
+            (at.x - space.x) / space.scale - first.w / 2.0,
+            (at.y - space.y) / space.scale - first.h / 2.0,
             first.w,
             first.h,
         );
