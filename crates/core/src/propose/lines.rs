@@ -1,7 +1,7 @@
 //! Works out where the lines with a path go.
 
 use super::refusal::{self, Refusal};
-use super::work::{Path, Work};
+use super::work::{PendingPath, Work};
 use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
 use crate::{ask, convert, kinds, steer};
@@ -10,7 +10,12 @@ impl Work<'_> {
     /// Works out where the lines go, and notes what still passes behind something.
     pub(super) fn route_lines(&mut self, edits: &[Edit]) -> Result<Vec<String>, String> {
         let mut notes = Vec::new();
-        for Path { edge, path, change } in std::mem::take(&mut self.paths) {
+        for PendingPath {
+            edge,
+            stops,
+            change,
+        } in std::mem::take(&mut self.paths)
+        {
             if self.gone_arrows.has.contains(&edge) {
                 continue;
             }
@@ -26,7 +31,8 @@ impl Work<'_> {
             if lost {
                 continue;
             }
-            path.iter()
+            stops
+                .iter()
                 .map(|s| self.stop_at(e, s))
                 .collect::<Result<Vec<_>, _>>()
                 .and_then(|via| {

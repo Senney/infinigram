@@ -7,6 +7,7 @@ use super::refusal::Refusal;
 use super::{Mark, Marks, Stop};
 use crate::model::{BoxId, Diagram, EdgeId, Id, Kind, Op, Shape};
 use crate::{ask, kinds, model, shapes};
+use infinigram_draw::{Rect, rect};
 
 /// A set that keeps the order things were added in.
 pub(super) struct Ordered<T> {
@@ -29,14 +30,27 @@ impl<T: Clone + Eq + Hash> Ordered<T> {
     }
 }
 
-pub(super) struct Path {
+/// The way an arrow was asked to take, kept until every box has its place.
+pub(super) struct PendingPath {
+    /// The id of the arrow.
     pub(super) edge: Id,
-    pub(super) path: Vec<Stop>,
+    pub(super) stops: Vec<Stop>,
+    /// Which change asked for it, counting from 0.
     pub(super) change: usize,
 }
 
-/// New boxes in one box, each with the box it should be next to.
-pub(super) type Fresh = Vec<(BoxId, Option<BoxId>)>;
+/// A box that needs a position.
+pub(super) struct Newcomer {
+    pub(super) id: BoxId,
+    /// The box it should be next to.
+    pub(super) near: Option<BoxId>,
+}
+
+/// The boxes in one box that need a position.
+pub(super) struct Loose {
+    pub(super) home: BoxId,
+    pub(super) newcomers: Vec<Newcomer>,
+}
 
 pub(super) struct Work<'a> {
     pub(super) d: Diagram,
@@ -46,16 +60,16 @@ pub(super) struct Work<'a> {
     pub(super) keys: HashMap<String, BoxId>,
     pub(super) gone: Ordered<BoxId>,
     pub(super) gone_arrows: Ordered<Id>,
-    /// Boxes that need a position, by the box they are in, and what they should be next to.
-    pub(super) loose: Vec<(BoxId, Fresh)>,
+    /// Boxes that need a position, by the box they are in.
+    pub(super) loose: Vec<Loose>,
     pub(super) tidied: Ordered<BoxId>,
     pub(super) places: Ordered<Id>,
     /// Paths wait until every box has its place.
-    pub(super) paths: Vec<Path>,
+    pub(super) paths: Vec<PendingPath>,
     pub(super) ids: &'a mut Vec<String>,
     pub(super) made: usize,
     /// The change being worked on.
-    pub(super) at: usize,
+    pub(super) change: usize,
 }
 
 impl Work<'_> {
@@ -140,17 +154,23 @@ impl Work<'_> {
     }
 
     pub(super) fn settle(&mut self, p: BoxId, n: BoxId, beside: Option<BoxId>) {
-        let at = match self.loose.iter().position(|(q, _)| *q == p) {
+        let at = match self.loose.iter().position(|loose| loose.home == p) {
             Some(at) => at,
             None => {
-                self.loose.push((p, Vec::new()));
+                self.loose.push(Loose {
+                    home: p,
+                    newcomers: Vec::new(),
+                });
                 self.loose.len() - 1
             }
         };
-        let fresh = &mut self.loose[at].1;
-        match fresh.iter_mut().find(|(q, _)| *q == n) {
-            Some(found) => found.1 = beside,
-            None => fresh.push((n, beside)),
+        let newcomers = &mut self.loose[at].newcomers;
+        match newcomers.iter_mut().find(|newcomer| newcomer.id == n) {
+            Some(found) => found.near = beside,
+            None => newcomers.push(Newcomer {
+                id: n,
+                near: beside,
+            }),
         }
     }
 
@@ -162,8 +182,8 @@ impl Work<'_> {
         let fresh: HashSet<BoxId> = self
             .loose
             .iter()
-            .find(|(q, _)| *q == p)
-            .map(|(_, list)| list.iter().map(|f| f.0).collect())
+            .find(|loose| loose.home == p)
+            .map(|loose| loose.newcomers.iter().map(|newcomer| newcomer.id).collect())
             .unwrap_or_default();
         let mut ws: Vec<f64> = self
             .d
@@ -189,8 +209,8 @@ impl Work<'_> {
     }
 
     /// Rows keep their order from top to bottom, so a new one starts below the others, or below the one it goes next
-    /// to. Gives `[w, h, x, y]`.
-    pub(super) fn row_in(&self, p: BoxId, near: Option<&str>) -> Result<[f64; 4], Refusal> {
+    /// to. Gives where it goes.
+    pub(super) fn row_in(&self, p: BoxId, near: Option<&str>) -> Result<Rect, Refusal> {
         let rows: Vec<BoxId> = self
             .d
             .kids(p)
@@ -213,7 +233,7 @@ impl Work<'_> {
                 .reduce(f64::max)
                 .unwrap_or(0.0),
         };
-        Ok([920.0, h, 40.0, y])
+        Ok(rect(40.0, y, 920.0, h))
     }
 
     pub(super) fn ends(&self, a: EdgeId) -> Result<(BoxId, BoxId), Refusal> {

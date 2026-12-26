@@ -52,10 +52,10 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
         paths: Vec::new(),
         ids,
         made: 0,
-        at: 0,
+        change: 0,
     };
     for (i, e) in edits.iter().enumerate() {
-        work.at = i;
+        work.change = i;
         work.one(e)
             .map_err(|why| refusal::refused(i, e.action(), &why))?;
     }

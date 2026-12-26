@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::look::{self, Look};
 use super::refusal::Refusal;
-use super::work::{Path, Work};
+use super::work::{PendingPath, Work};
 use super::{Edit, Mark};
 use crate::model::{BoxField, BoxPatch, EdgeData, EdgePatch, Heads, Id, Kind, Op, Tree, UNIT};
 use crate::{ask, kinds, library, shapes};
@@ -47,7 +47,8 @@ impl Work<'_> {
                 n.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
-                    [n.data.w, n.data.h, n.data.x, n.data.y] = self.row_in(p, near)?;
+                    let row = self.row_in(p, near)?;
+                    (n.data.x, n.data.y, n.data.w, n.data.h) = (row.x, row.y, row.w, row.h);
                 }
                 n.data.shape = look.shape;
                 n.data.icon = look::icon_name(icon.as_deref().unwrap_or(""))?
@@ -175,12 +176,12 @@ impl Work<'_> {
                 let mut at = None;
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
-                    let [w, h, x, y] = self.row_in(p, near)?;
-                    place = [w, h];
-                    at = Some([x, y]);
+                    let row = self.row_in(p, near)?;
+                    place = [row.w, row.h];
+                    at = Some([row.x, row.y]);
                 }
-                if let Some((_, fresh)) = self.loose.iter_mut().find(|(q, _)| *q == from) {
-                    fresh.retain(|f| f.0 != n);
+                if let Some(loose) = self.loose.iter_mut().find(|loose| loose.home == from) {
+                    loose.newcomers.retain(|newcomer| newcomer.id != n);
                 }
                 let beside = self.beside(p, Some(n), near)?;
                 self.settle(p, n, beside);
@@ -261,10 +262,10 @@ impl Work<'_> {
                 }
                 self.run(vec![Op::eadd(edge)])?;
                 if let Some(path) = path.as_ref().filter(|p| !p.is_empty()) {
-                    self.paths.push(Path {
+                    self.paths.push(PendingPath {
                         edge: id.clone(),
-                        path: path.clone(),
-                        change: self.at,
+                        stops: path.clone(),
+                        change: self.change,
                     });
                 }
                 self.mark(id, Mark::Add);
@@ -330,10 +331,10 @@ impl Work<'_> {
                     if path.is_empty() {
                         v = v.via(None);
                     } else {
-                        self.paths.push(Path {
+                        self.paths.push(PendingPath {
                             edge: id.clone(),
-                            path: path.clone(),
-                            change: self.at,
+                            stops: path.clone(),
+                            change: self.change,
                         });
                     }
                 }

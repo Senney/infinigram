@@ -4,9 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::Mark;
 use super::refusal::Refusal;
-use super::work::Work;
+use super::work::{Loose, Newcomer, Work};
 use crate::model::{BoxId, BoxPatch, Diagram, Op, UNIT};
 use crate::{ask, convert, kinds, tidy, util};
+use infinigram_draw::{Rect, rect};
 
 impl Work<'_> {
     /// Works out where the new boxes go.
@@ -27,7 +28,7 @@ impl Work<'_> {
                 }
             }
         }
-        for (p, fresh) in std::mem::take(&mut self.loose) {
+        for Loose { home: p, newcomers } in std::mem::take(&mut self.loose) {
             if self.tidied.has.contains(&p) {
                 continue;
             }
@@ -38,7 +39,7 @@ impl Work<'_> {
                 .copied()
                 .filter(|&k| !kinds::is_leaf(self.d[k].kind))
                 .collect();
-            let new: HashSet<BoxId> = fresh.iter().map(|f| f.0).collect();
+            let new: HashSet<BoxId> = newcomers.iter().map(|newcomer| newcomer.id).collect();
             let settled = solid.iter().any(|k| !new.contains(k));
             let mut unplaced = new;
             let rows = solid.iter().all(|&k| kinds::is_row(self.d[k].kind));
@@ -57,7 +58,7 @@ impl Work<'_> {
                     joined.entry(b).or_default().push(a);
                 }
             }
-            for &(n, near) in &fresh {
+            for &Newcomer { id: n, near } in &newcomers {
                 if !unplaced.contains(&n) {
                     continue;
                 }
@@ -129,6 +130,21 @@ impl Work<'_> {
     }
 }
 
+/// A place to try for a box.
+struct Candidate {
+    x: f64,
+    y: f64,
+    /// How much worse than its distance it is.
+    penalty: f64,
+}
+
+/// The best free place so far.
+struct Best {
+    x: f64,
+    y: f64,
+    cost: f64,
+}
+
 /// A free place for a box, close to the ones it belongs with. `None` when there is no room.
 fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> Option<BoxPatch> {
     let open = p == d.root();
@@ -177,12 +193,12 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
     let (left, top) = (least_of(&|o| d[o].x), least_of(&|o| d[o].y));
     let (right, bottom) = (most_of(&|o| d[o].x + d[o].w), most_of(&|o| d[o].y + d[o].h));
     // Looking at every box for every place is slow in a crowded box, so they are sorted by their left edges.
-    let mut by_left: Vec<(f64, f64, f64, f64)> = others
+    let mut by_left: Vec<Rect> = others
         .iter()
-        .map(|&o| (d[o].x, d[o].y, d[o].w, d[o].h))
+        .map(|&o| rect(d[o].x, d[o].y, d[o].w, d[o].h))
         .collect();
-    by_left.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let widest = by_left.iter().map(|o| o.2).fold(0.0, f64::max);
+    by_left.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let widest = by_left.iter().map(|o| o.w).fold(0.0, f64::max);
     for &k in shrink {
         let (w, h) = (n.w * k, n.h * k);
         let gap = f64::min(w, h) * 0.45;
@@ -200,53 +216,53 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
         if x1 < x0 || y1 < y0 {
             continue;
         }
-        // x, y, and how much worse than its distance it is.
-        let mut tries: Vec<(f64, f64, f64)> = Vec::new();
+        let mut tries: Vec<Candidate> = Vec::new();
+        let candidate = |x, y, penalty| Candidate { x, y, penalty };
         for &m in mates {
             let m = &d[m];
             let mx = m.x + (m.w - w) / 2.0;
             let my = m.y + (m.h - h) / 2.0;
             tries.extend([
-                (m.x + m.w + gap, my, 0.7),
-                (mx, m.y + m.h + gap, 0.7),
-                (m.x - w - gap, my, 0.75),
-                (mx, m.y - h - gap, 0.75),
+                candidate(m.x + m.w + gap, my, 0.7),
+                candidate(mx, m.y + m.h + gap, 0.7),
+                candidate(m.x - w - gap, my, 0.75),
+                candidate(mx, m.y - h - gap, 0.75),
             ]);
         }
         for i in 0..=36 {
             for j in 0..=36 {
-                tries.push((
+                tries.push(candidate(
                     x0 + ((x1 - x0) * f64::from(i)) / 36.0,
                     y0 + ((y1 - y0) * f64::from(j)) / 36.0,
                     1.0,
                 ));
             }
         }
-        let mut best: Option<(f64, f64, f64)> = None;
-        for (x, y, worse) in tries {
+        let mut best: Option<Best> = None;
+        for Candidate { x, y, penalty } in tries {
             if x < x0 - 0.01 || y < y0 - 0.01 || x > x1 + 0.01 || y > y1 + 0.01 {
                 continue;
             }
-            let cost = convert::js_hypot(x + w / 2.0 - cx, y + h / 2.0 - cy) * worse;
-            if best.is_some_and(|b| cost >= b.2) {
+            let cost = convert::js_hypot(x + w / 2.0 - cx, y + h / 2.0 - cy) * penalty;
+            if best.as_ref().is_some_and(|best| cost >= best.cost) {
                 continue;
             }
             // Boxes that start further left than this cannot reach the place.
-            let from = by_left.partition_point(|o| o.0 < x - widest - least - 1.0);
+            let from = by_left.partition_point(|o| o.x < x - widest - least - 1.0);
             let taken = by_left[from..]
                 .iter()
-                .take_while(|o| o.0 < x + w + least)
-                .any(|&(ox, oy, ow, oh)| {
-                    x < ox + ow + least
-                        && ox < x + w + least
-                        && y < oy + oh + least
-                        && oy < y + h + least
+                .take_while(|o| o.x < x + w + least)
+                .any(|o| {
+                    x < o.x + o.w + least
+                        && o.x < x + w + least
+                        && y < o.y + o.h + least
+                        && o.y < y + h + least
                 });
             if !taken {
-                best = Some((x, y, cost));
+                best = Some(Best { x, y, cost });
             }
         }
-        if let Some((x, y, _)) = best {
+        if let Some(Best { x, y, .. }) = best {
             let mut v = BoxPatch::new()
                 .x(util::clamp(x, x0, x1))
                 .y(util::clamp(y, y0, y1))
