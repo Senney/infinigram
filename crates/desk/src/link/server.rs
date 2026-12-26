@@ -166,7 +166,7 @@ fn converse(
         }
     };
     connection.set_deadline(Instant::now() + waits.idle);
-    let _ = connection.write_all(answer.line().as_bytes());
+    let _ = connection.write_all(answer.to_line().as_bytes());
 }
 
 #[cfg(test)]

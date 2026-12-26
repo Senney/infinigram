@@ -14,6 +14,12 @@ use super::document::Mark;
 /// Told that something is done, so that the window can ask for it.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
+/// A file of our own and what is to be in it.
+pub(crate) struct SmallFile {
+    pub to: PathBuf,
+    pub data: Vec<u8>,
+}
+
 /// Something to write.
 pub(crate) enum Job {
     /// A diagram to its file.
@@ -26,7 +32,7 @@ pub(crate) enum Job {
     Draft {
         to: PathBuf,
         diagram: Box<Diagram>,
-        then: (PathBuf, Vec<u8>),
+        session: SmallFile,
     },
     /// A small file of our own.
     Bytes { to: PathBuf, data: Vec<u8> },
@@ -134,10 +140,14 @@ fn run(job: Job) -> Option<Done> {
                 write(&to, text.as_bytes()).map(|()| document::modified(&to).unwrap_or(0.0));
             Some(Done::Saved { to, mark, result })
         }
-        Job::Draft { to, diagram, then } => {
+        Job::Draft {
+            to,
+            diagram,
+            session,
+        } => {
             // Nothing is said when this fails, as in the Electron app. The session only speaks of a copy that is there.
             if write(&to, diagram.to_json().as_bytes()).is_ok() {
-                let _ = write(&then.0, &then.1);
+                let _ = write(&session.to, &session.data);
             }
             None
         }

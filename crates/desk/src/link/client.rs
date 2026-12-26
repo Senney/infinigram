@@ -43,7 +43,7 @@ pub(crate) fn open(dir: &Path, tool: &str, args: &Value, client: &str) -> Result
 impl Pending {
     pub(crate) fn wait(self) -> Answer {
         match self.connection.receive(self.wait, ANSWER_LIMIT) {
-            Ok(received) => Answer::parse(&received).unwrap_or_else(|| Answer::error(CLOSED)),
+            Ok(received) => Answer::from_line(&received).unwrap_or_else(|| Answer::error(CLOSED)),
             Err(error)
                 if matches!(
                     error.kind(),

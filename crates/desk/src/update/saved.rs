@@ -23,13 +23,16 @@ pub(super) struct Saved {
     pub(super) ready: Option<Ready>,
 }
 
-pub(super) fn load(file: &Path) -> Saved {
-    let value: Value = fs::read(file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    Saved {
-        auto: value["auto"].as_bool().unwrap_or(true),
-        ready: Ready::deserialize(&value["ready"]).ok(),
+impl Saved {
+    /// What the file says, with the defaults for what it does not say or if it cannot be read.
+    pub(super) fn load(file: &Path) -> Self {
+        let value: Value = fs::read(file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        Self {
+            auto: value["auto"].as_bool().unwrap_or(true),
+            ready: Ready::deserialize(&value["ready"]).ok(),
+        }
     }
 }

@@ -11,7 +11,7 @@ use infinigram_core::model::Diagram;
 use super::document::{Document, SaveStep};
 use super::session::{Recent, Session};
 use super::settings::Settings;
-use super::writer::{Done, Job, Notify, Writer};
+use super::writer::{Done, Job, Notify, SmallFile, Writer};
 
 const DRAFT: &str = "draft.json";
 /// How long after a change the recovery copy is written.
@@ -210,11 +210,14 @@ impl Files {
     /// Writes the recovery copy. Give it the diagram as it is, without a waiting suggestion.
     pub fn keep(&mut self, snapshot: Diagram) {
         self.draft_due = None;
-        let then = (self.settings.path(Session::FILE), self.session_bytes());
+        let session = SmallFile {
+            to: self.settings.path(Session::FILE),
+            data: self.session_bytes(),
+        };
         self.writer.put(Job::Draft {
             to: self.settings.path(DRAFT),
             diagram: Box::new(snapshot),
-            then,
+            session,
         });
     }
 

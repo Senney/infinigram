@@ -101,13 +101,7 @@ pub(super) fn digest(file: &Path) -> io::Result<String> {
 
 /// A new folder that only this person can read, to mount a disk image on.
 fn fresh_folder(parent: &Path) -> io::Result<PathBuf> {
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
-    }
+    let builder = private_builder();
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -124,4 +118,19 @@ fn fresh_folder(parent: &Path) -> io::Result<PathBuf> {
         }
     }
     Err(last)
+}
+
+/// Makes folders that only this person can read, where the system has such a thing.
+#[cfg(unix)]
+fn private_builder() -> fs::DirBuilder {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    let mut builder = fs::DirBuilder::new();
+    builder.mode(0o700);
+    builder
+}
+
+#[cfg(not(unix))]
+fn private_builder() -> fs::DirBuilder {
+    fs::DirBuilder::new()
 }

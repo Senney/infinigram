@@ -1,6 +1,5 @@
 //! The handle that the app holds, and what it keeps.
 
-use super::saved;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -63,7 +62,7 @@ impl Updater {
         system: impl System + 'static,
         listener: impl Fn(Status) + Send + Sync + 'static,
     ) -> Self {
-        let saved = saved::load(&setup.data.join("updates.json"));
+        let saved = Saved::load(&setup.data.join("updates.json"));
         Self(Arc::new(Inner {
             setup,
             net: Box::new(net),

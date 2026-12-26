@@ -19,14 +19,17 @@ pub const MCP_MUTEX: &str = if RELEASE {
 };
 
 /// A named mutex that is held until this is dropped or the process ends.
-pub struct Held(#[allow(dead_code, reason = "only kept")] sys::Handle);
+pub struct Held {
+    /// Only kept: closing it lets the mutex go.
+    _handle: sys::Handle,
+}
 
 /// Says that the window app is running.
 pub fn hold_app() -> Option<Held> {
-    sys::create(APP_MUTEX).map(Held)
+    sys::create(APP_MUTEX).map(|handle| Held { _handle: handle })
 }
 
 /// Says that this process is an MCP server.
 pub fn hold_mcp() -> Option<Held> {
-    sys::create(&format!("{MCP_MUTEX}{}", process::id())).map(Held)
+    sys::create(&format!("{MCP_MUTEX}{}", process::id())).map(|handle| Held { _handle: handle })
 }

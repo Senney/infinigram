@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::Config;
 use super::out::Out;
-use super::protocol::{MODERN, VERSION_KEY};
+use super::protocol::{EnvelopeFault, MODERN, VERSION_KEY};
 use crate::link;
 
 /// The longest message taken.
@@ -100,7 +100,7 @@ impl Server {
             if !claims || (method == "initialize" && !enveloped) {
                 self.era = Era::Legacy;
             } else {
-                if let Some((key, problem)) = protocol::envelope_fault(meta) {
+                if let Some(EnvelopeFault { key, problem }) = protocol::envelope_fault(meta) {
                     if let Some(id) = id {
                         let why = format!(
                             "Invalid _meta envelope for protocol revision {MODERN}: {key}: {problem}"

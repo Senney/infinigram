@@ -41,13 +41,20 @@ pub(super) fn stamp(result: &mut Value, version: &str) {
 }
 
 /// What is missing from the words a newer request carries about itself.
-pub(super) fn envelope_fault(meta: &Value) -> Option<(&'static str, String)> {
+pub(super) struct EnvelopeFault {
+    /// Which of the words.
+    pub(super) key: &'static str,
+    /// What is wrong with it, worded as the TypeScript server words it.
+    pub(super) problem: String,
+}
+
+pub(super) fn envelope_fault(meta: &Value) -> Option<EnvelopeFault> {
     let fault = |key, expected: &str| {
         let got = meta.get(key).map_or("undefined", schema::type_name);
-        Some((
+        Some(EnvelopeFault {
             key,
-            format!("Invalid input: expected {expected}, received {got}"),
-        ))
+            problem: format!("Invalid input: expected {expected}, received {got}"),
+        })
     };
     if !meta[VERSION_KEY].is_string() {
         return fault(VERSION_KEY, "string");

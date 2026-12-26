@@ -79,8 +79,11 @@ impl Server {
             self.out.error(id, -32602, &why, None);
             return;
         }
-        if let Some((_, problem)) = protocol::envelope_fault(meta) {
-            let why = format!("Invalid _meta envelope for protocol revision {MODERN}: {problem}");
+        if let Some(fault) = protocol::envelope_fault(meta) {
+            let why = format!(
+                "Invalid _meta envelope for protocol revision {MODERN}: {}",
+                fault.problem
+            );
             self.out.error(id, -32602, &why, None);
             return;
         }

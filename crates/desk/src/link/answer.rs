@@ -45,7 +45,7 @@ impl Answer {
         }
     }
 
-    pub(super) fn line(&self) -> String {
+    pub(super) fn to_line(&self) -> String {
         let mut message = json!({ "text": self.text });
         if let Some(image) = &self.image {
             message["image"] = json!(image);
@@ -56,8 +56,8 @@ impl Answer {
         format!("{message}\n")
     }
 
-    pub(super) fn parse(text: &[u8]) -> Option<Answer> {
-        let message = json::parse_json(&String::from_utf8_lossy(text))?;
+    pub(super) fn from_line(line: &[u8]) -> Option<Answer> {
+        let message = json::parse_json(&String::from_utf8_lossy(line))?;
         Some(Answer {
             text: message.get("text")?.as_str()?.to_owned(),
             image: message
