@@ -10,8 +10,8 @@ use crate::model::{BoxField, BoxPatch, EdgeData, EdgePatch, Heads, Id, Kind, Op,
 use crate::{ask, kinds, library, shapes};
 
 impl Work<'_> {
-    pub(super) fn one(&mut self, e: &Edit) -> Result<(), Refusal> {
-        match e {
+    pub(super) fn one(&mut self, edit: &Edit) -> Result<(), Refusal> {
+        match edit {
             Edit::Add {
                 into,
                 name,
@@ -23,11 +23,13 @@ impl Work<'_> {
                 icon,
                 near,
             } => {
-                let p = self.home(into)?;
-                let look = match kind.as_deref().filter(|t| !t.is_empty()) {
-                    Some(t) => look::look_of(t)?,
+                let home = self.home(into)?;
+                let look = match kind.as_deref().filter(|text| !text.is_empty()) {
+                    Some(text) => look::look_of(text)?,
                     None => Look {
-                        kind: Some(library::next_kind(self.d[p].kind).unwrap_or(Kind::Component)),
+                        kind: Some(
+                            library::next_kind(self.diagram[home].kind).unwrap_or(Kind::Component),
+                        ),
                         ..Look::default()
                     },
                 };
@@ -36,24 +38,25 @@ impl Work<'_> {
                 if ask::js_trim(&name).is_empty() {
                     return Err(Refusal::NameNeeded);
                 }
-                let w = self.width(p, kind, look.shape);
+                let w = self.width(home, kind, look.shape);
                 let h = w * look.ratio.or(kinds::kind_of(kind).ratio).unwrap_or(0.76);
                 let x = (UNIT - w) / 2.0;
-                let y = (self.d[p].interior_h() - h) / 2.0;
+                let y = (self.diagram[home].interior_h() - h) / 2.0;
                 let id = self.id();
-                let mut n = Tree::new(id.as_str(), kind, x, y, w, h).kids_last();
-                n.data.name = name;
-                n.data.desc = ask::clip(description.as_deref().unwrap_or(""), 4000);
-                n.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
+                let mut tree = Tree::new(id.as_str(), kind, x, y, w, h).kids_last();
+                tree.data.name = name;
+                tree.data.desc = ask::clip(description.as_deref().unwrap_or(""), 4000);
+                tree.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
-                    let row = self.row_in(p, near)?;
-                    (n.data.x, n.data.y, n.data.w, n.data.h) = (row.x, row.y, row.w, row.h);
+                    let row = self.row_in(home, near)?;
+                    (tree.data.x, tree.data.y, tree.data.w, tree.data.h) =
+                        (row.x, row.y, row.w, row.h);
                 }
-                n.data.shape = look.shape;
-                n.data.icon = look::icon_name(icon.as_deref().unwrap_or(""))?
+                tree.data.shape = look.shape;
+                tree.data.icon = look::icon_name(icon.as_deref().unwrap_or(""))?
                     .or_else(|| look.icon.map(str::to_owned));
-                n.data.color = look::colour(color.as_deref().unwrap_or(""))?.or(look.color);
+                tree.data.color = look::colour(color.as_deref().unwrap_or(""))?.or(look.color);
                 let key = key.as_deref().filter(|k| !k.is_empty());
                 if let Some(key) = key {
                     if self.keys.contains_key(key) {
@@ -65,24 +68,26 @@ impl Work<'_> {
                         near.strip_prefix('#').unwrap_or(near) == key
                     });
                     if own {
-                        return Err(self.not_beside(format!("{} #{id}", ask::flat(&n.name)), p));
+                        return Err(
+                            self.not_beside(format!("{} #{id}", ask::flat(&tree.name)), home)
+                        );
                     }
                 }
-                let beside = self.beside(p, None, near)?;
-                let parent = self.d[p].id.clone();
-                self.run(vec![Op::add(parent, n)])?;
-                let n = self.d.find(&id).ok_or(Refusal::NotAdded)?;
+                let beside = self.beside(home, None, near)?;
+                let parent = self.diagram[home].id.clone();
+                self.run(vec![Op::add(parent, tree)])?;
+                let node = self.diagram.find(&id).ok_or(Refusal::NotAdded)?;
                 if let Some(key) = key {
-                    self.keys.insert(key.to_owned(), n);
+                    self.keys.insert(key.to_owned(), node);
                 }
-                self.settle(p, n, beside);
-                self.mark(self.d[n].id.clone(), Mark::Add);
-                self.visit(p);
+                self.settle(home, node, beside);
+                self.mark(self.diagram[node].id.clone(), Mark::Add);
+                self.visit(home);
                 self.lines.push(format!(
                     "Add {} ({}) in {}",
-                    ask::tag(&self.d, n),
-                    ask::type_label(&self.d[n]).to_lowercase(),
-                    ask::path_of(&self.d, p)
+                    ask::tag(&self.diagram, node),
+                    ask::type_label(&self.diagram[node]).to_lowercase(),
+                    ask::path_of(&self.diagram, home)
                 ));
             }
             Edit::Set {
@@ -95,11 +100,11 @@ impl Work<'_> {
                 icon,
                 given,
             } => {
-                let n = self.get(target)?;
-                if !look::suggestable(self.d[n].kind) {
-                    return Err(Refusal::CannotChange(ask::tag(&self.d, n)));
+                let target_box = self.get(target)?;
+                if !look::suggestable(self.diagram[target_box].kind) {
+                    return Err(Refusal::CannotChange(ask::tag(&self.diagram, target_box)));
                 }
-                let mut v = BoxPatch::new();
+                let mut patch = BoxPatch::new();
                 let mut new_name = None;
                 if let Some(name) = name {
                     if ask::js_trim(name).is_empty() {
@@ -107,115 +112,127 @@ impl Work<'_> {
                     }
                     let name = ask::clip(name, 2000);
                     new_name = Some(name.clone());
-                    v = v.name(name);
+                    patch = patch.name(name);
                 }
-                if let Some(d) = description {
-                    v = v.desc(ask::clip(d, 4000));
+                if let Some(desc) = description {
+                    patch = patch.desc(ask::clip(desc, 4000));
                 }
-                if let Some(c) = code {
-                    v = v.code(ask::clip(c, 40000));
+                if let Some(value) = code {
+                    patch = patch.code(ask::clip(value, 40000));
                 }
                 let mut new_icon = None;
-                if let Some(t) = kind {
-                    let look = look::look_of(t)?;
+                if let Some(type_name) = kind {
+                    let look = look::look_of(type_name)?;
                     let kind = look.kind.unwrap_or(Kind::Component);
-                    let old = &self.d[n];
-                    if n == self.d.root() || kinds::is_leaf(kind) != kinds::is_leaf(old.kind) {
+                    let old = &self.diagram[target_box];
+                    if target_box == self.diagram.root()
+                        || kinds::is_leaf(kind) != kinds::is_leaf(old.kind)
+                    {
                         return Err(Refusal::CannotBecome {
-                            name: ask::tag(&self.d, n),
-                            type_name: t.clone(),
+                            name: ask::tag(&self.diagram, target_box),
+                            type_name: type_name.clone(),
                         });
                     }
-                    v = v.kind(kind);
+                    patch = patch.kind(kind);
                     if !shapes::shape_of(old.shape).bare && !shapes::shape_of(look.shape).bare {
-                        v = v.shape(look.shape);
+                        patch = patch.shape(look.shape);
                     }
-                    new_icon = look.icon.map(|i| Some(i.to_owned()));
+                    new_icon = look.icon.map(|icon| Some(icon.to_owned()));
                 }
-                if let Some(i) = icon {
-                    new_icon = Some(look::icon_name(i)?);
+                if let Some(icon) = icon {
+                    new_icon = Some(look::icon_name(icon)?);
                 }
-                if let Some(i) = new_icon {
-                    v = v.with(BoxField::Icon(i));
+                if let Some(icon) = new_icon {
+                    patch = patch.with(BoxField::Icon(icon));
                 }
-                if let Some(c) = color {
-                    v = v.color(look::colour(c)?);
+                if let Some(value) = color {
+                    patch = patch.color(look::colour(value)?);
                 }
-                if v.is_empty() {
-                    return Err(Refusal::NothingToChange(ask::tag(&self.d, n)));
+                if patch.is_empty() {
+                    return Err(Refusal::NothingToChange(ask::tag(
+                        &self.diagram,
+                        target_box,
+                    )));
                 }
-                let was = ask::tag(&self.d, n);
-                let id = self.d[n].id.clone();
-                self.run(vec![Op::set(id.clone(), v)])?;
+                let was = ask::tag(&self.diagram, target_box);
+                let id = self.diagram[target_box].id.clone();
+                self.run(vec![Op::set(id.clone(), patch)])?;
                 self.mark(id, Mark::Change);
-                self.visit(self.d.up(n).unwrap_or(n));
+                self.visit(self.diagram.up(target_box).unwrap_or(target_box));
                 let what = given.join(", ");
                 self.lines.push(match new_name.filter(|name| *name != was) {
-                    Some(_) => format!("Change {was}: {what} (now {})", ask::label(&self.d, n)),
+                    Some(_) => format!(
+                        "Change {was}: {what} (now {})",
+                        ask::label(&self.diagram, target_box)
+                    ),
                     None => format!("Change {was}: {what}"),
                 });
             }
             Edit::Move { target, into, near } => {
-                let n = self.get(target)?;
-                let p = self.home(into)?;
-                let Some(from) = self.d.up(n).filter(|_| !self.d.inside(p, n)) else {
-                    return Err(Refusal::InsideItself(ask::tag(&self.d, n)));
+                let node = self.get(target)?;
+                let home = self.home(into)?;
+                let Some(from) = self
+                    .diagram
+                    .up(node)
+                    .filter(|_| !self.diagram.inside(home, node))
+                else {
+                    return Err(Refusal::InsideItself(ask::tag(&self.diagram, node)));
                 };
-                let node = &self.d[n];
-                let (kind, shape) = (node.kind, node.shape);
-                let w = if from == p {
-                    node.w
+                let data = &self.diagram[node];
+                let (kind, shape) = (data.kind, data.shape);
+                let w = if from == home {
+                    data.w
                 } else {
-                    self.width(p, kind, shape)
+                    self.width(home, kind, shape)
                 };
-                let node = &self.d[n];
-                let k = w / node.w;
-                let mut place = [w, node.h * k];
-                let fs = node.fs.filter(|&v| v != 0.0).map(|v| v * k);
-                let sw = node.sw.filter(|&v| v != 0.0).map(|v| v * k);
+                let data = &self.diagram[node];
+                let scale = w / data.w;
+                let mut place = [w, data.h * scale];
+                let fs = data.fs.filter(|&v| v != 0.0).map(|v| v * scale);
+                let sw = data.sw.filter(|&v| v != 0.0).map(|v| v * scale);
                 let mut at = None;
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
-                    let row = self.row_in(p, near)?;
+                    let row = self.row_in(home, near)?;
                     place = [row.w, row.h];
                     at = Some([row.x, row.y]);
                 }
                 if let Some(loose) = self.loose.iter_mut().find(|loose| loose.home == from) {
-                    loose.newcomers.retain(|newcomer| newcomer.id != n);
+                    loose.newcomers.retain(|newcomer| newcomer.id != node);
                 }
-                let beside = self.beside(p, Some(n), near)?;
-                self.settle(p, n, beside);
-                let id = self.d[n].id.clone();
-                if from == p {
+                let beside = self.beside(home, Some(node), near)?;
+                self.settle(home, node, beside);
+                let id = self.diagram[node].id.clone();
+                if from == home {
                     self.mark(id, Mark::Move);
                 } else {
-                    let mut v = BoxPatch::new().w(place[0]).h(place[1]);
+                    let mut patch = BoxPatch::new().w(place[0]).h(place[1]);
                     if fs.is_some() {
-                        v = v.fs(fs);
+                        patch = patch.fs(fs);
                     }
                     if sw.is_some() {
-                        v = v.sw(sw);
+                        patch = patch.sw(sw);
                     }
                     if let Some([x, y]) = at {
-                        v = v.x(x).y(y);
+                        patch = patch.x(x).y(y);
                     }
-                    let parent = self.d[p].id.clone();
-                    self.run(vec![Op::mv(id.clone(), parent, None, v)])?;
+                    let parent = self.diagram[home].id.clone();
+                    self.run(vec![Op::mv(id.clone(), parent, None, patch)])?;
                     self.mark(id, Mark::Move);
                     // An arrow cannot join a box to one that now holds it.
-                    for &a in self.d.edges() {
-                        if let Some((x, y)) = self.d.ends(a)
-                            && (self.d.inside(x, y) || self.d.inside(y, x))
+                    for &edge in self.diagram.edges() {
+                        if let Some((x, y)) = self.diagram.ends(edge)
+                            && (self.diagram.inside(x, y) || self.diagram.inside(y, x))
                         {
-                            self.gone_arrows.add(self.d[a].id.clone());
+                            self.gone_arrows.add(self.diagram[edge].id.clone());
                         }
                     }
                 }
-                self.visit(p);
+                self.visit(home);
                 self.lines.push(format!(
                     "Move {} to {}",
-                    ask::tag(&self.d, n),
-                    ask::path_of(&self.d, p)
+                    ask::tag(&self.diagram, node),
+                    ask::path_of(&self.diagram, home)
                 ));
             }
             Edit::Connect {
@@ -227,27 +244,30 @@ impl Work<'_> {
                 head,
                 path,
             } => {
-                let a = self.get(from)?;
-                let b = self.get(to)?;
-                if a == b || self.d.inside(a, b) || self.d.inside(b, a) {
+                let start = self.get(from)?;
+                let end = self.get(to)?;
+                if start == end
+                    || self.diagram.inside(start, end)
+                    || self.diagram.inside(end, start)
+                {
                     return Err(Refusal::OneHoldsTheOther {
-                        from: ask::tag(&self.d, a),
-                        to: ask::tag(&self.d, b),
+                        from: ask::tag(&self.diagram, start),
+                        to: ask::tag(&self.diagram, end),
                     });
                 }
                 let text = ask::clip(label.as_deref().unwrap_or(""), 400);
-                let (from, to) = (self.d[a].id.clone(), self.d[b].id.clone());
-                let twice = self.d.edges().iter().any(|&q| {
-                    let q = &self.d[q];
-                    q.from == from
-                        && q.to == to
-                        && q.label.as_deref().unwrap_or("") == text
-                        && !self.gone_arrows.has.contains(&q.id)
+                let (from, to) = (self.diagram[start].id.clone(), self.diagram[end].id.clone());
+                let twice = self.diagram.edges().iter().any(|&other| {
+                    let other = &self.diagram[other];
+                    other.from == from
+                        && other.to == to
+                        && other.label.as_deref().unwrap_or("") == text
+                        && !self.gone_arrows.has.contains(&other.id)
                 });
                 if twice {
                     return Err(Refusal::ArrowTwice {
-                        from: ask::tag(&self.d, a),
-                        to: ask::tag(&self.d, b),
+                        from: ask::tag(&self.diagram, start),
+                        to: ask::tag(&self.diagram, end),
                     });
                 }
                 let id: Id = Arc::from(self.id());
@@ -255,7 +275,8 @@ impl Work<'_> {
                 if *dashed == Some(true) {
                     edge.dash = Some(1.0);
                 }
-                let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.is_empty());
+                let set =
+                    |value: &Option<String>| value.as_deref().is_some_and(|text| !text.is_empty());
                 if set(tail) || set(head) {
                     edge.tail = Some(look::arrow_end(tail.as_deref().unwrap_or("none"))?);
                     edge.head = Some(look::arrow_end(head.as_deref().unwrap_or("arrow"))?);
@@ -269,7 +290,7 @@ impl Work<'_> {
                     });
                 }
                 self.mark(id, Mark::Add);
-                self.visit(self.d.shared(a, b));
+                self.visit(self.diagram.shared(start, end));
                 let words = if text.is_empty() {
                     String::new()
                 } else {
@@ -277,8 +298,8 @@ impl Work<'_> {
                 };
                 self.lines.push(format!(
                     "Connect {} to {}{words}",
-                    ask::tag(&self.d, a),
-                    ask::tag(&self.d, b)
+                    ask::tag(&self.diagram, start),
+                    ask::tag(&self.diagram, end)
                 ));
             }
             Edit::SetArrow {
@@ -289,17 +310,17 @@ impl Work<'_> {
                 head,
                 path,
             } => {
-                let a = ask::locate_arrow(&self.d, arrow).map_err(Refusal::Lookup)?;
-                let edge = &self.d[a];
+                let found = ask::locate_arrow(&self.diagram, arrow).map_err(Refusal::Lookup)?;
+                let edge = &self.diagram[found];
                 let id = edge.id.clone();
-                let mut v = EdgePatch::new();
-                if let Some(l) = label {
-                    v = v.label(Some(ask::clip(l, 400)));
+                let mut patch = EdgePatch::new();
+                if let Some(words) = label {
+                    patch = patch.label(Some(ask::clip(words, 400)));
                 }
-                if let Some(d) = dashed {
-                    v = v.dash(d.then_some(1.0));
+                if let Some(dashed) = dashed {
+                    patch = patch.dash(dashed.then_some(1.0));
                 }
-                let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.is_empty());
+                let set = |patch: &Option<String>| patch.as_deref().is_some_and(|s| !s.is_empty());
                 if set(tail) || set(head) {
                     let was_tail = if edge.heads == Some(Heads::Both) {
                         "arrow"
@@ -321,15 +342,15 @@ impl Work<'_> {
                             .or(ask::end_text(edge, "head", edge.head))
                             .unwrap_or(was_head),
                     )?;
-                    v = v.tail(Some(tail)).head(Some(head)).heads(None);
+                    patch = patch.tail(Some(tail)).head(Some(head)).heads(None);
                 }
-                if v.is_empty() && path.is_none() {
+                if patch.is_empty() && path.is_none() {
                     return Err(Refusal::NothingToChangeOnArrow);
                 }
                 if let Some(path) = path {
                     self.paths.retain(|p| p.edge != id);
                     if path.is_empty() {
-                        v = v.via(None);
+                        patch = patch.via(None);
                     } else {
                         self.paths.push(PendingPath {
                             edge: id.clone(),
@@ -338,67 +359,72 @@ impl Work<'_> {
                         });
                     }
                 }
-                self.run(vec![Op::eset(id.clone(), v)])?;
+                self.run(vec![Op::eset(id.clone(), patch)])?;
                 self.mark(id, Mark::Change);
-                let (x, y) = self.ends(a)?;
-                self.visit(self.d.shared(x, y));
+                let (start, end) = self.ends(found)?;
+                self.visit(self.diagram.shared(start, end));
                 self.lines.push(format!(
                     "Change the arrow from {} to {}",
-                    ask::tag(&self.d, x),
-                    ask::tag(&self.d, y)
+                    ask::tag(&self.diagram, start),
+                    ask::tag(&self.diagram, end)
                 ));
             }
             Edit::Delete { target, arrow } => {
-                let target = target.as_deref().filter(|s| !s.is_empty());
-                let arrow = arrow.as_deref().filter(|s| !s.is_empty());
+                let target = target.as_deref().filter(|text| !text.is_empty());
+                let arrow = arrow.as_deref().filter(|text| !text.is_empty());
                 let target = match (target, arrow) {
                     (None, Some(arrow)) => {
-                        let a = ask::locate_arrow(&self.d, arrow).map_err(Refusal::Lookup)?;
-                        let (x, y) = self.ends(a)?;
-                        self.gone_arrows.add(self.d[a].id.clone());
-                        self.visit(self.d.shared(x, y));
-                        let words = match self.d[a].label.as_deref().filter(|l| !l.is_empty()) {
-                            Some(l) => format!(" \"{l}\""),
+                        let found =
+                            ask::locate_arrow(&self.diagram, arrow).map_err(Refusal::Lookup)?;
+                        let (start, end) = self.ends(found)?;
+                        self.gone_arrows.add(self.diagram[found].id.clone());
+                        self.visit(self.diagram.shared(start, end));
+                        let words = match self.diagram[found]
+                            .label
+                            .as_deref()
+                            .filter(|words| !words.is_empty())
+                        {
+                            Some(words) => format!(" \"{words}\""),
                             None => String::new(),
                         };
                         self.lines.push(format!(
                             "Delete the arrow from {} to {}{words}",
-                            ask::tag(&self.d, x),
-                            ask::tag(&self.d, y)
+                            ask::tag(&self.diagram, start),
+                            ask::tag(&self.diagram, end)
                         ));
                         return Ok(());
                     }
                     (Some(target), None) => target,
                     _ => return Err(Refusal::BoxOrArrow),
                 };
-                let n = self.get(target)?;
-                let Some(p) = self.d.up(n) else {
+                let node = self.get(target)?;
+                let Some(home) = self.diagram.up(node) else {
                     return Err(Refusal::OutermostBox);
                 };
                 let mut inside = 0;
-                for q in self.d.walk(n) {
-                    if self.marks.get(&self.d[q].id) == Some(Mark::Add) {
-                        return Err(Refusal::HoldsAdded(ask::tag(&self.d, n)));
+                for held in self.diagram.walk(node) {
+                    if self.marks.get(&self.diagram[held].id) == Some(Mark::Add) {
+                        return Err(Refusal::HoldsAdded(ask::tag(&self.diagram, node)));
                     }
                     inside += 1;
                 }
                 inside -= 1;
-                self.gone.add(n);
-                self.visit(p);
+                self.gone.add(node);
+                self.visit(home);
                 let rest = if inside > 0 {
                     format!(" and the {inside} inside it")
                 } else {
                     String::new()
                 };
                 self.lines
-                    .push(format!("Delete {}{rest}", ask::tag(&self.d, n)));
+                    .push(format!("Delete {}{rest}", ask::tag(&self.diagram, node)));
             }
             Edit::Tidy { into } => {
-                let p = self.home(into)?;
-                self.tidied.add(p);
-                self.visit(p);
+                let home = self.home(into)?;
+                self.tidied.add(home);
+                self.visit(home);
                 self.lines
-                    .push(format!("Tidy {}", ask::path_of(&self.d, p)));
+                    .push(format!("Tidy {}", ask::path_of(&self.diagram, home)));
             }
             Edit::Unknown(what) => return Err(Refusal::UnknownChange(what.clone())),
         }

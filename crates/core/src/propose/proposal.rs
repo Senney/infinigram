@@ -34,12 +34,12 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
     let arrows = truth
         .edges()
         .iter()
-        .map(|&e| truth[e].data.clone())
+        .map(|&edit| truth[edit].data.clone())
         .collect();
-    let d = Diagram::new(truth.tree(truth.root()), arrows, truth.assets().clone())
-        .map_err(|e| Refusal::NotCopied(e).to_string())?;
+    let diagram = Diagram::new(truth.tree(truth.root()), arrows, truth.assets().clone())
+        .map_err(|edit| Refusal::NotCopied(edit).to_string())?;
     let mut work = Work {
-        d,
+        diagram,
         ops: Vec::new(),
         marks: Marks::default(),
         lines: Vec::new(),
@@ -54,41 +54,42 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
         made: 0,
         change: 0,
     };
-    for (i, e) in edits.iter().enumerate() {
+    for (i, edit) in edits.iter().enumerate() {
         work.change = i;
-        work.one(e)
-            .map_err(|why| refusal::refused(i, e.action(), &why))?;
+        work.one(edit)
+            .map_err(|why| refusal::refused(i, edit.action(), &why))?;
     }
     work.place_boxes().map_err(|why| why.to_string())?;
     let notes = work.route_lines(edits)?;
 
     // Deletions come last, and are left out of the diagram so that the person can see what would go.
-    let d = &work.d;
+    let diagram = &work.diagram;
     let top: Vec<BoxId> = work
         .gone
         .list
         .iter()
         .copied()
         .filter(|&n| {
-            !d.up(n)
-                .is_some_and(|up| d.ancestors(up).any(|q| work.gone.has.contains(&q)))
+            !diagram
+                .up(n)
+                .is_some_and(|up| diagram.ancestors(up).any(|q| work.gone.has.contains(&q)))
         })
         .collect();
-    for e in d.touching(&top) {
-        work.gone_arrows.add(d[e].id.clone());
+    for edit in diagram.touching(&top) {
+        work.gone_arrows.add(diagram[edit].id.clone());
     }
     for a in work.gone_arrows.list {
         work.marks.set(a.clone(), Mark::Delete);
         work.ops.push(Op::edel(a));
     }
     for n in top {
-        let id = work.d[n].id.clone();
+        let id = work.diagram[n].id.clone();
         work.marks.set(id.clone(), Mark::Delete);
         work.ops.push(Op::del(id));
     }
     Ok(Proposal {
         ops: work.ops,
-        diagram: work.d,
+        diagram: work.diagram,
         marks: work.marks,
         places: work.places.list,
         lines: work.lines,

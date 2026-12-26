@@ -19,10 +19,10 @@ pub(super) fn suggestable(kind: Kind) -> bool {
 }
 
 pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
-    let t = ask::js_trim(text).to_lowercase();
+    let wanted = ask::js_trim(text).to_lowercase();
     for (group, (_, rows)) in LIBRARY.iter().enumerate() {
         for row in *rows {
-            if row.label.to_lowercase() == t {
+            if row.label.to_lowercase() == wanted {
                 return Ok(Look {
                     kind: Some(row.kind),
                     // Basic shapes are placed without their icon.
@@ -36,7 +36,7 @@ pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
     }
     KINDS
         .iter()
-        .find(|(k, name)| k.as_str() == t || name.to_lowercase() == t)
+        .find(|(k, name)| k.as_str() == wanted || name.to_lowercase() == wanted)
         .map(|&(k, _)| k)
         .filter(|&k| suggestable(k))
         .map(|k| Look {
@@ -46,15 +46,15 @@ pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
         .ok_or_else(|| Refusal::UnknownType(text.to_owned()))
 }
 
-pub(super) fn colour(c: &str) -> Result<Option<Color>, Refusal> {
-    if c.is_empty() || c == "none" {
+pub(super) fn colour(text: &str) -> Result<Option<Color>, Refusal> {
+    if text.is_empty() || text == "none" {
         return Ok(None);
     }
-    match Color::parse(c) {
+    match Color::parse(text) {
         Color::Other => {
-            let all: Vec<&str> = COLORS.iter().map(|(c, _)| c.as_str()).collect();
+            let all: Vec<&str> = COLORS.iter().map(|(text, _)| text.as_str()).collect();
             Err(Refusal::UnknownColour {
-                given: c.to_owned(),
+                given: text.to_owned(),
                 known: all.join(", "),
             })
         }
@@ -62,19 +62,19 @@ pub(super) fn colour(c: &str) -> Result<Option<Color>, Refusal> {
     }
 }
 
-pub(super) fn icon_name(i: &str) -> Result<Option<String>, Refusal> {
-    if !i.is_empty() && icons::get(i).is_none() {
-        return Err(Refusal::UnknownIcon(i.to_owned()));
+pub(super) fn icon_name(name: &str) -> Result<Option<String>, Refusal> {
+    if !name.is_empty() && icons::get(name).is_none() {
+        return Err(Refusal::UnknownIcon(name.to_owned()));
     }
-    Ok((!i.is_empty()).then(|| i.to_owned()))
+    Ok((!name.is_empty()).then(|| name.to_owned()))
 }
 
-pub(super) fn arrow_end(e: &str) -> Result<End, Refusal> {
-    match End::parse(e) {
+pub(super) fn arrow_end(text: &str) -> Result<End, Refusal> {
+    match End::parse(text) {
         End::Other => {
-            let all: Vec<&str> = End::ALL.iter().map(|e| e.as_str()).collect();
+            let all: Vec<&str> = End::ALL.iter().map(|text| text.as_str()).collect();
             Err(Refusal::UnknownEnd {
-                given: e.to_owned(),
+                given: text.to_owned(),
                 known: all.join(", "),
             })
         }

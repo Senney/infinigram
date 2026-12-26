@@ -22,8 +22,8 @@ pub enum Side {
 }
 
 impl Side {
-    pub(super) fn parse(s: &str) -> Side {
-        match s {
+    pub(super) fn parse(text: &str) -> Side {
+        match text {
             "above" => Side::Above,
             "below" => Side::Below,
             "left" => Side::Left,
@@ -169,10 +169,10 @@ impl Edit {
 }
 
 impl<'de> Deserialize<'de> for Edit {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error as _;
 
-        match Value::deserialize(d)? {
+        match Value::deserialize(deserializer)? {
             Value::Object(map) => parse::edit(&map).map_err(D::Error::custom),
             _ => Err(D::Error::custom(Refusal::ChangeNotAnObject)),
         }

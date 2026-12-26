@@ -131,8 +131,8 @@ const ROW: KindDef = KindDef {
 };
 
 /// `kind_of`, for use in constants.
-pub(crate) const fn def(k: Kind) -> &'static KindDef {
-    match k {
+pub(crate) const fn def(kind: Kind) -> &'static KindDef {
+    match kind {
         Kind::System => &KindDef {
             label: "System",
             next: Some(Kind::Service),
@@ -256,51 +256,51 @@ pub(crate) const fn def(k: Kind) -> &'static KindDef {
 }
 
 /// What a type is. One that is not known here is a plain box.
-pub fn kind_of(k: Kind) -> &'static KindDef {
-    def(k)
+pub fn kind_of(kind: Kind) -> &'static KindDef {
+    def(kind)
 }
 
 /// The name people see for a type.
-pub fn label_of(k: Kind) -> &'static str {
-    def(k).label
+pub fn label_of(kind: Kind) -> &'static str {
+    def(kind).label
 }
 
 /// What a box drawn inside this type starts out as.
-pub fn next_in(k: Kind) -> Kind {
-    def(k).next.unwrap_or(Kind::Component)
+pub fn next_in(kind: Kind) -> Kind {
+    def(kind).next.unwrap_or(Kind::Component)
 }
 
 /// It holds nothing and never opens.
-pub fn is_leaf(k: Kind) -> bool {
-    def(k).leaf.is_some()
+pub fn is_leaf(kind: Kind) -> bool {
+    def(kind).leaf.is_some()
 }
 
 /// It is drawn as one line in a list.
-pub fn is_row(k: Kind) -> bool {
-    def(k).row
+pub fn is_row(kind: Kind) -> bool {
+    def(kind).row
 }
 
 /// It only marks off an area.
-pub fn is_frame(k: Kind) -> bool {
-    def(k).frame
+pub fn is_frame(kind: Kind) -> bool {
+    def(kind).frame
 }
 
 /// It is words alone.
-pub fn is_words(k: Kind) -> bool {
-    def(k).leaf == Some(Leaf::Words)
+pub fn is_words(kind: Kind) -> bool {
+    def(kind).leaf == Some(Leaf::Words)
 }
 
 /// It is a freehand line.
-pub fn is_ink(k: Kind) -> bool {
-    def(k).leaf == Some(Leaf::Line)
+pub fn is_ink(kind: Kind) -> bool {
+    def(kind).leaf == Some(Leaf::Line)
 }
 
 /// Arrows and their labels keep clear of these.
-pub fn is_solid(k: Kind) -> bool {
-    !is_leaf(k) && !is_frame(k)
+pub fn is_solid(kind: Kind) -> bool {
+    !is_leaf(kind) && !is_frame(kind)
 }
 
 /// AI apps can add and change these. Words and freehand lines are only made by hand.
-pub fn is_suggestable(k: Kind) -> bool {
-    !is_words(k) && !is_ink(k)
+pub fn is_suggestable(kind: Kind) -> bool {
+    !is_words(kind) && !is_ink(kind)
 }

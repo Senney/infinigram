@@ -13,13 +13,13 @@ impl Work<'_> {
     /// Works out where the new boxes go.
     pub(super) fn place_boxes(&mut self) -> Result<(), Refusal> {
         // A new table or class is as tall as its rows need.
-        for n in self.d.by_age() {
-            let node = &self.d[n];
+        for id in self.diagram.by_age() {
+            let node = &self.diagram[id];
             if self.marks.get(&node.id) == Some(Mark::Add) && kinds::kind_of(node.kind).list {
                 let kids = node.kids();
                 let rows = kids
                     .iter()
-                    .filter(|&&k| kinds::is_row(self.d[k].kind))
+                    .filter(|&&k| kinds::is_row(self.diagram[k].kind))
                     .count();
                 if rows > 0 && rows == kids.len() {
                     let h = (node.w * f64::max(108.0 + 72.0 * rows as f64, 300.0)) / UNIT;
@@ -28,28 +28,28 @@ impl Work<'_> {
                 }
             }
         }
-        for Loose { home: p, newcomers } in std::mem::take(&mut self.loose) {
-            if self.tidied.has.contains(&p) {
+        for Loose { home, newcomers } in std::mem::take(&mut self.loose) {
+            if self.tidied.has.contains(&home) {
                 continue;
             }
             let solid: Vec<BoxId> = self
-                .d
-                .kids(p)
+                .diagram
+                .kids(home)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(self.d[k].kind))
+                .filter(|&k| !kinds::is_leaf(self.diagram[k].kind))
                 .collect();
             let new: HashSet<BoxId> = newcomers.iter().map(|newcomer| newcomer.id).collect();
             let settled = solid.iter().any(|k| !new.contains(k));
             let mut unplaced = new;
-            let rows = solid.iter().all(|&k| kinds::is_row(self.d[k].kind));
+            let rows = solid.iter().all(|&k| kinds::is_row(self.diagram[k].kind));
             if solid.len() > 1 && (!settled || rows) {
-                self.run(tidy::tidy_ops(&self.d, p, &solid, false))?;
+                self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
                 for k in &solid {
                     unplaced.remove(k);
                 }
             }
-            let joins = self.d.links_between_kids(p);
+            let joins = self.diagram.links_between_kids(home);
             // The joins of each box, so that many new boxes do not each go through all of them.
             let mut joined: HashMap<BoxId, Vec<BoxId>> = HashMap::new();
             for (a, b) in joins {
@@ -58,14 +58,14 @@ impl Work<'_> {
                     joined.entry(b).or_default().push(a);
                 }
             }
-            for &Newcomer { id: n, near } in &newcomers {
-                if !unplaced.contains(&n) {
+            for &Newcomer { id, near } in &newcomers {
+                if !unplaced.contains(&id) {
                     continue;
                 }
                 let mates: Vec<BoxId> = match near {
                     Some(near) => vec![near],
                     None => joined
-                        .get(&n)
+                        .get(&id)
                         .into_iter()
                         .flatten()
                         .copied()
@@ -73,58 +73,58 @@ impl Work<'_> {
                         .collect(),
                 };
                 let others: Vec<BoxId> = self
-                    .d
-                    .kids(p)
+                    .diagram
+                    .kids(home)
                     .iter()
                     .copied()
-                    .filter(|&k| k != n && !unplaced.contains(&k))
+                    .filter(|&k| k != id && !unplaced.contains(&k))
                     .collect();
-                let v = spot(&self.d, p, n, &others, &mates);
-                unplaced.remove(&n);
-                match v {
-                    Some(v) => {
-                        let id = self.d[n].id.clone();
-                        self.run(vec![Op::set(id, v)])?;
+                let patch = spot(&self.diagram, home, id, &others, &mates);
+                unplaced.remove(&id);
+                match patch {
+                    Some(patch) => {
+                        let id = self.diagram[id].id.clone();
+                        self.run(vec![Op::set(id, patch)])?;
                     }
                     None => {
-                        self.run(tidy::tidy_ops(&self.d, p, &solid, false))?;
+                        self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
                         self.lines.push(format!(
                             "Rearrange {} to make room",
-                            ask::path_of(&self.d, p)
+                            ask::path_of(&self.diagram, home)
                         ));
                         break;
                     }
                 }
             }
         }
-        for p in std::mem::take(&mut self.tidied.list) {
+        for home in std::mem::take(&mut self.tidied.list) {
             let mut list: Vec<BoxId> = self
-                .d
-                .kids(p)
+                .diagram
+                .kids(home)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(self.d[k].kind) && !self.gone.has.contains(&k))
+                .filter(|&k| !kinds::is_leaf(self.diagram[k].kind) && !self.gone.has.contains(&k))
                 .collect();
-            if list.len() > 1 && list.iter().all(|&k| kinds::is_row(self.d[k].kind)) {
+            if list.len() > 1 && list.iter().all(|&k| kinds::is_row(self.diagram[k].kind)) {
                 // The same height for every row, and in a class, fields above methods.
-                let first = kinds::kind_of(self.d[p].kind).first;
-                let after = |k: BoxId| first.is_some_and(|f| self.d[k].kind != f);
+                let first = kinds::kind_of(self.diagram[home].kind).first;
+                let after = |k: BoxId| first.is_some_and(|f| self.diagram[k].kind != f);
                 list.sort_by(|&a, &b| {
                     after(a)
                         .cmp(&after(b))
-                        .then(self.d[a].y.total_cmp(&self.d[b].y))
+                        .then(self.diagram[a].y.total_cmp(&self.diagram[b].y))
                 });
                 let ops = list
                     .iter()
                     .enumerate()
                     .map(|(i, &k)| {
-                        let v = BoxPatch::new().y(i as f64 * 72.0).h(72.0);
-                        Op::set(self.d[k].id.clone(), v)
+                        let patch = BoxPatch::new().y(i as f64 * 72.0).h(72.0);
+                        Op::set(self.diagram[k].id.clone(), patch)
                     })
                     .collect();
                 self.run(ops)?;
             }
-            self.run(tidy::tidy_ops(&self.d, p, &list, false))?;
+            self.run(tidy::tidy_ops(&self.diagram, home, &list, false))?;
         }
         Ok(())
     }
@@ -146,10 +146,16 @@ struct Best {
 }
 
 /// A free place for a box, close to the ones it belongs with. `None` when there is no room.
-fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> Option<BoxPatch> {
-    let open = p == d.root();
-    let height = d[p].interior_h();
-    let n = &d[n];
+fn spot(
+    diagram: &Diagram,
+    home: BoxId,
+    id: BoxId,
+    others: &[BoxId],
+    mates: &[BoxId],
+) -> Option<BoxPatch> {
+    let open = home == diagram.root();
+    let height = diagram[home].interior_h();
+    let node = &diagram[id];
     if others.is_empty() {
         // Alone in there: in the middle, below the title.
         let head = if open {
@@ -162,21 +168,27 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
         } else {
             f64::min(
                 1.0,
-                f64::min((UNIT * 0.8) / n.w, ((height - head) * 0.75) / n.h),
+                f64::min((UNIT * 0.8) / node.w, ((height - head) * 0.75) / node.h),
             )
         };
         return Some(
             BoxPatch::new()
-                .w(n.w * k)
-                .h(n.h * k)
-                .x((UNIT - n.w * k) / 2.0)
-                .y(head + (height - head - n.h * k) / 2.0),
+                .w(node.w * k)
+                .h(node.h * k)
+                .x((UNIT - node.w * k) / 2.0)
+                .y(head + (height - head - node.h * k) / 2.0),
         );
     }
     let group = if mates.is_empty() { others } else { mates };
     let count = group.len() as f64;
-    let cx = group.iter().fold(0.0, |s, &k| s + d[k].x + d[k].w / 2.0) / count;
-    let cy = group.iter().fold(0.0, |s, &k| s + d[k].y + d[k].h / 2.0) / count;
+    let cx = group
+        .iter()
+        .fold(0.0, |s, &k| s + diagram[k].x + diagram[k].w / 2.0)
+        / count;
+    let cy = group
+        .iter()
+        .fold(0.0, |s, &k| s + diagram[k].y + diagram[k].h / 2.0)
+        / count;
     let shrink: &[f64] = if open {
         &[1.0]
     } else {
@@ -190,17 +202,20 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
             .map(|&o| f(o))
             .fold(f64::NEG_INFINITY, f64::max)
     };
-    let (left, top) = (least_of(&|o| d[o].x), least_of(&|o| d[o].y));
-    let (right, bottom) = (most_of(&|o| d[o].x + d[o].w), most_of(&|o| d[o].y + d[o].h));
+    let (left, top) = (least_of(&|o| diagram[o].x), least_of(&|o| diagram[o].y));
+    let (right, bottom) = (
+        most_of(&|o| diagram[o].x + diagram[o].w),
+        most_of(&|o| diagram[o].y + diagram[o].h),
+    );
     // Looking at every box for every place is slow in a crowded box, so they are sorted by their left edges.
     let mut by_left: Vec<Rect> = others
         .iter()
-        .map(|&o| rect(d[o].x, d[o].y, d[o].w, d[o].h))
+        .map(|&o| rect(diagram[o].x, diagram[o].y, diagram[o].w, diagram[o].h))
         .collect();
     by_left.sort_by(|a, b| a.x.total_cmp(&b.x));
     let widest = by_left.iter().map(|o| o.w).fold(0.0, f64::max);
-    for &k in shrink {
-        let (w, h) = (n.w * k, n.h * k);
+    for &scale in shrink {
+        let (w, h) = (node.w * scale, node.h * scale);
         let gap = f64::min(w, h) * 0.45;
         let least = gap * 0.5;
         let (x0, y0, x1, y1) = if open {
@@ -219,7 +234,7 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
         let mut tries: Vec<Candidate> = Vec::new();
         let candidate = |x, y, penalty| Candidate { x, y, penalty };
         for &m in mates {
-            let m = &d[m];
+            let m = &diagram[m];
             let mx = m.x + (m.w - w) / 2.0;
             let my = m.y + (m.h - h) / 2.0;
             tries.extend([
@@ -263,18 +278,18 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
             }
         }
         if let Some(Best { x, y, .. }) = best {
-            let mut v = BoxPatch::new()
+            let mut patch = BoxPatch::new()
                 .x(util::clamp(x, x0, x1))
                 .y(util::clamp(y, y0, y1))
                 .w(w)
                 .h(h);
-            if let Some(fs) = n.fs.filter(|&v| v != 0.0) {
-                v = v.fs(Some(fs * k));
+            if let Some(fs) = node.fs.filter(|&patch| patch != 0.0) {
+                patch = patch.fs(Some(fs * scale));
             }
-            if let Some(sw) = n.sw.filter(|&v| v != 0.0) {
-                v = v.sw(Some(sw * k));
+            if let Some(sw) = node.sw.filter(|&patch| patch != 0.0) {
+                patch = patch.sw(Some(sw * scale));
             }
-            return Some(v);
+            return Some(patch);
         }
     }
     None

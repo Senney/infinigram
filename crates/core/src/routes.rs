@@ -104,7 +104,7 @@ impl Grid {
             let per = cells / span;
             if per.is_finite() { per } else { 0.0 }
         };
-        let mut g = Grid {
+        let mut grid = Grid {
             x0,
             y0,
             per_x: per(across, x1 - x0),
@@ -116,26 +116,26 @@ impl Grid {
             from: vec![[0, 0]; boxes.len()],
             big: Vec::new(),
         };
-        let mut count = vec![0u32; g.nx * g.ny + 1];
+        let mut count = vec![0u32; grid.nx * grid.ny + 1];
         let mut covers: Vec<Cover> = Vec::with_capacity(boxes.len());
         for (k, r) in boxes.iter().enumerate() {
             let cover = Cover {
-                left: g.col(r.x),
-                right: g.col(r.x + r.w),
-                top: g.row(r.y),
-                bottom: g.row(r.y + r.h),
+                left: grid.col(r.x),
+                right: grid.col(r.x + r.w),
+                top: grid.row(r.y),
+                bottom: grid.row(r.y + r.h),
             };
             let wide = !finite(r)
                 || (cover.right + 1 - cover.left) * (cover.bottom + 1 - cover.top) > WIDE;
             if wide {
-                g.big.push(k as u32);
+                grid.big.push(k as u32);
                 covers.push(Cover::NOTHING);
                 continue;
             }
-            g.from[k] = [cover.left as u32, cover.top as u32];
+            grid.from[k] = [cover.left as u32, cover.top as u32];
             for y in cover.top..=cover.bottom {
                 for x in cover.left..=cover.right {
-                    count[y * g.nx + x] += 1;
+                    count[y * grid.nx + x] += 1;
                 }
             }
             covers.push(cover);
@@ -146,19 +146,19 @@ impl Grid {
             *c = sum;
             sum += here;
         }
-        g.items = vec![0; sum as usize];
+        grid.items = vec![0; sum as usize];
         let mut next = count.clone();
         for (k, cover) in covers.iter().enumerate() {
             for y in cover.top..=cover.bottom {
                 for x in cover.left..=cover.right {
-                    let at = &mut next[y * g.nx + x];
-                    g.items[*at as usize] = k as u32;
+                    let at = &mut next[y * grid.nx + x];
+                    grid.items[*at as usize] = k as u32;
                     *at += 1;
                 }
             }
         }
-        g.starts = count;
-        g
+        grid.starts = count;
+        grid
     }
 
     fn col(&self, x: f64) -> usize {
@@ -253,20 +253,25 @@ impl Walls {
                 }
             }
         };
-        let Some(g) = &self.grid else {
+        let Some(grid) = &self.grid else {
             return all();
         };
-        let (x0, x1, y0, y1) = (g.col(lo.x), g.col(hi.x), g.row(lo.y), g.row(hi.y));
+        let (x0, x1, y0, y1) = (
+            grid.col(lo.x),
+            grid.col(hi.x),
+            grid.row(lo.y),
+            grid.row(hi.y),
+        );
         if (x1 + 1 - x0) * (y1 + 1 - y0) >= self.boxes.len() {
             return all();
         }
-        if g.big.iter().any(|&k| f(k as usize)) {
+        if grid.big.iter().any(|&k| f(k as usize)) {
             return;
         }
         for y in y0..=y1 {
             for x in x0..=x1 {
-                for &k in g.cell(x, y) {
-                    let [bx, by] = g.from[k as usize];
+                for &k in grid.cell(x, y) {
+                    let [bx, by] = grid.from[k as usize];
                     // A box in several of these cells counts in the first of them.
                     if x == x0.max(bx as usize) && y == y0.max(by as usize) && f(k as usize) {
                         return;
@@ -321,22 +326,22 @@ impl Walls {
         c: f64,
         mut f: impl FnMut(&Rect) -> Span,
     ) {
-        let Some(g) = &self.grid else {
+        let Some(grid) = &self.grid else {
             for r in &self.boxes {
                 f(r);
             }
             return;
         };
-        let along = |v| if flat { g.col(v) } else { g.row(v) };
-        let across = |v| if flat { g.row(v) } else { g.col(v) };
+        let along = |v| if flat { grid.col(v) } else { grid.row(v) };
+        let across = |v| if flat { grid.row(v) } else { grid.col(v) };
         let (from, to) = (along(lo), along(hi));
         let start = across(c);
-        let rows = if flat { g.ny } else { g.nx };
+        let rows = if flat { grid.ny } else { grid.nx };
         let mut near = Span {
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
         };
-        for &k in &g.big {
+        for &k in &grid.big {
             near = f(&self.boxes[k as usize]);
         }
         // Long stretches far from any box would look through more cells than there are boxes. Then all are taken.
@@ -352,7 +357,11 @@ impl Walls {
                     return;
                 }
                 for i in from..=to {
-                    let cell = if flat { g.cell(i, r) } else { g.cell(r, i) };
+                    let cell = if flat {
+                        grid.cell(i, r)
+                    } else {
+                        grid.cell(r, i)
+                    };
                     for &k in cell {
                         near = f(&self.boxes[k as usize]);
                     }

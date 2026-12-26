@@ -27,13 +27,13 @@ impl Way {
 }
 
 /// What is drawn at each end of an arrow, `(tail, head)`.
-pub fn ends_of(e: &EdgeData) -> (End, End) {
-    let tail = e.tail.unwrap_or(if e.heads == Some(Heads::Both) {
+pub fn ends_of(edge: &EdgeData) -> (End, End) {
+    let tail = edge.tail.unwrap_or(if edge.heads == Some(Heads::Both) {
         End::Arrow
     } else {
         End::Nothing
     });
-    let head = e.head.unwrap_or(if e.heads == Some(Heads::Neither) {
+    let head = edge.head.unwrap_or(if edge.heads == Some(Heads::Neither) {
         End::Nothing
     } else {
         End::Arrow
@@ -46,8 +46,8 @@ fn points(end: End) -> bool {
 }
 
 /// What the arrow shows is what counts, so one with only its tail pointing runs backwards.
-fn flow(e: &EdgeData) -> Way {
-    let (tail, head) = ends_of(e);
+fn flow(edge: &EdgeData) -> Way {
+    let (tail, head) = ends_of(edge);
     match (points(tail), points(head)) {
         (true, true) => Way::Both,
         (true, false) => Way::In,
@@ -56,11 +56,11 @@ fn flow(e: &EdgeData) -> Way {
     }
 }
 
-fn way(d: &Diagram, e: EdgeId, held: impl Fn(BoxId) -> bool) -> Option<Way> {
+fn way(diagram: &Diagram, edge: EdgeId, held: impl Fn(BoxId) -> bool) -> Option<Way> {
     // The innermost of the boxes that holds an end.
-    let (a, b) = d.ends(e)?;
-    let a = d.ancestors(a).find(|&n| held(n));
-    let b = d.ancestors(b).find(|&n| held(n));
+    let (a, b) = diagram.ends(edge)?;
+    let a = diagram.ancestors(a).find(|&id| held(id));
+    let b = diagram.ancestors(b).find(|&id| held(id));
     if a == b {
         return None; // it touches none of them, or stays inside one
     }
@@ -68,7 +68,7 @@ fn way(d: &Diagram, e: EdgeId, held: impl Fn(BoxId) -> bool) -> Option<Way> {
         return Some(Way::Both);
     }
     // `flow` says how it runs seen from where it starts.
-    Some(match (flow(&d[e]), a.is_some()) {
+    Some(match (flow(&diagram[edge]), a.is_some()) {
         (Way::Both, _) => Way::Both,
         (Way::Out, true) | (Way::In, false) => Way::Out,
         _ => Way::In,
@@ -76,11 +76,11 @@ fn way(d: &Diagram, e: EdgeId, held: impl Fn(BoxId) -> bool) -> Option<Way> {
 }
 
 /// How an arrow runs for these boxes and all that is in them. `None` when it does not cross into or out of any.
-pub fn way_of(d: &Diagram, e: EdgeId, boxes: &HashSet<BoxId>) -> Option<Way> {
+pub fn way_of(diagram: &Diagram, edge: EdgeId, boxes: &HashSet<BoxId>) -> Option<Way> {
     if boxes.is_empty() {
         return None;
     }
-    way(d, e, |n| boxes.contains(&n))
+    way(diagram, edge, |id| boxes.contains(&id))
 }
 
 /// One arrow that runs into or out of a box.
@@ -97,17 +97,22 @@ pub struct Link {
 }
 
 /// The arrows that run into or out of a box, those of everything inside it included.
-pub fn links_of(d: &Diagram, n: BoxId) -> Vec<Link> {
+pub fn links_of(diagram: &Diagram, id: BoxId) -> Vec<Link> {
     // Every arrow that leaves a box is drawn in the box around it, so there is no need to go through them all.
-    let Some(parent) = d.up(n) else {
+    let Some(parent) = diagram.up(id) else {
         return Vec::new();
     };
-    d.edges_in(parent)
+    diagram
+        .edges_in(parent)
         .iter()
         .filter_map(|&edge| {
-            let way = way(d, edge, |q| q == n)?;
-            let (a, b) = d.ends(edge)?;
-            let (own, other) = if d.inside(a, n) { (a, b) } else { (b, a) };
+            let way = way(diagram, edge, |held_box| held_box == id)?;
+            let (a, b) = diagram.ends(edge)?;
+            let (own, other) = if diagram.inside(a, id) {
+                (a, b)
+            } else {
+                (b, a)
+            };
             Some(Link {
                 edge,
                 way,

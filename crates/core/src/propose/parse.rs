@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use super::refusal::{self, Refusal};
 use super::{Edit, Side, Stop};
 
-struct Fields<'a>(&'a Map<String, Value>);
+struct Fields<'json>(&'json Map<String, Value>);
 
 impl Fields<'_> {
     fn text(&self, key: &str) -> Result<Option<String>, Refusal> {
@@ -38,8 +38,8 @@ impl Fields<'_> {
     }
 }
 
-fn stop(v: &Value) -> Result<Stop, Refusal> {
-    let map = v.as_object().ok_or(Refusal::BadPoint)?;
+fn stop(value: &Value) -> Result<Stop, Refusal> {
+    let map = value.as_object().ok_or(Refusal::BadPoint)?;
     let fields = Fields(map);
     if map.contains_key("beside") {
         let side = match map.get("side") {
@@ -60,27 +60,27 @@ fn stop(v: &Value) -> Result<Stop, Refusal> {
 }
 
 pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, Refusal> {
-    let f = Fields(map);
+    let fields = Fields(map);
     Ok(match map.get("do").and_then(Value::as_str) {
         Some("add") => Edit::Add {
-            into: f.needed("in")?,
-            name: f.text("name")?.unwrap_or_default(),
-            key: f.text("key")?,
-            kind: f.text("type")?,
-            description: f.text("description")?,
-            code: f.text("code")?,
-            color: f.text("color")?,
-            icon: f.text("icon")?,
-            near: f.text("near")?,
+            into: fields.needed("in")?,
+            name: fields.text("name")?.unwrap_or_default(),
+            key: fields.text("key")?,
+            kind: fields.text("type")?,
+            description: fields.text("description")?,
+            code: fields.text("code")?,
+            color: fields.text("color")?,
+            icon: fields.text("icon")?,
+            near: fields.text("near")?,
         },
         Some("set") => Edit::Set {
-            target: f.needed("box")?,
-            name: f.text("name")?,
-            kind: f.text("type")?,
-            description: f.text("description")?,
-            code: f.text("code")?,
-            color: f.text("color")?,
-            icon: f.text("icon")?,
+            target: fields.needed("box")?,
+            name: fields.text("name")?,
+            kind: fields.text("type")?,
+            description: fields.text("description")?,
+            code: fields.text("code")?,
+            color: fields.text("color")?,
+            icon: fields.text("icon")?,
             given: map
                 .iter()
                 .filter(|(k, v)| {
@@ -94,33 +94,33 @@ pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, Refusal> {
                 .collect(),
         },
         Some("move") => Edit::Move {
-            target: f.needed("box")?,
-            into: f.needed("in")?,
-            near: f.text("near")?,
+            target: fields.needed("box")?,
+            into: fields.needed("in")?,
+            near: fields.text("near")?,
         },
         Some("connect") => Edit::Connect {
-            from: f.needed("from")?,
-            to: f.needed("to")?,
-            label: f.text("label")?,
-            dashed: f.flag("dashed")?,
-            tail: f.text("tail")?,
-            head: f.text("head")?,
-            path: f.path()?,
+            from: fields.needed("from")?,
+            to: fields.needed("to")?,
+            label: fields.text("label")?,
+            dashed: fields.flag("dashed")?,
+            tail: fields.text("tail")?,
+            head: fields.text("head")?,
+            path: fields.path()?,
         },
         Some("set_arrow") => Edit::SetArrow {
-            arrow: f.needed("arrow")?,
-            label: f.text("label")?,
-            dashed: f.flag("dashed")?,
-            tail: f.text("tail")?,
-            head: f.text("head")?,
-            path: f.path()?,
+            arrow: fields.needed("arrow")?,
+            label: fields.text("label")?,
+            dashed: fields.flag("dashed")?,
+            tail: fields.text("tail")?,
+            head: fields.text("head")?,
+            path: fields.path()?,
         },
         Some("delete") => Edit::Delete {
-            target: f.text("box")?,
-            arrow: f.text("arrow")?,
+            target: fields.text("box")?,
+            arrow: fields.text("arrow")?,
         },
         Some("tidy") => Edit::Tidy {
-            into: f.needed("in")?,
+            into: fields.needed("in")?,
         },
         Some(other) => Edit::Unknown(other.to_owned()),
         None => Edit::Unknown(

@@ -73,70 +73,77 @@ pub(crate) fn flat(t: &str) -> String {
 }
 
 /// The type of a box as the file says it, also one this version does not know.
-pub(crate) fn kind_text(n: &BoxData) -> &str {
-    match n.kind {
-        Kind::Other => n.extra("kind").and_then(|v| v.as_str()).unwrap_or("other"),
+pub(crate) fn kind_text(data: &BoxData) -> &str {
+    match data.kind {
+        Kind::Other => data
+            .extra("kind")
+            .and_then(|v| v.as_str())
+            .unwrap_or("other"),
         k => k.as_str(),
     }
 }
 
 /// The name people see for the type of a box.
-pub(crate) fn type_label(n: &BoxData) -> &str {
-    match n.kind {
-        Kind::Other => kind_text(n),
+pub(crate) fn type_label(data: &BoxData) -> &str {
+    match data.kind {
+        Kind::Other => kind_text(data),
         k => kinds::kind_of(k).label,
     }
 }
 
 /// The name of a box, or what to call one without.
-pub fn label(d: &Diagram, n: BoxId) -> String {
-    let n = &d[n];
-    let name = flat(&n.name);
+pub fn label(diagram: &Diagram, id: BoxId) -> String {
+    let data = &diagram[id];
+    let name = flat(&data.name);
     if !name.is_empty() {
         name
-    } else if n.kind == Kind::Ink {
-        type_label(n).to_owned()
+    } else if data.kind == Kind::Ink {
+        type_label(data).to_owned()
     } else {
         "Unnamed".to_owned()
     }
 }
 
 /// The name of a box and its id.
-pub fn tag(d: &Diagram, n: BoxId) -> String {
-    format!("{} #{}", label(d, n), d[n].id)
+pub fn tag(diagram: &Diagram, id: BoxId) -> String {
+    format!("{} #{}", label(diagram, id), diagram[id].id)
 }
 
 /// The names of the boxes from the outermost down to this one.
-pub fn path_of(d: &Diagram, n: BoxId) -> String {
-    let names: Vec<String> = d.path(n).into_iter().map(|p| label(d, p)).collect();
+pub fn path_of(diagram: &Diagram, id: BoxId) -> String {
+    let names: Vec<String> = diagram
+        .path(id)
+        .into_iter()
+        .map(|p| label(diagram, p))
+        .collect();
     names.join(" / ")
 }
 
 /// Finds the box a model means: "#id", a name, or the end of a path such as "Orders service / Checkout".
-pub fn locate(d: &Diagram, reference: &str) -> Result<BoxId, String> {
+pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
     let want = js_trim(reference);
     if let Some(id) = want.strip_prefix('#') {
-        return d.find(id).ok_or_else(|| {
+        return diagram.find(id).ok_or_else(|| {
             format!("There is no box {want}. Use find or outline to look up its id.")
         });
     }
     let low = want.to_lowercase();
     let slashed = format!("/ {low}");
     let mut found = Vec::new();
-    for n in d.by_age() {
-        let name = label(d, n).to_lowercase();
+    for id in diagram.by_age() {
+        let name = label(diagram, id).to_lowercase();
         let ends = low
             .strip_suffix(name.as_str())
             .is_some_and(|rest| rest.ends_with(" / "));
         if low == name
-            || (ends && format!("/ {}", path_of(d, n).to_lowercase()).ends_with(&slashed))
+            || (ends && format!("/ {}", path_of(diagram, id).to_lowercase()).ends_with(&slashed))
         {
-            found.push(n);
+            found.push(id);
         }
     }
     match found.len() {
         1 => Ok(found[0]),
-        0 => d.find(want).ok_or_else(|| {
+        0 => diagram.find(want).ok_or_else(|| {
             format!(
                 "There is no box called \"{}\". Use find or outline to see what is there.",
                 flat(want)
@@ -146,7 +153,7 @@ pub fn locate(d: &Diagram, reference: &str) -> Result<BoxId, String> {
             let some: Vec<String> = found
                 .iter()
                 .take(8)
-                .map(|&n| format!("  {} #{}", path_of(d, n), d[n].id))
+                .map(|&id| format!("  {} #{}", path_of(diagram, id), diagram[id].id))
                 .collect();
             Err(format!(
                 "{count} boxes are called \"{}\". Say which one by its id:\n{}",
@@ -158,9 +165,10 @@ pub fn locate(d: &Diagram, reference: &str) -> Result<BoxId, String> {
 }
 
 /// Finds the arrow with this id, with or without `#`.
-pub fn locate_arrow(d: &Diagram, reference: &str) -> Result<EdgeId, String> {
+pub fn locate_arrow(diagram: &Diagram, reference: &str) -> Result<EdgeId, String> {
     let want = js_trim(reference);
-    d.find_edge(want.strip_prefix('#').unwrap_or(want))
+    diagram
+        .find_edge(want.strip_prefix('#').unwrap_or(want))
         .ok_or_else(|| {
             format!(
                 "There is no arrow {}. Use read on one of its boxes to see arrow ids.",
@@ -170,19 +178,19 @@ pub fn locate_arrow(d: &Diagram, reference: &str) -> Result<EdgeId, String> {
 }
 
 /// What the file says an end of an arrow is. `None` when it says nothing.
-pub(crate) fn end_text<'a>(e: &'a EdgeData, key: &str, end: Option<End>) -> Option<&'a str> {
+pub(crate) fn end_text<'a>(edge: &'a EdgeData, key: &str, end: Option<End>) -> Option<&'a str> {
     match end {
-        Some(End::Other) | None => e.extra(key).and_then(|v| v.as_str()),
+        Some(End::Other) | None => edge.extra(key).and_then(|v| v.as_str()),
         Some(end) => Some(end.as_str()),
     }
 }
 
 /// One arrow in words. Empty while one of its ends is deleted.
-pub fn arrow_line(d: &Diagram, e: EdgeId) -> String {
-    let Some((a, b)) = d.ends(e) else {
+pub fn arrow_line(diagram: &Diagram, id: EdgeId) -> String {
+    let Some((a, b)) = diagram.ends(id) else {
         return String::new();
     };
-    let edge = &d[e];
+    let edge = &diagram[id];
     let some = |s: Option<&'_ str>| s.filter(|s| !s.is_empty()).map(str::to_owned);
     let tail = end_text(edge, "tail", edge.tail);
     let head = end_text(edge, "head", edge.head);
@@ -201,9 +209,9 @@ pub fn arrow_line(d: &Diagram, e: EdgeId) -> String {
         .unwrap_or_default();
     format!(
         "{} {} {}{words}{ends} (arrow #{})",
-        tag(d, a),
+        tag(diagram, a),
         if both { "<->" } else { "->" },
-        tag(d, b),
+        tag(diagram, b),
         edge.id
     )
 }
@@ -218,63 +226,63 @@ fn whole(v: f64) -> String {
     out
 }
 
-fn place(n: &BoxData) -> String {
+fn place(data: &BoxData) -> String {
     format!(
         " at x {}, y {}, size {} by {}",
-        whole(n.x),
-        whole(n.y),
-        whole(n.w),
-        whole(n.h)
+        whole(data.x),
+        whole(data.y),
+        whole(data.w),
+        whole(data.h)
     )
 }
 
 /// The points a line was given, and the boxes it passes behind.
-fn path_line(d: &Diagram, e: EdgeId) -> String {
+fn path_line(diagram: &Diagram, edge: EdgeId) -> String {
     let mut out = String::new();
-    if let (Some(via), Some(top)) = (&d[e].via, d.edge_top(e)) {
+    if let (Some(via), Some(top)) = (&diagram[edge].via, diagram.edge_top(edge)) {
         let points: Vec<String> = via
             .iter()
             .map(|&[x, y]| format!("({}, {})", whole(x), whole(y)))
             .collect();
-        out = format!(", path in {}: {}", tag(d, top), points.join(" "));
+        out = format!(", path in {}: {}", tag(diagram, top), points.join(" "));
     }
-    let over = steer::behind(d, e);
+    let over = steer::behind(diagram, edge);
     if !over.is_empty() {
-        let tags: Vec<String> = over.into_iter().map(|n| tag(d, n)).collect();
+        let tags: Vec<String> = over.into_iter().map(|id| tag(diagram, id)).collect();
         out.push_str(", passes behind ");
         out.push_str(&tags.join(", "));
     }
     out
 }
 
-fn box_line(d: &Diagram, id: BoxId, open: bool) -> String {
-    let n = &d[id];
-    let mut out = format!("{} ({})", tag(d, id), type_label(n).to_lowercase());
-    if !n.desc.is_empty() {
+fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
+    let data = &diagram[id];
+    let mut out = format!("{} ({})", tag(diagram, id), type_label(data).to_lowercase());
+    if !data.desc.is_empty() {
         out.push_str(": ");
-        out.push_str(&flat(&n.desc));
+        out.push_str(&flat(&data.desc));
     }
-    if !n.code.is_empty() {
+    if !data.code.is_empty() {
         out.push_str(" [has code]");
     }
-    if !open && !n.kids().is_empty() {
-        out.push_str(&format!(" [{} inside]", n.kids().len()));
+    if !open && !data.kids().is_empty() {
+        out.push_str(&format!(" [{} inside]", data.kids().len()));
     }
     out
 }
 
-fn arrows(d: &Diagram, list: &[EdgeId], paths: bool) -> Vec<String> {
+fn arrows(diagram: &Diagram, list: &[EdgeId], paths: bool) -> Vec<String> {
     if list.is_empty() {
         return Vec::new();
     }
     let mut out = vec![String::new(), "Arrows:".to_owned()];
-    for &e in list.iter().take(MAX_ARROWS) {
+    for &edge in list.iter().take(MAX_ARROWS) {
         let extra = if paths {
-            path_line(d, e)
+            path_line(diagram, edge)
         } else {
             String::new()
         };
-        out.push(format!("  {}{extra}", arrow_line(d, e)));
+        out.push(format!("  {}{extra}", arrow_line(diagram, edge)));
     }
     if list.len() > MAX_ARROWS {
         out.push(format!(
@@ -285,27 +293,33 @@ fn arrows(d: &Diagram, list: &[EdgeId], paths: bool) -> Vec<String> {
     out
 }
 
-fn walk(d: &Diagram, n: BoxId, indent: &str, listed: &HashSet<BoxId>, lines: &mut Vec<String>) {
+fn walk(
+    diagram: &Diagram,
+    id: BoxId,
+    indent: &str,
+    listed: &HashSet<BoxId>,
+    lines: &mut Vec<String>,
+) {
     // No deeper than the number of boxes listed, which is limited.
-    for &k in d.kids(n) {
+    for &k in diagram.kids(id) {
         if !listed.contains(&k) {
             continue;
         }
-        let open = d.kids(k).iter().any(|q| listed.contains(q));
-        lines.push(format!("{indent}{}", box_line(d, k, open)));
-        walk(d, k, &format!("{indent}  "), listed, lines);
+        let open = diagram.kids(k).iter().any(|q| listed.contains(q));
+        lines.push(format!("{indent}{}", box_line(diagram, k, open)));
+        walk(diagram, k, &format!("{indent}  "), listed, lines);
     }
 }
 
 /// The boxes inside a box, to a depth, and the arrows among them. The usual depth is 2.
-pub fn outline(d: &Diagram, at: BoxId, depth: usize) -> String {
+pub fn outline(diagram: &Diagram, at: BoxId, depth: usize) -> String {
     let mut first = String::new();
-    let path = d.path(at);
+    let path = diagram.path(at);
     for &p in &path[..path.len() - 1] {
-        first.push_str(&label(d, p));
+        first.push_str(&label(diagram, p));
         first.push_str(" / ");
     }
-    first.push_str(&box_line(d, at, true));
+    first.push_str(&box_line(diagram, at, true));
     let mut lines = vec![first];
     let mut left = 0;
     // Level by level, so that a big first branch does not hide the ones beside it.
@@ -317,8 +331,8 @@ pub fn outline(d: &Diagram, at: BoxId, depth: usize) -> String {
         }
         let mut next = Vec::new();
         for &n in &level {
-            for &k in d.kids(n) {
-                if d[k].kind == Kind::Ink {
+            for &k in diagram.kids(n) {
+                if diagram[k].kind == Kind::Ink {
                     continue;
                 }
                 if listed.len() >= MAX_BOXES {
@@ -331,8 +345,8 @@ pub fn outline(d: &Diagram, at: BoxId, depth: usize) -> String {
         }
         level = next;
     }
-    walk(d, at, "  ", &listed, &mut lines);
-    if d.kids(at).is_empty() {
+    walk(diagram, at, "  ", &listed, &mut lines);
+    if diagram.kids(at).is_empty() {
         lines.push("  Nothing inside.".to_owned());
     }
     if left > 0 {
@@ -340,81 +354,88 @@ pub fn outline(d: &Diagram, at: BoxId, depth: usize) -> String {
             "  … and {left} more. Ask for one of these boxes, or a smaller depth."
         ));
     }
-    let seen = |p: BoxId| p != d.root() && p != at && listed.contains(&p);
-    let within = |n: BoxId| d.ancestors(n).any(seen);
-    let list: Vec<EdgeId> = d
+    let seen = |p: BoxId| p != diagram.root() && p != at && listed.contains(&p);
+    let within = |n: BoxId| diagram.ancestors(n).any(seen);
+    let list: Vec<EdgeId> = diagram
         .edges()
         .iter()
         .copied()
-        .filter(|&e| {
-            d.ends(e).is_some_and(|(a, b)| {
-                (at == d.root() && depth >= 1) || [a, b].iter().any(|&n| n == at || within(n))
+        .filter(|&edge| {
+            diagram.ends(edge).is_some_and(|(a, b)| {
+                (at == diagram.root() && depth >= 1) || [a, b].iter().any(|&n| n == at || within(n))
             })
         })
         .collect();
-    lines.extend(arrows(d, &list, false));
+    lines.extend(arrows(diagram, &list, false));
     lines.join("\n")
 }
 
 /// Everything about one box, the arrows that cross its wall, and those between the boxes in it.
-pub fn read(d: &Diagram, id: BoxId) -> String {
-    let n = &d[id];
+pub fn read(diagram: &Diagram, id: BoxId) -> String {
+    let data = &diagram[id];
     let mut lines = vec![
-        format!("{} #{}", path_of(d, id), n.id),
-        format!("Type: {}", type_label(n)),
+        format!("{} #{}", path_of(diagram, id), data.id),
+        format!("Type: {}", type_label(data)),
     ];
-    let color = match n.color {
+    let color = match data.color {
         Some(c) if c != crate::model::Color::Other => Some(c.as_str()),
-        _ => n.extra("color").and_then(|v| v.as_str()),
+        _ => data.extra("color").and_then(|v| v.as_str()),
     };
     if let Some(color) = color.filter(|c| !c.is_empty()) {
         lines.push(format!("Colour: {color}"));
     }
-    if !n.desc.is_empty() {
-        lines.push(format!("Description: {}", n.desc));
+    if !data.desc.is_empty() {
+        lines.push(format!("Description: {}", data.desc));
     }
-    if !n.code.is_empty() {
+    if !data.code.is_empty() {
         lines.push("Code or notes:".to_owned());
-        lines.push(n.code.clone());
+        lines.push(data.code.clone());
     }
-    if !n.kids().is_empty() {
+    if !data.kids().is_empty() {
         lines.push(String::new());
         lines.push(format!(
             "Inside: (positions are from its top left corner, and it is {UNIT} wide and {} high)",
-            whole(n.interior_h())
+            whole(data.interior_h())
         ));
-        for &k in n.kids().iter().take(MAX_BOXES) {
-            lines.push(format!("  {}{}", box_line(d, k, false), place(&d[k])));
+        for &k in data.kids().iter().take(MAX_BOXES) {
+            lines.push(format!(
+                "  {}{}",
+                box_line(diagram, k, false),
+                place(&diagram[k])
+            ));
         }
     }
-    let list: Vec<EdgeId> = d
+    let list: Vec<EdgeId> = diagram
         .edges()
         .iter()
         .copied()
-        .filter(|&e| {
-            d.ends(e).is_some_and(|(a, b)| {
-                a == id || b == id || d.inside(a, id) != d.inside(b, id) || d.shared(a, b) == id
+        .filter(|&edge| {
+            diagram.ends(edge).is_some_and(|(a, b)| {
+                a == id
+                    || b == id
+                    || diagram.inside(a, id) != diagram.inside(b, id)
+                    || diagram.shared(a, b) == id
             })
         })
         .collect();
-    lines.extend(arrows(d, &list, true));
+    lines.extend(arrows(diagram, &list, true));
     lines.join("\n")
 }
 
 /// Boxes whose name, description or code has the text in it. Names come first. An empty type means any type.
-pub fn find(d: &Diagram, text: &str, kind: &str) -> String {
+pub fn find(diagram: &Diagram, text: &str, kind: &str) -> String {
     let want = js_trim(text).to_lowercase();
     let kind = js_trim(kind).to_lowercase();
     let mut hits = Vec::new();
-    for id in d.by_age() {
-        let n = &d[id];
-        if id == d.root() || n.kind == Kind::Ink {
+    for id in diagram.by_age() {
+        let data = &diagram[id];
+        if id == diagram.root() || data.kind == Kind::Ink {
             continue;
         }
-        if !kind.is_empty() && kind_text(n) != kind && type_label(n).to_lowercase() != kind {
+        if !kind.is_empty() && kind_text(data) != kind && type_label(data).to_lowercase() != kind {
             continue;
         }
-        let name = n.name.to_lowercase();
+        let name = data.name.to_lowercase();
         let score = if name == want {
             0
         } else if name.starts_with(&want) {
@@ -425,8 +446,8 @@ pub fn find(d: &Diagram, text: &str, kind: &str) -> String {
             3
         };
         if score < 3
-            || n.desc.to_lowercase().contains(&want)
-            || n.code.to_lowercase().contains(&want)
+            || data.desc.to_lowercase().contains(&want)
+            || data.code.to_lowercase().contains(&want)
         {
             hits.push((score, id));
         }
@@ -439,16 +460,16 @@ pub fn find(d: &Diagram, text: &str, kind: &str) -> String {
         .iter()
         .take(50)
         .map(|&(_, id)| {
-            let n = &d[id];
+            let data = &diagram[id];
             let mut line = format!(
                 "{} #{} ({})",
-                path_of(d, id),
-                n.id,
-                type_label(n).to_lowercase()
+                path_of(diagram, id),
+                data.id,
+                type_label(data).to_lowercase()
             );
-            if !n.desc.is_empty() && !kinds::is_leaf(n.kind) {
+            if !data.desc.is_empty() && !kinds::is_leaf(data.kind) {
                 line.push_str(": ");
-                line.push_str(&flat(&n.desc));
+                line.push_str(&flat(&data.desc));
             }
             line
         })

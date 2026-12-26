@@ -106,17 +106,17 @@ impl Walk<'_> {
             + routes::crossings(&piece, &self.ends)
     }
 
-    fn walk(&mut self, mut w: Partial, pts: impl IntoIterator<Item = Pt>) -> Partial {
+    fn walk(&mut self, mut way: Partial, pts: impl IntoIterator<Item = Pt>) -> Partial {
         for to in pts {
-            if w.end == NONE {
-                w.end = self.points.len() as u32;
+            if way.end == NONE {
+                way.end = self.points.len() as u32;
                 self.points.push(Node {
                     at: to,
                     before: NONE,
                 });
                 continue;
             }
-            let p = self.last(w);
+            let p = self.last(way);
             let (dx, dy) = (to.x - p.x, to.y - p.y);
             if dx.abs() <= self.tiny && dy.abs() <= self.tiny {
                 continue;
@@ -134,23 +134,23 @@ impl Walk<'_> {
                 Heading::Up
             };
             let q = if flat { pt(to.x, p.y) } else { pt(p.x, to.y) };
-            w.cost += dx.abs() + dy.abs() + self.through([p, q]) as f64 * self.bend * 1e3;
-            if let Some(was) = w.heading.filter(|&was| was != now) {
+            way.cost += dx.abs() + dy.abs() + self.through([p, q]) as f64 * self.bend * 1e3;
+            if let Some(was) = way.heading.filter(|&was| was != now) {
                 // Doubling back hides a piece.
-                w.cost += if was.is_flat() != now.is_flat() {
+                way.cost += if was.is_flat() != now.is_flat() {
                     self.bend
                 } else {
                     self.bend * 100.0
                 };
             }
-            w.heading = Some(now);
+            way.heading = Some(now);
             self.points.push(Node {
                 at: q,
-                before: w.end,
+                before: way.end,
             });
-            w.end = self.points.len() as u32 - 1;
+            way.end = self.points.len() as u32 - 1;
         }
-        w
+        way
     }
 }
 
@@ -290,30 +290,30 @@ fn from_outside(pts: &mut Path, r: Rect) {
 }
 
 /// The boxes that an arrow passes behind, seen from the box that holds both its ends, with everything closed.
-pub fn behind(d: &Diagram, e: EdgeId) -> Vec<BoxId> {
-    let (Some((a, b)), Some(edge)) = (d.ends(e), d.edge(e)) else {
+pub fn behind(diagram: &Diagram, edge_id: EdgeId) -> Vec<BoxId> {
+    let (Some((a, b)), Some(edge)) = (diagram.ends(edge_id), diagram.edge(edge_id)) else {
         return Vec::new();
     };
-    let top = d.shared(a, b);
+    let top = diagram.shared(a, b);
     // There is none when an end is the box that holds the other.
-    let (Some(p), Some(q)) = (d.child_toward(top, a), d.child_toward(top, b)) else {
+    let (Some(p), Some(q)) = (diagram.child_toward(top, a), diagram.child_toward(top, b)) else {
         return Vec::new();
     };
-    let others: Vec<BoxId> = d
+    let others: Vec<BoxId> = diagram
         .kids(top)
         .iter()
         .copied()
-        .filter(|&k| k != p && k != q && kinds::is_solid(d[k].kind))
+        .filter(|&kid| kid != p && kid != q && kinds::is_solid(diagram[kid].kind))
         .collect();
     let gap = UNIT * 0.026;
-    let area = |n: BoxId| rect(d[n].x, d[n].y, d[n].w, d[n].h);
-    let anchor = |n: BoxId| Anchor {
-        rect: area(n),
-        mid: shapes::shape_of(d[n].shape).mid,
+    let area = |id: BoxId| rect(diagram[id].x, diagram[id].y, diagram[id].w, diagram[id].h);
+    let anchor = |id: BoxId| Anchor {
+        rect: area(id),
+        mid: shapes::shape_of(diagram[id].shape).mid,
         shape: None,
-        flat: kinds::is_row(d[n].kind),
+        flat: kinds::is_row(diagram[id].kind),
     };
-    let rects: Vec<Rect> = others.iter().map(|&k| area(k)).collect();
+    let rects: Vec<Rect> = others.iter().map(|&kid| area(kid)).collect();
     let walls = Walls::new(&rects);
     let via: Vec<Pt> = edge
         .via
@@ -330,6 +330,6 @@ pub fn behind(d: &Diagram, e: EdgeId) -> Vec<BoxId> {
         .iter()
         .zip(&rects)
         .filter(|&(_, &r)| routes::crossings(&pts, &[r]) > 0)
-        .map(|(&k, _)| k)
+        .map(|(&kid, _)| kid)
         .collect()
 }
