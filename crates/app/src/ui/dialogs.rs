@@ -7,8 +7,8 @@ use egui::accesskit::Role;
 use egui::{Color32, Context, CursorIcon, Galley, Id, Order, Rect, Sense, Ui as Egui, pos2, vec2};
 use infinigram_editor::{Editor, shortcuts};
 
-use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
-use super::{Ask, Facts, Kit, Ui, Unsaved, id};
+use super::kit::{self, BODY, Button, Face, Kit, Look, SMALL, Type};
+use super::{Ask, Facts, Ui, Unsaved};
 
 /// One of the windows.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,7 +43,7 @@ impl Dialog {
 
     /// The control that has the keyboard when it opens.
     fn first(self) -> Id {
-        id(match self {
+        kit::id(match self {
             Dialog::Start => "sblank",
             Dialog::Sql => "sqltext",
             Dialog::Unsaved => "unsaved-no",
@@ -410,7 +410,7 @@ fn piece(
                     ),
                     vec2(w, CHOICE),
                 );
-                let res = ui.kit.control(g, at, id(key), false, false);
+                let res = ui.kit.control(g, at, kit::id(key), false, false);
                 follow(ui, &res);
                 let border = if res.hovered() { pal.ink } else { pal.line };
                 kit::boxed(g.painter(), at, 6, pal.bg, border, 1.0);
@@ -451,7 +451,7 @@ fn piece(
                     pos2(r.left() - 8.0, r.top() + 30.65 + 40.0 * i as f32),
                     vec2(r.width(), 40.0),
                 );
-                let key = id("recent").with(i);
+                let key = kit::id("recent").with(i);
                 let res = ui.kit.control(g, at, key, false, false);
                 follow(ui, &res);
                 if res.hovered() {
@@ -495,7 +495,7 @@ fn piece(
             let at = Rect::from_min_max(pos2(r.left(), r.top() + 23.3), r.max);
             let res = ui
                 .kit
-                .field(g, at, id("sqlname"), &mut ui.dialogs.name, "", "Name");
+                .field(g, at, kit::id("sqlname"), &mut ui.dialogs.name, "", "Name");
             follow(ui, &res);
         }
         Part::SqlText => {
@@ -504,7 +504,7 @@ fn piece(
             let res = ui.kit.area(
                 g,
                 at,
-                id("sqltext"),
+                kit::id("sqltext"),
                 &mut ui.dialogs.sql,
                 "CREATE TABLE orders ( … );",
                 "SQL",
@@ -512,7 +512,7 @@ fn piece(
                 false,
             );
             follow(ui, &res);
-            let drag = ui.kit.grip(g, at, id("sqltext"));
+            let drag = ui.kit.grip(g, at, kit::id("sqltext"));
             ui.dialogs.more = (ui.dialogs.more + drag).clamp(0.0, 400.0);
         }
         Part::Error => {
@@ -548,7 +548,9 @@ fn piece(
                     pos2(r.left() + i as f32 * (w + 8.0), r.top()),
                     vec2(w, 40.0),
                 );
-                let res = ui.kit.button(g, at, id(key), Button::new(text).look(look));
+                let res = ui
+                    .kit
+                    .button(g, at, kit::id(key), Button::new(text).look(look));
                 follow(ui, &res);
                 if res.clicked() {
                     pressed(ui, ed, facts, dialog, press);
@@ -559,13 +561,13 @@ fn piece(
         Part::Command(command) => {
             kit::boxed(g.painter(), r, 5, pal.bg, pal.line, 1.0);
             // A click selects all of it, as the whole command is what is wanted.
-            let mut child = kit::child(g, r.shrink(10.0), id("ccommand-view"));
+            let mut child = kit::child(g, r.shrink(10.0), kit::id("ccommand-view"));
             child.set_clip_rect(r.intersect(g.clip_rect()));
             let text: &str = &facts.claude.command;
             let mut shown = text;
             let res = child.add(
                 egui::TextEdit::multiline(&mut shown)
-                    .id(id("ccommand"))
+                    .id(kit::id("ccommand"))
                     .frame(egui::Frame::NONE)
                     .margin(egui::Margin::ZERO)
                     .desired_width(r.width() - 20.0)
@@ -582,7 +584,7 @@ fn piece(
             let res = ui.kit.checkbox(
                 g,
                 r,
-                id("callow"),
+                kit::id("callow"),
                 on,
                 "Let AI apps on this computer read the open diagram",
             );

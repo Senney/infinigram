@@ -4,8 +4,9 @@ use egui::accesskit::Role;
 use egui::{Id, Rect, Ui as Egui, pos2, vec2};
 use infinigram_editor::{Command, Editor, ExportKind, Found, Item};
 
+use super::dialogs::Dialog;
 use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
-use super::{Ask, Dialog, Facts, Pop, ThemeChoice, Ui, id};
+use super::{Ask, Facts, Pop, ThemeChoice, Ui};
 
 /// An open right-click menu.
 pub(crate) struct Menu {
@@ -119,7 +120,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 let res = ui.kit.field(
                     &list,
                     below(40.0),
-                    id("dname"),
+                    kit::id("dname"),
                     &mut name,
                     "",
                     "Diagram name",
@@ -138,7 +139,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 b.radius = Some(6);
                 b.role = Some(Role::MenuItem);
                 b.tip = (key == "html").then_some(HTML_TIP);
-                let item = id(key).with("menu");
+                let item = kit::id(key).with("menu");
                 ids.push(item);
                 let res = ui.kit.button(&list, r, item, b);
                 ui.kit.follow(g.ctx(), menu_scroll(), inner, &res);
@@ -159,7 +160,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 let picked = ui.kit.select(
                     &list,
                     below(40.0),
-                    id("wheel"),
+                    kit::id("wheel"),
                     &["Zooms", "Pans"],
                     now,
                     "Scrolling",
@@ -176,7 +177,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 let picked = ui.kit.select(
                     &list,
                     below(40.0),
-                    id("theme"),
+                    kit::id("theme"),
                     &["Same as this computer", "Light", "Dark"],
                     now,
                     "Colours",
@@ -190,7 +191,7 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
                 let on = facts.update.automatic;
                 let res = ui
                     .kit
-                    .checkbox(&list, row, id("auto"), on, "Update automatically");
+                    .checkbox(&list, row, kit::id("auto"), on, "Update automatically");
                 if res.clicked() {
                     ui.kit.asks.push(Ask::AutoUpdate(!on));
                 }
@@ -228,7 +229,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let screen = g.ctx().content_rect();
     let width = 520f32.min(screen.width() - 24.0);
     let left = screen.center().x - width / 2.0;
-    let field = id("q");
+    let field = kit::id("q");
     if !find.started {
         find.started = true;
         ui.kit.focus_next = Some(field);
@@ -239,9 +240,9 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let typing = ctx.memory(|m| m.has_focus(field));
     let (mut down, mut up, mut enter) = (false, false, false);
     if typing {
-        down = super::key(&ctx, egui::Key::ArrowDown);
-        up = super::key(&ctx, egui::Key::ArrowUp);
-        enter = super::key(&ctx, egui::Key::Enter);
+        down = kit::key(&ctx, egui::Key::ArrowDown);
+        up = kit::key(&ctx, egui::Key::ArrowUp);
+        enter = kit::key(&ctx, egui::Key::Enter);
     }
     let rev = ed.diagram().rev();
     let inner_w = width - 22.0;
@@ -465,7 +466,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     ui.kit.walk(g.ctx(), &ids);
     // Down from nothing goes to the first.
     if g.ctx().memory(|m| m.focused()).is_none()
-        && super::key(g.ctx(), egui::Key::ArrowDown)
+        && kit::key(g.ctx(), egui::Key::ArrowDown)
         && let Some(&first) = ids.first()
     {
         g.ctx().memory_mut(|m| m.request_focus(first));

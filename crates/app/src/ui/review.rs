@@ -4,8 +4,8 @@ use egui::accesskit::{Live, Role};
 use egui::{Id, Rect, Ui as Egui, pos2, vec2};
 use infinigram_editor::{Command, Editor};
 
+use super::Ui;
 use super::kit::{self, Button, Face, Look, Type};
-use super::{Ui, id};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -87,7 +87,9 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
 
     let count_w = kit::width(&list, &bar.count, LIST);
     let summary = Rect::from_min_size(pos2(left, y), vec2(count_w + 16.0, LIST.line));
-    let res = ui.kit.control(&list, summary, id("rcount"), false, false);
+    let res = ui
+        .kit
+        .control(&list, summary, kit::id("rcount"), false, false);
     ui.kit.follow(&ctx, scroll, inner, &res);
     kit::triangle(
         list.painter(),
@@ -165,7 +167,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         let look = if key == "ryes" { Look::Go } else { Look::Plain };
         let res = ui
             .kit
-            .button(&list, at, id(key), Button::new(words).look(look));
+            .button(&list, at, kit::id(key), Button::new(words).look(look));
         ui.kit.follow(&ctx, scroll, inner, &res);
         if res.clicked() {
             ed.run(command);

@@ -20,8 +20,11 @@ use winit::window::Window;
 use winit::window::WindowAttributes;
 
 use super::crash_guard::CrashGuard;
+use super::gfx::Gpu;
+use super::msg::Msg;
 use super::native::Native;
-use super::{Gpu, Msg, SHOT_AFTER, Shell, Trace};
+use super::shell::Shell;
+use super::trace::Trace;
 use crate::shell::app::{App, Config, Post};
 use crate::shell::event::Event;
 use crate::shell::{PACKAGED, VERSION};
@@ -31,6 +34,9 @@ use crate::ui::ThemeChoice;
 const LOG: &str = "crash.log";
 /// Past this the log is started again.
 const LOG_SIZE: u64 = 64 * 1024;
+
+/// How long after the start the picture that was asked for is taken, in milliseconds.
+const SHOT_AFTER: f64 = 2000.0;
 
 /// Keeps the window from ever being shown, for tests of an installed app.
 const HIDDEN: &str = "--hidden";

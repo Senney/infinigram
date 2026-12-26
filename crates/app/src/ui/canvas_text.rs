@@ -7,8 +7,8 @@ use egui::{
 use infinigram_draw::Align as Side;
 use infinigram_editor::Editor;
 
+use super::Ui;
 use super::kit::{self, Face, Type};
-use super::{Ui, id};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -20,7 +20,7 @@ pub(crate) struct State {
 }
 
 fn field_id() -> Id {
-    id("edit")
+    kit::id("edit")
 }
 
 impl State {
@@ -96,7 +96,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             let plain = i.modifiers.shift && field.multiline;
             !plain && i.consume_key(Modifiers::NONE, egui::Key::Enter)
         });
-        let escape = super::key(&ctx, egui::Key::Escape);
+        let escape = kit::key(&ctx, egui::Key::Escape);
         if enter || escape {
             ui.field.end();
             if enter {

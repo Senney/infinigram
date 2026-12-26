@@ -1,0 +1,125 @@
+//! Lists that scroll.
+
+use super::keys;
+use super::kit::Kit;
+use super::layer;
+use egui::{Context, CornerRadius, Id, Rect, Response, Sense, Ui, pos2, vec2};
+
+/// Where a scrolled list is.
+#[derive(Clone, Copy, Default)]
+struct Scroll {
+    offset: f32,
+}
+
+/// How far down list `id` is.
+pub(crate) fn scrolled(ctx: &Context, id: Id) -> f32 {
+    ctx.data_mut(|d| d.get_temp::<Scroll>(id).unwrap_or_default())
+        .offset
+}
+
+impl Kit {
+    /// Scrolls content `height` tall in `view`: by the wheel, a finger or the bar. Gives a `Ui` that shows only
+    /// what is in `view`, and how far down it is.
+    pub fn scroll(
+        &mut self,
+        ui: &Ui,
+        view: Rect,
+        id: Id,
+        height: f32,
+        in_dialog: bool,
+    ) -> (Ui, f32) {
+        let ctx = ui.ctx().clone();
+        let max = (height - view.height()).max(0.0);
+        let mut at: Scroll = ctx.data_mut(|d| d.get_temp(id).unwrap_or_default());
+        let turn = self.wheel(&ctx, view, in_dialog);
+        at.offset -= turn.y;
+        let finger = ctx.input(|i| {
+            (i.any_touches() && i.pointer.press_origin().is_some_and(|p| view.contains(p)))
+                .then(|| i.pointer.delta().y)
+        });
+        at.offset -= finger.unwrap_or(0.0);
+        at.offset = at.offset.clamp(0.0, max);
+        ctx.data_mut(|d| d.insert_temp(id, at));
+        let mut child = layer::child(ui, view, id.with("view"));
+        child.set_clip_rect(view.intersect(ui.clip_rect()));
+        (child, at.offset)
+    }
+
+    /// The thin bar of a scrolled list, over its right edge while the pointer is there.
+    pub fn scrollbar(&mut self, ui: &Ui, view: Rect, id: Id, height: f32) {
+        let ctx = ui.ctx();
+        let max = height - view.height();
+        if max <= 0.5 {
+            return;
+        }
+        let mut at: Scroll = ctx.data_mut(|d| d.get_temp(id).unwrap_or_default());
+        let thumb = (view.height() * view.height() / height).max(24.0);
+        let run = view.height() - thumb;
+        let y = view.top() + run * (at.offset / max).clamp(0.0, 1.0);
+        let bar = Rect::from_min_size(pos2(view.right() - 6.0, y), vec2(6.0, thumb));
+        let r = ui.interact(bar, id.with("bar"), Sense::DRAG);
+        if r.dragged() && run > 0.0 {
+            at.offset = (at.offset + r.drag_delta().y * max / run).clamp(0.0, max);
+            ctx.data_mut(|d| d.insert_temp(id, at));
+            ctx.request_repaint();
+        }
+        // Not while something else lies over the list.
+        let over = ui.rect_contains_pointer(view);
+        if over || r.dragged() {
+            let strength = if r.hovered() || r.dragged() {
+                0.45
+            } else {
+                0.25
+            };
+            ui.painter().rect_filled(
+                bar.shrink2(vec2(1.0, 0.0)),
+                CornerRadius::same(2),
+                self.pal.ink.gamma_multiply(strength),
+            );
+        }
+    }
+
+    /// Scrolls list `id` so that `item`, in window coordinates, shows in `view`.
+    pub fn reveal(&mut self, ctx: &Context, id: Id, view: Rect, item: Rect) {
+        let by = if item.top() < view.top() {
+            item.top() - view.top()
+        } else if item.bottom() > view.bottom() {
+            item.bottom() - view.bottom()
+        } else {
+            return;
+        };
+        let mut at: Scroll = ctx.data_mut(|d| d.get_temp(id).unwrap_or_default());
+        at.offset += by;
+        ctx.data_mut(|d| d.insert_temp(id, at));
+        ctx.request_repaint();
+    }
+
+    /// Keeps a control that the keyboard has just moved to in view.
+    pub fn follow(&mut self, ctx: &Context, id: Id, view: Rect, r: &Response) {
+        if self.keyboard && r.gained_focus() {
+            self.reveal(ctx, id, view, r.rect.expand(5.0));
+        }
+    }
+
+    /// Starts a list from the top again.
+    pub fn rewind(&mut self, ctx: &Context, id: Id) {
+        ctx.data_mut(|d| d.insert_temp(id, Scroll::default()));
+    }
+
+    /// Up and Down move along these controls while one of them has the keyboard.
+    pub fn walk(&mut self, ctx: &Context, ids: &[Id]) {
+        let focused = ctx.memory(|m| m.focused());
+        let Some(at) = ids.iter().position(|&i| Some(i) == focused) else {
+            return;
+        };
+        let to = if keys::key(ctx, egui::Key::ArrowDown) {
+            (at + 1) % ids.len()
+        } else if keys::key(ctx, egui::Key::ArrowUp) {
+            (at + ids.len() - 1) % ids.len()
+        } else {
+            return;
+        };
+        ctx.memory_mut(|m| m.request_focus(ids[to]));
+        ctx.request_repaint();
+    }
+}

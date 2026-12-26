@@ -5,8 +5,8 @@ use egui::{Color32, Id, Rect, Sense, Ui as Egui, pos2, vec2};
 use infinigram_core::links::Way;
 use infinigram_editor::{Command, Editor, LinkList, OutlineRow};
 
+use super::Ui;
 use super::kit::{self, Face, Type};
-use super::{Ui, id};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -110,28 +110,28 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
     {
         let is_box = |r: &&OutlineRow| matches!(r, OutlineRow::Box { .. });
         let mut to = None;
-        if super::key(&ctx, egui::Key::ArrowDown) {
+        if kit::key(&ctx, egui::Key::ArrowDown) {
             to = (at + 1..outline.rows.len()).find(|&i| is_box(&&outline.rows[i]));
         }
-        if super::key(&ctx, egui::Key::ArrowUp) {
+        if kit::key(&ctx, egui::Key::ArrowUp) {
             to = (0..at).rev().find(|&i| is_box(&&outline.rows[i]));
         }
-        if super::key(&ctx, egui::Key::Home) {
+        if kit::key(&ctx, egui::Key::Home) {
             to = Some(0);
         }
-        if super::key(&ctx, egui::Key::End) {
+        if kit::key(&ctx, egui::Key::End) {
             to = (0..outline.rows.len())
                 .rev()
                 .find(|&i| is_box(&&outline.rows[i]));
         }
-        if super::key(&ctx, egui::Key::ArrowRight) {
+        if kit::key(&ctx, egui::Key::ArrowRight) {
             match open {
                 Some(false) => toggled = Some(*n),
                 Some(true) => to = Some(at + 1),
                 None => {}
             }
         }
-        if super::key(&ctx, egui::Key::ArrowLeft) {
+        if kit::key(&ctx, egui::Key::ArrowLeft) {
             if *open == Some(true) {
                 toggled = Some(*n);
             } else {
@@ -405,7 +405,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
                 kit::describe(&list, r, words, Role::Paragraph, words);
             }
             Part::Link(row) => {
-                let key = id("link").with(ids.len());
+                let key = kit::id("link").with(ids.len());
                 ids.push(key);
                 let res = ui.kit.control(&list, r, key, false, true);
                 ui.kit.follow(&ctx, scroll, view, &res);
@@ -442,7 +442,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
         ed.follow_link(other);
         if held {
             // The list is now that of the other box; its first link takes over the keyboard.
-            ui.kit.focus_next = Some(id("link").with(0usize));
+            ui.kit.focus_next = Some(kit::id("link").with(0usize));
         }
         ctx.request_repaint();
     }

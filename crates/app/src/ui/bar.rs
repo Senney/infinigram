@@ -5,7 +5,7 @@ use egui::{CornerRadius, Id, Rect, Stroke, StrokeKind, Ui as Egui, Vec2, pos2, v
 use infinigram_editor::{Command, Editor, Tool, ZOOM_BUTTON};
 
 use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
-use super::{Ask, Facts, Pop, Side, Ui, id, menus};
+use super::{Ask, Facts, Pop, Side, Ui, menus};
 
 /// The height of the bar's buttons, and where it starts.
 const HEIGHT: f32 = 40.0;
@@ -51,7 +51,7 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         let mut b = Button::new(text);
         b.expanded = expanded;
         b.tip = (!tip.is_empty()).then_some(tip);
-        ui.kit.button(g, r, id(name), b).clicked()
+        ui.kit.button(g, r, kit::id(name), b).clicked()
     };
 
     let open = matches!(ui.pop, Some(Pop::Menu));
@@ -119,7 +119,7 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         );
         let mut b = Button::new(&button).look(Look::Bare);
         b.font = Some(SMALL);
-        let pressed = ui.kit.button(g, go, id("update-go"), b);
+        let pressed = ui.kit.button(g, go, kit::id("update-go"), b);
         // Underlined, 3 pixels under the words.
         let w = kit::width(g, &button, SMALL);
         let y = go.center().y + 9.5;
@@ -137,7 +137,11 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         let mut b = Button::new("×").look(Look::Bare).name("Dismiss");
         b.font = Some(SMALL);
         b.color = Some(pal.dim);
-        if ui.kit.button(g, close, id("update-close"), b).clicked() {
+        if ui
+            .kit
+            .button(g, close, kit::id("update-close"), b)
+            .clicked()
+        {
             ui.dismissed = key;
             ui.kit.asks.push(Ask::DismissUpdate);
         }
@@ -189,7 +193,7 @@ fn crumbs(ui: &mut Ui, g: &Egui, ed: &mut Editor, x: f32, room: f32, pad: f32) {
     let turn = ui.kit.wheel(g.ctx(), outer, false);
     back = (back + turn.x + turn.y).clamp(0.0, over);
 
-    let mut clip = kit::child(g, inner, id("crumbs-view"));
+    let mut clip = kit::child(g, inner, kit::id("crumbs-view"));
     clip.set_clip_rect(inner);
     let mut left = inner.left() - over + back;
     for (i, c) in crumbs.iter().enumerate() {
@@ -345,7 +349,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         b.pressed = Some(ed.tool() == tool);
         b.name = Some(tool.name());
         b.tip = Some(&tip);
-        if ui.kit.button(g, r, id(tool.name()), b).clicked() {
+        if ui.kit.button(g, r, kit::id(tool.name()), b).clicked() {
             ed.run(Command::Tool(tool));
         }
     }
@@ -358,7 +362,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         let b = Button::new(name)
             .look(Look::Set)
             .disabled(!ed.enabled(&command));
-        if ui.kit.button(g, r, id(name), b).clicked() {
+        if ui.kit.button(g, r, kit::id(name), b).clicked() {
             ed.run(command);
         }
     }
@@ -371,7 +375,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         (3, "Fit", "Fit", Command::Fit),
     ] {
         let b = Button::new(label).look(Look::Set).name(name);
-        if ui.kit.button(g, rects[i], id(name), b).clicked() {
+        if ui.kit.button(g, rects[i], kit::id(name), b).clicked() {
             ed.run(command);
         }
     }

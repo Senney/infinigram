@@ -9,7 +9,7 @@ use infinigram_draw::pt;
 use infinigram_editor::{Command, Editor};
 
 use super::kit::{self, BODY, Button, Face, Type};
-use super::{Ask, Ui, id};
+use super::{Ask, Ui};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -153,7 +153,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let res = ui.kit.field(
         g,
         search,
-        id("lq"),
+        kit::id("lq"),
         &mut ui.shapes.query,
         "Search 2,000+ icons",
         "Search shapes and icons",
@@ -215,7 +215,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 let at = Rect::from_min_size(r.min, vec2(*w, 40.0));
                 let res = ui
                     .kit
-                    .button(&list, at, id("noicon"), Button::new("No icon"));
+                    .button(&list, at, kit::id("noicon"), Button::new("No icon"));
                 ui.kit.follow(&ctx, scroll, view, &res);
                 if res.clicked() {
                     ed.run(Command::RemoveIcon);
@@ -225,7 +225,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             Row::AddOwn(w) => {
                 let at = Rect::from_min_size(r.min, vec2(*w, 40.0));
                 let b = Button::new("Add your own…").tip("SVG, pictures, or an Excalidraw library");
-                let res = ui.kit.button(&list, at, id("addicons"), b);
+                let res = ui.kit.button(&list, at, kit::id("addicons"), b);
                 ui.kit.follow(&ctx, scroll, view, &res);
                 if res.clicked() {
                     ui.kit.asks.push(Ask::ChooseIcons);

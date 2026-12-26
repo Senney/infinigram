@@ -7,7 +7,7 @@ use infinigram_core::model::End;
 use infinigram_editor::{Align, Command, END_NAMES, Editor, Properties, kind_options};
 
 use super::kit::{self, BODY, Button, Face, SMALL, Type};
-use super::{Side, Ui, id};
+use super::{Side, Ui};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -132,9 +132,9 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
 
     if ui.props.label && p.arrow.is_some() {
         ui.props.label = false;
-        ui.kit.focus_next = Some(id("elabel"));
+        ui.kit.focus_next = Some(kit::id("elabel"));
         let len = p.arrow.as_ref().map_or(0, |a| a.label.chars().count());
-        kit::select_all(&ctx, id("elabel"), len);
+        kit::select_all(&ctx, kit::id("elabel"), len);
     }
 
     for (part, h) in parts {
@@ -154,7 +154,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             Rect::from_min_size(pos2(left + i as f32 * (w + 8.0), r.top()), vec2(w, h))
         };
         let button = |ui: &mut Ui, at: Rect, key: &str, b: Button| {
-            let res = ui.kit.button(&list, at, id(key), b);
+            let res = ui.kit.button(&list, at, kit::id(key), b);
             ui.kit.follow(&ctx, scroll, inner, &res);
             res.clicked()
         };
@@ -165,9 +165,11 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     (Some(one), _) => ("fname", "Name", one.name.clone()),
                     _ => continue,
                 };
-                label(words, id(key));
+                label(words, kit::id(key));
                 let mut text = now;
-                let res = ui.kit.field(&list, under, id(key), &mut text, "", words);
+                let res = ui
+                    .kit
+                    .field(&list, under, kit::id(key), &mut text, "", words);
                 ui.kit.follow(&ctx, scroll, inner, &res);
                 if res.changed() {
                     ed.run(match part {
@@ -181,13 +183,13 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             }
             Part::Kind => {
                 let Some(one) = &p.one else { continue };
-                label("Type", id("fkind"));
+                label("Type", kit::id("fkind"));
                 let all: Vec<_> = kind_options().collect();
                 let names: Vec<&str> = all.iter().map(|k| k.1).collect();
                 let now = all.iter().position(|k| k.0 == one.kind).unwrap_or(0);
                 if let Some(i) = ui
                     .kit
-                    .select(&list, under, id("fkind"), &names, now, "Type")
+                    .select(&list, under, kit::id("fkind"), &names, now, "Type")
                 {
                     ed.run(Command::SetKind(all[i].0));
                 }
@@ -200,12 +202,12 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 } else {
                     ("fdesc", "Description", BODY, one.description.clone())
                 };
-                label(words, id(key));
+                label(words, kit::id(key));
                 let res = ui
                     .kit
-                    .area(&list, under, id(key), &mut text, "", words, ty, !code);
+                    .area(&list, under, kit::id(key), &mut text, "", words, ty, !code);
                 ui.kit.follow(&ctx, scroll, inner, &res);
-                let drag = ui.kit.grip(&list, under, id(key));
+                let drag = ui.kit.grip(&list, under, kit::id(key));
                 let more = if code {
                     &mut ui.props.code_more
                 } else {
@@ -222,12 +224,16 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
             }
             Part::Line => {
                 let Some(a) = &p.arrow else { continue };
-                label("Line", id("eline"));
+                label("Line", kit::id("eline"));
                 let now = usize::from(a.dashed);
-                if let Some(i) =
-                    ui.kit
-                        .select(&list, under, id("eline"), &["Solid", "Dashed"], now, "Line")
-                {
+                if let Some(i) = ui.kit.select(
+                    &list,
+                    under,
+                    kit::id("eline"),
+                    &["Solid", "Dashed"],
+                    now,
+                    "Line",
+                ) {
                     ed.run(Command::SetDashed(i == 1));
                 }
             }
@@ -239,10 +245,13 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                 } else {
                     ("ehead", &a.head_title, a.head)
                 };
-                label(title, id(key));
+                label(title, kit::id(key));
                 let names: Vec<&str> = END_NAMES.iter().map(|e| e.1).collect();
                 let now = END_NAMES.iter().position(|e| e.0 == end).unwrap_or(0);
-                if let Some(i) = ui.kit.select(&list, under, id(key), &names, now, title) {
+                if let Some(i) = ui
+                    .kit
+                    .select(&list, under, kit::id(key), &names, now, title)
+                {
                     let end: End = END_NAMES[i].0;
                     ed.run(if tail {
                         Command::SetTail(end)
@@ -334,7 +343,7 @@ fn swatches(ui: &mut Ui, g: &Egui, ed: &mut Editor, p: &Properties, r: Rect) {
     let all = std::iter::once(None).chain(COLORS.iter().map(|c| Some(c.0)));
     for (i, c) in all.enumerate() {
         let at = Rect::from_min_size(pos2(r.left() + step * i as f32, r.top()), vec2(28.0, 28.0));
-        let key = id("swatch").with(i);
+        let key = kit::id("swatch").with(i);
         let res = ui.kit.control(g, at, key, false, false);
         let fill = match c.and_then(shades) {
             Some(s) => colour(infinigram_draw::Color::hex(s[usize::from(dark)])),
