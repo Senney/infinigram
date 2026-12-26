@@ -113,7 +113,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: test
-      - run: node crates/page/build.mjs
+      # These tests only need a page to be there, so it is built quickly.
+      - run: PAGE_LTO=off PAGE_OPT_LEVEL=0 node crates/page/build.mjs
       - run: cargo test --workspace --tests --no-fail-fast
 
   mac-tests:
@@ -126,7 +127,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: test
-      - run: node crates/page/build.mjs
+      # These tests only need a page to be there, so it is built quickly.
+      - run: PAGE_LTO=off PAGE_OPT_LEVEL=0 node crates/page/build.mjs
       - run: cargo test --workspace --tests --no-fail-fast
 
   # Builds the installer, installs it for real, and updates the last release to it, as installed copies will.

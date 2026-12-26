@@ -25,10 +25,11 @@ mkdirSync(out, { recursive: true });
 
 // A profile of its own, so that nothing else in the shared target folder is rebuilt.
 const level = process.env.PAGE_OPT_LEVEL ?? 's';
+// PAGE_LTO=off builds quicker, for tests that only need a page to be there.
 const profile = Object.entries({
   inherits: '"release"',
-  'opt-level': level === '2' || level === '3' ? level : `"${level}"`,
-  lto: '"fat"',
+  'opt-level': /^\d$/.test(level) ? level : `"${level}"`,
+  lto: `"${process.env.PAGE_LTO ?? 'fat'}"`,
   panic: '"abort"',
   strip: 'true',
 }).flatMap(([k, v]) => ['--config', `profile.page.${k}=${v}`]);
