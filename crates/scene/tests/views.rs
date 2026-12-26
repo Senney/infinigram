@@ -75,19 +75,19 @@ fn retake(c: &Value, s: &Setup, svg: &str, painter: &Painter) -> Value {
     }
     new["here"] = id(s.view.here(d));
     new["dots"] = c["edge"].as_str().map_or(Value::Null, |e| {
-        infinigram_scene::dots(
-            &s.view,
-            d,
-            out,
-            d.find_edge(e)
-                .expect("the recorded arrow is in the diagram"),
-        )
-        .iter()
-        .map(|o| {
-            let at = pair(o.at.x, o.at.y);
-            json!({"at": at, "i": o.i, "solid": o.solid})
-        })
-        .collect()
+        s.view
+            .dots(
+                d,
+                out,
+                d.find_edge(e)
+                    .expect("the recorded arrow is in the diagram"),
+            )
+            .iter()
+            .map(|o| {
+                let at = pair(o.at.x, o.at.y);
+                json!({"at": at, "i": o.i, "solid": o.solid})
+            })
+            .collect()
     });
     new["handles"] = (s.selected.len() == 1 && s.view.movable(d, s.selected[0]))
         .then(|| s.selected[0])
@@ -195,7 +195,7 @@ fn every_view_is_drawn_as_recorded() {
         });
         match edge {
             Some(e) => {
-                let ours = infinigram_scene::dots(&s.view, d, out, e);
+                let ours = s.view.dots(d, out, e);
                 let want = common::list(&c["dots"]);
                 r.same(|| format!("{name} dots"), ours.len(), want.len());
                 for (a, b) in ours.iter().zip(want) {

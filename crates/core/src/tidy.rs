@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::layout::Link;
 use crate::model::{BoxId, BoxPatch, Diagram, EdgePatch, Op, UNIT};
-use crate::{kinds, layout, util};
+use crate::{layout, util};
 use infinigram_draw::Size;
 
 /// The new place of a box, and its new size if that is set too.
@@ -56,7 +56,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
     if !partial
         && boxes
             .iter()
-            .all(|&box_id| kinds::kind_of(diagram[box_id].kind).row)
+            .all(|&box_id| diagram[box_id].kind.definition().row)
     {
         // Rows of a class or table: one column, in the order they have now, sharing the height.
         let mut list = boxes.to_vec();
@@ -134,7 +134,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
             .collect();
         let across = boxes
             .iter()
-            .all(|&box_id| kinds::kind_of(diagram[box_id].kind).across);
+            .all(|&box_id| diagram[box_id].kind.definition().across);
         let plan =
             layout::arrange_numbered(&sizes, &links, aw / f64::max(ah, 1.0), across, &numbers);
         // On the open canvas and in a selection, sizes stay as they are. Inside a box, everything has to fit.
@@ -161,7 +161,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
     if !partial {
         for &id in diagram.kids(parent) {
             let note = &diagram[id];
-            if kinds::kind_of(note.kind).leaf.is_none() {
+            if note.kind.definition().leaf.is_none() {
                 continue;
             }
             let far = |box_id: BoxId| {

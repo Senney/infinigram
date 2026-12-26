@@ -2,7 +2,7 @@
 
 use infinigram_core::library::{self, Category, LIBRARY};
 use infinigram_core::model::{Diagram, Kind};
-use infinigram_core::{icons, kinds, stress};
+use infinigram_core::{icons, stress};
 
 #[test]
 fn icons_are_found_by_name() {
@@ -36,9 +36,9 @@ fn words() {
         assert_eq!(library::plural(one, 2), many);
         assert_eq!(library::plural(one, 1), one);
     }
-    assert_eq!(kinds::label_of(Kind::Actor), "Person");
-    assert_eq!(kinds::kind_of(Kind::Service).next, Some(Kind::Component));
-    assert!(kinds::is_leaf(Kind::Ink));
+    assert_eq!(Kind::Actor.label(), "Person");
+    assert_eq!(Kind::Service.definition().next, Some(Kind::Component));
+    assert!(Kind::Ink.is_leaf());
     for &k in Kind::ALL {
         assert_eq!(Kind::parse(k.as_str()), k);
     }

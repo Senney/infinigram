@@ -377,7 +377,7 @@ fn overlays_are_as_recorded() {
                     let inside = view.room(&d, p.at.x, p.at.y, |_| false);
                     over.ink = Some(Stroking {
                         points: pointer.line,
-                        color: infinigram_scene::look(Theme::Light, &d, inside).ink,
+                        color: Theme::Light.look(&d, inside).ink,
                     });
                 }
             }

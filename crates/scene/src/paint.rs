@@ -8,16 +8,16 @@ use infinigram_core::links::Way;
 use infinigram_core::model::{BoxId, Color as Pick, Diagram, End, Kind, Node, UNIT};
 use infinigram_core::propose::Mark;
 use infinigram_core::shapes::{Outline, Room};
-use infinigram_core::{icons, kinds, library, links, shapes, util};
+use infinigram_core::{icons, library, links, shapes, util};
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt,
     rect,
 };
 
 use crate::layout::{Arrow, Label, Layout, Layouter, Scene};
+use crate::text;
 use crate::text::{Font, TextCache};
 use crate::theme::{Look, Theme};
-use crate::{text, theme};
 
 /// The box whose text is being typed over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -213,7 +213,7 @@ fn contents(diagram: &Diagram, node: &Node) -> Option<String> {
     let mut used = 0;
     for &child in node.kids() {
         let child = &diagram[child];
-        if kinds::is_leaf(child.kind) {
+        if child.kind.is_leaf() {
             continue;
         }
         // A type from a later version goes by what the file calls it.
@@ -249,7 +249,7 @@ fn contents(diagram: &Diagram, node: &Node) -> Option<String> {
     let label = if kind == Kind::Other {
         other
     } else {
-        kinds::kind_of(kind).label
+        kind.definition().label
     };
     Some(format!(
         "{many} {} inside",
@@ -357,11 +357,11 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let (id, bounds, alpha, open, inner) =
             (seen.node, seen.rect, seen.alpha, seen.open, seen.inner);
         let node = &diagram[id];
-        if kinds::is_leaf(node.kind) {
+        if node.kind.is_leaf() {
             return self.leaf(id, bounds, host, alpha);
         }
         let root = id == diagram.root();
-        let look = theme::look(theme, diagram, id);
+        let look = theme.look(diagram, id);
         let head = (70f64.min(node.interior_h() * 0.2) * bounds.w) / UNIT;
         if !root {
             self.frame(node, bounds, look, open, alpha);
@@ -373,7 +373,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                     head,
                     alpha,
                 };
-                if kinds::is_row(node.kind) {
+                if node.kind.is_row() {
                     self.row_label(node, heading);
                 } else {
                     self.label(node, heading, host);
@@ -416,7 +416,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     fn frame(&mut self, node: &Node, bounds: Rect, look: Look, open: f64, alpha: f64) {
         let theme = self.style.theme;
         let shape = shapes::shape_of(node.shape);
-        let thin = if kinds::is_row(node.kind) { 0.5 } else { 1.25 };
+        let thin = if node.kind.is_row() { 0.5 } else { 1.25 };
         if open > 0.0 {
             let mut opacity = alpha
                 * 1f64.min(if node.shape.is_some() {
@@ -609,7 +609,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             name: 0.88,
             description: 0.86,
         });
-        let kind = kinds::kind_of(node.kind);
+        let kind = node.kind.definition();
         let pictured = node.image.as_deref().is_some_and(|index| !index.is_empty())
             || node.icon.as_deref().is_some_and(|index| !index.is_empty());
         let (ink, dim) = if bare && open < 0.5 {
@@ -795,11 +795,11 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let (diagram, theme) = (self.scene.diagram, self.style.theme);
         let node = &diagram[id];
         let scale = bounds.w / node.w;
-        if kinds::is_ink(node.kind) {
+        if node.kind.is_ink() {
             return self.ink(node, bounds, host, alpha);
         }
         let typed = self.style.typing.node == Some(id);
-        if kinds::is_words(node.kind) {
+        if node.kind.is_words() {
             let px = node.font_size.unwrap_or(0.0) * scale;
             if !(2.5..=4000.0).contains(&px) || typed {
                 return;
@@ -816,7 +816,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             }
             return;
         }
-        let look = theme::look(theme, diagram, id);
+        let look = theme.look(diagram, id);
         let shadow = self.cut(rect(bounds.x + 2.0, bounds.y + 3.0, bounds.w, bounds.h));
         self.surface.shape(
             Shape::Round {
@@ -919,7 +919,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             dash: dashed.then_some([7.0 * size, 5.0 * size]),
         };
         self.surface.shape(Shape::Path(path), None, Some(pen));
-        let links::Ends { tail, head } = links::ends_of(edge);
+        let links::Ends { tail, head } = edge.ends();
         let pen = Stroke { dash: None, ..pen };
         let (last, before) = (pts[pts.len() - 1], pts[pts.len() - 2]);
         tip(self.surface, head, last, before, size, pen, look.fill);
@@ -1163,16 +1163,16 @@ impl Painter {
         );
         if let Some(top) = layout.start() {
             let mut base = top;
-            while kinds::is_frame(diagram[base].kind) {
+            while diagram[base].kind.is_frame() {
                 let Some(p) = diagram.up(base) else { break };
                 base = p;
             }
             if base != diagram.root() {
-                let ground = theme::look(style.theme, diagram, base).fill;
+                let ground = style.theme.look(diagram, base).fill;
                 draw.surface
                     .shape(Shape::Rect(window), solid(ground, 1.0), None);
             }
-            draw.paint(0, theme::look(style.theme, diagram, top));
+            draw.paint(0, style.theme.look(diagram, top));
             if scene.marks.is_some() {
                 for seen in &layout.seen {
                     if let Some(note) = seen.note {

@@ -104,11 +104,13 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
         outline
             .rows
             .iter()
-            .position(|r| matches!(r, OutlineRow::Box { n, .. } if row_id(n) == f))
+            .position(|r| matches!(r, OutlineRow::Box { node, .. } if row_id(node) == f))
     });
     let mut toggled = None;
     if let Some(at) = at
-        && let OutlineRow::Box { n, depth, open, .. } = &outline.rows[at]
+        && let OutlineRow::Box {
+            node, depth, open, ..
+        } = &outline.rows[at]
     {
         let is_box = |r: &&OutlineRow| matches!(r, OutlineRow::Box { .. });
         let mut to = None;
@@ -128,14 +130,14 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
         }
         if kit::key(&ctx, Key::ArrowRight) {
             match open {
-                Some(false) => toggled = Some(*n),
+                Some(false) => toggled = Some(*node),
                 Some(true) => to = Some(at + 1),
                 None => {}
             }
         }
         if kit::key(&ctx, Key::ArrowLeft) {
             if *open == Some(true) {
-                toggled = Some(*n);
+                toggled = Some(*node);
             } else {
                 to = (0..at).rev().find(
                     |&i| matches!(&outline.rows[i], OutlineRow::Box { depth: d, .. } if d < depth),
@@ -143,9 +145,9 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
             }
         }
         if let Some(to) = to
-            && let Some(OutlineRow::Box { n, .. }) = outline.rows.get(to)
+            && let Some(OutlineRow::Box { node, .. }) = outline.rows.get(to)
         {
-            ui.kit.focus_next = Some(row_id(n));
+            ui.kit.focus_next = Some(row_id(node));
             ui.kit.reveal(&ctx, scroll, view, place(to, 0.0));
             // `reveal` works from where the list is now.
             let offset = offset_of(&ctx, scroll);
@@ -186,7 +188,7 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
                 kit::describe(&list, r, text, Role::Paragraph, text);
             }
             OutlineRow::Box {
-                n,
+                node,
                 depth,
                 name,
                 kind,
@@ -204,7 +206,7 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
                 let ink = if *selected { palette.bg } else { palette.ink };
                 let twist = Rect::from_min_size(r.min + vec2(indent, 0.0), vec2(24.0, 30.0));
                 if let Some(open) = open {
-                    let response = list.interact(twist, row_id(n).with("twist"), Sense::CLICK);
+                    let response = list.interact(twist, row_id(node).with("twist"), Sense::CLICK);
                     kit::triangle(
                         list.painter(),
                         twist.center(),
@@ -215,11 +217,11 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
                     let label = format!("{} {name}", if *open { "Close" } else { "Open" });
                     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                     if response.clicked() {
-                        toggled = Some(*n);
+                        toggled = Some(*node);
                     }
                 }
                 let button = Rect::from_min_max(pos2(twist.right(), r.top()), r.max);
-                let key = row_id(n);
+                let key = row_id(node);
                 let response = ui.kit.control(&list, button, key, Reach::Arrows);
                 ui.kit.follow(&ctx, scroll, view, &response);
                 let room = button.width() - 6.0;
@@ -260,11 +262,11 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
                 });
                 ui.kit.title(&response, name);
                 if response.double_clicked() {
-                    editor.go_to(*n);
+                    editor.go_to(*node);
                     editor.run(Command::Rename);
                     ui.surrender = false;
                 } else if response.clicked() {
-                    editor.go_to(*n);
+                    editor.go_to(*node);
                     ui.surrender = true;
                     ctx.request_repaint();
                 }
@@ -272,8 +274,8 @@ fn rows(ui: &mut Ui, layer: &Egui, editor: &mut Editor, view: Rect) {
         }
     }
     ui.kit.scrollbar(layer, view, scroll, height);
-    if let Some(n) = toggled {
-        editor.toggle_row(n);
+    if let Some(node) = toggled {
+        editor.toggle_row(node);
         ctx.request_repaint();
     }
 }

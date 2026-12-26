@@ -7,7 +7,7 @@ use std::sync::{Arc, Once};
 use std::{fmt, panic, thread};
 
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
-use infinigram_core::{kinds, shapes};
+use infinigram_core::shapes;
 use infinigram_draw::svg::SvgSurface;
 use infinigram_gpu::{Canvas, Image, Offscreen};
 use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Positions, Style, Theme, View};
@@ -798,8 +798,7 @@ impl Watcher {
         let &[n] = diagram.kids(diagram.root()) else {
             return Ok(());
         };
-        if !diagram.kids(n).is_empty() || kinds::is_words(diagram[n].kind) || !self.marks.is_empty()
-        {
+        if !diagram.kids(n).is_empty() || diagram[n].kind.is_words() || !self.marks.is_empty() {
             return Ok(());
         }
         let r = self.view.rect(diagram, n);
@@ -827,7 +826,7 @@ impl Watcher {
                 .max(r.y - line[1])
                 .max(line[3] - r.bottom());
             if over > 1.0 {
-                let kind = if kinds::is_leaf(diagram[n].kind) {
+                let kind = if diagram[n].kind.is_leaf() {
                     "note"
                 } else if shapes::shape_of(diagram[n].shape).center {
                     "shape"

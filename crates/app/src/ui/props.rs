@@ -2,8 +2,8 @@
 
 use egui::accesskit::Role;
 use egui::{Color32, Id, Key, Rect, Sense, Stroke, Ui as Egui, WidgetInfo, pos2, vec2};
-use infinigram_core::library::{self, COLORS};
-use infinigram_core::model::End;
+use infinigram_core::library::COLORS;
+use infinigram_core::model::{Color as Pick, End};
 use infinigram_draw::Color;
 use infinigram_editor::{Align, Command, END_NAMES, Editor, Properties};
 use std::iter;
@@ -277,13 +277,13 @@ pub(crate) fn show(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
                     ("ehead", &arrow.head_title, arrow.head)
                 };
                 label(title, kit::id(key));
-                let names: Vec<&str> = END_NAMES.iter().map(|e| e.1).collect();
-                let now = END_NAMES.iter().position(|e| e.0 == end).unwrap_or(0);
+                let names: Vec<&str> = END_NAMES.iter().map(|e| e.name).collect();
+                let now = END_NAMES.iter().position(|e| e.end == end).unwrap_or(0);
                 if let Some(i) = ui
                     .kit
                     .select(&list, under, kit::id(key), &names, now, title)
                 {
-                    let end: End = END_NAMES[i].0;
+                    let end: End = END_NAMES[i].end;
                     editor.run(if tail {
                         Command::SetTail(end)
                     } else {
@@ -376,7 +376,7 @@ fn swatches(ui: &mut Ui, layer: &Egui, editor: &mut Editor, properties: &Propert
         let at = Rect::from_min_size(pos2(r.left() + step * i as f32, r.top()), vec2(28.0, 28.0));
         let key = kit::id("swatch").with(i);
         let response = ui.kit.control(layer, at, key, Reach::Press);
-        let fill = match c.and_then(library::shades) {
+        let fill = match c.and_then(Pick::shades) {
             Some(s) => colour(Color::hex(if dark { s.fill_dark } else { s.fill_light })),
             None => palette.white,
         };

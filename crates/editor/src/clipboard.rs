@@ -75,13 +75,15 @@ impl Editor {
         let diagram = self.store.diagram();
         let bounds = self.view.bounds_of(diagram, &nodes);
         let (middle_x, middle_y) = (bounds.x + bounds.w / 2.0, bounds.y + bounds.h / 2.0);
-        let bent = infinigram_scene::carried(&self.view, diagram, &nodes);
+        let bent = self.view.carried(diagram, &nodes);
         let (mut boxes, edges) = self.copies(&nodes);
         let edges = edges
             .into_iter()
             .map(|(edge, mut copy)| {
                 if bent.iter().any(|c| c.edge == edge) {
-                    let via: Vec<Pt> = infinigram_scene::via_of(&self.view, diagram, edge)
+                    let via: Vec<Pt> = self
+                        .view
+                        .via_of(diagram, edge)
                         .into_iter()
                         .map(|p| pt(p.x - middle_x, p.y - middle_y))
                         .collect();

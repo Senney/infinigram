@@ -99,7 +99,7 @@ fn what_is_under_the_pointer_is_as_recorded() {
             r.same(what, on, point["edge"].as_str());
             r.same(what, s.view.movable(d, hit), point["movable"] == true);
             if let (Some(e), Some(want)) = (edge, point.get("grab")) {
-                let ours = infinigram_scene::grab(&s.view, d, out, e, x, y, 10.0);
+                let ours = s.view.grab(d, out, e, x, y, 10.0);
                 r.same(what, ours.is_some(), !want.is_null());
                 if let Some(dot) = ours.filter(|_| !want.is_null()) {
                     r.near(what, dot.at.x, common::num(&want["at"][0]));

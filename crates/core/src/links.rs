@@ -37,24 +37,26 @@ pub struct Ends {
     pub head: End,
 }
 
-/// What is drawn at each end of an arrow, with what an arrow that does not say gets.
-#[must_use]
-pub fn ends_of(edge: &EdgeData) -> Ends {
-    let tail = edge.tail.unwrap_or_else(|| {
-        if edge.heads == Some(Heads::Both) {
-            End::Arrow
-        } else {
-            End::Nothing
-        }
-    });
-    let head = edge.head.unwrap_or_else(|| {
-        if edge.heads == Some(Heads::Neither) {
-            End::Nothing
-        } else {
-            End::Arrow
-        }
-    });
-    Ends { tail, head }
+impl EdgeData {
+    /// What is drawn at each end of an arrow, with what an arrow that does not say gets.
+    #[must_use]
+    pub fn ends(&self) -> Ends {
+        let tail = self.tail.unwrap_or_else(|| {
+            if self.heads == Some(Heads::Both) {
+                End::Arrow
+            } else {
+                End::Nothing
+            }
+        });
+        let head = self.head.unwrap_or_else(|| {
+            if self.heads == Some(Heads::Neither) {
+                End::Nothing
+            } else {
+                End::Arrow
+            }
+        });
+        Ends { tail, head }
+    }
 }
 
 fn points(end: End) -> bool {
@@ -63,7 +65,7 @@ fn points(end: End) -> bool {
 
 /// What the arrow shows is what counts, so one with only its tail pointing runs backwards.
 fn flow(edge: &EdgeData) -> Way {
-    let Ends { tail, head } = ends_of(edge);
+    let Ends { tail, head } = edge.ends();
     match (points(tail), points(head)) {
         (true, true) => Way::Both,
         (true, false) => Way::In,

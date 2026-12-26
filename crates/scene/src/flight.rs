@@ -1,7 +1,7 @@
 //! Flying from where a view is to a box.
 
 use infinigram_core::model::{BoxId, Diagram};
-use infinigram_core::{kinds, util};
+use infinigram_core::util;
 
 use crate::places::{self, Camera};
 use crate::view::View;
@@ -119,7 +119,7 @@ impl Flight {
     pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, calm: bool) -> Self {
         /// How many levels one stage goes down or up.
         const MAX: usize = 5;
-        if kinds::is_leaf(diagram[id].kind) {
+        if diagram[id].kind.is_leaf() {
             id = diagram.up(id).unwrap_or(id);
         }
         let from_path = diagram.path(view.camera.box_id);

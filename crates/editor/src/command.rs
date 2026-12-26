@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
 use infinigram_draw::Pt;
 use infinigram_scene::Dot;
@@ -166,7 +165,7 @@ pub enum Command {
     /// Give it a point to pass.
     AddPoint {
         /// Where in its list of points.
-        i: usize,
+        index: usize,
         /// The point, in the units it is kept in.
         at: Pt,
     },
@@ -282,9 +281,9 @@ enum Stride {
     Big,
 }
 
-const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> (Chord, Command) {
+const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> Binding {
     let big = matches!(stride, Stride::Big);
-    (
+    bind(
         Chord {
             shift: Some(big),
             ..plain(key)
@@ -293,39 +292,52 @@ const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> (Chord, Command) {
     )
 }
 
+/// A key, and what it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Binding {
+    /// The key, with what is held.
+    pub chord: Chord,
+    /// What it does.
+    pub command: Command,
+}
+
+const fn bind(chord: Chord, command: Command) -> Binding {
+    Binding { chord, command }
+}
+
 /// Which key does what. The first that fits counts. Space held pans, and is not in the list.
-pub const BINDINGS: &[(Chord, Command)] = &[
-    (with_command('k'), Command::Find),
-    (with_shift(with_command('s')), Command::SaveAs),
-    (with_command('s'), Command::Save),
-    (with_command('o'), Command::Open),
-    (with_command('n'), Command::New),
-    (plain(Key::Escape), Command::Escape),
-    (with_shift(with_command('z')), Command::Redo),
-    (with_command('z'), Command::Undo),
-    (with_command('y'), Command::Redo),
-    (with_command('d'), Command::Duplicate),
-    (with_command('g'), Command::Group),
-    (with_command('a'), Command::SelectAll),
-    (with_command('c'), Command::Copy),
-    (with_command('x'), Command::Cut),
-    (with_command('v'), Command::Paste),
-    (with_shift(plain(Key::Char('t'))), Command::Tidy),
-    (plain(Key::Char('v')), Command::Tool(Tool::Move)),
-    (plain(Key::Char('b')), Command::Tool(Tool::Box)),
-    (plain(Key::Char('a')), Command::Tool(Tool::Arrow)),
-    (plain(Key::Char('t')), Command::Tool(Tool::Text)),
-    (plain(Key::Char('p')), Command::Tool(Tool::Pen)),
-    (plain(Key::Delete), Command::Delete),
-    (plain(Key::Backspace), Command::Delete),
-    (plain(Key::F2), Command::Rename),
-    (plain(Key::Enter), Command::Enter),
-    (plain(Key::Char('+')), Command::ZoomBy(ZOOM_KEY)),
-    (plain(Key::Char('=')), Command::ZoomBy(ZOOM_KEY)),
-    (plain(Key::Char('-')), Command::ZoomBy(1.0 / ZOOM_KEY)),
-    (plain(Key::Char('0')), Command::Fit),
-    (plain(Key::Char(']')), Command::BringToFront),
-    (plain(Key::Char('[')), Command::SendToBack),
+pub const BINDINGS: &[Binding] = &[
+    bind(with_command('k'), Command::Find),
+    bind(with_shift(with_command('s')), Command::SaveAs),
+    bind(with_command('s'), Command::Save),
+    bind(with_command('o'), Command::Open),
+    bind(with_command('n'), Command::New),
+    bind(plain(Key::Escape), Command::Escape),
+    bind(with_shift(with_command('z')), Command::Redo),
+    bind(with_command('z'), Command::Undo),
+    bind(with_command('y'), Command::Redo),
+    bind(with_command('d'), Command::Duplicate),
+    bind(with_command('g'), Command::Group),
+    bind(with_command('a'), Command::SelectAll),
+    bind(with_command('c'), Command::Copy),
+    bind(with_command('x'), Command::Cut),
+    bind(with_command('v'), Command::Paste),
+    bind(with_shift(plain(Key::Char('t'))), Command::Tidy),
+    bind(plain(Key::Char('v')), Command::Tool(Tool::Move)),
+    bind(plain(Key::Char('b')), Command::Tool(Tool::Box)),
+    bind(plain(Key::Char('a')), Command::Tool(Tool::Arrow)),
+    bind(plain(Key::Char('t')), Command::Tool(Tool::Text)),
+    bind(plain(Key::Char('p')), Command::Tool(Tool::Pen)),
+    bind(plain(Key::Delete), Command::Delete),
+    bind(plain(Key::Backspace), Command::Delete),
+    bind(plain(Key::F2), Command::Rename),
+    bind(plain(Key::Enter), Command::Enter),
+    bind(plain(Key::Char('+')), Command::ZoomBy(ZOOM_KEY)),
+    bind(plain(Key::Char('=')), Command::ZoomBy(ZOOM_KEY)),
+    bind(plain(Key::Char('-')), Command::ZoomBy(1.0 / ZOOM_KEY)),
+    bind(plain(Key::Char('0')), Command::Fit),
+    bind(plain(Key::Char(']')), Command::BringToFront),
+    bind(plain(Key::Char('[')), Command::SendToBack),
     nudge(Key::Left, -1, 0, Stride::Small),
     nudge(Key::Left, -1, 0, Stride::Big),
     nudge(Key::Right, 1, 0, Stride::Small),
@@ -336,12 +348,22 @@ pub const BINDINGS: &[(Chord, Command)] = &[
     nudge(Key::Down, 0, 1, Stride::Big),
 ];
 
+/// One line of the shortcuts window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shortcut {
+    /// The keys, as they are written.
+    pub keys: String,
+    /// What they do.
+    pub does: &'static str,
+}
+
 /// What the shortcuts window lists: keys and what they do.
 #[must_use]
-pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
+pub fn shortcuts(mac: bool) -> Vec<Shortcut> {
     let modifier = if mac { "⌘" } else { "Ctrl+" };
-    let plain = |keys: &str, does| (keys.to_owned(), does);
-    let with = |key: &str, does| (format!("{modifier}{key}"), does);
+    let line = |keys: String, does| Shortcut { keys, does };
+    let plain = |keys: &str, does| line(keys.to_owned(), does);
+    let with = |key: &str, does| line(format!("{modifier}{key}"), does);
     vec![
         plain("V B A T P", "Move, box, arrow, text, pen"),
         plain("Double-click", "Fly into a box"),
@@ -350,7 +372,7 @@ pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
         plain("F2", "Rename"),
         plain("Shift+T", "Tidy this level"),
         with("K", "Find"),
-        (format!("{modifier}Z / {modifier}Shift+Z"), "Undo / redo"),
+        line(format!("{modifier}Z / {modifier}Shift+Z"), "Undo / redo"),
         with("C / X / V", "Copy, cut, paste"),
         with("D", "Duplicate"),
         with("G", "Wrap in a box"),
@@ -409,7 +431,7 @@ impl Editor {
             Key::Char(c) => Key::Char(c.to_ascii_lowercase()),
             other => other,
         };
-        let found = BINDINGS.iter().find(|(chord, _)| {
+        let found = BINDINGS.iter().find(|Binding { chord, .. }| {
             chord.key == typed
                 && (!chord.command || held)
                 && chord.shift.is_none_or(|s| s == mods.shift)
@@ -424,11 +446,14 @@ impl Editor {
         };
         if self.in_field {
             return match found {
-                Some((_, c)) if anywhere(c) => {
+                Some(Binding { command: c, .. }) if anywhere(c) => {
                     self.run(c.clone());
                     true
                 }
-                Some((_, Command::Escape)) => {
+                Some(Binding {
+                    command: Command::Escape,
+                    ..
+                }) => {
                     if self.icon_for.is_some() {
                         self.set_icon_for(None);
                     } else {
@@ -445,7 +470,7 @@ impl Editor {
             self.cursor = Cursor::Grab;
             return true;
         }
-        let Some((_, command)) = found else {
+        let Some(Binding { command, .. }) = found else {
             return false;
         };
         let used = match command {
@@ -509,7 +534,7 @@ impl Editor {
             Command::FlyInto(node) => self.fly_into(node),
             Command::Enter => {
                 if let Some(node) = self.single_selected() {
-                    if kinds::is_leaf(self.store.diagram()[node].kind) {
+                    if (self.store.diagram()[node].kind).is_leaf() {
                         self.rename(node);
                     } else {
                         self.fly_into(node);
@@ -551,7 +576,7 @@ impl Editor {
             Command::SetHead(end) => self.set_ends(None, Some(end)),
             Command::SwapDirection => self.swap_direction(),
             Command::AutomaticPath => self.set_arrow(None, EdgePatch::new().via(None)),
-            Command::AddPoint { i, at } => self.add_point(i, at),
+            Command::AddPoint { index, at } => self.add_point(index, at),
             Command::RemovePoint(i) => {
                 if let Some(edge) = self.store.selected_edge() {
                     self.remove_point(edge, i);
@@ -622,12 +647,8 @@ impl Editor {
             Command::AutomaticPath | Command::RemovePoint(_) => {
                 edit && edge.is_some_and(|edge| diagram[edge].via.is_some())
             }
-            Command::Rename => {
-                edit && single.is_some_and(|node| !kinds::is_ink(diagram[node].kind))
-            }
-            Command::PickIcon => {
-                edit && single.is_some_and(|node| !kinds::is_leaf(diagram[node].kind))
-            }
+            Command::Rename => edit && single.is_some_and(|node| !diagram[node].kind.is_ink()),
+            Command::PickIcon => edit && single.is_some_and(|node| !diagram[node].kind.is_leaf()),
             Command::RemoveIcon => edit && self.icon_for.is_some(),
             Command::ShowSuggestion => self.waiting_suggestion() && !self.store.suggesting(),
             Command::HideSuggestion => self.store.suggesting(),
@@ -684,7 +705,9 @@ impl Editor {
         }
         let roots = self.roots();
         let diagram = self.store.diagram();
-        let mut ops: Vec<Op> = infinigram_scene::carried(&self.view, diagram, &roots)
+        let mut ops: Vec<Op> = self
+            .view
+            .carried(diagram, &roots)
             .into_iter()
             .map(|c| {
                 let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.scale);
@@ -732,15 +755,15 @@ impl Editor {
             command,
         };
         let mut items = Vec::new();
-        if let Some(node) = node.filter(|&node| !kinds::is_leaf(diagram[node].kind)) {
+        if let Some(node) = node.filter(|&node| !diagram[node].kind.is_leaf()) {
             items.push(entry("Zoom in", "Enter", Command::FlyInto(node)));
         }
-        if node.is_some_and(|node| !kinds::is_ink(diagram[node].kind)) {
+        if node.is_some_and(|node| !diagram[node].kind.is_ink()) {
             items.push(entry("Rename", "F2", Command::Rename));
         }
         if !selected.is_empty() {
             let boundary = node.is_some_and(|node| {
-                kinds::is_frame(diagram[node].kind) && !diagram.kids(node).is_empty()
+                diagram[node].kind.is_frame() && !diagram.kids(node).is_empty()
             });
             let wrap = if boundary {
                 "Remove this boundary"
@@ -778,8 +801,12 @@ impl Editor {
                 items.push(if dot.solid {
                     entry("Remove this point", "", Command::RemovePoint(dot.i))
                 } else {
-                    let at = infinigram_scene::to_units(&self.view, diagram, edge, dot.at);
-                    entry("Add a point here", "", Command::AddPoint { i: dot.i, at })
+                    let at = self.view.to_units(diagram, edge, dot.at);
+                    entry(
+                        "Add a point here",
+                        "",
+                        Command::AddPoint { index: dot.i, at },
+                    )
                 });
             }
             if diagram[edge].via.is_some() {

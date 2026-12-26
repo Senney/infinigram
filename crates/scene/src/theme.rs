@@ -1,7 +1,6 @@
 //! The light and dark colours, and how a box looks in them.
 
-use infinigram_core::kinds::{self, Leaf, Tone};
-use infinigram_core::library;
+use infinigram_core::kinds::{Leaf, Tone};
 use infinigram_core::model::{BoxId, Color as Pick, Diagram};
 use infinigram_draw::Color;
 
@@ -51,7 +50,7 @@ impl Theme {
     /// The fill of a box of a picked colour. `None` for a colour this version does not know.
     #[must_use]
     pub fn fill(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| {
+        picked.shades().map(|s| {
             Color::hex(match self {
                 Self::Light => s.fill_light,
                 Self::Dark => s.fill_dark,
@@ -62,7 +61,7 @@ impl Theme {
     /// The line and words of a picked colour.
     #[must_use]
     pub fn pen(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| {
+        picked.shades().map(|s| {
             Color::hex(match self {
                 Self::Light => s.line_light,
                 Self::Dark => s.line_dark,
@@ -88,68 +87,70 @@ pub struct Look {
     pub dark: bool,
 }
 
-/// How a box of a diagram looks.
-pub fn look(theme: Theme, diagram: &Diagram, id: BoxId) -> Look {
-    let node = &diagram[id];
-    let kind = kinds::kind_of(node.kind);
-    let on_dark = node.color == Some(Pick::Dark);
-    if kind.frame {
-        // The colour of what is behind it.
-        let mut behind = diagram.up(id).unwrap_or(id);
-        while behind != id && kinds::kind_of(diagram[behind].kind).frame {
-            let Some(parent) = diagram.up(behind) else {
-                break;
-            };
-            behind = parent;
+impl Theme {
+    /// How a box of a diagram looks.
+    pub fn look(self, diagram: &Diagram, id: BoxId) -> Look {
+        let node = &diagram[id];
+        let kind = node.kind.definition();
+        let on_dark = node.color == Some(Pick::Dark);
+        if kind.frame {
+            // The colour of what is behind it.
+            let mut behind = diagram.up(id).unwrap_or(id);
+            while behind != id && diagram[behind].kind.definition().frame {
+                let Some(parent) = diagram.up(behind) else {
+                    break;
+                };
+                behind = parent;
+            }
+            if behind != id {
+                let look = self.look(diagram, behind);
+                return Look {
+                    dash: true,
+                    clear: true,
+                    ..look
+                };
+            }
         }
-        if behind != id {
-            let look = look(theme, diagram, behind);
-            return Look {
-                dash: true,
-                clear: true,
-                ..look
-            };
+        let light_ink = |fill| Look {
+            fill,
+            ink: if on_dark {
+                Color::hex(0xf6f2ec)
+            } else {
+                self.tone(Tone::Ink)
+            },
+            dim: if on_dark {
+                Color::hex(0xc9c2b8)
+            } else {
+                self.tone(Tone::Ink)
+            },
+            dash: false,
+            clear: false,
+            dark: on_dark,
+        };
+        if let Some(fill) = node.color.and_then(|c| self.fill(c)) {
+            if kind.leaf.is_none() {
+                return light_ink(fill);
+            }
+            if kind.leaf == Some(Leaf::Card) {
+                return Look {
+                    dim: self.tone(Tone::Dim),
+                    dark: false,
+                    ..light_ink(fill)
+                };
+            }
         }
-    }
-    let light_ink = |fill| Look {
-        fill,
-        ink: if on_dark {
-            Color::hex(0xf6f2ec)
+        let ground = if id == diagram.root() {
+            Tone::Bg
         } else {
-            theme.tone(Tone::Ink)
-        },
-        dim: if on_dark {
-            Color::hex(0xc9c2b8)
-        } else {
-            theme.tone(Tone::Ink)
-        },
-        dash: false,
-        clear: false,
-        dark: on_dark,
-    };
-    if let Some(fill) = node.color.and_then(|c| theme.fill(c)) {
-        if kind.leaf.is_none() {
-            return light_ink(fill);
+            Tone::White
+        };
+        Look {
+            fill: self.tone(kind.fill.unwrap_or(ground)),
+            ink: self.tone(kind.ink.unwrap_or(Tone::Ink)),
+            dim: self.tone(kind.dim.unwrap_or(Tone::Dim)),
+            dash: kind.dash,
+            clear: false,
+            dark: kind.dark,
         }
-        if kind.leaf == Some(Leaf::Card) {
-            return Look {
-                dim: theme.tone(Tone::Dim),
-                dark: false,
-                ..light_ink(fill)
-            };
-        }
-    }
-    let ground = if id == diagram.root() {
-        Tone::Bg
-    } else {
-        Tone::White
-    };
-    Look {
-        fill: theme.tone(kind.fill.unwrap_or(ground)),
-        ink: theme.tone(kind.ink.unwrap_or(Tone::Ink)),
-        dim: theme.tone(kind.dim.unwrap_or(Tone::Dim)),
-        dash: kind.dash,
-        clear: false,
-        dark: kind.dark,
     }
 }

@@ -7,7 +7,7 @@ use super::refusal::Refusal;
 use super::work::{PendingPath, Work};
 use super::{Edit, Mark};
 use crate::model::{BoxField, BoxPatch, EdgeData, EdgePatch, Heads, Id, Kind, Op, Tree, UNIT};
-use crate::{ask, kinds, shapes};
+use crate::{ask, shapes};
 
 impl Work<'_> {
     pub(super) fn one(&mut self, edit: &Edit) -> Result<(), Refusal> {
@@ -27,7 +27,7 @@ impl Work<'_> {
                 let look = match kind.as_deref().filter(|text| !text.is_empty()) {
                     Some(text) => look::look_of(text)?,
                     None => Look {
-                        kind: Some(kinds::next_in(self.diagram[home].kind)),
+                        kind: Some(self.diagram[home].kind.next_inside()),
                         ..Look::default()
                     },
                 };
@@ -39,7 +39,7 @@ impl Work<'_> {
                 let w = self.width(home, kind, look.shape);
                 let h = w * look
                     .ratio
-                    .or_else(|| kinds::kind_of(kind).ratio)
+                    .or_else(|| kind.definition().ratio)
                     .unwrap_or(0.76);
                 let x = (UNIT - w) / 2.0;
                 let y = (self.diagram[home].interior_h() - h) / 2.0;
@@ -49,7 +49,7 @@ impl Work<'_> {
                 tree.data.description = ask::clip(description.as_deref().unwrap_or(""), 4000);
                 tree.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
                 let near = near.as_deref();
-                if kinds::is_row(kind) {
+                if kind.is_row() {
                     let row = self.row_in(home, near)?;
                     (tree.data.x, tree.data.y, tree.data.w, tree.data.h) =
                         (row.x, row.y, row.w, row.h);
@@ -126,9 +126,7 @@ impl Work<'_> {
                     let look = look::look_of(type_name)?;
                     let kind = look.kind.unwrap_or(Kind::Component);
                     let old = &self.diagram[target_box];
-                    if target_box == self.diagram.root()
-                        || kinds::is_leaf(kind) != kinds::is_leaf(old.kind)
-                    {
+                    if target_box == self.diagram.root() || kind.is_leaf() != old.kind.is_leaf() {
                         return Err(Refusal::CannotBecome {
                             name: ask::tag(&self.diagram, target_box),
                             type_name: type_name.clone(),
@@ -193,7 +191,7 @@ impl Work<'_> {
                 let stroke_width = data.stroke_width.filter(|&v| v != 0.0).map(|v| v * scale);
                 let mut at = None;
                 let near = near.as_deref();
-                if kinds::is_row(kind) {
+                if kind.is_row() {
                     let row = self.row_in(home, near)?;
                     place = [row.w, row.h];
                     at = Some([row.x, row.y]);

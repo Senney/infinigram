@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use infinigram_core::library;
 use infinigram_core::links::{self, Link, Way};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Kind, UNIT};
-use infinigram_core::{kinds, library};
 use infinigram_scene::{Flight, Overlay, Painter, Style, Theme, View, Wheel};
 use serde_json::{Value, json};
 
@@ -232,7 +232,7 @@ impl<H: Host> Page<H> {
     pub fn selection(&self) -> u32 {
         let fly = self
             .selected
-            .is_some_and(|node| !kinds::is_leaf(self.diagram[node].kind));
+            .is_some_and(|node| !self.diagram[node].kind.is_leaf());
         u32::from(self.selected.is_some()) + 2 * u32::from(fly) + 4 * u32::from(self.edge.is_some())
     }
 
@@ -245,7 +245,7 @@ impl<H: Host> Page<H> {
     pub fn click(&mut self, x: f64, y: f64, again: bool) -> u32 {
         let diagram = &self.diagram;
         let node = self.view.hit(diagram, x, y);
-        if again && !kinds::is_leaf(diagram[node].kind) {
+        if again && !diagram[node].kind.is_leaf() {
             self.select(0);
             return self.number(node);
         }
@@ -271,7 +271,7 @@ impl<H: Host> Page<H> {
         match b.kind {
             // A type from a later version goes by what the file calls it.
             Kind::Other => b.extra("kind").and_then(Value::as_str).unwrap_or(""),
-            k => kinds::kind_of(k).label,
+            k => k.definition().label,
         }
     }
 
@@ -291,7 +291,7 @@ impl<H: Host> Page<H> {
             let links = links::links_of(&self.diagram, node);
             return json!({
                 "kind": self.label(node), "name": b.name, "desc": b.description, "code": b.code,
-                "links": count_links(&links), "fly": !kinds::is_leaf(b.kind),
+                "links": count_links(&links), "fly": !b.kind.is_leaf(),
             });
         }
         let Some((e, (a, b))) = self.edge.and_then(|e| Some((e, self.diagram.ends(e)?))) else {
@@ -340,7 +340,7 @@ impl<H: Host> Page<H> {
                 .kids(node)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(self.diagram[k].kind))
+                .filter(|&k| !self.diagram[k].kind.is_leaf())
                 .collect();
             let open = self.expanded.contains(&node);
             let number = self.number(node);
@@ -433,7 +433,7 @@ impl<H: Host> Page<H> {
         self.reveal(p);
         self.select(node);
         // One column or method says little on its own, so stay with the table or class around it.
-        if kinds::is_row(self.diagram[other].kind) {
+        if self.diagram[other].kind.is_row() {
             self.number(p)
         } else {
             node
@@ -560,7 +560,7 @@ impl<H: Host> Page<H> {
                     .kids(node)
                     .iter()
                     .rev()
-                    .filter(|&&k| !kinds::is_leaf(diagram[k].kind))
+                    .filter(|&&k| !diagram[k].kind.is_leaf())
                     .max_by_key(|&&k| diagram.kids(k).len());
                 let Some(&next) = next else { break };
                 list.push(next);

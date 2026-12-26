@@ -406,13 +406,13 @@ pub(crate) fn find(ui: &mut Ui, layer: &Egui, editor: &mut Editor) {
             WidgetInfo::labeled(Role::Button, true, format!("{}, {}", hit.name, hit.about))
         });
         if response.clicked() {
-            chosen = Some(hit.n);
+            chosen = Some(hit.node);
         }
     }
     ui.kit.scrollbar(layer, view, scroll, total);
     ui.kit.walk(&ctx, &ids);
     if enter {
-        chosen = find.hits.get(find.marked).map(|hit| hit.found.n);
+        chosen = find.hits.get(find.marked).map(|hit| hit.found.node);
     }
     if let Some(n) = chosen {
         ui.popup = None;

@@ -29,7 +29,8 @@ mod tour;
 
 pub use answer::{Answer, ExportJob, PictureJob, Reply};
 pub use command::{
-    Align, BINDINGS, Chord, Command, Item, Key, Mods, ZOOM_BUTTON, ZOOM_KEY, shortcuts,
+    Align, BINDINGS, Binding, Chord, Command, Item, Key, Mods, Shortcut, ZOOM_BUTTON, ZOOM_KEY,
+    shortcuts,
 };
 pub use cursor::Cursor;
 pub use editor::Editor;
@@ -42,7 +43,7 @@ pub use input::{Button, Pointer, PointerKind};
 pub use library::{Incoming, Section, Shelf};
 pub use panel::Panel;
 pub use panels::{
-    ArrowProps, BoxProps, Crumb, END_NAMES, Found, LinkGroup, LinkList, LinkRow, Outline,
+    ArrowProps, BoxProps, Crumb, END_NAMES, EndName, Found, LinkGroup, LinkList, LinkRow, Outline,
     OutlineRow, Properties, kind_options,
 };
 pub use review::ReviewBar;

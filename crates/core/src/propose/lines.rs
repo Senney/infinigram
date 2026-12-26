@@ -8,7 +8,7 @@ use super::refusal::{self, Refusal};
 use super::work::{PendingPath, Work};
 use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
-use crate::{ask, convert, kinds, steer};
+use crate::{ask, convert, steer};
 
 impl Work<'_> {
     /// Works out where the lines go, and notes what still passes behind something.
@@ -100,7 +100,7 @@ impl Work<'_> {
         let mut room = UNIT * 0.026;
         for &kid in diagram.kids(home) {
             let other = &diagram[kid];
-            if kid == node || kinds::is_leaf(other.kind) {
+            if kid == node || other.kind.is_leaf() {
                 continue;
             }
             let (gap, apart) = if away.x == 0.0 {

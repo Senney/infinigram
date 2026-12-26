@@ -144,199 +144,196 @@ const ROW: KindDef = KindDef {
     ..PLAIN
 };
 
-/// `kind_of`, for use in constants.
-pub(crate) const fn def(kind: Kind) -> &'static KindDef {
-    match kind {
-        Kind::System => &KindDef {
-            label: "System",
-            next: Some(Kind::Service),
-            spreads: true,
-            ..PLAIN
-        },
-        Kind::App => &KindDef {
-            label: "App",
-            next: Some(Kind::Component),
-            ..PLAIN
-        },
-        Kind::Service => &KindDef {
-            label: "Service",
-            next: Some(Kind::Component),
-            ..PLAIN
-        },
-        Kind::Component => &KindDef {
-            label: "Component",
-            next: Some(Kind::Class),
-            fill: Some(Tone::Stone),
-            ..PLAIN
-        },
-        Kind::Class => &KindDef {
-            label: "Class",
-            next: Some(Kind::Method),
-            list: true,
-            first: Some(Kind::Field),
-            opens: Opening {
-                from: 165.0,
-                over: 45.0,
-                by_width: true,
+impl Kind {
+    /// What a type is. One that is not known here is a plain box.
+    #[must_use]
+    pub const fn definition(self) -> &'static KindDef {
+        match self {
+            Self::System => &KindDef {
+                label: "System",
+                next: Some(Self::Service),
+                spreads: true,
+                ..PLAIN
             },
-            ..PLAIN
-        },
-        Kind::Field => &KindDef {
-            label: "Field",
-            ..ROW
-        },
-        Kind::Method => &KindDef {
-            label: "Method",
-            next: Some(Kind::Step),
-            ..ROW
-        },
-        Kind::Step => &KindDef {
-            label: "Step",
-            next: Some(Kind::Step),
-            brief: true,
-            ..PLAIN
-        },
-        Kind::State => &KindDef {
-            label: "State",
-            next: Some(Kind::State),
-            fill: Some(Tone::State),
-            dim: Some(Tone::Ink),
-            ..PLAIN
-        },
-        Kind::Database => &KindDef {
-            label: "Database",
-            next: Some(Kind::Table),
-            fill: Some(Tone::Deep),
-            ink: Some(Tone::DeepInk),
-            dim: Some(Tone::DeepDim),
-            dark: true,
-            ..PLAIN
-        },
-        // An ERD is about its columns, so tables open early.
-        Kind::Table => &KindDef {
-            label: "Table",
-            next: Some(Kind::Column),
-            list: true,
-            across: true,
-            opens: Opening {
-                from: 130.0,
-                over: 50.0,
-                by_width: true,
+            Self::App => &KindDef {
+                label: "App",
+                next: Some(Self::Component),
+                ..PLAIN
             },
-            ..PLAIN
-        },
-        Kind::Column => &KindDef {
-            label: "Column",
-            next: Some(Kind::State),
-            ..ROW
-        },
-        Kind::Queue => &KindDef {
-            label: "Queue",
-            fill: Some(Tone::Queue),
-            dim: Some(Tone::Ink),
-            ..PLAIN
-        },
-        Kind::External => &KindDef {
-            label: "External system",
-            fill: Some(Tone::Ext),
-            dash: true,
-            ..PLAIN
-        },
-        Kind::Actor => &KindDef {
-            label: "Person",
-            ..PLAIN
-        },
-        Kind::Group => &KindDef {
-            label: "Boundary",
-            next: Some(Kind::Service),
-            frame: true,
-            opens: Opening {
-                from: 70.0,
-                over: 50.0,
-                by_width: false,
+            Self::Service => &KindDef {
+                label: "Service",
+                next: Some(Self::Component),
+                ..PLAIN
             },
-            placed: Some(320.0),
-            scale: Some(1.6),
-            ..PLAIN
-        },
-        Kind::Note => &KindDef {
-            label: "Sticky note",
-            leaf: Some(Leaf::Card),
-            scale: Some(0.7),
-            ratio: Some(0.9),
-            fill: Some(Tone::Note),
-            ..PLAIN
-        },
-        Kind::Text => &KindDef {
-            label: "Text",
-            leaf: Some(Leaf::Words),
-            ..PLAIN
-        },
-        Kind::Ink => &KindDef {
-            label: "Drawing",
-            leaf: Some(Leaf::Line),
-            ..PLAIN
-        },
-        Kind::Other => &PLAIN,
+            Self::Component => &KindDef {
+                label: "Component",
+                next: Some(Self::Class),
+                fill: Some(Tone::Stone),
+                ..PLAIN
+            },
+            Self::Class => &KindDef {
+                label: "Class",
+                next: Some(Self::Method),
+                list: true,
+                first: Some(Self::Field),
+                opens: Opening {
+                    from: 165.0,
+                    over: 45.0,
+                    by_width: true,
+                },
+                ..PLAIN
+            },
+            Self::Field => &KindDef {
+                label: "Field",
+                ..ROW
+            },
+            Self::Method => &KindDef {
+                label: "Method",
+                next: Some(Self::Step),
+                ..ROW
+            },
+            Self::Step => &KindDef {
+                label: "Step",
+                next: Some(Self::Step),
+                brief: true,
+                ..PLAIN
+            },
+            Self::State => &KindDef {
+                label: "State",
+                next: Some(Self::State),
+                fill: Some(Tone::State),
+                dim: Some(Tone::Ink),
+                ..PLAIN
+            },
+            Self::Database => &KindDef {
+                label: "Database",
+                next: Some(Self::Table),
+                fill: Some(Tone::Deep),
+                ink: Some(Tone::DeepInk),
+                dim: Some(Tone::DeepDim),
+                dark: true,
+                ..PLAIN
+            },
+            // An ERD is about its columns, so tables open early.
+            Self::Table => &KindDef {
+                label: "Table",
+                next: Some(Self::Column),
+                list: true,
+                across: true,
+                opens: Opening {
+                    from: 130.0,
+                    over: 50.0,
+                    by_width: true,
+                },
+                ..PLAIN
+            },
+            Self::Column => &KindDef {
+                label: "Column",
+                next: Some(Self::State),
+                ..ROW
+            },
+            Self::Queue => &KindDef {
+                label: "Queue",
+                fill: Some(Tone::Queue),
+                dim: Some(Tone::Ink),
+                ..PLAIN
+            },
+            Self::External => &KindDef {
+                label: "External system",
+                fill: Some(Tone::Ext),
+                dash: true,
+                ..PLAIN
+            },
+            Self::Actor => &KindDef {
+                label: "Person",
+                ..PLAIN
+            },
+            Self::Group => &KindDef {
+                label: "Boundary",
+                next: Some(Self::Service),
+                frame: true,
+                opens: Opening {
+                    from: 70.0,
+                    over: 50.0,
+                    by_width: false,
+                },
+                placed: Some(320.0),
+                scale: Some(1.6),
+                ..PLAIN
+            },
+            Self::Note => &KindDef {
+                label: "Sticky note",
+                leaf: Some(Leaf::Card),
+                scale: Some(0.7),
+                ratio: Some(0.9),
+                fill: Some(Tone::Note),
+                ..PLAIN
+            },
+            Self::Text => &KindDef {
+                label: "Text",
+                leaf: Some(Leaf::Words),
+                ..PLAIN
+            },
+            Self::Ink => &KindDef {
+                label: "Drawing",
+                leaf: Some(Leaf::Line),
+                ..PLAIN
+            },
+            Self::Other => &PLAIN,
+        }
     }
-}
 
-/// What a type is. One that is not known here is a plain box.
-#[must_use]
-pub fn kind_of(kind: Kind) -> &'static KindDef {
-    def(kind)
-}
+    /// The name people see for a type.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        self.definition().label
+    }
 
-/// The name people see for a type.
-#[must_use]
-pub fn label_of(kind: Kind) -> &'static str {
-    def(kind).label
-}
+    /// What a box drawn inside this type starts out as.
+    #[must_use]
+    pub fn next_inside(self) -> Self {
+        self.definition().next.unwrap_or(Self::Component)
+    }
 
-/// What a box drawn inside this type starts out as.
-#[must_use]
-pub fn next_in(kind: Kind) -> Kind {
-    def(kind).next.unwrap_or(Kind::Component)
-}
+    /// It holds nothing and never opens.
+    #[must_use]
+    pub fn is_leaf(self) -> bool {
+        self.definition().leaf.is_some()
+    }
 
-/// It holds nothing and never opens.
-#[must_use]
-pub fn is_leaf(kind: Kind) -> bool {
-    def(kind).leaf.is_some()
-}
+    /// It is drawn as one line in a list.
+    #[must_use]
+    pub fn is_row(self) -> bool {
+        self.definition().row
+    }
 
-/// It is drawn as one line in a list.
-#[must_use]
-pub fn is_row(kind: Kind) -> bool {
-    def(kind).row
-}
+    /// It only marks off an area.
+    #[must_use]
+    pub fn is_frame(self) -> bool {
+        self.definition().frame
+    }
 
-/// It only marks off an area.
-#[must_use]
-pub fn is_frame(kind: Kind) -> bool {
-    def(kind).frame
-}
+    /// It is words alone.
+    #[must_use]
+    pub fn is_words(self) -> bool {
+        self.definition().leaf == Some(Leaf::Words)
+    }
 
-/// It is words alone.
-#[must_use]
-pub fn is_words(kind: Kind) -> bool {
-    def(kind).leaf == Some(Leaf::Words)
-}
+    /// It is a freehand line.
+    #[must_use]
+    pub fn is_ink(self) -> bool {
+        self.definition().leaf == Some(Leaf::Line)
+    }
 
-/// It is a freehand line.
-#[must_use]
-pub fn is_ink(kind: Kind) -> bool {
-    def(kind).leaf == Some(Leaf::Line)
-}
+    /// Arrows and their labels keep clear of these.
+    #[must_use]
+    pub fn is_solid(self) -> bool {
+        !self.is_leaf() && !self.is_frame()
+    }
 
-/// Arrows and their labels keep clear of these.
-#[must_use]
-pub fn is_solid(kind: Kind) -> bool {
-    !is_leaf(kind) && !is_frame(kind)
-}
-
-/// AI apps can add and change these. Words and freehand lines are only made by hand.
-#[must_use]
-pub fn is_suggestable(kind: Kind) -> bool {
-    !is_words(kind) && !is_ink(kind)
+    /// AI apps can add and change these. Words and freehand lines are only made by hand.
+    #[must_use]
+    pub fn is_suggestable(self) -> bool {
+        !self.is_words() && !self.is_ink()
+    }
 }

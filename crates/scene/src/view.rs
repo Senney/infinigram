@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::propose::Marks;
-use infinigram_core::{kinds, util};
+use infinigram_core::util;
 use infinigram_draw::{Pt, Rect, pt, rect};
 
 use crate::layout::{Hit, Layout, Scene};
@@ -277,7 +277,7 @@ impl View {
             let mut id = self.camera.box_id;
             loop {
                 let found = diagram.kids(id).iter().copied().find(|&k| {
-                    if kinds::is_leaf(diagram[k].kind) {
+                    if diagram[k].kind.is_leaf() {
                         return false;
                     }
                     let bounds = positions.rect(diagram, k);
@@ -317,7 +317,7 @@ impl View {
                         return false;
                     }
                     let bounds = positions.rect(diagram, k);
-                    if kinds::is_ink(diagram[k].kind) {
+                    if diagram[k].kind.is_ink() {
                         near_ink(diagram, k, bounds, x, y)
                     } else {
                         bounds.w > 6.0 && over(bounds, x, y)
@@ -336,9 +336,7 @@ impl View {
 
     /// The open box under a point: where something dropped there would go.
     pub fn room(&self, diagram: &Diagram, x: f64, y: f64, skip: impl Fn(BoxId) -> bool) -> BoxId {
-        let id = self.hit_skipping(diagram, x, y, |k| {
-            kinds::is_leaf(diagram[k].kind) || skip(k)
-        });
+        let id = self.hit_skipping(diagram, x, y, |k| diagram[k].kind.is_leaf() || skip(k));
         match diagram.up(id) {
             Some(parent) if self.openness(diagram, id) < 0.5 => parent,
             _ => id,
@@ -396,7 +394,7 @@ impl View {
     /// Whether a selected box shows those four places.
     pub fn shows_handles(&self, diagram: &Diagram, id: BoxId) -> bool {
         let bounds = self.rect(diagram, id);
-        !kinds::is_leaf(diagram[id].kind)
+        !diagram[id].kind.is_leaf()
             && self.movable(diagram, id)
             && bounds.w > 50.0
             && bounds.h > 24.0

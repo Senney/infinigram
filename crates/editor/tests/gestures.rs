@@ -357,7 +357,7 @@ impl Play {
                 let selected = self.app.editor.store().selected_edge();
                 let scene = view.scene(diagram, &[], selected, None);
                 let layout = layouter.layout(&scene, &mut common::measured());
-                let dot = infinigram_scene::dots(view, diagram, layout, e)[at(2) as usize];
+                let dot = view.dots(diagram, layout, e)[at(2) as usize];
                 self.place = (dot.at.x, dot.at.y);
                 self.app.down(dot.at.x, dot.at.y, Button::Left);
             }

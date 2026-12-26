@@ -6,7 +6,7 @@ The lints in `Cargo.toml` and `clippy.toml` check what can be checked. The rest 
 
 | Rule | Here |
 | --- | --- |
-| Functions are called through their module | `kinds::is_leaf(kind)`, with `use infinigram_core::kinds`. Exceptions: `pt` and `rect`, which are literals in all but name, like egui's `pos2` and `vec2` |
+| Functions are called through their module | `icons::get(name)`, with `use infinigram_core::icons`. Exceptions: `pt` and `rect`, which are literals in all but name, like egui's `pos2` and `vec2` |
 | Types and traits are imported, and used without a path | `Regex`, not `regex::Regex`. Common names keep their module: `io::Error`, `fmt::Result`, `wgpu::Buffer` |
 | A trait used in one function is imported in that function | `use std::fmt::Write as _;` as its first line |
 | One `use` imports from one module, never with `*` | `*` only for `super::*` in a test module inside the file, and for an enum in a function about that enum |

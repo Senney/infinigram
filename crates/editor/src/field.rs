@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use infinigram_core::kinds::Leaf;
 use infinigram_core::model::{BoxId, BoxPatch, Id, Kind, Op, Tree};
-use infinigram_core::{kinds, util};
+use infinigram_core::util;
 use infinigram_draw::{Align, Pt, Rect, rect};
 
 use crate::{Editor, Effect, make};
@@ -97,7 +97,7 @@ impl Editor {
     fn open_edit(&mut self, target: Target, x: f64, y: f64, w: f64, px: f64, text: String) {
         self.close_edit(Typed::Keep);
         let multiline = match &target {
-            Target::Rename(n) => kinds::is_leaf(self.store.diagram()[*n].kind),
+            Target::Rename(n) => (self.store.diagram()[*n].kind).is_leaf(),
             Target::New { .. } => true,
         };
         let field = TextField {
@@ -126,13 +126,13 @@ impl Editor {
         let x = util::clamp(area.x, 8.0, view_w - 140.0);
         let data = &diagram[node];
         let name = data.name.clone();
-        if kinds::is_words(data.kind) {
+        if data.kind.is_words() {
             let px = util::clamp(data.font_size.unwrap_or(18.0) * area.w / data.w, 14.0, 60.0);
             let y = util::clamp(area.y, 64.0, view_h - 140.0) - 4.0;
             let w = (area.w + px * 2.0).max(160.0);
             self.open_edit(Target::Rename(node), x - 8.0, y, w, px, name);
-        } else if !kinds::is_ink(data.kind) {
-            let below = if kinds::kind_of(data.kind).leaf == Some(Leaf::Card) {
+        } else if !data.kind.is_ink() {
+            let below = if data.kind.definition().leaf == Some(Leaf::Card) {
                 0.0
             } else {
                 (area.h * 0.2).min(60.0)
@@ -198,7 +198,7 @@ impl Editor {
                     return;
                 }
                 let (words, font_size, id) = (
-                    kinds::is_words(diagram[node].kind),
+                    diagram[node].kind.is_words(),
                     diagram[node].font_size,
                     Arc::clone(&diagram[node].id),
                 );

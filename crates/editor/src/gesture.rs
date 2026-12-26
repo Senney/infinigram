@@ -8,7 +8,7 @@ use std::sync::Arc;
 use infinigram_core::model::{
     BoxId, BoxPatch, Diagram, EdgeData, EdgeId, EdgePatch, Id, Kind, Op, Tree, UNIT,
 };
-use infinigram_core::{kinds, model, shapes, util};
+use infinigram_core::{model, shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 use infinigram_scene::{Carried, Dot, Guide, Overlay, Pull, Stroking, Theme, View};
 
@@ -149,7 +149,7 @@ impl Gesture {
             .collect();
         Self::Moving(Box::new(Moving {
             from: at,
-            along: infinigram_scene::carried(view, diagram, &nodes),
+            along: view.carried(diagram, &nodes),
             nodes,
             pick,
             was,
@@ -236,7 +236,7 @@ impl Gesture {
             Self::Inking { parent, points } => {
                 over.ink = Some(Stroking {
                     points: points.clone(),
-                    color: infinigram_scene::look(theme, diagram, *parent).ink,
+                    color: theme.look(diagram, *parent).ink,
                 });
             }
             Self::Linking { at, from } => {
@@ -269,7 +269,7 @@ fn snap(
     }
     let (mut best_x, mut best_y) = (6.0, 6.0);
     for &other in diagram.kids(parent) {
-        if skip.contains(&other) || kinds::is_ink(diagram[other].kind) {
+        if skip.contains(&other) || diagram[other].kind.is_ink() {
             continue;
         }
         let other = view.rect(diagram, other);
@@ -457,7 +457,7 @@ impl Editor {
         let data = &diagram[resizing.node];
         let wide =
             (resizing.w + (to.at.x - resizing.from.x) / resizing.scale).max(12.0 / resizing.scale);
-        let patch = if to.shift || kinds::is_words(data.kind) || shapes::shape_of(data.shape).bare {
+        let patch = if to.shift || data.kind.is_words() || shapes::shape_of(data.shape).bare {
             let patch = BoxPatch::new().w(wide).h(resizing.h * wide / resizing.w);
             match resizing.font_size {
                 Some(fs) => patch.font_size(Some(fs * wide / resizing.w)),
@@ -477,7 +477,7 @@ impl Editor {
     fn put_dot(&mut self, steering: &mut Steering, at: Pt) {
         let diagram = self.store.diagram();
         let mut via = steering.via.clone();
-        let units = infinigram_scene::to_units(&self.view, diagram, steering.edge, at);
+        let units = self.view.to_units(diagram, steering.edge, at);
         let i = steering.dot.i.min(via.len());
         if steering.dot.solid && i < via.len() {
             via[i] = units;
@@ -497,8 +497,7 @@ impl Editor {
             steering.dot.at.y + to.at.y - steering.from.y,
         );
         self.put_dot(steering, at);
-        let (line, guides) = infinigram_scene::straighten(
-            &self.view,
+        let (line, guides) = self.view.straighten(
             self.store.diagram(),
             self.painter.layout(),
             steering.edge,
@@ -544,14 +543,11 @@ impl Editor {
             diagram
                 .kids(parent)
                 .iter()
-                .find(|&&k| kinds::kind_of(diagram[k].kind).spreads)
+                .find(|&&k| diagram[k].kind.definition().spreads)
         } else {
             None
         };
-        let kind = like.map_or_else(
-            || kinds::next_in(diagram[parent].kind),
-            |&k| diagram[k].kind,
-        );
+        let kind = like.map_or_else(|| diagram[parent].kind.next_inside(), |&k| diagram[k].kind);
         let mut node = make::tree(
             kind,
             (frame.x - space.x) / space.scale,
@@ -559,7 +555,7 @@ impl Editor {
             frame.w / space.scale,
             frame.h / space.scale,
         );
-        node.name = format!("New {}", kinds::label_of(kind).to_lowercase());
+        node.name = format!("New {}", kind.label().to_lowercase());
         let parent = Arc::clone(&diagram[parent].id);
         self.add_and_name(parent, node, Vec::new());
     }
@@ -629,7 +625,7 @@ impl Editor {
             return;
         };
         let first = &diagram[from];
-        if self.view.room(diagram, at.x, at.y, |_| false) != parent || kinds::is_leaf(first.kind) {
+        if self.view.room(diagram, at.x, at.y, |_| false) != parent || first.kind.is_leaf() {
             return;
         }
         let space = self.view.space(diagram, parent);
@@ -640,7 +636,7 @@ impl Editor {
             first.w,
             first.h,
         );
-        node.name = format!("New {}", kinds::label_of(first.kind).to_lowercase());
+        node.name = format!("New {}", first.kind.label().to_lowercase());
         node.shape = first.shape;
         if shapes::shape_of(first.shape).bare {
             node.icon.clone_from(&first.icon);
@@ -678,7 +674,7 @@ impl Editor {
         self.set_tool(Tool::Move);
         let node = self.box_at(at);
         let diagram = self.store.diagram();
-        if kinds::is_words(diagram[node].kind) {
+        if diagram[node].kind.is_words() {
             self.select(&[node], None);
             self.rename(node);
         } else {

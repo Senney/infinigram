@@ -1,6 +1,5 @@
 //! The list of tools that AI apps are told about.
 
-use infinigram_core::kinds;
 use infinigram_core::library::{COLORS, KINDS, LIBRARY};
 use serde_json::{Map, Value, json};
 
@@ -46,7 +45,7 @@ pub(super) fn list() -> Value {
         .flat_map(|group| group.rows.iter().map(|row| row.label));
     let kinds = KINDS
         .iter()
-        .filter(|listed| kinds::is_suggestable(listed.kind))
+        .filter(|listed| listed.kind.is_suggestable())
         .map(|listed| listed.label);
     let names = shapes.chain(kinds);
     for name in names {

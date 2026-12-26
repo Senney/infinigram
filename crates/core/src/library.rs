@@ -1,6 +1,5 @@
 //! The built-in shapes and colours. Vendor-neutral on purpose.
 
-use crate::kinds;
 use crate::model::{Color, Kind, Shape};
 
 /// A kind and the name people see for it.
@@ -23,7 +22,7 @@ pub const KINDS: [KindName; 19] = {
         let kind = Kind::ALL[i];
         all[i] = KindName {
             kind,
-            label: kinds::def(kind).label,
+            label: kind.definition().label,
         };
         i += 1;
     }
@@ -56,7 +55,7 @@ pub struct LibraryItem {
     /// Name of a built-in icon.
     pub icon: Option<String>,
     /// Id of an imported picture.
-    pub img: Option<String>,
+    pub image: Option<String>,
     /// The picture's data URL, to show it in a list.
     pub src: Option<String>,
     /// Outline.
@@ -105,7 +104,7 @@ impl Row {
             name: self.label.into(),
             kind: self.kind,
             icon: Some(self.icon.into()),
-            img: None,
+            image: None,
             src: None,
             shape: self.shape,
             color: self.color,
@@ -307,11 +306,13 @@ pub const COLORS: [Swatch; 7] = [
     swatch(Color::Dark, 0x2b2825, 0x0b0a09, 0x171513, 0xf1eeea),
 ];
 
-/// The shades of a colour. `None` for one this version does not know.
-#[must_use]
-pub fn shades(color: Color) -> Option<Shades> {
-    COLORS
-        .iter()
-        .find(|swatch| swatch.color == color)
-        .map(|swatch| swatch.shades)
+impl Color {
+    /// The shades of this colour. `None` for one this version does not know.
+    #[must_use]
+    pub fn shades(self) -> Option<Shades> {
+        COLORS
+            .iter()
+            .find(|swatch| swatch.color == self)
+            .map(|swatch| swatch.shades)
+    }
 }

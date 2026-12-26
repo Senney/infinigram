@@ -12,7 +12,7 @@ use infinigram_core::links::Way;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::propose::{Mark, Marks};
 use infinigram_core::routes::{Anchor, Path as Route, Walls};
-use infinigram_core::{kinds, lanes, links, routes, steer, util};
+use infinigram_core::{lanes, links, routes, steer, util};
 use infinigram_draw::{Face, Pt, Rect, Ruler, pt, rect};
 
 use crate::grid::Grid;
@@ -639,7 +639,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         scratch.near.clear();
         scratch.near_grid.clear(w, h);
         for &kid in diagram.kids(id) {
-            if !kinds::is_solid(diagram[kid].kind) {
+            if !diagram[kid].kind.is_solid() {
                 continue;
             }
             let obstacle = self.layouter.positions.rect(diagram, kid);
@@ -719,7 +719,7 @@ fn route_level(diagram: &Diagram, positions: &mut Positions, top: BoxId, level: 
         .kids(top)
         .iter()
         .copied()
-        .filter(|&kid| kinds::is_solid(diagram[kid].kind))
+        .filter(|&kid| diagram[kid].kind.is_solid())
         .collect();
     if solid.len() > MOST_WALLS {
         solid.clear();

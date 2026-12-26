@@ -2,7 +2,7 @@
 
 use crate::model::{BoxId, Diagram, EdgeId, UNIT};
 use crate::routes::{Anchor, Path, Walls};
-use crate::{kinds, routes, shapes};
+use crate::{routes, shapes};
 use infinigram_draw::{Pt, Rect, pt, rect};
 use smallvec::SmallVec;
 
@@ -303,7 +303,7 @@ pub fn behind(diagram: &Diagram, edge_id: EdgeId) -> Vec<BoxId> {
         .kids(top)
         .iter()
         .copied()
-        .filter(|&kid| kid != p && kid != q && kinds::is_solid(diagram[kid].kind))
+        .filter(|&kid| kid != p && kid != q && diagram[kid].kind.is_solid())
         .collect();
     let gap = UNIT * 0.026;
     let area = |id: BoxId| rect(diagram[id].x, diagram[id].y, diagram[id].w, diagram[id].h);
@@ -311,7 +311,7 @@ pub fn behind(diagram: &Diagram, edge_id: EdgeId) -> Vec<BoxId> {
         rect: area(id),
         mid: shapes::shape_of(diagram[id].shape).mid,
         shape: None,
-        flat: kinds::is_row(diagram[id].kind),
+        flat: diagram[id].kind.is_row(),
     };
     let rects: Vec<Rect> = others.iter().map(|&kid| area(kid)).collect();
     let walls = Walls::new(&rects);

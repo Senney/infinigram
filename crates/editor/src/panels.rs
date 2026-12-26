@@ -8,29 +8,42 @@ use std::collections::HashSet;
 use infinigram_core::library::KINDS;
 use infinigram_core::links::{Link, Way};
 use infinigram_core::model::{BoxId, Color, Diagram, EdgeData, End, Id, Kind, UNIT};
-use infinigram_core::{kinds, library, links};
+use infinigram_core::{library, links};
 
 use crate::field::Typed;
 use crate::{Editor, Effect, Panel, Tool};
 
+/// What an arrow can end in, with what that is called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndName {
+    /// The end.
+    pub end: End,
+    /// Its name.
+    pub name: &'static str,
+}
+
+const fn end_name(end: End, name: &'static str) -> EndName {
+    EndName { end, name }
+}
+
 /// The choices for the end of an arrow, with what they are called.
-pub const END_NAMES: [(End, &str); 9] = [
-    (End::Nothing, "Nothing"),
-    (End::Arrow, "Arrow"),
-    (End::Open, "Open arrow"),
-    (End::Triangle, "Inherits (triangle)"),
-    (End::Diamond, "Made of (diamond)"),
-    (End::One, "Exactly one"),
-    (End::ZeroOne, "None or one"),
-    (End::Many, "One or many"),
-    (End::ZeroMany, "None, one or many"),
+pub const END_NAMES: [EndName; 9] = [
+    end_name(End::Nothing, "Nothing"),
+    end_name(End::Arrow, "Arrow"),
+    end_name(End::Open, "Open arrow"),
+    end_name(End::Triangle, "Inherits (triangle)"),
+    end_name(End::Diamond, "Made of (diamond)"),
+    end_name(End::One, "Exactly one"),
+    end_name(End::ZeroOne, "None or one"),
+    end_name(End::Many, "One or many"),
+    end_name(End::ZeroMany, "None, one or many"),
 ];
 
 /// The kinds that the properties panel offers, with what they are called.
 pub fn kind_options() -> impl Iterator<Item = (Kind, &'static str)> {
     KINDS
         .iter()
-        .filter(|listed| !kinds::is_leaf(listed.kind))
+        .filter(|listed| !listed.kind.is_leaf())
         .map(|listed| (listed.kind, listed.label))
 }
 
@@ -47,7 +60,7 @@ pub struct Crumb {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxProps {
     /// Which box.
-    pub n: BoxId,
+    pub node: BoxId,
     /// Its name.
     pub name: String,
     /// What it is.
@@ -106,7 +119,7 @@ pub enum OutlineRow {
     /// A box.
     Box {
         /// Which. Clicking it is [`Editor::go_to`]; a double-click is that and [`crate::Command::Rename`].
-        n: BoxId,
+        node: BoxId,
         /// How deep it is, the whole diagram at 0. Indented by at most 9 levels.
         depth: usize,
         /// Its name, or its kind.
@@ -177,7 +190,7 @@ pub struct LinkList {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     /// Which box. Picking it is [`Editor::go_to`].
-    pub n: BoxId,
+    pub node: BoxId,
     /// Its name, or its kind.
     pub name: String,
     /// Its kind and where it is.
@@ -223,7 +236,7 @@ impl Places {
 fn called(diagram: &Diagram, node: BoxId) -> String {
     let data = &diagram[node];
     if data.name.is_empty() {
-        kinds::label_of(data.kind).to_owned()
+        data.kind.label().to_owned()
     } else {
         data.name.clone()
     }
@@ -305,7 +318,7 @@ impl Editor {
             return None;
         }
         let node = self.single_selected();
-        let holder = node.filter(|&node| !kinds::is_leaf(diagram[node].kind));
+        let holder = node.filter(|&node| !diagram[node].kind.is_leaf());
         let links = node.map_or_default(|node| links::links_of(diagram, node));
         let color = match edge {
             Some(e) => diagram[e].color,
@@ -315,7 +328,7 @@ impl Editor {
             one: holder.map(|node| {
                 let data = &diagram[node];
                 BoxProps {
-                    n: node,
+                    node,
                     name: data.name.clone(),
                     kind: data.kind,
                     description: data.description.clone(),
@@ -324,7 +337,7 @@ impl Editor {
             }),
             arrow: edge.and_then(|e| {
                 let data: &EdgeData = &diagram[e];
-                let links::Ends { tail, head } = links::ends_of(data);
+                let links::Ends { tail, head } = data.ends();
                 let (start, end) = diagram.ends(e)?;
                 let at = |node: BoxId, or: &str| {
                     let name = &diagram[node].name;
@@ -344,9 +357,9 @@ impl Editor {
             links: (!links.is_empty()).then(|| count_links(&links)),
             zoom_and_icon: holder.is_some(),
             duplicate_and_wrap: edge.is_none(),
-            wrap_label: if node.is_some_and(|node| {
-                kinds::is_frame(diagram[node].kind) && !diagram.kids(node).is_empty()
-            }) {
+            wrap_label: if node
+                .is_some_and(|node| diagram[node].kind.is_frame() && !diagram.kids(node).is_empty())
+            {
                 "Remove this boundary"
             } else {
                 "Wrap in a box"
@@ -458,14 +471,14 @@ impl Editor {
                 .kids(node)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(diagram[k].kind))
+                .filter(|&k| !diagram[k].kind.is_leaf())
                 .collect();
             let open = self.places.open.contains(&diagram[node].id);
             rows.push(OutlineRow::Box {
-                n: node,
+                node,
                 depth,
                 name: called(diagram, node),
-                kind: kinds::label_of(diagram[node].kind),
+                kind: diagram[node].kind.label(),
                 open: (!kids.is_empty()).then_some(open),
                 selected: selected.contains(&node),
                 current: node == here,
@@ -561,7 +574,7 @@ impl Editor {
             return;
         };
         // One column or method says little on its own, so stay with the table or class around it.
-        let to = if kinds::is_row(diagram[other].kind) {
+        let to = if diagram[other].kind.is_row() {
             parent
         } else {
             other
@@ -598,7 +611,7 @@ impl Editor {
             let mut hits = Vec::new();
             for node in diagram.by_age() {
                 let data = &diagram[node];
-                let text = format!("{} {}", data.name, kinds::label_of(data.kind)).to_lowercase();
+                let text = format!("{} {}", data.name, data.kind.label()).to_lowercase();
                 if diagram.up(node).is_none() || !text.contains(&wanted) {
                     continue;
                 }
@@ -625,13 +638,9 @@ impl Editor {
                     .map(|&parent| diagram[parent].name.as_str())
                     .collect();
                 Found {
-                    n: node,
+                    node,
                     name: called(diagram, node),
-                    about: format!(
-                        "{} in {}",
-                        kinds::label_of(diagram[node].kind),
-                        inside.join(" / ")
-                    ),
+                    about: format!("{} in {}", diagram[node].kind.label(), inside.join(" / ")),
                 }
             })
             .collect()

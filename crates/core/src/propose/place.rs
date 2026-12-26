@@ -7,7 +7,7 @@ use super::Mark;
 use super::refusal::Refusal;
 use super::work::{Loose, Newcomer, Work};
 use crate::model::{BoxId, BoxPatch, Diagram, Op, UNIT};
-use crate::{ask, convert, kinds, tidy, util};
+use crate::{ask, convert, tidy, util};
 use infinigram_draw::{Rect, rect};
 
 impl Work<'_> {
@@ -16,11 +16,11 @@ impl Work<'_> {
         // A new table or class is as tall as its rows need.
         for id in self.diagram.by_age() {
             let node = &self.diagram[id];
-            if self.marks.get(&node.id) == Some(Mark::Add) && kinds::kind_of(node.kind).list {
+            if self.marks.get(&node.id) == Some(Mark::Add) && node.kind.definition().list {
                 let kids = node.kids();
                 let rows = kids
                     .iter()
-                    .filter(|&&k| kinds::is_row(self.diagram[k].kind))
+                    .filter(|&&k| self.diagram[k].kind.is_row())
                     .count();
                 if rows > 0 && rows == kids.len() {
                     let h = (node.w * f64::max(108.0 + 72.0 * rows as f64, 300.0)) / UNIT;
@@ -38,12 +38,12 @@ impl Work<'_> {
                 .kids(home)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(self.diagram[k].kind))
+                .filter(|&k| !self.diagram[k].kind.is_leaf())
                 .collect();
             let new: HashSet<BoxId> = newcomers.iter().map(|newcomer| newcomer.id).collect();
             let settled = solid.iter().any(|k| !new.contains(k));
             let mut unplaced = new;
-            let rows = solid.iter().all(|&k| kinds::is_row(self.diagram[k].kind));
+            let rows = solid.iter().all(|&k| self.diagram[k].kind.is_row());
             if solid.len() > 1 && (!settled || rows) {
                 self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
                 for k in &solid {
@@ -101,11 +101,11 @@ impl Work<'_> {
                 .kids(home)
                 .iter()
                 .copied()
-                .filter(|&k| !kinds::is_leaf(self.diagram[k].kind) && !self.gone.has.contains(&k))
+                .filter(|&k| !self.diagram[k].kind.is_leaf() && !self.gone.has.contains(&k))
                 .collect();
-            if list.len() > 1 && list.iter().all(|&k| kinds::is_row(self.diagram[k].kind)) {
+            if list.len() > 1 && list.iter().all(|&k| self.diagram[k].kind.is_row()) {
                 // The same height for every row, and in a class, fields above methods.
-                let first = kinds::kind_of(self.diagram[home].kind).first;
+                let first = self.diagram[home].kind.definition().first;
                 let after = |k: BoxId| first.is_some_and(|f| self.diagram[k].kind != f);
                 list.sort_by(|&a, &b| {
                     after(a)

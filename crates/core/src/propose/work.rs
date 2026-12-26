@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::refusal::Refusal;
 use super::{Mark, Marks, Stop};
 use crate::model::{BoxId, Diagram, EdgeId, Id, Kind, Op, Shape};
-use crate::{ask, kinds, model, shapes};
+use crate::{ask, model, shapes};
 use infinigram_draw::{Rect, rect};
 
 /// A set that keeps the order things were added in.
@@ -110,7 +110,7 @@ impl Work<'_> {
     pub(super) fn home(&self, reference: &str) -> Result<BoxId, Refusal> {
         let home = self.get(reference)?;
         let node = &self.diagram[home];
-        if kinds::is_leaf(node.kind) {
+        if node.kind.is_leaf() {
             return Err(Refusal::CannotHold {
                 name: ask::tag(&self.diagram, home),
                 type_label: ask::type_label(node).to_lowercase(),
@@ -182,7 +182,7 @@ impl Work<'_> {
 
     /// How wide a new box should be, going by the ones around it.
     pub(super) fn width(&self, home: BoxId, kind: Kind, shape: Option<Shape>) -> f64 {
-        if kinds::is_row(kind) {
+        if kind.is_row() {
             return 920.0;
         }
         let fresh: HashSet<BoxId> = self
@@ -196,17 +196,18 @@ impl Work<'_> {
             .iter()
             .filter(|&&k| {
                 let other = &self.diagram[k];
-                let solid = !kinds::is_leaf(other.kind) && other.kind != Kind::Group;
+                let solid = !other.kind.is_leaf() && other.kind != Kind::Group;
                 !fresh.contains(&k)
                     && solid
-                    && !kinds::is_row(other.kind)
+                    && !other.kind.is_row()
                     && !shapes::shape_of(other.shape).bare
             })
             .map(|&k| self.diagram[k].w)
             .collect();
         widths.sort_by(f64::total_cmp);
         let w = widths.get(widths.len() / 2).copied().unwrap_or(240.0);
-        let scale = kinds::kind_of(kind)
+        let scale = kind
+            .definition()
             .scale
             .or_else(|| shapes::shape_of(shape).scale)
             .unwrap_or(1.0);
@@ -221,7 +222,7 @@ impl Work<'_> {
             .kids(home)
             .iter()
             .copied()
-            .filter(|&k| kinds::is_row(self.diagram[k].kind))
+            .filter(|&k| self.diagram[k].kind.is_row())
             .collect();
         let beside = match near.filter(|s| !s.is_empty()) {
             Some(near) => Some(self.get(near)?),

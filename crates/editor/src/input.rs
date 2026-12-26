@@ -1,7 +1,6 @@
 //! Mouse, pen and touch on the canvas: which gesture a press starts, pinching, and clicks. What each gesture does is
 //! in `gesture.rs`.
 
-use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, EdgeId};
 use infinigram_draw::Pt;
 use infinigram_scene::Dot;
@@ -148,8 +147,7 @@ impl Editor {
     fn grab_dot(&mut self, at: Pt, near: f64) -> Option<Dot> {
         let edge = self.store.selected_edge()?;
         self.arrange();
-        infinigram_scene::grab(
-            &self.view,
+        self.view.grab(
             self.store.diagram(),
             self.painter.layout(),
             edge,
@@ -254,7 +252,7 @@ impl Editor {
         let diagram = self.store.diagram();
         if let Some(one) = self.single() {
             let area = self.view.rect(diagram, one);
-            if !kinds::is_ink(diagram[one].kind)
+            if !diagram[one].kind.is_ink()
                 && (area.right() - at.x).hypot(area.bottom() - at.y) < near
             {
                 return Gesture::resizing(&self.view, diagram, at, one);
@@ -440,7 +438,7 @@ impl Editor {
         let node = self.box_at(at);
         let diagram = self.store.diagram();
         let root = node == diagram.root();
-        let leaf = kinds::is_leaf(diagram[node].kind);
+        let leaf = diagram[node].kind.is_leaf();
         let child = diagram.up(node).is_some();
         let movable = self.view.movable(diagram, node);
         let edge = if root || self.view.openness(diagram, node) >= 0.5 {

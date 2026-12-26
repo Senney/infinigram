@@ -288,7 +288,7 @@ pub struct EdgeData {
     pub dash: Option<f64>,
     /// Picked colour.
     pub color: Option<Color>,
-    /// What is drawn where it starts. See `links::ends_of`.
+    /// What is drawn where it starts. See [`EdgeData::ends`].
     pub tail: Option<End>,
     /// What is drawn where it ends.
     pub head: Option<End>,

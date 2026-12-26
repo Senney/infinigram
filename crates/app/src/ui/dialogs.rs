@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui::{Color32, Context, CursorIcon, Galley, Id, Order, Rect, Sense, Ui as Egui, pos2, vec2};
-use infinigram_editor::Editor;
+use infinigram_editor::{Editor, Shortcut};
 
 use super::kit::{self, Area, BODY, Button, Face, Kit, Lines, Look, Reach, SMALL, Scrolls, Type};
 use super::{Ask, Facts, Ui, Unsaved};
@@ -316,13 +316,13 @@ fn blocks(ui: &Ui, layer: &Egui, dialog: Dialog, facts: &Facts, width: f32) -> V
             let list = infinigram_editor::shortcuts(facts.mac);
             let keys: Vec<_> = list
                 .iter()
-                .map(|(k, _)| kit::galley(layer, k, bold, palette.ink, f32::INFINITY))
+                .map(|line| kit::galley(layer, &line.keys, bold, palette.ink, f32::INFINITY))
                 .collect();
             let column = keys.iter().map(|k| k.size().x).fold(0.0, f32::max);
             let rows: Vec<_> = keys
                 .into_iter()
                 .zip(&list)
-                .map(|(k, (_, does))| {
+                .map(|(k, Shortcut { does, .. })| {
                     let does = kit::galley(layer, does, BODY, palette.ink, width - column - 18.0);
                     let h = kit::tall(&does, BODY).max(BODY.line);
                     KeyRow {

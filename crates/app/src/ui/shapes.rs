@@ -313,7 +313,7 @@ fn picture(ui: &mut Ui, layer: &Egui, at: Rect, item: &LibraryItem, alpha: f32) 
     let ink = ui.kit.palette.ink.gamma_multiply(alpha);
     match (&item.src, &item.icon) {
         (Some(src), _) => {
-            let key = item.img.as_deref().unwrap_or(&item.name);
+            let key = item.image.as_deref().unwrap_or(&item.name);
             ui.kit.icons.picture(layer.painter(), at, key, src, alpha);
         }
         (None, Some(icon)) => ui.kit.icon(layer.painter(), at, icon, ink),

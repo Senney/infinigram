@@ -4,7 +4,7 @@
 use infinigram_core::kinds::Opening;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::routes::Anchor;
-use infinigram_core::{kinds, shapes, util};
+use infinigram_core::{shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 
 use crate::slots::Slots;
@@ -155,7 +155,7 @@ impl Positions {
     ///
     /// When `n` is `top` itself.
     pub fn anchor(&mut self, diagram: &Diagram, id: BoxId, top: BoxId) -> Anchor {
-        let flat = kinds::is_row(diagram[id].kind);
+        let flat = diagram[id].kind.is_row();
         // Most ends are directly in the box that holds both, and need no list.
         if diagram.up(id) == Some(top) {
             let bounds = self.rect(diagram, id);
@@ -221,7 +221,7 @@ pub(crate) fn openness(diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
     if id == diagram.root() {
         return 1.0;
     }
-    let kind = kinds::kind_of(diagram[id].kind);
+    let kind = diagram[id].kind.definition();
     if kind.leaf.is_some() {
         return 0.0;
     }
@@ -286,7 +286,7 @@ pub fn settle(diagram: &Diagram, mut camera: Camera, w: f64, h: f64) -> Camera {
         let (hw, hh) = (w / 2.0 / camera.scale, h / 2.0 / camera.scale);
         let found = diagram.kids(camera.box_id).iter().copied().find(|&child| {
             let child = &diagram[child];
-            !kinds::is_leaf(child.kind)
+            !child.kind.is_leaf()
                 && camera.x - hw >= child.x
                 && camera.y - hh >= child.y
                 && camera.x + hw <= child.x + child.w
@@ -333,7 +333,7 @@ pub fn extent(diagram: &Diagram, id: BoxId) -> Rect {
 /// The camera that fits a box in a window.
 pub fn fit(diagram: &Diagram, mut id: BoxId, frame: Frame) -> Camera {
     let Frame { w, h, inset, foot } = frame;
-    if kinds::is_leaf(diagram[id].kind) {
+    if diagram[id].kind.is_leaf() {
         id = diagram.up(id).unwrap_or(id);
     }
     let top = 64.0;

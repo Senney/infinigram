@@ -2,11 +2,11 @@
 //! plain data, in window units, so that the app's gestures can fill it in. Ported from `marks` and `ring` in
 //! `src/main.ts` and `src/stage.ts`, and the drawing in `src/gestures.ts`.
 
-use infinigram_core::kinds::{self, Tone};
+use infinigram_core::kinds::Tone;
 use infinigram_core::model::{BoxId, Diagram, EdgeId};
 use infinigram_draw::{Color, Ends, Fill, Pt, Rect, Seg, Shape, Stroke, Surface, pt, rect};
 
-use crate::bend::{self, Dot, Guide};
+use crate::bend::{Dot, Guide};
 use crate::layout::Layout;
 use crate::paint;
 use crate::theme::Theme;
@@ -85,7 +85,7 @@ impl View {
         if let [one] = selected
             && self.movable(diagram, *one)
         {
-            if !kinds::is_ink(diagram[*one].kind) {
+            if !(diagram[*one].kind).is_ink() {
                 let bounds = self.rect(diagram, *one);
                 overlay.corner = (bounds.w > 24.0).then_some(bounds);
             }
@@ -96,7 +96,7 @@ impl View {
         if let Some(edge) = edge
             && drag.is_none_or(|drag_so_far| !drag_so_far.moved || drag_so_far.keeps_dots)
         {
-            overlay.dots = bend::dots(self, diagram, layout, edge);
+            overlay.dots = self.dots(diagram, layout, edge);
         }
         overlay
     }

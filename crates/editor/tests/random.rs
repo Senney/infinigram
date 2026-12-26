@@ -163,7 +163,7 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         33 => Command::SwapDirection,
         34 => Command::AutomaticPath,
         35 => Command::AddPoint {
-            i: dice.below(3),
+            index: dice.below(3),
             at: pt(dice.between(0.0, 1280.0), dice.between(0.0, 800.0)),
         },
         36 => Command::RemovePoint(dice.below(3)),
@@ -449,12 +449,12 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
                 }
             }
             if !rows.is_empty()
-                && let OutlineRow::Box { n, .. } = dice.of(&rows)
+                && let OutlineRow::Box { node, .. } = dice.of(&rows)
             {
                 if dice.chance(2) {
-                    app.editor.toggle_row(n);
+                    app.editor.toggle_row(node);
                 } else {
-                    app.editor.go_to(n);
+                    app.editor.go_to(node);
                 }
             }
         }

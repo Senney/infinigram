@@ -1,6 +1,5 @@
 //! A visit of a few levels, one flight after another.
 
-use infinigram_core::kinds;
 use infinigram_core::model::BoxId;
 
 use crate::Editor;
@@ -67,7 +66,7 @@ impl Editor {
                 for &k in diagram.kids(node) {
                     let wider =
                         busiest.is_none_or(|b| diagram.kids(k).len() > diagram.kids(b).len());
-                    if !kinds::is_leaf(diagram[k].kind) && wider {
+                    if !diagram[k].kind.is_leaf() && wider {
                         busiest = Some(k);
                     }
                 }

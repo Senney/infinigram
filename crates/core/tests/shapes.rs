@@ -1,6 +1,6 @@
 //! What each type and shape is.
 
-use infinigram_core::kinds::{self, Opening, Tone};
+use infinigram_core::kinds::{Opening, Tone};
 use infinigram_core::library::{Category, KINDS, KindName, LIBRARY};
 use infinigram_core::model::{Kind, Shape};
 use infinigram_core::shapes::{self, NameAt, Outline, RectSide};
@@ -16,26 +16,22 @@ fn every_kind_has_its_entry() {
         },
     ) in Kind::ALL.iter().zip(KINDS)
     {
-        assert_eq!((k, kinds::label_of(k)), (listed, label));
+        assert_eq!((k, k.label()), (listed, label));
         assert_ne!(label, "Box");
     }
     assert_eq!(Kind::ALL.len(), KINDS.len());
-    assert_eq!(kinds::label_of(Kind::External), "External system");
-    assert_eq!(kinds::label_of(Kind::Other), "Box");
-    assert_eq!(kinds::next_in(Kind::Database), Kind::Table);
-    assert_eq!(kinds::next_in(Kind::Queue), Kind::Component);
-    assert!(kinds::is_row(Kind::Column) && !kinds::is_row(Kind::Table));
-    assert!(kinds::is_leaf(Kind::Note) && !kinds::is_leaf(Kind::Group));
-    assert!(
-        !kinds::is_solid(Kind::Group)
-            && !kinds::is_solid(Kind::Text)
-            && kinds::is_solid(Kind::Other)
-    );
-    assert!(kinds::is_suggestable(Kind::Note) && !kinds::is_suggestable(Kind::Ink));
-    assert_eq!(kinds::kind_of(Kind::Field).fill, Some(Tone::Row));
-    assert_eq!(kinds::kind_of(Kind::Method).next, Some(Kind::Step));
+    assert_eq!(Kind::External.label(), "External system");
+    assert_eq!(Kind::Other.label(), "Box");
+    assert_eq!(Kind::Database.next_inside(), Kind::Table);
+    assert_eq!(Kind::Queue.next_inside(), Kind::Component);
+    assert!(Kind::Column.is_row() && !Kind::Table.is_row());
+    assert!(Kind::Note.is_leaf() && !Kind::Group.is_leaf());
+    assert!(!Kind::Group.is_solid() && !Kind::Text.is_solid() && Kind::Other.is_solid());
+    assert!(Kind::Note.is_suggestable() && !Kind::Ink.is_suggestable());
+    assert_eq!(Kind::Field.definition().fill, Some(Tone::Row));
+    assert_eq!(Kind::Method.definition().next, Some(Kind::Step));
     assert_eq!(
-        kinds::kind_of(Kind::Class).opens,
+        Kind::Class.definition().opens,
         Opening {
             from: 165.0,
             over: 45.0,
@@ -43,7 +39,7 @@ fn every_kind_has_its_entry() {
         }
     );
     assert_eq!(
-        kinds::kind_of(Kind::Service).opens,
+        Kind::Service.definition().opens,
         Opening {
             from: 250.0,
             over: 170.0,

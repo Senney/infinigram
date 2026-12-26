@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use infinigram_draw::Pt;
 
 use crate::model::{BoxData, BoxId, Diagram, EdgeData, EdgeId, End, Heads, Kind, UNIT};
-use crate::{json, kinds, steer};
+use crate::{json, steer};
 
 const MAX_BOXES: usize = 400;
 const MAX_ARROWS: usize = 200;
@@ -89,7 +89,7 @@ pub(crate) fn kind_text(data: &BoxData) -> &str {
 pub(crate) fn type_label(data: &BoxData) -> &str {
     match data.kind {
         Kind::Other => kind_text(data),
-        k => kinds::kind_of(k).label,
+        k => k.definition().label,
     }
 }
 
@@ -484,7 +484,7 @@ pub fn find(diagram: &Diagram, text: &str, kind: Option<&str>) -> String {
                 data.id,
                 type_label(data).to_lowercase()
             );
-            if !data.description.is_empty() && !kinds::is_leaf(data.kind) {
+            if !data.description.is_empty() && !data.kind.is_leaf() {
                 line.push_str(": ");
                 line.push_str(&flat(&data.description));
             }

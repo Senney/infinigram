@@ -351,7 +351,7 @@ fn the_library_moving_between_boxes_and_find() {
     app.command('k');
     assert!(app.effects.contains(&Effect::OpenPanel(Panel::Find)));
     let found = app.editor.find("stockledger");
-    app.editor.go_to(found[0].n);
+    app.editor.go_to(found[0].node);
     app.drain();
     app.wait(3200.0);
     assert!(crumbs(&app).contains(&"StockLedger".to_owned()));
@@ -672,7 +672,7 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
             .rows
             .into_iter()
             .find_map(|row| match row {
-                OutlineRow::Box { n, name, .. } if name == want => Some(n),
+                OutlineRow::Box { node, name, .. } if name == want => Some(node),
                 _ => None,
             })
     };

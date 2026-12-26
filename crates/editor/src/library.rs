@@ -6,7 +6,7 @@ use std::sync::Arc;
 use infinigram_core::library::{Category, LIBRARY, LibraryItem};
 use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
 use infinigram_core::schema::SchemaBox;
-use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
+use infinigram_core::{convert, icons, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
 
 use crate::editor::BLOCKED;
@@ -70,12 +70,12 @@ fn nice(name: &str) -> String {
 }
 
 /// What a picture or icon is listed as.
-fn own(name: &str, img: &str, asset: &Asset) -> LibraryItem {
+fn own(name: &str, image: &str, asset: &Asset) -> LibraryItem {
     LibraryItem {
         name: name.to_owned(),
         kind: Kind::Component,
         icon: None,
-        img: Some(img.to_owned()),
+        image: Some(image.to_owned()),
         src: Some(asset.src.to_string()),
         shape: Some(Shape::Icon),
         color: None,
@@ -151,7 +151,7 @@ impl Editor {
                     name: nice(k),
                     kind: Kind::Component,
                     icon: Some(k.to_owned()),
-                    img: None,
+                    image: None,
                     src: None,
                     shape: Some(Shape::Icon),
                     color: None,
@@ -209,8 +209,8 @@ impl Editor {
     pub fn pick_item(&mut self, item: &LibraryItem) {
         self.close_edit(Typed::Keep);
         if let Some(node) = self.icon_for {
-            let icon = item.img.is_none().then(|| item.icon.clone()).flatten();
-            self.give_icon(node, icon, item.img.clone());
+            let icon = item.image.is_none().then(|| item.icon.clone()).flatten();
+            self.give_icon(node, icon, item.image.clone());
             return;
         }
         self.stop();
@@ -239,7 +239,7 @@ impl Editor {
         let space = self.view.space(diagram, parent);
         let pw = shapes::shape_of(item.shape)
             .placed
-            .or_else(|| kinds::kind_of(item.kind).placed)
+            .or_else(|| item.kind.definition().placed)
             .unwrap_or(170.0);
         let ph = pw * item.ratio.unwrap_or(0.76);
         let (w, h) = (pw / space.scale, ph / space.scale);
@@ -255,7 +255,7 @@ impl Editor {
         if !item.plain {
             node.icon.clone_from(&item.icon);
         }
-        node.image.clone_from(&item.img);
+        node.image.clone_from(&item.image);
         node.color = item.color;
         if parent != diagram.root() {
             node.x = util::clamp(node.x, 0.0, (UNIT - w).max(0.0));
@@ -263,7 +263,7 @@ impl Editor {
         }
         let id = Arc::clone(&node.id);
         let mut ops = Vec::new();
-        if let (Some(asset), Some(img)) = (asset, &item.img) {
+        if let (Some(asset), Some(img)) = (asset, &item.image) {
             ops.push(Op::asset(img.as_str(), Some(asset)));
         }
         ops.push(Op::add(Arc::clone(&diagram[parent].id), node));

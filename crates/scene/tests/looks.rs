@@ -260,7 +260,8 @@ fn clicks_and_dots_are_as_recorded() {
                 let layout = layouter.layout(&scene, &mut ruler);
                 // `Math.round` takes halves upwards.
                 let round = |v: f64| (v + 0.5).floor();
-                let written: Vec<String> = infinigram_scene::dots(&view, &d, layout, e)
+                let written: Vec<String> = view
+                    .dots(&d, layout, e)
                     .iter()
                     .map(|o| {
                         let what = if o.solid { "point" } else { "pull" };

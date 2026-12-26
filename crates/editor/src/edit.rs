@@ -5,7 +5,7 @@ use std::sync::Arc;
 use infinigram_core::model::{
     BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, UNIT,
 };
-use infinigram_core::{kinds, library, links, tidy};
+use infinigram_core::{library, links, tidy};
 use infinigram_draw::Pt;
 use infinigram_scene::{Camera, Space};
 
@@ -182,7 +182,7 @@ impl Editor {
             return;
         }
         let diagram = self.store.diagram();
-        let loose = infinigram_scene::carried(&self.view, diagram, &nodes);
+        let loose = self.view.carried(diagram, &nodes);
         let (mut boxes, mut edges) = self.copies(&nodes);
         for (edge, copy) in &mut edges {
             if let Some(c) = loose.iter().find(|c| c.edge == *edge) {
@@ -216,7 +216,7 @@ impl Editor {
         };
         if let [one] = nodes[..]
             && !diagram.kids(one).is_empty()
-            && kinds::is_frame(diagram[one].kind)
+            && diagram[one].kind.is_frame()
         {
             return self.ungroup(one);
         }
@@ -339,7 +339,7 @@ impl Editor {
     pub(crate) fn tidy(&mut self) {
         let diagram = self.store.diagram();
         let mut chosen = self.roots();
-        chosen.retain(|&node| !kinds::is_leaf(diagram[node].kind));
+        chosen.retain(|&node| !diagram[node].kind.is_leaf());
         let some = chosen.len() > 1;
         let parent = if some {
             diagram.up(chosen[0])
@@ -355,7 +355,7 @@ impl Editor {
         }
         if !some {
             chosen = diagram.kids(parent).to_vec();
-            chosen.retain(|&node| !kinds::is_leaf(diagram[node].kind));
+            chosen.retain(|&node| !diagram[node].kind.is_leaf());
         }
         let ops = tidy::tidy_ops(diagram, parent, &chosen, some);
         if ops.is_empty() {
@@ -502,7 +502,7 @@ impl Editor {
         let links::Ends {
             tail: was_tail,
             head: was_head,
-        } = links::ends_of(&self.store.diagram()[edge]);
+        } = (self.store.diagram()[edge]).ends();
         self.set_arrow(
             None,
             EdgePatch::new()
@@ -517,7 +517,7 @@ impl Editor {
             return;
         };
         let data: &EdgeData = &self.store.diagram()[edge];
-        let links::Ends { tail, head } = links::ends_of(data);
+        let links::Ends { tail, head } = data.ends();
         let via = data
             .via
             .as_deref()
@@ -532,13 +532,13 @@ impl Editor {
         self.set_arrow(None, patch);
     }
 
-    pub(crate) fn add_point(&mut self, i: usize, at: Pt) {
+    pub(crate) fn add_point(&mut self, index: usize, at: Pt) {
         let Some(edge) = self.store.selected_edge() else {
             return;
         };
         let diagram = self.store.diagram();
         let mut via = diagram[edge].via.as_deref().map_or_default(<[Pt]>::to_vec);
-        via.insert(i.min(via.len()), at);
+        via.insert(index.min(via.len()), at);
         let op = infinigram_scene::set_via(diagram, edge, via);
         self.change(vec![op], None);
     }
