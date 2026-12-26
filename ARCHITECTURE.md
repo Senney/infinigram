@@ -12,6 +12,7 @@ The app is a set of Rust crates. Each one knows only about those above it in thi
 | `desk` | The computer: files and settings, crash recovery, one running copy, updates, exports, and the MCP server |
 | `app` | The window, menus, panels and dialogs (`egui`), and passing input to the editor |
 | `page` | The page inside an HTML export: `scene` on a browser canvas, compiled to WebAssembly |
+| `fuzz` | A program that looks for mistakes in drawing by trying random diagrams, views and shapes. Not part of the app |
 
 Rules that keep it fast and testable:
 
@@ -43,6 +44,17 @@ Each kind of drag is one variant of `Gesture` in `crates/editor/src/gesture.rs`:
 A gesture that changes what is there shows the change with `Store::preview`, which changes the diagram without a step to undo and returns the changes that take it back. At the end it makes the change for good, as one step.
 
 Add the gesture to `recordings/tests/gestures.json` as `{name, steps}`, and `UPDATE=1` records what it does.
+
+## Looking for drawing mistakes
+
+`cargo run --profile fuzz -p infinigram-fuzz -- --minutes 5 --from 1000` makes random diagrams, moves around in them and changes them, and also draws random shapes. It has no right picture to compare with, so it checks what always has to be true (`crates/fuzz/src/check.rs`):
+
+- Nothing panics, and every number is sound.
+- A picture is the same when drawn again, with kept work or without, and however the camera is held.
+- It looks alike small and large, at rest and moving, and as another renderer draws the exported SVG.
+- Arrows run level and upright and end at their boxes. Words stay in their box.
+
+Each mistake is cut down to the smallest case that still shows it, and saved in `target/fuzz` with a picture. The number of a case makes the same case again. `-- FILE` tries a saved one. After fixing it, move the file to `crates/fuzz/cases/`: every test run tries those again, and a few random ones.
 
 ## Speed
 

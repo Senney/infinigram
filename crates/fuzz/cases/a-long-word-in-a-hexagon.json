@@ -1,0 +1,24 @@
+{
+  "scene": {
+    "w": 600.0,
+    "h": 400.0,
+    "scale": 1.0,
+    "dark": true,
+    "diagram": {
+      "root": {
+        "kids": [
+          {
+            "id": "b",
+            "desc": "WWWWWWWWWWWWWWWWWW",
+            "shape": "hexagon",
+            "x": 1.0,
+            "y": 1.0,
+            "w": 300.0,
+            "h": 200.0
+          }
+        ]
+      }
+    },
+    "steps": []
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "drawing": {
+    "w": 400.0,
+    "h": 300.0,
+    "scale": 1.0,
+    "calls": [
+      {
+        "Picture": {
+          "id": "flag",
+          "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20'%3E%3Crect width='30' height='20' fill='%230000ff'/%3E%3Crect x='10' width='8' height='20' fill='%23ffcc00'/%3E%3C/svg%3E",
+          "at": [
+            5.0,
+            5.0,
+            7.0,
+            4.666666666666667
+          ],
+          "alpha": 1.0
+        }
+      },
+      {
+        "Picture": {
+          "id": "flag",
+          "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20'%3E%3Crect width='30' height='20' fill='%230000ff'/%3E%3Crect x='10' width='8' height='20' fill='%23ffcc00'/%3E%3C/svg%3E",
+          "at": [
+            20.0,
+            5.0,
+            360.0,
+            240.0
+          ],
+          "alpha": 1.0
+        }
+      }
+    ]
+  }
+}
