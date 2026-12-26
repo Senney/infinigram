@@ -160,11 +160,14 @@ impl App {
         panic!("still flying");
     }
 
+    /// Whether the view still moves. The first frame of each stage of a flight may stand still, so it takes two.
     fn flying(&mut self) -> bool {
         let before = self.e.view().cam;
-        self.time += 16.0;
-        self.e.tick(self.time);
-        self.drain();
+        for _ in 0..2 {
+            self.time += 16.0;
+            self.e.tick(self.time);
+            self.drain();
+        }
         before != self.e.view().cam
     }
 

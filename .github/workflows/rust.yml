@@ -55,7 +55,16 @@ jobs:
       - run: node rust/crates/page/build.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
         working-directory: rust
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
+        working-directory: rust
+      # The graphics driver has crashed here once. This says where, if it does again.
+      - name: Find where the drawing tests crash
+        if: failure()
+        run: |
+          sudo apt-get install -y gdb
+          t=$(cargo test -p infinigram-gpu --test render --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "render") | .executable')
+          for i in 1 2 3 4 5 6 7 8; do gdb -batch -ex run -ex 'thread apply all bt 25' "$t" > trace.txt 2>&1; grep -q SIG trace.txt && break; done
+          grep -v '^\[' trace.txt | tail -300
         working-directory: rust
       - run: npx playwright install --with-deps chromium
       - run: node rust/crates/page/tests/page.mjs
@@ -84,7 +93,7 @@ jobs:
           key: rust-${{ runner.os }}-test-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-test-
       - run: node rust/crates/page/build.mjs
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
         working-directory: rust
 
   windows-installer:
@@ -217,7 +226,7 @@ jobs:
           key: rust-${{ runner.os }}-test-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-test-
       - run: node rust/crates/page/build.mjs
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
         working-directory: rust
 
   mac-installer:
