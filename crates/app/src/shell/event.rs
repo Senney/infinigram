@@ -50,6 +50,8 @@ pub enum Event {
     Clipboard(Clip),
     /// A file that nothing would open.
     NotOpened(PathBuf),
+    /// There is nothing on the system to choose files with.
+    NoFileWindow,
     /// Files were dropped on the window.
     Dropped {
         /// The files.

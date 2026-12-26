@@ -361,6 +361,7 @@ impl<H: Host> App<H> {
             Event::Answered(about, button) => self.answered(about, button),
             Event::Clipboard(clip) => self.pasted(clip),
             Event::NotOpened(path) => self.not_opened(&path),
+            Event::NoFileWindow => self.toast(documents::NO_FILE_WINDOW),
             Event::Dropped { paths, at } => {
                 let at = Pt {
                     x: at.x - self.origin.x,

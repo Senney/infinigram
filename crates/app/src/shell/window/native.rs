@@ -63,11 +63,42 @@ impl Native {
 
 /// Whether the system can show a question. Without this Linux answers "Cancel" by itself.
 fn can_ask() -> bool {
-    if cfg!(any(windows, target_os = "macos")) {
-        return true;
-    }
+    cfg!(any(windows, target_os = "macos")) || zenity()
+}
+
+fn zenity() -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("zenity").is_file()))
+}
+
+/// Whether there is nothing that shows a window for files, so that none chosen does not mean that the person
+/// closed it. Linux needs a portal or zenity, and says nothing when it has neither.
+fn no_file_window() -> bool {
+    if cfg!(any(windows, target_os = "macos")) || zenity() {
+        return false;
+    }
+    // Without a session bus there is no portal to ask.
+    std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() || portal_answers() == Some(false)
+}
+
+/// Whether the portal for files is there, or `None` if that cannot be found out.
+fn portal_answers() -> Option<bool> {
+    Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--timeout=2",
+            "--dest=org.freedesktop.portal.Desktop",
+            "--object-path=/org/freedesktop/portal/desktop",
+            "--method=org.freedesktop.DBus.Properties.Get",
+            "org.freedesktop.portal.FileChooser",
+            "version",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()
+        .map(|s| s.success())
 }
 
 impl Host for Native {
@@ -117,7 +148,14 @@ impl Host for Native {
         };
         let spawned = std::thread::Builder::new()
             .name("dialog".into())
-            .spawn(move || post(Event::Chosen(purpose, pollster::block_on(chosen))));
+            .spawn(move || {
+                let paths = pollster::block_on(chosen);
+                let none = paths.is_empty();
+                post(Event::Chosen(purpose, paths));
+                if none && no_file_window() {
+                    post(Event::NoFileWindow);
+                }
+            });
         if spawned.is_err() {
             (self.post)(Event::Chosen(purpose, Vec::new()));
         }

@@ -34,6 +34,23 @@ fn a_first_start_offers_the_sample_and_nothing_is_unsaved() {
 }
 
 #[test]
+fn a_system_with_no_file_window_is_told_so() {
+    let dir = Folder::new();
+    let mut run = sample(&dir);
+    run.ctrl('s');
+    run.choose(None);
+    run.tell(Event::NoFileWindow);
+    run.settle();
+    assert!(
+        run.names()
+            .iter()
+            .any(|n| n.starts_with("No file window could be opened.")),
+        "{:?}",
+        run.names()
+    );
+}
+
+#[test]
 fn saves_to_disk_and_shows_unsaved_changes_in_the_title() {
     let dir = Folder::new();
     let file = dir.join("shop.izd");

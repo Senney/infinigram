@@ -22,6 +22,10 @@ use crate::ui::Unsaved;
 const BLOCKED: &str =
     "Accept or reject the suggested changes first, or press Hide to keep editing.";
 
+/// What Linux without a portal or zenity is told, where a file window should have opened.
+pub(super) const NO_FILE_WINDOW: &str =
+    "No file window could be opened. Install zenity, or your desktop's xdg-desktop-portal.";
+
 /// What is to happen once the diagram on screen may be left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Then {
