@@ -11,7 +11,10 @@ use infinigram_scene::{Painter, Scene};
 use serde_json::{Value, json};
 
 fn draw(c: &Value, s: &Setup, ruler: TestRuler) -> (String, Painter) {
-    let edge = c["edge"].as_str().map(|e| s.d.find_edge(e).unwrap());
+    let edge = c["edge"].as_str().map(|e| {
+        s.d.find_edge(e)
+            .expect("the recorded arrow is in the diagram")
+    });
     let scene = Scene {
         ..s.view.scene(&s.d, &s.selected, edge, s.marks.as_ref())
     };
@@ -68,13 +71,19 @@ fn retake(c: &Value, s: &Setup, svg: &str, painter: &Painter) -> Value {
     }
     new["here"] = id(s.view.here(d));
     new["dots"] = c["edge"].as_str().map_or(Value::Null, |e| {
-        infinigram_scene::dots(&s.view, d, out, d.find_edge(e).unwrap())
-            .iter()
-            .map(|o| {
-                let at = pair(o.at.x, o.at.y);
-                json!({"at": at, "i": o.i, "solid": o.solid})
-            })
-            .collect()
+        infinigram_scene::dots(
+            &s.view,
+            d,
+            out,
+            d.find_edge(e)
+                .expect("the recorded arrow is in the diagram"),
+        )
+        .iter()
+        .map(|o| {
+            let at = pair(o.at.x, o.at.y);
+            json!({"at": at, "i": o.i, "solid": o.solid})
+        })
+        .collect()
     });
     new["handles"] = (s.selected.len() == 1 && s.view.movable(d, s.selected[0]))
         .then(|| s.selected[0])
@@ -111,7 +120,7 @@ fn every_view_is_drawn_as_recorded() {
         let r = &mut layout;
         r.same(
             || format!("{name} start"),
-            &*d[out.start().unwrap()].id,
+            &*d[out.start().expect("something is shown")].id,
             common::str(&c["start"]),
         );
         r.same(
@@ -172,7 +181,10 @@ fn every_view_is_drawn_as_recorded() {
             &*d[s.view.here(d)].id,
             common::str(&c["here"]),
         );
-        let edge = c["edge"].as_str().map(|e| d.find_edge(e).unwrap());
+        let edge = c["edge"].as_str().map(|e| {
+            d.find_edge(e)
+                .expect("the recorded arrow is in the diagram")
+        });
         match edge {
             Some(e) => {
                 let ours = infinigram_scene::dots(&s.view, d, out, e);
@@ -227,7 +239,7 @@ fn shaped_widths_are_close_to_the_recorded_ones() {
     let at = common::list(&v["sizes"])
         .iter()
         .position(|s| common::num(s) == 100.0)
-        .unwrap();
+        .expect("widths were recorded at 100 px");
     let mut ruler = TestRuler { only_shaped: true };
     let (mut checked, mut off, mut worst) = (0, 0, 0.0f64);
     for c in common::list(&v["cases"]) {

@@ -146,15 +146,24 @@ impl Ruler for TestRuler {
                 return w;
             }
             if env::var_os("WIDTH_MISSES").is_some() {
-                let face = FACES.iter().position(|f| *f == face).unwrap();
+                let face = FACES
+                    .iter()
+                    .position(|f| *f == face)
+                    .expect("FACES lists every face");
                 println!(
                     "miss\t{face}\t{px}\t{}",
-                    serde_json::to_string(text).unwrap()
+                    serde_json::to_string(text).expect("a string can be written")
                 );
             }
         }
         // Chromium gives widths in single precision, and ties in the layout depend on the last bits.
-        f64::from(gpu().lock().unwrap().canvas.width(text, face, px) as f32)
+        f64::from(
+            gpu()
+                .lock()
+                .expect("no test panicked while measuring")
+                .canvas
+                .width(text, face, px) as f32,
+        )
     }
 }
 
@@ -246,7 +255,7 @@ pub fn split_numbers(s: &str) -> (String, Vec<f64>) {
             }
             skeleton.push_str(&s[kept..start]);
             skeleton.push('\u{1}');
-            numbers.push(s[start..i].parse().unwrap());
+            numbers.push(s[start..i].parse().expect("digits are a number"));
             kept = i;
         } else {
             i += 1;
@@ -278,7 +287,11 @@ fn element(line: &str) -> Element<'_> {
             break;
         }
         let Some(eq) = rest.find("=\"") else { break };
-        let close = rest[eq + 2..].find('"').unwrap() + eq + 2;
+        let close = rest[eq + 2..]
+            .find('"')
+            .expect("an attribute's value is closed by a quote")
+            + eq
+            + 2;
         attrs.push((&rest[..eq], &rest[eq + 2..close]));
         rest = &rest[close + 1..];
     }

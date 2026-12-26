@@ -65,13 +65,16 @@ fn shortened(svg: &str) -> Vec<String> {
                 without(&mut line, name);
             }
             if let Some(at) = line.find(" font-family=\"") {
-                let family = without(&mut line, "font-family").unwrap();
+                let family =
+                    without(&mut line, "font-family").expect("the attribute was just found");
                 if family.contains("Mono") {
                     line.insert_str(at, " mono");
                 }
             }
             if line.starts_with("<path d=\"") && line.contains("\" transform") {
-                let end = 9 + line[9..].find('"').unwrap();
+                let end = 9 + line[9..]
+                    .find('"')
+                    .expect("the path data is closed by a quote");
                 let keep = (9 + 12).min(end);
                 line.replace_range(keep..end, "");
                 line.replace_range(..5, "<icon");
@@ -83,7 +86,9 @@ fn shortened(svg: &str) -> Vec<String> {
             let originals = originals(&line);
             for ((part, v), original) in parts.zip(numbers).zip(originals) {
                 if original.contains('.') {
-                    let r: f64 = format!("{v:.1}").parse().unwrap();
+                    let r: f64 = format!("{v:.1}")
+                        .parse()
+                        .expect("a written number can be read");
                     out.push_str(&if r == 0.0 {
                         "0".to_owned()
                     } else {
@@ -233,7 +238,11 @@ fn clicks_and_dots_are_as_recorded() {
                 .map(|x| {
                     view.hit_edge(layout, f64::from(x), f64::from(y))
                         .map_or('.', |e| {
-                            let i = d.edges().iter().position(|&q| q == e).unwrap();
+                            let i = d
+                                .edges()
+                                .iter()
+                                .position(|&q| q == e)
+                                .expect("a click finds an arrow of the diagram");
                             char::from(b'A' + (i % 58) as u8)
                         })
                 })

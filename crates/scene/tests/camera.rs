@@ -12,10 +12,11 @@ use serde_json::Value;
 fn diagrams(all: &Value) -> HashMap<&str, Diagram> {
     all["diagrams"]
         .as_object()
-        .unwrap()
+        .expect("the recording lists diagrams by name")
         .iter()
         .map(|(name, data)| {
-            let d = Diagram::from_json(&serde_json::to_string(data).unwrap()).unwrap();
+            let d = Diagram::from_json(&serde_json::to_string(data).expect("JSON can be written"))
+                .expect("a recorded diagram is valid");
             (name.as_str(), d)
         })
         .collect()

@@ -15,10 +15,13 @@ fn what_is_under_the_pointer_is_as_recorded() {
         let c = common::list(&views["cases"])
             .iter()
             .find(|c| c["name"] == name)
-            .unwrap();
+            .expect("each case of hits names a view");
         let s = view::setup(c);
         let d = &s.d;
-        let edge = c["edge"].as_str().map(|e| d.find_edge(e).unwrap());
+        let edge = c["edge"].as_str().map(|e| {
+            d.find_edge(e)
+                .expect("the recorded arrow is in the diagram")
+        });
         let scene = s.view.scene(d, &s.selected, edge, s.marks.as_ref());
         let mut layouter = Layouter::default();
         let out = layouter.layout(&scene, &mut common::measured());
@@ -50,7 +53,7 @@ fn what_is_under_the_pointer_is_as_recorded() {
         for (&e, want) in d.edges().iter().zip(anchors) {
             let what = || format!("{name} anchor {}", d[e].id);
             r.same(what, &*d[e].id, common::str(&want[0]));
-            let (a, b) = d.ends(e).unwrap();
+            let (a, b) = d.ends(e).expect("an arrow of the diagram has two ends");
             let top = d.shared(a, b);
             if a == top || b == top {
                 r.same(what, want[1].is_null(), true);
