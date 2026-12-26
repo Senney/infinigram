@@ -18,7 +18,7 @@ use infinigram_draw::{Face, Size};
 use infinigram_scene::{Motion, Wheel};
 
 use crate::canvas_surface::{self, Host};
-use crate::page::Page;
+use crate::page::{Click, Page};
 
 /// What JavaScript provides.
 mod imports {
@@ -198,7 +198,9 @@ on_page! {
     select(page, number: u32) { page.select(number) }
     selection(page) -> u32 { page.selection() }
     selected(page) -> u32 { page.selected() }
-    click(page, x: f64, y: f64, again: u32) -> u32 { page.click(x, y, again != 0) }
+    click(page, x: f64, y: f64, again: u32) -> u32 {
+        page.click(x, y, if again == 0 { Click::Single } else { Click::Double })
+    }
     root(page) -> u32 { page.root() }
     up(page, number: u32) -> u32 { page.up(number) }
     here(page) -> u32 { page.here() }

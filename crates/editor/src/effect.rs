@@ -27,11 +27,10 @@ pub enum Effect {
     ClosePopups,
     /// Show these words to the person for a few seconds.
     Notice(String),
-    /// Save the diagram ([`crate::Editor::to_json`]), asking for a name if `as_new`.
-    Save {
-        /// Always ask where.
-        as_new: bool,
-    },
+    /// Save the diagram ([`crate::Editor::to_json`]), asking for a name only if it has none.
+    Save,
+    /// Save the diagram, always asking where.
+    SaveAs,
     /// Ask for a diagram to open, then call [`crate::Editor::open`].
     Open,
     /// Start a new diagram, such as with [`crate::Editor::new_diagram`].

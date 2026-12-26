@@ -2,7 +2,7 @@
 
 use infinigram_core::model::Diagram;
 use infinigram_draw::{Face, Size};
-use infinigram_page::{Host, Page, PageParts, op};
+use infinigram_page::{Click, Host, Page, PageParts, op};
 use infinigram_scene::Motion;
 
 /// Every character is half as wide as the text is high.
@@ -62,7 +62,7 @@ fn clicking_selects_flying_arrives_and_the_panels_fill() {
     let r = p.rect(pay);
     let at = |k: &str| r[k].as_f64().expect("a number");
     let (x, y) = (at("x") + at("w") / 2.0, at("y") + at("h") / 2.0);
-    assert_eq!(p.click(x, y, false), 0);
+    assert_eq!(p.click(x, y, Click::Single), 0);
     assert_eq!(p.selected(), pay);
     assert_eq!(p.details()["kind"], "Service");
     assert!(
@@ -71,7 +71,7 @@ fn clicking_selects_flying_arrives_and_the_panels_fill() {
             .expect("a title")
             .starts_with("Links of")
     );
-    let into = p.click(x, y, true);
+    let into = p.click(x, y, Click::Double);
     assert_eq!(into, pay);
     assert!(!p.fly(into, Motion::Animated));
     let mut t = 0.0;

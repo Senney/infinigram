@@ -16,6 +16,15 @@ const MOST_ROWS: usize = 400;
 const MOST_LINKS: usize = 200;
 const PANEL: f64 = 276.0;
 
+/// Which click of a pair one was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// A click on its own, or the first of two.
+    Single,
+    /// The second of two, close together.
+    Double,
+}
+
 /// An open diagram, looked at. Boxes are named to JavaScript by small numbers, from 1; 0 is none.
 pub struct Page<H> {
     diagram: Diagram,
@@ -241,11 +250,11 @@ impl<H: Host> Page<H> {
         self.selected.map_or(0, |node| self.number(node))
     }
 
-    /// A click that was not a drag. `again` says it was the second of two. Gives the box to fly into, or 0.
-    pub fn click(&mut self, x: f64, y: f64, again: bool) -> u32 {
+    /// A click that was not a drag. Gives the box to fly into, or 0.
+    pub fn click(&mut self, x: f64, y: f64, click: Click) -> u32 {
         let diagram = &self.diagram;
         let node = self.view.hit(diagram, x, y);
-        if again && !diagram[node].kind.is_leaf() {
+        if click == Click::Double && !diagram[node].kind.is_leaf() {
             self.select(0);
             return self.number(node);
         }

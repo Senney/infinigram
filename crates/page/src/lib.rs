@@ -14,4 +14,4 @@ mod page;
 #[cfg(not(target_arch = "wasm32"))]
 pub use assemble::{PageParts, PartsError, assemble};
 pub use canvas_surface::{CanvasSurface, Host, op};
-pub use page::Page;
+pub use page::{Click, Page};

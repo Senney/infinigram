@@ -612,14 +612,8 @@ impl<H: Host> App<H> {
             Effect::CopyText(text) => self.host.set_clipboard(&text),
             Effect::RequestPaste => self.host.read_clipboard(),
             Effect::Notice(text) => self.toast(text),
-            Effect::Save { as_new } => {
-                let kind = if as_new {
-                    SaveKind::SaveAs
-                } else {
-                    SaveKind::Save
-                };
-                self.save(kind, None);
-            }
+            Effect::Save => self.save(SaveKind::Save, None),
+            Effect::SaveAs => self.save(SaveKind::SaveAs, None),
             Effect::Open => self.leave(Then::ChooseOpen),
             Effect::New => {
                 self.open_start();
