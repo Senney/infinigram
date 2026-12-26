@@ -50,90 +50,90 @@ struct Fits<'ruler, R: Ruler + ?Sized> {
 
 impl<R: Ruler + ?Sized> Fits<'_, R> {
     fn fits(&mut self, text: &str) -> bool {
-        let w = self.ruler.width(text, self.face, self.px);
-        if w <= self.width {
-            self.span.lo = self.span.lo.max(w / self.px);
+        let measured = self.ruler.width(text, self.face, self.px);
+        if measured <= self.width {
+            self.span.lo = self.span.lo.max(measured / self.px);
             true
         } else {
-            self.span.hi = self.span.hi.min(w / self.px);
+            self.span.hi = self.span.hi.min(measured / self.px);
             false
         }
     }
 }
 
 /// Where to break a word that is wider than the room by itself: after as many characters as fit, but one at least.
-fn longest<R: Ruler + ?Sized>(word: &str, m: &mut Fits<R>) -> usize {
+fn longest<R: Ruler + ?Sized>(word: &str, fits: &mut Fits<R>) -> usize {
     let ends: Vec<usize> = word.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
-    let (mut a, mut b) = (0, ends.len().saturating_sub(1));
-    while a < b {
-        let mid = (a + b).div_ceil(2);
-        if m.fits(&word[..ends[mid]]) {
-            a = mid;
+    let (mut low, mut high) = (0, ends.len().saturating_sub(1));
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        if fits.fits(&word[..ends[mid]]) {
+            low = mid;
         } else {
-            b = mid - 1;
+            high = mid - 1;
         }
     }
-    ends.get(a).copied().unwrap_or(0)
+    ends.get(low).copied().unwrap_or(0)
 }
 
 /// The lines of a wrapped text.
 pub(crate) type Lines = Arc<[Box<str>]>;
 
-fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, m: &mut Fits<R>) -> Vec<Box<str>> {
-    let mut out: Vec<Box<str>> = Vec::new();
+fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, fits: &mut Fits<R>) -> Vec<Box<str>> {
+    let mut lines: Vec<Box<str>> = Vec::new();
     let mut line = String::new();
     let mut next = String::new();
-    for para in text.split('\n') {
+    for paragraph in text.split('\n') {
         line.clear();
         // Runs of spaces part the words, and those at either end leave an empty word there.
-        let mut words = para.split(' ');
+        let mut words = paragraph.split(' ');
         let first = words.next().unwrap_or_default();
         let mut rest = words.peekable();
-        let mut word = Some(first);
-        while let Some(w) = word {
+        let mut pending = Some(first);
+        while let Some(word_left) = pending {
             next.clear();
             if !line.is_empty() {
                 next.push_str(&line);
                 next.push(' ');
             }
-            next.push_str(w);
-            if m.fits(&next) {
+            next.push_str(word_left);
+            if fits.fits(&next) {
                 mem::swap(&mut line, &mut next);
             } else {
                 if !line.is_empty() {
-                    out.push(line.as_str().into());
+                    lines.push(line.as_str().into());
                 }
-                let mut w = w;
-                while out.len() < max && !m.fits(w) {
-                    let (head, tail) = w.split_at(longest(w, m));
+                let mut word_left = word_left;
+                while lines.len() < max && !fits.fits(word_left) {
+                    let (head, tail) = word_left.split_at(longest(word_left, fits));
                     if tail.is_empty() {
                         break;
                     }
-                    out.push(head.into());
-                    w = tail;
+                    lines.push(head.into());
+                    word_left = tail;
                 }
                 line.clear();
-                line.push_str(w);
+                line.push_str(word_left);
             }
-            word = loop {
+            pending = loop {
                 match rest.next() {
                     Some("") if rest.peek().is_some() => continue,
                     other => break other,
                 }
             };
         }
-        out.push(line.as_str().into());
-        if out.len() >= max {
+        lines.push(line.as_str().into());
+        if lines.len() >= max {
             break;
         }
     }
-    out.truncate(max);
-    out
+    lines.truncate(max);
+    lines
 }
 
 /// The longest start of a text that fits with `…` after it, or all of it.
-fn cut<R: Ruler + ?Sized>(text: &str, m: &mut Fits<R>) -> Option<String> {
-    if m.fits(text) {
+fn cut<R: Ruler + ?Sized>(text: &str, fits: &mut Fits<R>) -> Option<String> {
+    if fits.fits(text) {
         return None;
     }
     // Lengths are counted in UTF-16 units, as the TypeScript app counts them.
@@ -142,27 +142,27 @@ fn cut<R: Ruler + ?Sized>(text: &str, m: &mut Fits<R>) -> Option<String> {
         let mut used = 0;
         let end = text
             .char_indices()
-            .find(|(_, c)| {
-                used += c.len_utf16();
+            .find(|(_, character)| {
+                used += character.len_utf16();
                 used > units
             })
             .map_or(text.len(), |(i, _)| i);
         &text[..end]
     };
     let mut tried = String::new();
-    let (mut a, mut b) = (0, long);
-    while a < b {
-        let mid = (a + b + 1) >> 1;
+    let (mut low, mut high) = (0, long);
+    while low < high {
+        let mid = (low + high + 1) >> 1;
         tried.clear();
         tried.push_str(head(mid));
         tried.push('…');
-        if m.fits(&tried) {
-            a = mid;
+        if fits.fits(&tried) {
+            low = mid;
         } else {
-            b = mid - 1;
+            high = mid - 1;
         }
     }
-    Some(format!("{}…", head(a)))
+    Some(format!("{}…", head(low)))
 }
 
 /// A face at a size.
@@ -242,15 +242,15 @@ impl TextCache {
         }) {
             return Arc::clone(&found.lines);
         }
-        let mut m = Fits {
+        let mut fits = Fits {
             ruler,
             face,
             px,
             width,
             span: Span::ALL,
         };
-        let lines: Lines = wrap(text, max, &mut m).into();
-        let span = m.span;
+        let lines: Lines = wrap(text, max, &mut fits).into();
+        let span = fits.span;
         self.room();
         let list = self.wraps[i].entry(text.into()).or_default();
         if list.len() >= EACH {
@@ -280,15 +280,15 @@ impl TextCache {
         {
             return found.short.clone();
         }
-        let mut m = Fits {
+        let mut fits = Fits {
             ruler,
             face,
             px,
             width,
             span: Span::ALL,
         };
-        let short: Option<Arc<str>> = cut(text, &mut m).map(Into::into);
-        let span = m.span;
+        let short: Option<Arc<str>> = cut(text, &mut fits).map(Into::into);
+        let span = fits.span;
         self.room();
         let list = self.cuts[i].entry(text.into()).or_default();
         if list.len() >= EACH {

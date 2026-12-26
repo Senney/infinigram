@@ -66,15 +66,15 @@ impl Grid {
         }
     }
 
-    /// Calls `f` with the items near a rectangle, some more than once, until it answers true.
-    pub fn any(&self, r: Rect, mut f: impl FnMut(u32) -> bool) -> bool {
+    /// Calls `accepts` with the items near a rectangle, some more than once, until it answers true.
+    pub fn any(&self, r: Rect, mut accepts: impl FnMut(u32) -> bool) -> bool {
         let cells = self.cells(r);
         for y in cells.top..=cells.bottom {
             for x in cells.left..=cells.right {
                 let mut at = self.heads[y * self.cols + x];
                 while at != NONE {
                     let Link { item, next } = self.links[at as usize];
-                    if f(item) {
+                    if accepts(item) {
                         return true;
                     }
                     at = next;
