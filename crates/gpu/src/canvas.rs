@@ -696,8 +696,15 @@ impl Canvas {
         for c in commands {
             match *c {
                 Command::MoveTo(a) | Command::LineTo(a) => see(a),
-                Command::QuadTo(a, b) => [a, b].into_iter().for_each(&mut see),
-                Command::CurveTo(a, b, c) => [a, b, c].into_iter().for_each(&mut see),
+                Command::QuadTo(a, b) => {
+                    see(a);
+                    see(b);
+                }
+                Command::CurveTo(a, b, c) => {
+                    see(a);
+                    see(b);
+                    see(c);
+                }
                 Command::Close => {}
             }
         }

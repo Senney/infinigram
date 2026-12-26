@@ -151,7 +151,8 @@ fn contents(diagram: &Diagram) -> (String, String) {
         }
     };
     let mut list = String::new();
-    for icon in names.iter().filter_map(|node| icons::get(node)) {
+    let used = names.iter().filter_map(|name| icons::get(name));
+    for icon in used {
         let _ = writeln!(list, "{}\t{}", icon.name, icon.path);
     }
     (json, list)

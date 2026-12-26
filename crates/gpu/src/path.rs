@@ -172,7 +172,8 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
     let px = |v: Vec2| point(v[0] / unit_size, v[1] / unit_size);
     let mut out = Vec::new();
     let mut path = Path::builder();
-    for c in contours.iter().filter(|c| c.points.len() > 2) {
+    let areas = contours.iter().filter(|c| c.points.len() > 2);
+    for c in areas {
         let n = c.points.len();
         let normals: Vec<Vec2> = (0..n)
             .map(|i| {

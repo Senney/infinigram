@@ -112,7 +112,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map(|c| if c.is_alphanumeric() { c } else { '-' })
             .collect();
         let file = out.join(format!("{name}-{seed}.json"));
-        std::fs::write(&file, serde_json::to_string_pretty(&small)? + "\n")?;
+        std::fs::write(
+            &file,
+            format!("{}\n", serde_json::to_string_pretty(&small)?),
+        )?;
         save_picture(&case, &failure, &file.with_extension("png"));
         println!(
             "seed {seed} broke \"{}\": {}\n  {}",

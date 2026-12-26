@@ -127,7 +127,8 @@ impl Shrinker<'_> {
             let Some(Value::Object(map)) = reach(&mut self.best, &way) else {
                 continue;
             };
-            for key in map.keys().cloned().collect::<Vec<_>>() {
+            let keys: Vec<String> = map.keys().cloned().collect();
+            for key in keys {
                 any |= self.keep(|v| {
                     if let Some(Value::Object(map)) = reach(v, &way) {
                         map.remove(&key);

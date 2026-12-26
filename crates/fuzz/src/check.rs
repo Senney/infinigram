@@ -487,20 +487,18 @@ fn other_renderer(
         tiny_skia::Transform::from_scale((f64::from(pw) / w) as f32, (f64::from(ph) / h) as f32)
             .post_translate(ROOM as f32, ROOM as f32);
     resvg::render(&tree, fit, &mut to.as_mut());
+    let mut rgba = Vec::with_capacity((pw * ph * 4) as usize);
+    let rows = to.pixels().chunks(wide as usize);
+    for row in rows.skip(ROOM as usize).take(ph as usize) {
+        for p in &row[ROOM as usize..(ROOM + pw) as usize] {
+            let c = p.demultiply();
+            rgba.extend([c.red(), c.green(), c.blue(), c.alpha()]);
+        }
+    }
     Ok(Image {
         width: pw,
         height: ph,
-        rgba: to
-            .pixels()
-            .chunks(wide as usize)
-            .skip(ROOM as usize)
-            .take(ph as usize)
-            .flat_map(|row| &row[ROOM as usize..(ROOM + pw) as usize])
-            .flat_map(|p| {
-                let c = p.demultiply();
-                [c.red(), c.green(), c.blue(), c.alpha()]
-            })
-            .collect(),
+        rgba,
     })
 }
 

@@ -350,7 +350,9 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
                 }
                 Form::Ellipse(c, radii) => {
                     point(&mut f, *c);
-                    radii.iter().for_each(|&v| f("size", v));
+                    for &v in radii {
+                        f("size", v);
+                    }
                 }
                 Form::Path(steps) => {
                     for s in steps {
@@ -362,7 +364,9 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
                             }
                             Step::Arc(c, radii, from, to) => {
                                 point(&mut f, c);
-                                radii.iter().for_each(|&v| f("size", v));
+                                for v in radii {
+                                    f("size", v);
+                                }
                                 f("place", from);
                                 f("place", to);
                             }
@@ -382,7 +386,9 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
             if let Some(pen) = pen {
                 f("alpha", pen.paint.alpha);
                 f("size", pen.width);
-                pen.dash.iter().flatten().for_each(|&v| f("size", v));
+                for &v in pen.dash.iter().flatten() {
+                    f("size", v);
+                }
             }
         }
         Call::Text { px, at, paint, .. } => {

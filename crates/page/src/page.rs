@@ -384,7 +384,8 @@ impl<H: Host> Page<H> {
                 continue;
             }
             let mut rows = Vec::new();
-            for l in some.iter().take(MOST_LINKS) {
+            let listed = some.iter().take(MOST_LINKS);
+            for l in listed {
                 let other = self.number(l.other);
                 let mut path = self.diagram.path(l.other);
                 path.pop();

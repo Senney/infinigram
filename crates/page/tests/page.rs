@@ -172,7 +172,8 @@ fn parts_that_would_break_the_file_are_refused() {
 fn unpack(data: &str) -> String {
     let mut bytes = Vec::new();
     let (mut held, mut bits) = (0u32, 0);
-    for c in data.bytes().filter(|&c| c != b'=') {
+    let digits = data.bytes().filter(|&c| c != b'=');
+    for c in digits {
         let v = match c {
             b'A'..=b'Z' => c - b'A',
             b'a'..=b'z' => c - b'a' + 26,
