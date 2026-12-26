@@ -88,7 +88,8 @@ pub(super) fn check(
             };
             let mut kept = Map::new();
             let required = schema["required"].as_array();
-            for (key, inner) in schema["properties"].as_object().into_iter().flatten() {
+            let properties = schema["properties"].as_object().into_iter().flatten();
+            for (key, inner) in properties {
                 let given = map.get(key);
                 if given.is_none()
                     && !required.is_some_and(|keys| keys.iter().any(|name| name == key))

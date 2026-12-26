@@ -270,7 +270,8 @@ impl Server {
         }));
         let shared = page.clone();
         thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            let streams = listener.incoming().flatten();
+            for stream in streams {
                 let shared = shared.clone();
                 thread::spawn(move || serve(stream, &shared));
             }

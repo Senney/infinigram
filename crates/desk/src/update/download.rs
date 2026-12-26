@@ -105,7 +105,7 @@ fn fresh_folder(parent: &Path) -> io::Result<PathBuf> {
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let mut last = io::ErrorKind::AlreadyExists.into();
+    let mut last: io::Error = io::ErrorKind::AlreadyExists.into();
     for attempt in 0..100u128 {
         let path = parent.join(format!(
             "infinigram-{:x}-{:x}",

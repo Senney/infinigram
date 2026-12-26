@@ -48,7 +48,8 @@ pub(super) fn list() -> Value {
         .iter()
         .filter(|(kind, _)| kinds::is_suggestable(*kind))
         .map(|(_, label)| *label);
-    for name in shapes.chain(kinds) {
+    let names = shapes.chain(kinds);
+    for name in names {
         if !types.contains(&name) {
             types.push(name);
         }

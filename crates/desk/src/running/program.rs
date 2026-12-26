@@ -38,7 +38,8 @@ pub fn clear_old(program: &Path) {
         return;
     };
     let start = format!("{}{ASIDE}", name.to_string_lossy());
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    for entry in entries {
         if entry.file_name().to_string_lossy().starts_with(&start) {
             let _ = fs::remove_file(entry.path());
         }

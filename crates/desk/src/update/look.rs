@@ -53,7 +53,8 @@ impl Updater {
             .ready
             .as_ref()
             .and_then(|update| update.path.file_name().map(OsStr::to_os_string));
-        for entry in fs::read_dir(self.folder()).into_iter().flatten().flatten() {
+        let entries = fs::read_dir(self.folder()).into_iter().flatten().flatten();
+        for entry in entries {
             if Some(entry.file_name()) == keep {
                 continue;
             }

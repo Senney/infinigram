@@ -94,7 +94,8 @@ fn differences(ours: &str, saved: &str) -> Vec<String> {
     if a.len() != b.len() {
         out.push(format!("{} lines, not {}", b.len(), a.len()));
     }
-    for (i, (p, q)) in a.iter().zip(&b).enumerate() {
+    let pairs = a.iter().zip(&b).enumerate();
+    for (i, (p, q)) in pairs {
         let ((w, m), (x, n)) = (split_numbers(p), split_numbers(q));
         // Saved with one decimal, so ours are rounded to that too.
         let near = m
