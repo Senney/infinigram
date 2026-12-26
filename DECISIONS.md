@@ -51,12 +51,12 @@ A line can be given points that it has to pass, by hand or by Claude.
 | Decision | Why | What it would take to change |
 | --- | --- | --- |
 | **Select a line, then pull it anywhere.** Every pull adds a point | Nothing to learn first, and lines do not bend by accident while you pan | In `crates/scene/src/bend.rs` and `crates/editor/src/input.rs` |
-| **Steered lines keep level and upright pieces**, with a corner where two points are not in line | They look like all the others, and can still be drawn side by side. A path with every corner given is drawn exactly like that | Slanted or curved lines would need changes in `crates/core/src/lanes.rs` too |
+| **Steered lines keep level and upright pieces**, with a corner where two points are not in line | They look like all the others, and can still be drawn side by side. A path with every corner given is drawn exactly like that | Slanted or curved lines would need changes in `crates/core/src/lanes/` too |
 | **The app only picks the corners between points.** It does not add detours of its own to a steered line | You stay in control. The cost is that a steered line can pass behind a box that is moved into its way later | In `crates/core/src/steer.rs` |
-| **A steered line keeps its place, and automatic ones make room.** Two steered along the same way still come apart | You chose the place. Lines on top of each other cannot be read | In `crates/core/src/lanes.rs` |
+| **A steered line keeps its place, and automatic ones make room.** Two steered along the same way still come apart | You chose the place. Lines on top of each other cannot be read | In `crates/core/src/lanes/` |
 | **Points stay where they are when one box moves, and come along when both do** | The first keeps the way you chose, the second keeps the shape | In `crates/scene/src/bend.rs` |
 | **Tidy makes the lines it affects automatic again**, and says so | The points made sense for the old places. One undo brings all of it back | In `crates/core/src/tidy.rs` |
-| **Claude can give a side of a box or exact positions**, and is told when a line still passes behind a box | "Below Billing" needs no arithmetic and works for boxes that have no place yet. Positions give full control | In `crates/core/src/propose.rs` |
+| **Claude can give a side of a box or exact positions**, and is told when a line still passes behind a box | "Below Billing" needs no arithmetic and works for boxes that have no place yet. Positions give full control | In `crates/core/src/propose/` |
 
 ## Automatic updates, 24 December 2026
 
@@ -111,7 +111,7 @@ Adds MCP, for Claude Code and Claude Desktop.
 | --- | --- | --- |
 | **Claude suggests, you accept.** A suggestion is one set: accept or reject all of it. One undo takes it back | You stay in charge of the diagram, and text hidden in a diagram from someone else cannot trick Claude into changing yours | An "accept without asking" switch would be small, but removes that protection |
 | **Suggestions appear on the diagram straight away**, unless you are dragging, typing or have a window open. You can look around but not edit until you accept, reject or press Hide | You see exactly what you would get | Easy |
-| **Claude never gives positions for boxes** (since then, it can for lines). It says what goes where, and the app finds a spot. Only a full box gets rearranged | Models are poor at coordinates | In `crates/core/src/propose.rs` |
+| **Claude never gives positions for boxes** (since then, it can for lines). It says what goes where, and the app finds a spot. Only a full box gets rearranged | Models are poor at coordinates | In `crates/core/src/propose/` |
 | **It works on the diagram that is open in the app**, not on files | No clashes between two copies, and you can watch | A larger job |
 | **On by default, with a switch** in Menu, then Connect Claude | Nothing is sent anywhere until you add the app to Claude yourself. After that, what Claude reads goes to Anthropic | One line |
 | **A private line on this computer, not a network port** | Web pages and other computers cannot reach it. The password file is readable by your account only | None needed |
@@ -132,7 +132,7 @@ Adds MCP, for Claude Code and Claude Desktop.
 | **Imported foreign keys join column to column** | Zoomed out the arrow joins the tables. Zoomed in it lands on the exact column | In `crates/core/src/sql.rs` |
 | **Tables and classes open sooner than other boxes** | Their columns are the point of an ERD | Two numbers in `crates/core/src/kinds.rs` |
 | **Arrows go around boxes** when a clear way exists | Before, they passed behind | In `crates/core/src/routes.rs` |
-| **Arrows that share a way run side by side**, like lines on a transit map | They used to lie on top of each other. The space between them grows as you zoom in, up to room for a label on each. Lines are put in the order that crosses least. Where boxes leave little room they sit closer | In `crates/core/src/lanes.rs` and `crates/scene/src/layout.rs` |
+| **Arrows that share a way run side by side**, like lines on a transit map | They used to lie on top of each other. The space between them grows as you zoom in, up to room for a label on each. Lines are put in the order that crosses least. Where boxes leave little room they sit closer | In `crates/core/src/lanes/` and `crates/scene/src/layout.rs` |
 | **A label never covers another label or a line beside its own** | It moves along its arrow to a clear place, and reads from bottom to top between upright lines. If there is no clear place it waits until you zoom in, or select the arrow | In `crates/scene/src/layout.rs` |
 | **Tests stay out of the way:** they never open a window, take focus or show a message box | They run while people work. The installed app has `--hidden`, which draws off screen | None needed |
 

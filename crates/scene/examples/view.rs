@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! view <diagram> [box] [--dark] [--size WIDTHxHEIGHT] [--scale N] [-o out.png]
-//! view --case <name in data/tests/pictures.json> [-o out.png]
+//! view --case <name in recordings/tests/pictures.json> [-o out.png]
 //! ```
 //!
 //! A box is framed as "Fit" does it. A case is drawn with its camera, selection and marks, to compare with

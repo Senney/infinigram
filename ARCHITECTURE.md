@@ -102,13 +102,13 @@ Pictures are a poor way for a model to understand a diagram, and coordinates are
 
 ### Three rules that make it usable
 
-1. **Models say what goes where, not at which pixel.** `crates/core/src/propose.rs` finds a free spot near what a box belongs with, and falls back to the same layout code as the Tidy button. Lines are the exception: an arrow can be given a `path` of places to pass, each either a side of a box (`beside`, `side`) or `x` and `y`. They are worked out last, when every box has its place.
+1. **Models say what goes where, not at which pixel.** `crates/core/src/propose/` finds a free spot near what a box belongs with, and falls back to the same layout code as the Tidy button. Lines are the exception: an arrow can be given a `path` of places to pass, each either a side of a box (`beside`, `side`) or `x` and `y`. They are worked out last, when every box has its place.
 2. **Model edits arrive as suggestions.** They are worked out on a copy, which is shown in place of the diagram. Accepting applies the same changes as one undo step. If the person edits in the meantime, the suggestion is worked out again.
 3. **Text inside a diagram is data.** The server tells models so, and no tool can change the diagram without the person pressing Accept.
 
 ### How it is connected
 
-The AI app starts the program as `infinigram mcp` (`crates/desk/src/mcp.rs`) and talks to it over standard input and output. It handles both the 2026-07-28 protocol and the earlier ones. For each request the server opens a named pipe (Windows) or socket file (Mac, Linux) to the running app, whose address and one-time password are in `link.json` in the app's settings folder (`crates/desk/src/link.rs`). The editor answers it (`crates/editor/src/answer.rs`, with the texts from `crates/core/src/ask.rs`).
+The AI app starts the program as `infinigram mcp` (`crates/desk/src/mcp/`) and talks to it over standard input and output. It handles both the 2026-07-28 protocol and the earlier ones. For each request the server opens a named pipe (Windows) or socket file (Mac, Linux) to the running app, whose address and one-time password are in `link.json` in the app's settings folder (`crates/desk/src/link/`). The editor answers it (`crates/editor/src/answer.rs`, with the texts from `crates/core/src/ask.rs`).
 
 The line speaks as the Electron version's did, so someone who connected Claude to that version can still use it.
 

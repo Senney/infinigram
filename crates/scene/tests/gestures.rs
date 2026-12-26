@@ -1,4 +1,4 @@
-//! What is drawn over the diagram during and after the recorded gestures of `data/tests/gestures.json`.
+//! What is drawn over the diagram during and after the recorded gestures of `recordings/tests/gestures.json`.
 //!
 //! The gestures themselves are the app's. Here the diagram, the camera and the selection of each moment are rebuilt from
 //! its line in `recordings/looks/gestures.json`, and whether the pointer is down from the steps. Guide lines and the box a
