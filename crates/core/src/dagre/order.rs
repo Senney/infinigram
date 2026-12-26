@@ -81,13 +81,26 @@ fn first_order(g: &Layered, added: &[Vec<u32>]) -> Vec<Vec<u32>> {
     layers
 }
 
+/// A node whose neighbours say where it goes.
+struct Pulled {
+    /// The mean place of its neighbours.
+    mean: f64,
+    /// Its place in the rank as added, which settles ties.
+    added: u32,
+    node: u32,
+}
+
+/// A node with no neighbours, which keeps the place it was added at.
+struct Loose {
+    added: u32,
+    node: u32,
+}
+
 /// Room that is used again for every rank.
 #[derive(Default)]
 struct Sweep {
-    /// Mean place of the neighbours, place in the rank as added, node.
-    placed: Vec<(f64, u32, u32)>,
-    /// Those with no neighbours.
-    free: Vec<(u32, u32)>,
+    pulled: Vec<Pulled>,
+    loose: Vec<Loose>,
     south: Vec<u32>,
     sums: Vec<u64>,
 }
@@ -95,38 +108,44 @@ struct Sweep {
 impl Sweep {
     /// Orders one rank by where the neighbours in the rank before are. Nodes with none keep their number.
     fn sort(&mut self, nodes: &[u32], near: &Adjacent, place: &mut [u32], bias_right: bool) {
-        self.placed.clear();
-        self.free.clear();
+        self.pulled.clear();
+        self.loose.clear();
         for (i, &n) in nodes.iter().enumerate() {
             let near = near.of(n);
             if near.is_empty() {
-                self.free.push((i as u32, n));
+                self.loose.push(Loose {
+                    added: i as u32,
+                    node: n,
+                });
             } else {
                 let sum: u64 = near.iter().map(|&u| u64::from(place[u as usize])).sum();
-                self.placed
-                    .push((sum as f64 / near.len() as f64, i as u32, n));
+                self.pulled.push(Pulled {
+                    mean: sum as f64 / near.len() as f64,
+                    added: i as u32,
+                    node: n,
+                });
             }
         }
-        self.placed.sort_unstable_by(|a, b| {
+        self.pulled.sort_unstable_by(|a, b| {
             let tie = if bias_right {
-                b.1.cmp(&a.1)
+                b.added.cmp(&a.added)
             } else {
-                a.1.cmp(&b.1)
+                a.added.cmp(&b.added)
             };
-            a.0.total_cmp(&b.0).then(tie)
+            a.mean.total_cmp(&b.mean).then(tie)
         });
 
-        let mut free = self.free.iter().peekable();
+        let mut loose = self.loose.iter().peekable();
         let mut at = 0;
         let mut fill = |at: &mut u32, place: &mut [u32]| {
-            while let Some(&(_, n)) = free.next_if(|&&(i, _)| i <= *at) {
-                place[n as usize] = *at;
+            while let Some(next) = loose.next_if(|next| next.added <= *at) {
+                place[next.node as usize] = *at;
                 *at += 1;
             }
         };
         fill(&mut at, place);
-        for &(_, _, n) in &self.placed {
-            place[n as usize] = at;
+        for next in &self.pulled {
+            place[next.node as usize] = at;
             at += 1;
             fill(&mut at, place);
         }

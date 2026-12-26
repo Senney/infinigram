@@ -82,9 +82,21 @@ pub(crate) struct Ordered {
 /// Where the nodes go: their middles, and the size of the whole.
 pub(crate) struct Placement {
     pub at: Vec<(f64, f64)>,
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the recorded calls of dagre are compared by it"
+        )
+    )]
     pub width: f64,
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the recorded calls of dagre are compared by it"
+        )
+    )]
     pub height: f64,
 }
 

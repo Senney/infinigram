@@ -55,6 +55,13 @@ struct Step {
     ops: Vec<Op>,
 }
 
+#[derive(Debug)]
+struct SelectedEdge {
+    number: EdgeId,
+    /// Kept to find the arrow again after a change, which can give it another number.
+    id: Id,
+}
+
 /// One open diagram.
 #[derive(Debug)]
 pub struct Store {
@@ -62,7 +69,7 @@ pub struct Store {
     /// The person's own diagram, set only while suggested changes are shown.
     truth: Option<Diagram>,
     selected: Vec<BoxId>,
-    edge: Option<(EdgeId, Id)>,
+    edge: Option<SelectedEdge>,
     past: VecDeque<Step>,
     future: Vec<Step>,
     read_only: bool,
@@ -112,7 +119,7 @@ impl Store {
 
     /// The selected arrow.
     pub fn selected_edge(&self) -> Option<EdgeId> {
-        self.edge.as_ref().map(|(e, _)| *e)
+        self.edge.as_ref().map(|edge| edge.number)
     }
 
     /// Whether the diagram can only be looked at.
@@ -156,10 +163,10 @@ impl Store {
     fn after(&mut self) -> Event {
         let d = &self.shown;
         self.selected.retain(|&n| d.contains(n));
-        self.edge = self
-            .edge
-            .take()
-            .and_then(|(_, id)| Some((d.find_edge(&id)?, id)));
+        self.edge = self.edge.take().and_then(|SelectedEdge { id, .. }| {
+            let number = d.find_edge(&id)?;
+            Some(SelectedEdge { number, id })
+        });
         self.dirty = true;
         Event::Edit
     }
@@ -242,7 +249,10 @@ impl Store {
             .copied()
             .filter(|&n| d.up(n).is_some())
             .collect();
-        self.edge = edge.and_then(|e| Some((e, d.edge(e)?.id.clone())));
+        self.edge = edge.and_then(|number| {
+            let id = d.edge(number)?.id.clone();
+            Some(SelectedEdge { number, id })
+        });
         Some(Event::Select)
     }
 

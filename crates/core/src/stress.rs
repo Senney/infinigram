@@ -8,7 +8,8 @@ impl Numbers {
     /// `n` boxes in rows of `cols`, each with what `below` puts in it.
     fn grid(
         &mut self,
-        (kind, name): (Kind, &str),
+        kind: Kind,
+        name: &str,
         n: usize,
         cols: usize,
         below: &dyn Fn(&mut Numbers) -> Vec<Tree>,
@@ -38,9 +39,9 @@ impl Numbers {
 
 /// The speed test diagram, 102,051 boxes. Takes a moment to build.
 pub fn stress() -> Diagram {
-    let classes = |ids: &mut Numbers| ids.grid((Kind::Class, "Class"), 50, 10, &|_| Vec::new());
-    let components = |ids: &mut Numbers| ids.grid((Kind::Component, "Component"), 40, 8, &classes);
-    let kids = Numbers(0).grid((Kind::Service, "Service"), 50, 10, &components);
+    let classes = |ids: &mut Numbers| ids.grid(Kind::Class, "Class", 50, 10, &|_| Vec::new());
+    let components = |ids: &mut Numbers| ids.grid(Kind::Component, "Component", 40, 8, &classes);
+    let kids = Numbers(0).grid(Kind::Service, "Service", 50, 10, &components);
 
     let arrow = |id: String, from: &Tree, to: &Tree| {
         EdgeData::new(id, from.id.clone(), to.id.clone()).with_label("")

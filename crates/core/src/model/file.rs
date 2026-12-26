@@ -353,8 +353,12 @@ impl Clip {
 
     /// Reads a copy from the clipboard. The boxes have to be there.
     pub fn from_json(text: &str) -> Result<Clip, LoadError> {
-        let (mut boxes, roots, edges, assets) =
-            read_clip(text).map_err(|Syntax| LoadError::Json)?;
+        let ClipParts {
+            mut boxes,
+            roots,
+            edges,
+            assets,
+        } = read_clip(text).map_err(|Syntax| LoadError::Json)?;
         let roots = roots.ok_or(LoadError::NotADiagram)?;
         // They are checked as a diagram is, under an outermost box that is then left behind.
         let empty: Id = Arc::from("");
@@ -371,7 +375,14 @@ impl Clip {
     }
 }
 
-type ClipParts = (Builder, Option<Vec<BoxId>>, Vec<EdgeData>, Assets);
+/// What was found in the text of a copy, not yet checked.
+struct ClipParts {
+    boxes: Builder,
+    /// The outermost of the copied boxes. `None` when the text has no usable list of them.
+    roots: Option<Vec<BoxId>>,
+    edges: Vec<EdgeData>,
+    assets: Assets,
+}
 
 fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
     let mut p = Parser::new(text);
@@ -382,7 +393,12 @@ fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
     if p.peek() != b'{' {
         p.value()?;
         p.end()?;
-        return Ok((builder, roots, edges, assets));
+        return Ok(ClipParts {
+            boxes: builder,
+            roots,
+            edges,
+            assets,
+        });
     }
     p.open();
     let mut first = true;
@@ -445,7 +461,12 @@ fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
     if odd {
         roots = None;
     }
-    Ok((builder, roots, edges, assets))
+    Ok(ClipParts {
+        boxes: builder,
+        roots,
+        edges,
+        assets,
+    })
 }
 
 impl Diagram {

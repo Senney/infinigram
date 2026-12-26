@@ -11,6 +11,14 @@ use crate::{layout, model, util};
 const ROW_H: f64 = 72.0;
 const HEAD: f64 = 84.0;
 
+/// How the column of a foreign key limits the arrow that starts at it.
+struct KeyColumn {
+    /// No two rows share its value, so at most one row points from it.
+    unique: bool,
+    /// Every row has to point somewhere.
+    required: bool,
+}
+
 /// A box with a new id. The fields come out in the order they are given, as the file keeps it.
 fn tree(fields: Value) -> Tree {
     serde_json::from_value(fields).expect("a box made here is valid")
@@ -29,9 +37,10 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
     let mut boxes: Vec<Tree> = Vec::with_capacity(tables.len());
     // By name, the place of each table's box.
     let mut table_at: HashMap<&str, usize> = HashMap::new();
-    // By "table.column", the id of the column's box, and whether the column alone tells rows apart.
+    // By "table.column", the id of the column's box.
     let mut columns = HashMap::new();
-    let mut single = HashMap::new();
+    // By table and column.
+    let mut key_columns = HashMap::new();
     for t in tables {
         let inner = HEAD + t.columns.len().max(1) as f64 * ROW_H + 24.0;
         let h = f64::max((200.0 * inner) / UNIT, 50.0);
@@ -89,9 +98,12 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
             }
             let key = format!("{}.{}", t.name, c.name);
             columns.insert(key.clone(), col.id.clone());
-            single
+            key_columns
                 .entry((t.name.as_str(), c.name.as_str()))
-                .or_insert((c.unique || (c.pk && pks == 1), c.required));
+                .or_insert(KeyColumn {
+                    unique: c.unique || (c.pk && pks == 1),
+                    required: c.required,
+                });
             table.kids.push(col);
         }
         table_at.insert(&t.name, boxes.len());
@@ -134,9 +146,10 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                 Some(id) => id,
                 None => &ids[*table_at.get(k.to.as_str())?],
             };
-            let &(one, required) = single.get(&(k.from.as_str(), k.column.as_str()))?;
+            let &KeyColumn { unique, required } =
+                key_columns.get(&(k.from.as_str(), k.column.as_str()))?;
             let mut e = EdgeData::new(model::uid(), from.clone(), to.clone()).with_label("");
-            e.tail = Some(if one { End::ZeroOne } else { End::ZeroMany });
+            e.tail = Some(if unique { End::ZeroOne } else { End::ZeroMany });
             e.head = Some(if required { End::One } else { End::ZeroOne });
             Some(e)
         })

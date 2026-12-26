@@ -495,7 +495,8 @@ fn max(a: f64, b: f64) -> f64 {
     }
 }
 
-fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
+/// Draws the elements of one item. `None` when there is nothing to draw.
+fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
     use std::fmt::Write as _;
 
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
@@ -712,7 +713,10 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
         n(w * k),
         n(h * k)
     );
-    Ok(Some((data_svg(&svg), h / w)))
+    Ok(Some(CleanSvg {
+        src: data_svg(&svg),
+        ratio: h / w,
+    }))
 }
 
 fn json_value(text: &str) -> Option<Value> {
@@ -720,6 +724,12 @@ fn json_value(text: &str) -> Option<Value> {
     let v = p.value().ok()?;
     p.end().ok()?;
     Some(v)
+}
+
+/// One item of a library, as found.
+struct Item<'library> {
+    name: Option<&'library Value>,
+    elements: Option<&'library Value>,
 }
 
 /// The items of an Excalidraw library, each as a picture. Items with nothing to draw are left out.
@@ -730,20 +740,28 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
         Some(Value::Array(list)) => Ok(Some(list)),
         Some(_) => Err(not_a_library()),
     };
-    let items: Vec<(Option<&Value>, Option<&Value>)> = match list("libraryItems")? {
+    let items: Vec<Item> = match list("libraryItems")? {
         Some(items) => items
             .iter()
-            .map(|i| (i.get("name"), i.get("elements")))
+            .map(|item| Item {
+                name: item.get("name"),
+                elements: item.get("elements"),
+            })
             .collect(),
         None => list("library")?
             .ok_or_else(not_a_library)?
             .iter()
-            .map(|e| (None, Some(e)))
+            .map(|elements| Item {
+                name: None,
+                elements: Some(elements),
+            })
             .collect(),
     };
     let mut out = Vec::new();
-    for (i, (name, els)) in items.into_iter().enumerate() {
-        let els = els.and_then(Value::as_array).ok_or_else(not_a_library)?;
+    for (i, Item { name, elements }) in items.into_iter().enumerate() {
+        let els = elements
+            .and_then(Value::as_array)
+            .ok_or_else(not_a_library)?;
         let name = match name.filter(|v| truthy(Some(v))) {
             Some(name) => string(Some(name)),
             None => {
@@ -768,7 +786,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
                 }
             }
         };
-        if let Some((src, ratio)) = excalidraw_svg(els)? {
+        if let Some(CleanSvg { src, ratio }) = excalidraw_svg(els)? {
             out.push(Asset::new(name, src, Some(ratio)));
         }
     }

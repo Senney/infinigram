@@ -96,16 +96,23 @@ struct Token<'a> {
     sort: Sort,
 }
 
-/// The end of a quoted part that opens at `start`, where a doubled quote stands for one. `Ok` holds the place of the
-/// closing quote. `Err` holds how far was looked without finding one.
-fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Result<usize, usize> {
+/// Where the search for the end of a quoted part came to.
+enum Closing {
+    /// The place of the closing quote.
+    At(usize),
+    /// There is none. Holds how far was looked.
+    NotBefore(usize),
+}
+
+/// The end of a quoted part that opens at `start`, where a doubled quote stands for one.
+fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Closing {
     let mut i = start + 1;
     // The last doubled quote, whose first half can close the text when nothing later does.
     let mut fallback = None;
     while i < bytes.len() {
         if bytes[i] == quote {
             if bytes.get(i + 1) != Some(&quote) {
-                return Ok(i);
+                return Closing::At(i);
             }
             fallback = Some(i);
             i += 2;
@@ -124,7 +131,7 @@ fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Result<usize
             i += 1;
         }
     }
-    fallback.ok_or(i)
+    fallback.map_or(Closing::NotBefore(i), Closing::At)
 }
 
 fn tokens(sql: &str) -> Vec<Token<'_>> {
@@ -164,7 +171,7 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
         }
         if c == '\'' && i >= no_text_before {
             match closing(bytes, i, b'\'', true) {
-                Ok(end) => {
+                Closing::At(end) => {
                     let inner = &sql[i + 1..end];
                     let s = if inner.contains("''") {
                         Cow::Owned(inner.replace("''", "'"))
@@ -178,12 +185,12 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
                     i = end + 1;
                     continue;
                 }
-                Err(looked) => no_text_before = looked,
+                Closing::NotBefore(looked) => no_text_before = looked,
             }
         }
         if c == '"' && i >= no_name_before {
             match closing(bytes, i, b'"', false) {
-                Ok(end) => {
+                Closing::At(end) => {
                     let inner = &sql[i + 1..end];
                     let s = if inner.contains("\"\"") {
                         Cow::Owned(inner.replace("\"\"", "\""))
@@ -197,7 +204,7 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
                     i = end + 1;
                     continue;
                 }
-                Err(looked) => no_name_before = looked,
+                Closing::NotBefore(looked) => no_name_before = looked,
             }
         }
         if c == '`'
@@ -327,6 +334,14 @@ const NOWHERE: usize = usize::MAX;
 /// A run of tokens: a statement, or a part of one.
 type Part = Range<usize>;
 
+/// A pair of brackets.
+struct Brackets {
+    /// The tokens between them.
+    inside: Part,
+    /// The place just after them.
+    after: usize,
+}
+
 impl<'a> Text<'a> {
     fn new(t: Vec<Token<'a>>) -> Self {
         let n = t.len();
@@ -402,17 +417,26 @@ impl<'a> Text<'a> {
         })
     }
 
-    /// The tokens inside the brackets that open at or after `i`, and where they close.
-    fn brackets(&self, i: usize, end: usize) -> (Part, usize) {
+    /// The first brackets that open at or after `i`. Empty, at `end`, when there are none before it.
+    fn brackets(&self, i: usize, end: usize) -> Brackets {
         let open = self.next_open.get(i).copied().unwrap_or(NOWHERE);
         if open >= end {
-            return (end..end, end);
+            return Brackets {
+                inside: end..end,
+                after: end,
+            };
         }
         let close = self.close[open];
         if close < end {
-            (open + 1..close, close + 1)
+            Brackets {
+                inside: open + 1..close,
+                after: close + 1,
+            }
         } else {
-            (open + 1..end, end)
+            Brackets {
+                inside: open + 1..end,
+                after: end,
+            }
         }
     }
 
@@ -489,7 +513,7 @@ fn constraint<'a>(
         i += if bare { 1 } else { 2 };
     }
     if x.is(i, end, &["PRIMARY"]) && x.is(i + 1, end, &["KEY"]) {
-        for c in x.names(x.brackets(i, end).0) {
+        for c in x.names(x.brackets(i, end).inside) {
             if let Some(col) = table.column(c) {
                 col.pk = true;
                 col.required = true;
@@ -498,7 +522,10 @@ fn constraint<'a>(
         return true;
     }
     if x.is(i, end, &["FOREIGN"]) && x.is(i + 1, end, &["KEY"]) {
-        let (cols, next) = x.brackets(i, end);
+        let Brackets {
+            inside: cols,
+            after: next,
+        } = x.brackets(i, end);
         let r = (next..end).find(|&j| x.is(j, end, &["REFERENCES"]));
         if let Some(r) = r.filter(|&r| r > start) {
             reference(x, name, x.names(cols), r, end, keys);
@@ -506,7 +533,7 @@ fn constraint<'a>(
         return true;
     }
     if x.is(i, end, &["UNIQUE"]) {
-        let mut cols = x.names(x.brackets(i, end).0);
+        let mut cols = x.names(x.brackets(i, end).inside);
         if let (Some(c), None) = (cols.next(), cols.next())
             && let Some(col) = table.column(c)
         {
@@ -515,7 +542,7 @@ fn constraint<'a>(
         return true;
     }
     if x.is(i, end, &["CHECK"]) {
-        check(x, table, x.brackets(i, end).0);
+        check(x, table, x.brackets(i, end).inside);
         return true;
     }
     if x.is(
@@ -531,7 +558,7 @@ fn constraint<'a>(
         && (x.mark(start + 1, end, "(") || x.mark(start + 2, end, "("))
     {
         // KEY name (col) is an index. A column called "key" is followed by a type, whose brackets hold only a number.
-        let inner = x.brackets(start + 1, end).0;
+        let inner = x.brackets(start + 1, end).inside;
         let first = if inner.is_empty() {
             ""
         } else {
@@ -553,7 +580,7 @@ fn reference<'a>(
     let (to, next) = x.read_name(i + 1, end);
     let mut targets = x
         .mark(next, end, "(")
-        .then(|| x.names(x.brackets(next, end).0));
+        .then(|| x.names(x.brackets(next, end).inside));
     for column in cols {
         let target = targets.as_mut().and_then(Iterator::next).unwrap_or("");
         keys.push(Key {
@@ -572,7 +599,7 @@ fn check(x: &Text, table: &mut Draft, p: Part) {
     };
     let found = (p.start..at).find_map(|i| table.at.get(&x.t[i].s.to_lowercase()).copied());
     let Some(col) = found else { return };
-    let values = x.strings(x.brackets(at, p.end).0);
+    let values = x.strings(x.brackets(at, p.end).inside);
     if !values.is_empty() {
         table.columns[col].values = values.into();
     }
@@ -590,7 +617,7 @@ fn add_column<'a>(
     let mut at = start + 1;
     while at < end && !(x.is(at, end, AFTER_TYPE) && at > start + 1) {
         if x.mark(at, end, "(") {
-            at = x.brackets(at, end).1;
+            at = x.brackets(at, end).after;
         } else {
             at += 1;
         }
@@ -641,14 +668,14 @@ fn add_column<'a>(
         } else if x.is(i, end, &["REFERENCES"]) {
             reference(x, table_name, iter::once(name), i, end, keys);
         } else if x.is(i, end, &["CHECK"]) {
-            let inner = x.brackets(i, end).0;
+            let inner = x.brackets(i, end).inside;
             if checked != Some(inner.start) {
                 checked = Some(inner.start);
                 check(x, table, inner);
             }
         }
         if x.mark(i, end, "(") {
-            i = x.brackets(i, end).1;
+            i = x.brackets(i, end).after;
         } else {
             i += 1;
         }
@@ -728,7 +755,7 @@ pub fn parse_sql(sql: &str) -> Schema {
                     at: HashMap::new(),
                 };
                 let mut later = Vec::new();
-                for item in x.split(x.brackets(next, end).0, ",") {
+                for item in x.split(x.brackets(next, end).inside, ",") {
                     if x.is(item.start, item.end, CONSTRAINTS) {
                         later.push(item);
                     } else if !constraint(x, &mut table, name, item.clone(), &mut keys) {

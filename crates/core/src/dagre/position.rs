@@ -17,10 +17,21 @@ pub(super) struct Alignment {
     root: Vec<u32>,
     /// The blocks, each before all that are right of it.
     blocks: Vec<u32>,
-    /// For each block, the block right of it and the two neighbouring nodes, left then right.
+    /// The links of block `b` are those of `after` from `start[b]` to `start[b + 1]`.
     start: Vec<u32>,
-    after: Vec<(u32, u32, u32)>,
+    after: Vec<Link>,
     right_to_left: bool,
+}
+
+/// Says that one block has to stay left of another, because two of their nodes are neighbours in a rank.
+#[derive(Clone, Copy, Default)]
+struct Link {
+    /// The block on the right.
+    block: u32,
+    /// The node of the left block.
+    left: u32,
+    /// The node of the right block.
+    right: u32,
 }
 
 /// Up-left, up-right, down-left and down-right.
@@ -117,24 +128,26 @@ fn align(
     let neighbours = || {
         layers.iter().flat_map(|layer| {
             layer.windows(2).map(|two| {
-                (
-                    root[two[0] as usize],
-                    (root[two[1] as usize], two[0], two[1]),
-                )
+                let link = Link {
+                    block: root[two[1] as usize],
+                    left: two[0],
+                    right: two[1],
+                };
+                (root[two[0] as usize], link)
             })
         })
     };
     let mut start = vec![0u32; n + 1];
     let mut waiting = vec![0u32; n];
-    for (from, (to, ..)) in neighbours() {
+    for (from, link) in neighbours() {
         start[from as usize + 1] += 1;
-        waiting[to as usize] += 1;
+        waiting[link.block as usize] += 1;
     }
     for i in 1..start.len() {
         start[i] += start[i - 1];
     }
     let mut at = start.clone();
-    let mut after = vec![(0, 0, 0); start[n] as usize];
+    let mut after = vec![Link::default(); start[n] as usize];
     for (from, link) in neighbours() {
         after[at[from as usize] as usize] = link;
         at[from as usize] += 1;
@@ -145,10 +158,10 @@ fn align(
     let mut i = 0;
     while let Some(&b) = blocks.get(i) {
         i += 1;
-        for &(to, ..) in &after[start[b as usize] as usize..start[b as usize + 1] as usize] {
-            waiting[to as usize] -= 1;
-            if waiting[to as usize] == 0 {
-                blocks.push(to);
+        for link in &after[start[b as usize] as usize..start[b as usize + 1] as usize] {
+            waiting[link.block as usize] -= 1;
+            if waiting[link.block as usize] == 0 {
+                blocks.push(link.block);
             }
         }
     }
@@ -177,13 +190,13 @@ fn compact(g: &Layered, a: &Alignment, breadth: &[f64], node_sep: f64) -> Vec<f6
     let after = |b: u32| &a.after[a.start[b as usize] as usize..a.start[b as usize + 1] as usize];
     let mut x = vec![0.0f64; g.len()];
     for &b in &a.blocks {
-        for &(to, left, right) in after(b) {
-            x[to as usize] = x[to as usize].max(x[b as usize] + apart(left, right));
+        for &Link { block, left, right } in after(b) {
+            x[block as usize] = x[block as usize].max(x[b as usize] + apart(left, right));
         }
     }
     for &b in a.blocks.iter().rev() {
-        let room = after(b).iter().fold(f64::INFINITY, |least, &(to, l, r)| {
-            least.min(x[to as usize] - apart(l, r))
+        let room = after(b).iter().fold(f64::INFINITY, |least, link| {
+            least.min(x[link.block as usize] - apart(link.left, link.right))
         });
         if room != f64::INFINITY {
             x[b as usize] = x[b as usize].max(room);
