@@ -1444,6 +1444,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "infinigram-fuzz"
+version = "0.5.0"
+dependencies = [
+ "image",
+ "infinigram-core",
+ "infinigram-draw",
+ "infinigram-gpu",
+ "infinigram-scene",
+ "resvg",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "infinigram-gpu"
 version = "0.5.0"
 dependencies = [

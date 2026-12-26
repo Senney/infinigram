@@ -801,14 +801,24 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
                 };
                 let half = if size / 2.0 == 0.0 { 1.0 } else { size / 2.0 };
                 let t = clamp((split(pts[end]).1 - at - size / 2.0) / half, -1.0, 1.0);
-                let way = sign(split(pts[next]).0 - split(pts[end]).0);
-                let side = match (flat, way > 0.0) {
+                // The side it is on. Where boxes overlap, the way it leaves can be across the box.
+                let on = split(pts[end]).0;
+                if on == split(pts[next]).0 {
+                    continue;
+                }
+                let (lo, hi) = if flat {
+                    (r.rect.x, r.rect.right())
+                } else {
+                    (r.rect.y, r.rect.bottom())
+                };
+                let far = (on - hi).abs() < (on - lo).abs();
+                let side = match (flat, far) {
                     (true, true) => RectSide::Right,
                     (true, false) => RectSide::Left,
                     (false, true) => RectSide::Bottom,
                     (false, false) => RectSide::Top,
                 };
-                let by = way * inset(r.rect, side, t);
+                let by = if far { 1.0 } else { -1.0 } * inset(r.rect, side, t);
                 if flat {
                     pts[end].x -= by;
                 } else {

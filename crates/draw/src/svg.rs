@@ -181,7 +181,17 @@ impl PathData {
             'M'
         };
         self.command(letter, &[start.x, start.y]);
-        let arc = |p: &mut PathData, a: f64, b: f64| p.arc(r, b - a > PI + 1e-6, 1, on(b));
+        let arc = |p: &mut PathData, a: f64, b: f64| {
+            // A renderer works out the centre from the ends, all rounded. For half an ellipse the last digit of a radius
+            // that is too large moves the centre by pixels. One that is too small is made to fit.
+            let half = (b - a - PI).abs() < 1e-6;
+            let by = if half { 0.012 } else { 0.0 };
+            let r = Pt {
+                x: (r.x - by).max(0.0),
+                y: (r.y - by).max(0.0),
+            };
+            p.arc(r, b - a > PI + 1e-6, 1, on(b));
+        };
         if to - from >= 2.0 * PI - 1e-6 {
             arc(self, from, from + PI);
             arc(self, from + PI, from + 2.0 * PI);

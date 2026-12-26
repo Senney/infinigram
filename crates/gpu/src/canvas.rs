@@ -95,6 +95,47 @@ fn quarters(v: f32) -> (f32, u8) {
     ((q >> 2) as f32, (q & 3) as u8)
 }
 
+/// A line with corners without the pieces shorter than `least`, if it has any. Those have no direction worth the name, and
+/// the joints around them would stick out as spikes.
+fn without_jogs(segs: &[Seg], least: f64) -> Option<Vec<Seg>> {
+    let place = |seg: &Seg| match *seg {
+        Seg::Move(p) | Seg::Line(p) | Seg::Corner { at: p, .. } => Some(p),
+        _ => None,
+    };
+    let far = |a: Pt, b: Pt| (a.x - b.x).abs() + (a.y - b.y).abs() >= least;
+    let short =
+        |w: &[Seg]| matches!((place(&w[0]), place(&w[1])), (Some(a), Some(b)) if !far(a, b));
+    if !segs.windows(2).any(short) {
+        return None;
+    }
+    let mut out: Vec<Seg> = Vec::with_capacity(segs.len());
+    for seg in segs {
+        let Some(p) = place(seg) else { continue };
+        match out.last().and_then(place) {
+            Some(q) if !far(p, q) => {}
+            _ => out.push(*seg),
+        }
+    }
+    let ends: Vec<Pt> = out.iter().filter_map(place).collect();
+    for (i, seg) in out.iter_mut().enumerate() {
+        if let Seg::Corner {
+            at,
+            towards,
+            radius,
+        } = seg
+        {
+            let Some(&next) = ends.get(i + 1) else {
+                *seg = Seg::Line(*at);
+                continue;
+            };
+            let leg = |p: Pt| (p.x - at.x).hypot(p.y - at.y) / 2.0;
+            *radius = radius.min(leg(next)).min(leg(ends[i - 1]));
+            *towards = next;
+        }
+    }
+    Some(out)
+}
+
 impl Canvas {
     /// `format` is the format of the render pass that [`Canvas::paint`] will be given. It should not be an sRGB one:
     /// colours are blended as a browser blends them. `samples` is that pass's sample count. `notify` is called, from
@@ -288,6 +329,15 @@ impl Canvas {
     }
 
     fn polyline(&mut self, points: &[P], closed: bool, pen: Pen) {
+        // A line that goes nowhere is a dot, if its ends are round.
+        if let Some(&first) = points.first()
+            && points.iter().all(|&p| p == first)
+        {
+            if pen.round {
+                self.ellipse(first, [pen.half, pen.half], pen.color, None);
+            }
+            return;
+        }
         let mut pieces = std::mem::take(&mut self.pieces);
         pieces.clear();
         pieces.extend(
@@ -417,6 +467,8 @@ impl Canvas {
     /// Straight lines with rounded right-angle corners: the arrows.
     fn cornered(&mut self, segs: &[Seg], closed: bool, pen: Pen) {
         let s = f64::from(self.scale);
+        let tidy = without_jogs(segs, 0.1 / s);
+        let segs = tidy.as_deref().unwrap_or(segs);
         let mut pieces = std::mem::take(&mut self.pieces);
         pieces.clear();
         let mut start = [0.0f64; 2];
@@ -727,7 +779,7 @@ impl Canvas {
                     if let Some(d) = &dashes {
                         style.dash(d, 0.0);
                     }
-                    path::mask(&local, style)
+                    path::mask(&path::to_stroke(&local, TOLERANCE, p.round), style)
                 }
             };
             self.masks.insert(key, w, h, left, top, &data)
@@ -1080,7 +1132,10 @@ impl Canvas {
             let unit = made / 24.0;
             let mut style = zeno::Stroke::new(WIDTH * unit);
             style.join(zeno::Join::Round).cap(zeno::Cap::Round);
-            let (pixels, left, top, w, h) = path::mask(&moved(unit, shift), style);
+            let (pixels, left, top, w, h) = path::mask(
+                &path::to_stroke(&moved(unit, shift), TOLERANCE, true),
+                style,
+            );
             self.masks.insert(key, w, h, left, top, &pixels)
         });
         if let Some(e) = entry {
@@ -1265,15 +1320,12 @@ impl Surface for Canvas {
             return;
         }
         self.pictures.want(slot, id, w, h);
-        let (rw, _) = self.pictures.get(slot).raster;
-        if rw == 0 {
+        if self.pictures.get(slot).raster.0 == 0 {
             return;
         }
-        // Which of the smaller copies suits this size.
-        let level = (f64::from(rw) / w).log2().max(0.0);
         self.rec.use_picture(slot);
         self.rec.push(
-            kind::IMAGE | (((level * 256.0).min(65535.0) as u32) << 8),
+            kind::IMAGE,
             [min[0], min[1], max[0], max[1]],
             [0.0, 0.0, 1.0, 1.0],
             rgba(255, 255, 255, alpha),

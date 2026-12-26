@@ -1,0 +1,15 @@
+[package]
+name = "infinigram-fuzz"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+infinigram-core = { workspace = true }
+infinigram-draw = { workspace = true }
+infinigram-gpu = { workspace = true }
+infinigram-scene = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }

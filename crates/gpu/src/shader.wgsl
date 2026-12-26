@@ -458,7 +458,9 @@ fn fs(in: Varying) -> @location(0) vec4<f32> {
         }
         case IMAGE: {
             let f = (q - in.a.xy) / (in.a.zw - in.a.xy);
-            let level = f32(in.kind >> 8u) / 256.0;
+            // Which of the smaller copies suits this size.
+            let width = f32(textureDimensions(picture).x) * in.b.z;
+            let level = max(log2(width / (in.a.z - in.a.x)), 0.0);
             let texel = textureSampleLevel(picture, smooth_sampler, in.b.xy + f * in.b.zw, level);
             let edge = slab(q.x, in.a.x, in.a.z) * slab(q.y, in.a.y, in.a.w);
             return texel * color.a * edge * clip;

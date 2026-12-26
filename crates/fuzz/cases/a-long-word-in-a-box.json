@@ -1,0 +1,31 @@
+{
+  "scene": {
+    "w": 400.0,
+    "h": 1.0,
+    "scale": 1.0,
+    "dark": true,
+    "diagram": {
+      "root": {
+        "kids": [
+          {
+            "id": "b0",
+            "h": 1.0,
+            "desc": "WWWWWWWWWWWWWWWW",
+            "x": 1.0,
+            "y": 1.0,
+            "w": 1.0
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "size": [
+          "b0",
+          500.0,
+          400.0
+        ]
+      }
+    ]
+  }
+}

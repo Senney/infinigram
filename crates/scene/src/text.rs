@@ -60,6 +60,21 @@ impl<R: Ruler + ?Sized> Fits<'_, R> {
     }
 }
 
+/// Where to break a word that is wider than the room by itself: after as many characters as fit, but one at least.
+fn longest<R: Ruler + ?Sized>(word: &str, m: &mut Fits<R>) -> usize {
+    let ends: Vec<usize> = word.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+    let (mut a, mut b) = (0, ends.len().saturating_sub(1));
+    while a < b {
+        let mid = (a + b).div_ceil(2);
+        if m.fits(&word[..ends[mid]]) {
+            a = mid;
+        } else {
+            b = mid - 1;
+        }
+    }
+    ends.get(a).copied().unwrap_or(0)
+}
+
 /// The lines of a wrapped text.
 pub(crate) type Lines = Arc<[Box<str>]>;
 
@@ -81,12 +96,23 @@ fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, m: &mut Fits<R>) -> Vec<Box<s
                 next.push(' ');
             }
             next.push_str(w);
-            if !line.is_empty() && !m.fits(&next) {
-                out.push(line.as_str().into());
+            if m.fits(&next) {
+                std::mem::swap(&mut line, &mut next);
+            } else {
+                if !line.is_empty() {
+                    out.push(line.as_str().into());
+                }
+                let mut w = w;
+                while out.len() < max && !m.fits(w) {
+                    let (head, tail) = w.split_at(longest(w, m));
+                    if tail.is_empty() {
+                        break;
+                    }
+                    out.push(head.into());
+                    w = tail;
+                }
                 line.clear();
                 line.push_str(w);
-            } else {
-                std::mem::swap(&mut line, &mut next);
             }
             word = loop {
                 match rest.next() {
@@ -176,7 +202,8 @@ impl TextCache {
         self.size += 1;
     }
 
-    /// `text` in lines no wider than `width`, `max` at most. A word wider than that has a line to itself.
+    /// `text` in lines no wider than `width`, `max` at most. A word wider than that, such as an address, goes on in the next
+    /// line.
     pub fn wrap<R: Ruler + ?Sized>(
         &mut self,
         ruler: &mut R,

@@ -39,3 +39,12 @@ debug = false
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# For crates/fuzz: fast, and still stopping at a number that overflows.
+[profile.fuzz]
+inherits = "release"
+lto = false
+codegen-units = 16
+strip = "none"
+debug = "line-tables-only"
+debug-assertions = true
