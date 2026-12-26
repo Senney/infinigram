@@ -242,9 +242,9 @@ pub fn diagram_of(kids: Vec<Value>, edges: Value, w: f64, h: f64) -> Diagram {
         "root": {"id": "root", "kind": "system", "name": "Test", "desc": "", "code": "", "x": 0, "y": 0, "w": w, "h": h, "kids": kids},
         "edges": edges,
     });
-    Diagram::from_json(&v.to_string()).unwrap()
+    Diagram::from_json(&v.to_string()).expect("the test's diagram is sound")
 }
 
 pub fn sample() -> Diagram {
-    Diagram::from_json(infinigram_core::sample()).unwrap()
+    Diagram::from_json(infinigram_core::sample()).expect("the test's diagram is sound")
 }

@@ -47,7 +47,7 @@ fn made(kind: &str, at: [f64; 4], more: &Value) -> Value {
         extra["sw"] = 3.into();
         extra["pts"] = json!([0, 0, 300, (900.0 * h) / w, 600, 100, 1000, (1000.0 * h) / w]);
     }
-    for (k, v) in more.as_object().unwrap() {
+    for (k, v) in more.as_object().expect("an object") {
         extra[k] = v.clone();
     }
     common::node("one", kind, at, extra)
@@ -89,7 +89,10 @@ fn state(app: &App) -> Value {
                 v["fs"] = rounded(fs).into();
             }
             v["size"] = json!([rounded(b.w), rounded(b.h)]);
-            v["in"] = d[d.up(n).unwrap()].name.as_str().into();
+            v["in"] = d[d.up(n).expect("the box is not the outermost one")]
+                .name
+                .as_str()
+                .into();
             v
         })
         .collect();
@@ -113,7 +116,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     );
     let described = || {
         let mut extra = json!({"name": "One", "desc": "Words"});
-        for (k, v) in more.as_object().unwrap() {
+        for (k, v) in more.as_object().expect("an object") {
             extra[k] = v.clone();
         }
         vec![made(kind, [400.0, 300.0, w, h], &extra)]
@@ -173,13 +176,17 @@ fn try_out(kind: &str, more: Value) -> Value {
     app.select(&["one"]);
     let c = corner(&app);
     app.drag(c, (c.0 + 60.0, c.1 + 10.0));
-    let resized = state(&app)["chosen"].as_array().unwrap().first().map(|n| {
-        let mut size = n["size"].as_array().unwrap().clone();
-        if let Some(fs) = n.get("fs") {
-            size.push(fs.clone());
-        }
-        Value::Array(size)
-    });
+    let resized = state(&app)["chosen"]
+        .as_array()
+        .expect("a list")
+        .first()
+        .map(|n| {
+            let mut size = n["size"].as_array().expect("a list").clone();
+            if let Some(fs) = n.get("fs") {
+                size.push(fs.clone());
+            }
+            Value::Array(size)
+        });
     got.insert("resized".into(), resized.unwrap_or(Value::Null));
 
     let mut app = open(described());
@@ -227,12 +234,19 @@ fn try_out(kind: &str, more: Value) -> Value {
         "renames".to_owned()
     } else {
         app.wait(2200.0);
-        format!("in {}", app.e.breadcrumbs().last().unwrap().label)
+        format!(
+            "in {}",
+            app.e
+                .breadcrumbs()
+                .last()
+                .expect("the way has at least the whole diagram")
+                .label
+        )
     };
     got.insert("doubleClick".into(), double.into());
 
     let mut extra = json!({"name": "One"});
-    for (k, v) in more.as_object().unwrap() {
+    for (k, v) in more.as_object().expect("an object") {
         if k != "icon" {
             extra[k] = v.clone();
         }

@@ -97,23 +97,30 @@ fn things(
 
 /// Every box, without its boxes but with where it is, and every arrow.
 fn flat(d: &Diagram) -> Map<String, Value> {
-    let file: Value = serde_json::from_str(&d.to_json()).unwrap();
+    let file: Value = serde_json::from_str(&d.to_json()).expect("a saved diagram is JSON");
     let mut out = Map::new();
     let mut left = vec![(file["root"].clone(), Value::Null, 0)];
     while let Some((mut b, parent, index)) = left.pop() {
-        let kids = b.as_object_mut().unwrap().remove("kids").unwrap();
+        let kids = b
+            .as_object_mut()
+            .expect("an object")
+            .remove("kids")
+            .expect("every box in a file has a list of kids");
         let id = b["id"].clone();
-        for (i, kid) in kids.as_array().unwrap().iter().enumerate() {
+        for (i, kid) in kids.as_array().expect("a list").iter().enumerate() {
             left.push((kid.clone(), id.clone(), i));
         }
         if !parent.is_null() {
             b["parent"] = parent;
             b["index"] = index.into();
         }
-        out.insert(id.as_str().unwrap().to_owned(), b);
+        out.insert(id.as_str().expect("a string").to_owned(), b);
     }
-    for e in file["edges"].as_array().unwrap() {
-        out.insert(format!("arrow {}", e["id"].as_str().unwrap()), e.clone());
+    for e in file["edges"].as_array().expect("a list") {
+        out.insert(
+            format!("arrow {}", e["id"].as_str().expect("a string")),
+            e.clone(),
+        );
     }
     out
 }
@@ -201,7 +208,7 @@ fn same_value(
 ) -> bool {
     match (ours, theirs) {
         (Value::Number(a), Value::Number(b)) => {
-            (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-6
+            (a.as_f64().expect("a number") - b.as_f64().expect("a number")).abs() < 1e-6
         }
         (Value::String(a), Value::String(b)) => {
             if old.contains_key(a) || !a.starts_with('n') || a.len() < 8 {
@@ -299,7 +306,7 @@ impl Play {
                     }
                 }
                 _ => {
-                    self.app.ch(key.chars().next().unwrap());
+                    self.app.ch(key.chars().next().expect("a key is named"));
                 }
             }
             return;
@@ -326,7 +333,12 @@ impl Play {
             "pick" => self.app.pick(common::str(&a[1])),
             "hover" => self.app.move_to(at(1), at(2)),
             "dot" => {
-                let e = self.app.e.diagram().find_edge(common::str(&a[1])).unwrap();
+                let e = self
+                    .app
+                    .e
+                    .diagram()
+                    .find_edge(common::str(&a[1]))
+                    .expect("the diagram has that arrow");
                 let view = self.app.e.view();
                 let d = self.app.e.diagram();
                 let mut layouter = Layouter::default();
@@ -423,7 +435,7 @@ fn renamed_ids(
 fn keep(all: &Value, cases: Vec<Value>, lines: &Value) {
     let head: String = all
         .as_object()
-        .unwrap()
+        .expect("the recording is an object")
         .iter()
         .filter(|(k, _)| *k != "cases")
         .map(|(k, v)| format!("\"{k}\":{v},\n"))
@@ -449,13 +461,14 @@ fn gestures_do_what_they_did() {
     let cases = common::list(&all["cases"]);
     // A new gesture has no lines until it is saved.
     if !common::updating() {
-        assert_eq!(cases.len(), lines.as_object().unwrap().len());
+        assert_eq!(cases.len(), lines.as_object().expect("an object").len());
     }
     let recorded_list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let (mut moments, mut ops_checked) = (0, 0);
     for case in cases {
         let title = common::str(&case["name"]);
-        let diagram = Diagram::from_json(&all["diagram"].to_string()).unwrap();
+        let diagram =
+            Diagram::from_json(&all["diagram"].to_string()).expect("the test's diagram is sound");
         let mut play = Play {
             app: App::new(diagram, w, h),
             place: (0.0, 0.0),
@@ -543,7 +556,7 @@ fn gestures_do_what_they_did() {
         r.same(|| format!("{title}: changes made"), ops.len(), theirs.len());
         for (i, (ours, theirs)) in ops.iter().zip(theirs).enumerate() {
             ops_checked += 1;
-            let ours = serde_json::to_value(ours).unwrap();
+            let ours = serde_json::to_value(ours).expect("changes can be written as JSON");
             if !same_value(&ours, theirs, old, &mut names) {
                 r.fail(format!(
                     "{title} change {i}:\n    ours   {ours}\n    theirs {theirs}"
@@ -589,7 +602,11 @@ fn gestures_do_what_they_did() {
             drawn.failed.truncate(before.1);
             let mut new = case.clone();
             new["overlays"] = overlays.into();
-            new["ops"] = renamed_ids(&serde_json::to_value(&ops).unwrap(), old, &mut began.ids);
+            new["ops"] = renamed_ids(
+                &serde_json::to_value(&ops).expect("changes can be written as JSON"),
+                old,
+                &mut began.ids,
+            );
             new["changed"] = renamed_ids(&Value::Object(whole), old, &mut began.ids);
             new["removed"] = removed.into();
             new_lines[title] = said.into();

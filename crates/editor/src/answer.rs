@@ -2,6 +2,9 @@
 //! `electron/link.ts` hands them on. Making pictures and writing files is left to the window. Ported from
 //! `src/link.ts`.
 
+use std::error::Error;
+use std::fmt;
+
 use infinigram_core::model::{BoxId, Diagram, Id};
 use infinigram_core::{ask, propose};
 use infinigram_draw::Surface;
@@ -12,6 +15,48 @@ use crate::review::State;
 use crate::{Editor, Effect};
 
 const FAILED: &str = "That did not work.";
+
+/// Why a request is turned down. It is shown to the AI app.
+#[derive(Debug)]
+enum Refusal {
+    /// The person is in the middle of something.
+    Busy,
+    /// Another suggestion is waiting, and this one was not to take its place.
+    StillWaiting,
+    /// A suggestion without changes.
+    NoChanges,
+    /// A request that this version does not have.
+    Unknown,
+    /// The suggestion was taken and then was not there. This would be a fault here.
+    Lost,
+    /// The request does not fit the diagram. The words are those of `core`.
+    Unfit(String),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Refusal::Busy => "The person is in the middle of something in the app. Try again later.",
+            Refusal::StillWaiting => {
+                "A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer."
+            }
+            Refusal::NoChanges => "There are no changes in that.",
+            Refusal::Unknown => {
+                "This version of the app does not know that request. Update the app or the MCP server."
+            }
+            Refusal::Lost => FAILED,
+            Refusal::Unfit(why) => why,
+        })
+    }
+}
+
+impl Error for Refusal {}
+
+impl From<String> for Refusal {
+    fn from(why: String) -> Refusal {
+        Refusal::Unfit(why)
+    }
+}
 
 /// What goes back to the AI app.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,7 +209,7 @@ impl Editor {
         let args = &request["args"];
         let client = text(&request["client"]);
         self.answer_tool(tool, args, client, now)
-            .unwrap_or_else(|why| Reply::Now(Answer::failed(why)))
+            .unwrap_or_else(|why| Reply::Now(Answer::failed(why.to_string())))
     }
 
     fn answer_tool(
@@ -173,7 +218,7 @@ impl Editor {
         args: &Value,
         client: &str,
         now: f64,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, Refusal> {
         let d = self.store.real();
         let said = |text: String| Ok(Reply::Now(Answer::text(text)));
         match tool {
@@ -208,10 +253,7 @@ impl Editor {
             "show" => {
                 let n = at(d, &args["box"])?;
                 if self.drag.is_some() || self.dialog {
-                    return Err(
-                        "The person is in the middle of something in the app. Try again later."
-                            .into(),
-                    );
+                    return Err(Refusal::Busy);
                 }
                 let shown = self.store.diagram();
                 let seen = shown.find(&d[n].id).unwrap_or(shown.root());
@@ -221,16 +263,16 @@ impl Editor {
             }
             "suggest_changes" => {
                 if self.review.waiting().is_some() && !truthy(&args["replace"]) {
-                    return Err("A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer.".into());
+                    return Err(Refusal::StillWaiting);
                 }
                 let changes = &args["changes"];
                 if changes.as_array().is_none_or(Vec::is_empty) {
-                    return Err("There are no changes in that.".into());
+                    return Err(Refusal::NoChanges);
                 }
                 let edits = propose::parse_edits(changes)?;
                 self.suggest(edits, text(&args["summary"]), &who(client))?;
                 let Some(s) = &self.review.last else {
-                    return Err(FAILED.into());
+                    return Err(Refusal::Lost);
                 };
                 let lines: Vec<String> = s.plan.lines.iter().map(|l| format!("- {l}")).collect();
                 let notes: String = s.plan.notes.iter().map(|l| format!("{l}\n")).collect();
@@ -260,7 +302,7 @@ impl Editor {
                 path: text(&args["path"]).trim().to_owned(),
                 replace: args["replace"] == Value::Bool(true),
             })),
-            _ => Err("This version of the app does not know that request. Update the app or the MCP server.".into()),
+            _ => Err(Refusal::Unknown),
         }
     }
 

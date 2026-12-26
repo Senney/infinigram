@@ -76,7 +76,11 @@ fn every_request_is_answered_as_the_app_does() {
     );
     app.wait(3000.0);
     assert_eq!(
-        app.e.breadcrumbs().last().unwrap().label,
+        app.e
+            .breadcrumbs()
+            .last()
+            .expect("the way has at least the whole diagram")
+            .label,
         "Payments service"
     );
 
@@ -129,7 +133,7 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
     );
     // Shown, but the diagram has not changed.
     assert_eq!(app.e.to_json(), was);
-    let bar = app.e.review_bar().unwrap();
+    let bar = app.e.review_bar().expect("a suggestion is waiting");
     assert_eq!(bar.title, "Claude Code suggests changes");
     assert_eq!(
         (bar.why.as_str(), bar.count.as_str()),
@@ -144,7 +148,12 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
     app.select(&["stripe"]);
     assert!(app.selected().is_empty());
     app.run(Command::SetDiagramName("Mine".into()));
-    assert!(app.notices.last().unwrap().contains("press Hide"));
+    assert!(
+        app.notices
+            .last()
+            .expect("something was said")
+            .contains("press Hide")
+    );
     assert_eq!(app.e.to_json(), was);
 
     // Asked to wait, the answer comes when the person decides.
@@ -206,11 +215,11 @@ fn a_suggestion_is_worked_out_again_after_the_person_edits() {
     let mut app = shop();
     now(&mut app, "suggest_changes", rename_stripe("Cards"));
     app.run(Command::HideSuggestion);
-    assert!(!app.e.review_bar().unwrap().shown);
+    assert!(!app.e.review_bar().expect("a suggestion is waiting").shown);
     app.select(&["stripe"]);
     app.run(Command::SetDescription("Mine".into()));
     app.run(Command::ShowSuggestion);
-    assert!(app.e.review_bar().unwrap().shown);
+    assert!(app.e.review_bar().expect("a suggestion is waiting").shown);
     app.run(Command::Accept);
     let stripe = &app.e.diagram()[app.box_of("stripe")];
     assert_eq!(
@@ -237,7 +246,7 @@ fn copying_and_pasting_work_between_windows() {
     let mut from = shop();
     from.select(&["orders", "stripe"]);
     from.command('c');
-    let clip = from.copied.clone().unwrap();
+    let clip = from.copied.clone().expect("something was copied");
     assert!(
         clip.starts_with("{\"zoomDiagramClip\":{\"boxes\":["),
         "{clip:.80}"
@@ -296,9 +305,13 @@ fn a_very_deep_selection_survives_the_clipboard() {
         "{{\"version\":3,\"root\":{{\"id\":\"root\",\"kind\":\"system\",\"name\":\"deep\",\"w\":1000,\"h\":700,\
          \"kids\":[{inner}]}},\"edges\":[]}}"
     );
-    let mut app = App::new(Diagram::from_json(&text).unwrap(), 1280.0, 800.0);
+    let mut app = App::new(
+        Diagram::from_json(&text).expect("the test's diagram is sound"),
+        1280.0,
+        800.0,
+    );
     app.select(&["d1"]);
-    let clip = app.e.clip_text().unwrap();
+    let clip = app.e.clip_text().expect("a box is selected");
     app.e.open(Diagram::blank(), false);
     app.e.paste_text(&clip);
     app.drain();

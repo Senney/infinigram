@@ -506,7 +506,7 @@ fn same_text(now: &str, was: &str, what: &str) {
     let read = |s: &str| {
         let mut de = Deserializer::from_str(s);
         de.disable_recursion_limit();
-        <Value as Deserialize>::deserialize(&mut de).unwrap()
+        <Value as Deserialize>::deserialize(&mut de).expect("a saved diagram is JSON")
     };
     let at = now
         .bytes()

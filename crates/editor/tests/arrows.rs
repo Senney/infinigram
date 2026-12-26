@@ -131,13 +131,13 @@ fn same_look(name: &str, svg: &str) {
         for attribute in ["xml:space", "dy", "stroke-linecap", "stroke-linejoin"] {
             if let Some(at) = line.find(&format!(" {attribute}=\"")) {
                 let from = at + attribute.len() + 3;
-                let end = from + line[from..].find('"').unwrap() + 1;
+                let end = from + line[from..].find('"').expect("the quote is closed") + 1;
                 line.replace_range(at..end, "");
             }
         }
         if let Some(at) = line.find(" font-family=\"") {
             let from = at + " font-family=\"".len();
-            let end = from + line[from..].find('"').unwrap();
+            let end = from + line[from..].find('"').expect("the quote is closed");
             let mono = if line[from..end].contains("Mono") {
                 " mono"
             } else {
@@ -288,8 +288,9 @@ fn an_arrow_can_be_clicked_right_after_a_change_a_move_an_undo_and_a_zoom() {
     };
     check(&mut app, "e1");
     let change = json!({"t": "set", "id": "reader", "v": {"y": 200}});
-    app.e
-        .apply_for_tests(vec![serde_json::from_value(change).unwrap()]);
+    app.e.apply_for_tests(vec![
+        serde_json::from_value(change).expect("the change is one that is known"),
+    ]);
     app.drain();
     check(&mut app, "e1");
     app.run(Command::Undo);
