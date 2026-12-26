@@ -69,156 +69,167 @@ pub struct Where {
 
 impl Where {
     /// Starts over for another camera, window or diagram.
-    pub fn reset(&mut self, d: &Diagram, cam: Camera, w: f64, h: f64) {
+    pub fn reset(&mut self, diagram: &Diagram, cam: Camera, w: f64, h: f64) {
         (self.w, self.h) = (w, h);
         self.memo.clear();
-        let mut c = cam.f;
-        let mut s = Space {
+        let mut held = cam.f;
+        let mut space = Space {
             x: w / 2.0 - cam.x * cam.k,
             y: h / 2.0 - cam.y * cam.k,
             k: cam.k,
         };
-        self.memo.set(c, s);
+        self.memo.set(held, space);
         // The boxes around the camera's are worked out from it outwards.
-        while let Some(p) = d.up(c) {
-            let n = &d[c];
-            let k = s.k / (n.w / UNIT);
-            s = Space {
-                k,
-                x: s.x - n.x * k,
-                y: s.y - n.y * k,
+        while let Some(parent) = diagram.up(held) {
+            let node = &diagram[held];
+            let scale = space.k / (node.w / UNIT);
+            space = Space {
+                k: scale,
+                x: space.x - node.x * scale,
+                y: space.y - node.y * scale,
             };
-            self.memo.set(p, s);
-            c = p;
+            self.memo.set(parent, space);
+            held = parent;
         }
     }
 
     /// Where the inside of `n` starts on screen, and pixels per unit there.
-    pub fn space(&mut self, d: &Diagram, n: BoxId) -> Space {
-        if let Some(s) = self.memo.get(n) {
-            return s;
+    pub fn space(&mut self, diagram: &Diagram, id: BoxId) -> Space {
+        if let Some(space) = self.memo.get(id) {
+            return space;
         }
         // Out to a box that is known, then back in.
         self.chain.clear();
-        let mut q = n;
-        let mut s = loop {
-            self.chain.push(q);
-            let Some(p) = d.up(q) else {
+        let mut at = id;
+        let mut space = loop {
+            self.chain.push(at);
+            let Some(parent) = diagram.up(at) else {
                 break Space {
                     x: 0.0,
                     y: 0.0,
                     k: 1.0,
                 };
             };
-            if let Some(s) = self.memo.get(p) {
-                break s;
+            if let Some(space) = self.memo.get(parent) {
+                break space;
             }
-            q = p;
+            at = parent;
         };
-        while let Some(q) = self.chain.pop() {
-            let b = &d[q];
-            s = Space {
-                x: s.x + b.x * s.k,
-                y: s.y + b.y * s.k,
-                k: (s.k * b.w) / UNIT,
+        while let Some(at) = self.chain.pop() {
+            let node = &diagram[at];
+            space = Space {
+                x: space.x + node.x * space.k,
+                y: space.y + node.y * space.k,
+                k: (space.k * node.w) / UNIT,
             };
-            self.memo.set(q, s);
+            self.memo.set(at, space);
         }
-        s
+        space
     }
 
     /// The rectangle of a box on screen.
-    pub fn rect(&mut self, d: &Diagram, n: BoxId) -> Rect {
-        let s = self.space(d, n);
-        rect(s.x, s.y, UNIT * s.k, d[n].interior_h() * s.k)
+    pub fn rect(&mut self, diagram: &Diagram, id: BoxId) -> Rect {
+        let space = self.space(diagram, id);
+        rect(
+            space.x,
+            space.y,
+            UNIT * space.k,
+            diagram[id].interior_h() * space.k,
+        )
     }
 
     /// 0 when a box is closed, 1 when its contents are fully shown. `r` is its rectangle.
-    pub fn openness(&self, d: &Diagram, n: BoxId, r: Rect) -> f64 {
-        openness(d, n, r)
+    pub fn openness(&self, diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
+        openness(diagram, id, bounds)
     }
 
     /// Whether a rectangle fills the window.
-    pub fn covers(&self, r: Rect) -> bool {
-        r.x <= 0.0 && r.y <= 0.0 && r.x + r.w >= self.w && r.y + r.h >= self.h
+    pub fn covers(&self, bounds: Rect) -> bool {
+        bounds.x <= 0.0
+            && bounds.y <= 0.0
+            && bounds.x + bounds.w >= self.w
+            && bounds.y + bounds.h >= self.h
     }
 
     /// An arrow end glides from a closed box to the part inside it as the box opens. `top` has to be around `n`.
-    pub fn anchor(&mut self, d: &Diagram, n: BoxId, top: BoxId) -> Anchor {
-        let flat = kinds::is_row(d[n].kind);
+    pub fn anchor(&mut self, diagram: &Diagram, id: BoxId, top: BoxId) -> Anchor {
+        let flat = kinds::is_row(diagram[id].kind);
         // Most ends are directly in the box that holds both, and need no list.
-        if d.up(n) == Some(top) {
-            let r = self.rect(d, n);
-            let shape = d[n].shape;
-            let mid = shapes::shape_of(shape).mid && openness(d, n, r) < 1.0;
+        if diagram.up(id) == Some(top) {
+            let bounds = self.rect(diagram, id);
+            let shape = diagram[id].shape;
+            let mid = shapes::shape_of(shape).mid && openness(diagram, id, bounds) < 1.0;
             return Anchor {
-                rect: r,
+                rect: bounds,
                 mid,
                 shape: if mid { shape } else { None },
                 flat,
             };
         }
         // From the box directly in `top` down to `n`.
-        let mut path: Vec<BoxId> = d.ancestors(n).take_while(|&q| q != top).collect();
+        let mut path: Vec<BoxId> = diagram
+            .ancestors(id)
+            .take_while(|&inside| inside != top)
+            .collect();
         path.reverse();
         let mut i = 0;
-        let mut r = self.rect(d, path[0]);
-        let mut mid = shapes::shape_of(d[path[0]].shape).mid;
+        let mut bounds = self.rect(diagram, path[0]);
+        let mut mid = shapes::shape_of(diagram[path[0]].shape).mid;
         while i + 1 < path.len() {
-            let at = self.rect(d, path[i]);
-            let o = openness(d, path[i], at);
-            if o == 0.0 {
+            let at = self.rect(diagram, path[i]);
+            let open = openness(diagram, path[i], at);
+            if open == 0.0 {
                 break;
             }
-            let q = self.rect(d, path[i + 1]);
-            r = rect(
-                util::lerp(r.x, q.x, o),
-                util::lerp(r.y, q.y, o),
-                util::lerp(r.w, q.w, o),
-                util::lerp(r.h, q.h, o),
+            let inside = self.rect(diagram, path[i + 1]);
+            bounds = rect(
+                util::lerp(bounds.x, inside.x, open),
+                util::lerp(bounds.y, inside.y, open),
+                util::lerp(bounds.w, inside.w, open),
+                util::lerp(bounds.h, inside.h, open),
             );
-            if o == 1.0 {
-                mid = shapes::shape_of(d[path[i + 1]].shape).mid;
+            if open == 1.0 {
+                mid = shapes::shape_of(diagram[path[i + 1]].shape).mid;
             }
             i += 1;
         }
-        let last = self.rect(d, path[i]);
-        let mid = mid && openness(d, path[i], last) < 1.0;
+        let last = self.rect(diagram, path[i]);
+        let mid = mid && openness(diagram, path[i], last) < 1.0;
         Anchor {
-            rect: r,
+            rect: bounds,
             mid,
-            shape: if mid { d[path[i]].shape } else { None },
+            shape: if mid { diagram[path[i]].shape } else { None },
             flat,
         }
     }
 
     /// The points that an arrow has to pass, on screen. `top` is the smallest box that holds both its ends.
-    pub fn via(&mut self, d: &Diagram, e: EdgeId, top: BoxId) -> Vec<Pt> {
-        let s = self.space(d, top);
-        d[e].via.as_deref().map_or_else(Vec::new, |via| {
+    pub fn via(&mut self, diagram: &Diagram, edge: EdgeId, top: BoxId) -> Vec<Pt> {
+        let space = self.space(diagram, top);
+        diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
             via.iter()
-                .map(|&[x, y]| pt(s.x + x * s.k, s.y + y * s.k))
+                .map(|&[x, y]| pt(space.x + x * space.k, space.y + y * space.k))
                 .collect()
         })
     }
 }
 
 /// 0 when a box is closed, 1 when its contents are fully shown.
-pub(crate) fn openness(d: &Diagram, n: BoxId, r: Rect) -> f64 {
-    if n == d.root() {
+pub(crate) fn openness(diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
+    if id == diagram.root() {
         return 1.0;
     }
-    let kind = kinds::kind_of(d[n].kind);
+    let kind = kinds::kind_of(diagram[id].kind);
     if kind.leaf.is_some() {
         return 0.0;
     }
     let (from, over, by_width) = kind.opens;
     let size = if by_width {
-        r.w
+        bounds.w
     } else if kind.row {
-        r.h * 2.1
+        bounds.h * 2.1
     } else {
-        r.w.min(r.h * 1.5)
+        bounds.w.min(bounds.h * 1.5)
     };
     util::smooth((size - from) / over)
 }
@@ -226,103 +237,115 @@ pub(crate) fn openness(d: &Diagram, n: BoxId, r: Rect) -> f64 {
 // ---------- cameras ----------
 
 /// The same view, held in the units of the box around the camera's. The camera's box must not be the outermost.
-pub fn out_of(d: &Diagram, c: Camera) -> Camera {
-    let n = &d[c.f];
-    let s = n.w / UNIT;
+pub fn out_of(diagram: &Diagram, camera: Camera) -> Camera {
+    let node = &diagram[camera.f];
+    let scale = node.w / UNIT;
     Camera {
-        f: n.parent().unwrap_or(c.f),
-        x: n.x + c.x * s,
-        y: n.y + c.y * s,
-        k: c.k / s,
+        f: node.parent().unwrap_or(camera.f),
+        x: node.x + camera.x * scale,
+        y: node.y + camera.y * scale,
+        k: camera.k / scale,
     }
 }
 
-fn into(d: &Diagram, c: Camera, n: BoxId) -> Camera {
-    let b = &d[n];
-    let s = b.w / UNIT;
+fn into(diagram: &Diagram, camera: Camera, id: BoxId) -> Camera {
+    let node = &diagram[id];
+    let scale = node.w / UNIT;
     Camera {
-        f: n,
-        x: (c.x - b.x) / s,
-        y: (c.y - b.y) / s,
-        k: c.k * s,
+        f: id,
+        x: (camera.x - node.x) / scale,
+        y: (camera.y - node.y) / scale,
+        k: camera.k * scale,
     }
 }
 
 /// The same view, held in the units of the deepest box that fills it. So the numbers stay small and zoom has no numeric
 /// floor. It also stops people from getting lost outside the diagram.
-pub fn settle(d: &Diagram, mut c: Camera, w: f64, h: f64) -> Camera {
+pub fn settle(diagram: &Diagram, mut camera: Camera, w: f64, h: f64) -> Camera {
     loop {
-        let (hw, hh) = (w / 2.0 / c.k, h / 2.0 / c.k);
-        let n = &d[c.f];
-        if n.parent().is_some()
-            && (c.x - hw < 0.0 || c.y - hh < 0.0 || c.x + hw > UNIT || c.y + hh > n.interior_h())
+        let (hw, hh) = (w / 2.0 / camera.k, h / 2.0 / camera.k);
+        let node = &diagram[camera.f];
+        if node.parent().is_some()
+            && (camera.x - hw < 0.0
+                || camera.y - hh < 0.0
+                || camera.x + hw > UNIT
+                || camera.y + hh > node.interior_h())
         {
-            c = out_of(d, c);
+            camera = out_of(diagram, camera);
         } else {
             break;
         }
     }
     loop {
-        let (hw, hh) = (w / 2.0 / c.k, h / 2.0 / c.k);
-        let found = d.kids(c.f).iter().copied().find(|&q| {
-            let q = &d[q];
-            !kinds::is_leaf(q.kind)
-                && c.x - hw >= q.x
-                && c.y - hh >= q.y
-                && c.x + hw <= q.x + q.w
-                && c.y + hh <= q.y + q.h
+        let (hw, hh) = (w / 2.0 / camera.k, h / 2.0 / camera.k);
+        let found = diagram.kids(camera.f).iter().copied().find(|&child| {
+            let child = &diagram[child];
+            !kinds::is_leaf(child.kind)
+                && camera.x - hw >= child.x
+                && camera.y - hh >= child.y
+                && camera.x + hw <= child.x + child.w
+                && camera.y + hh <= child.y + child.h
         });
-        let Some(n) = found else { break };
-        c = into(d, c, n);
+        let Some(node) = found else { break };
+        camera = into(diagram, camera, node);
     }
-    if c.f == d.root() {
-        let b = extent(d, c.f);
-        c.k = c.k.max((w / b.w).min(h / b.h) * 0.3);
-        c.x = util::clamp(c.x, b.x - b.w * 0.6, b.x + b.w * 1.6);
-        c.y = util::clamp(c.y, b.y - b.h * 0.6, b.y + b.h * 1.6);
+    if camera.f == diagram.root() {
+        let bounds = extent(diagram, camera.f);
+        camera.k = camera.k.max((w / bounds.w).min(h / bounds.h) * 0.3);
+        camera.x = util::clamp(
+            camera.x,
+            bounds.x - bounds.w * 0.6,
+            bounds.x + bounds.w * 1.6,
+        );
+        camera.y = util::clamp(
+            camera.y,
+            bounds.y - bounds.h * 0.6,
+            bounds.y + bounds.h * 1.6,
+        );
     }
-    c
+    camera
 }
 
 /// The room a box has inside, in its own units. The outermost canvas has no walls: its extent is wherever its boxes
 /// are.
-pub fn extent(d: &Diagram, n: BoxId) -> Rect {
-    let b = &d[n];
-    if n != d.root() {
-        return rect(0.0, 0.0, UNIT, b.interior_h());
+pub fn extent(diagram: &Diagram, id: BoxId) -> Rect {
+    let node = &diagram[id];
+    if id != diagram.root() {
+        return rect(0.0, 0.0, UNIT, node.interior_h());
     }
-    let (mut x0, mut y0, mut x1, mut y1) = (0.0f64, 0.0f64, UNIT, b.interior_h());
-    for &k in b.kids() {
-        let k = &d[k];
-        x0 = x0.min(k.x - 40.0);
-        y0 = y0.min(k.y - 40.0);
-        x1 = x1.max(k.x + k.w + 40.0);
-        y1 = y1.max(k.y + k.h + 40.0);
+    let (mut x0, mut y0, mut x1, mut y1) = (0.0f64, 0.0f64, UNIT, node.interior_h());
+    for &kid in node.kids() {
+        let kid = &diagram[kid];
+        x0 = x0.min(kid.x - 40.0);
+        y0 = y0.min(kid.y - 40.0);
+        x1 = x1.max(kid.x + kid.w + 40.0);
+        y1 = y1.max(kid.y + kid.h + 40.0);
     }
     rect(x0, y0, x1 - x0, y1 - y0)
 }
 
 /// The camera that fits a box in a window.
-pub fn fit(d: &Diagram, mut n: BoxId, frame: Frame) -> Camera {
+pub fn fit(diagram: &Diagram, mut id: BoxId, frame: Frame) -> Camera {
     let Frame { w, h, inset, foot } = frame;
-    if kinds::is_leaf(d[n].kind) {
-        n = d.up(n).unwrap_or(n);
+    if kinds::is_leaf(diagram[id].kind) {
+        id = diagram.up(id).unwrap_or(id);
     }
     let top = 64.0;
     let bottom = 76.0 + foot;
-    let b = extent(d, n);
-    let m = if n == d.root() { 0.98 } else { 0.93 };
+    let bounds = extent(diagram, id);
+    let share = if id == diagram.root() { 0.98 } else { 0.93 };
     // A very small window has no room left over, and a zoom of zero or less could never recover.
-    let k = (((w - inset).max(40.0) * m) / b.w).min(((h - top - bottom).max(40.0) * m) / b.h);
+    let scale = (((w - inset).max(40.0) * share) / bounds.w)
+        .min(((h - top - bottom).max(40.0) * share) / bounds.h);
     Camera {
-        f: n,
-        x: b.x + b.w / 2.0 - inset / 2.0 / k,
-        y: b.y + b.h / 2.0 - (top - bottom) / 2.0 / k,
-        k,
+        f: id,
+        x: bounds.x + bounds.w / 2.0 - inset / 2.0 / scale,
+        y: bounds.y + bounds.h / 2.0 - (top - bottom) / 2.0 / scale,
+        k: scale,
     }
 }
 
 /// The camera for a picture of one box, framed, `w` by `h`, whatever is on screen.
-pub fn picture_camera(d: &Diagram, n: BoxId, w: f64, h: f64) -> Camera {
-    settle(d, fit(d, n, Frame::plain(w, h)), w, h)
+pub fn picture_camera(diagram: &Diagram, id: BoxId, w: f64, h: f64) -> Camera {
+    settle(diagram, fit(diagram, id, Frame::plain(w, h)), w, h)
 }

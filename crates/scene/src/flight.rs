@@ -13,10 +13,11 @@ enum Curve {
     Zoom { w0: f64 },
     Arc {
         w0: f64,
-        d: f64,
+        /// How far apart the middles are.
+        dist: f64,
         r0: f64,
-        ch: f64,
-        sh: f64,
+        cosh_r0: f64,
+        sinh_r0: f64,
     },
 }
 
@@ -36,14 +37,14 @@ struct Hop {
 }
 
 impl Hop {
-    fn new(d: &Diagram, view: &View, n: BoxId) -> Hop {
-        let to = view.frame(d, n);
-        let a = d.shared(view.cam.f, n);
-        let bring = |mut c: Camera| {
-            while c.f != a {
-                c = places::out_of(d, c);
+    fn new(diagram: &Diagram, view: &View, id: BoxId) -> Hop {
+        let to = view.frame(diagram, id);
+        let shared = diagram.shared(view.cam.f, id);
+        let bring = |mut camera: Camera| {
+            while camera.f != shared {
+                camera = places::out_of(diagram, camera);
             }
-            c
+            camera
         };
         let (p, q) = (bring(view.cam), bring(to));
         let (w0, w1) = (view.w / p.k, view.w / q.k);
@@ -59,10 +60,10 @@ impl Hop {
             let (r0, r1) = (-b0.asinh(), -b1.asinh());
             let curve = Curve::Arc {
                 w0,
-                d: dist,
+                dist,
                 r0,
-                ch: r0.cosh(),
-                sh: r0.sinh(),
+                cosh_r0: r0.cosh(),
+                sinh_r0: r0.sinh(),
             };
             (curve, (r1 - r0) / RHO)
         };
@@ -89,9 +90,15 @@ impl Hop {
                 };
                 (part, w0 * (-RHO * s).exp())
             }
-            Curve::Arc { w0, d, r0, ch, sh } => (
-                (w0 / (RHO * RHO * d)) * (ch * (RHO * s + r0).tanh() - sh),
-                (w0 * ch) / (RHO * s + r0).cosh(),
+            Curve::Arc {
+                w0,
+                dist,
+                r0,
+                cosh_r0,
+                sinh_r0,
+            } => (
+                (w0 / (RHO * RHO * dist)) * (cosh_r0 * (RHO * s + r0).tanh() - sinh_r0),
+                (w0 * cosh_r0) / (RHO * s + r0).cosh(),
             ),
         }
     }
@@ -109,33 +116,33 @@ pub struct Flight {
 impl Flight {
     /// Sets off from where the view is. With `calm`, as a person who asked for reduced motion has it, the view is
     /// there at once and the flight is over.
-    pub fn new(d: &Diagram, view: &mut View, mut n: BoxId, calm: bool) -> Flight {
-        if kinds::is_leaf(d[n].kind) {
-            n = d.up(n).unwrap_or(n);
+    pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, calm: bool) -> Flight {
+        if kinds::is_leaf(diagram[id].kind) {
+            id = diagram.up(id).unwrap_or(id);
         }
         const MAX: usize = 5;
-        let a = d.path(view.cam.f);
-        let b = d.path(n);
-        let top = d.shared(view.cam.f, n);
-        let i = a.iter().position(|&q| q == top).unwrap_or(0);
+        let from_path = diagram.path(view.cam.f);
+        let to_path = diagram.path(id);
+        let top = diagram.shared(view.cam.f, id);
+        let i = from_path.iter().position(|&q| q == top).unwrap_or(0);
         let mut stops = Vec::new();
-        let mut depth = a.len() - 1;
+        let mut depth = from_path.len() - 1;
         while depth >= MAX && depth - MAX > i {
             depth -= MAX;
-            stops.push(a[depth]);
+            stops.push(from_path[depth]);
         }
         if !stops.is_empty() {
             stops.push(top);
         }
         let mut depth = i + MAX;
-        while depth + 1 < b.len() {
-            stops.push(b[depth]);
+        while depth + 1 < to_path.len() {
+            stops.push(to_path[depth]);
             depth += MAX;
         }
-        stops.push(n);
+        stops.push(id);
         if calm {
-            for &s in &stops {
-                view.look(d, view.frame(d, s));
+            for &stop in &stops {
+                view.look(diagram, view.frame(diagram, stop));
             }
             return Flight {
                 stops: Vec::new(),
@@ -143,7 +150,7 @@ impl Flight {
             };
         }
         stops.reverse();
-        let hop = stops.pop().map(|s| Hop::new(d, view, s));
+        let hop = stops.pop().map(|stop| Hop::new(diagram, view, stop));
         Flight { stops, hop }
     }
 
@@ -154,41 +161,41 @@ impl Flight {
 
     /// Moves the view to where the flight is at time `t`, in milliseconds. The first call of each stage sets its
     /// start. True once it has arrived.
-    pub fn tick(&mut self, d: &Diagram, view: &mut View, t: f64) -> bool {
+    pub fn tick(&mut self, diagram: &Diagram, view: &mut View, now: f64) -> bool {
         let Some(hop) = self.hop.as_mut() else {
             return true;
         };
-        let start = *hop.started.get_or_insert(t);
-        let u = util::clamp((t - start) / hop.time, 0.0, 1.0);
+        let start = *hop.started.get_or_insert(now);
+        let part = util::clamp((now - start) / hop.time, 0.0, 1.0);
         let hop = *hop;
-        if !d.contains(hop.from.f) || !d.contains(hop.to.f) {
+        if !diagram.contains(hop.from.f) || !diagram.contains(hop.to.f) {
             self.hop = None;
-            view.changed(d);
+            view.changed(diagram);
             return true;
         }
-        if u == 1.0 {
+        if part == 1.0 {
             view.cam = hop.to;
         } else {
-            let e = if u < 0.5 {
-                2.0 * u * u
+            let eased = if part < 0.5 {
+                2.0 * part * part
             } else {
-                1.0 - 2.0 * (1.0 - u) * (1.0 - u)
+                1.0 - 2.0 * (1.0 - part) * (1.0 - part)
             };
-            let (f, w) = hop.at(e * hop.len);
+            let (across, width) = hop.at(eased * hop.len);
             view.cam = Camera {
                 f: hop.from.f,
-                x: hop.from.x + hop.dx * f,
-                y: hop.from.y + hop.dy * f,
-                k: view.w / w,
+                x: hop.from.x + hop.dx * across,
+                y: hop.from.y + hop.dy * across,
+                k: view.w / width,
             };
         }
-        view.rebase(d);
-        if u < 1.0 {
+        view.rebase(diagram);
+        if part < 1.0 {
             return false;
         }
         self.hop = loop {
             match self.stops.pop() {
-                Some(s) if d.contains(s) => break Some(Hop::new(d, view, s)),
+                Some(stop) if diagram.contains(stop) => break Some(Hop::new(diagram, view, stop)),
                 Some(_) => {}
                 None => break None,
             }

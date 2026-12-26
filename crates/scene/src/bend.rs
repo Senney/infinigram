@@ -29,25 +29,25 @@ fn tidy_number(v: f64) -> f64 {
 }
 
 /// The points an arrow has to pass, on screen.
-pub fn via_of(view: &View, d: &Diagram, e: EdgeId) -> Vec<Pt> {
-    let Some(top) = d.edge_top(e) else {
+pub fn via_of(view: &View, diagram: &Diagram, edge: EdgeId) -> Vec<Pt> {
+    let Some(top) = diagram.edge_top(edge) else {
         return Vec::new();
     };
-    let s = view.space(d, top);
-    d[e].via.as_deref().map_or_else(Vec::new, |via| {
+    let space = view.space(diagram, top);
+    diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
         via.iter()
-            .map(|&[x, y]| pt(s.x + x * s.k, s.y + y * s.k))
+            .map(|&[x, y]| pt(space.x + x * space.k, space.y + y * space.k))
             .collect()
     })
 }
 
 /// A place on screen, in the units that the arrow's points are in.
-pub fn to_units(view: &View, d: &Diagram, e: EdgeId, at: Pt) -> [f64; 2] {
-    let top = d.edge_top(e).unwrap_or(d.root());
-    let s = view.space(d, top);
+pub fn to_units(view: &View, diagram: &Diagram, edge: EdgeId, at: Pt) -> [f64; 2] {
+    let top = diagram.edge_top(edge).unwrap_or(diagram.root());
+    let space = view.space(diagram, top);
     [
-        tidy_number((at.x - s.x) / s.k),
-        tidy_number((at.y - s.y) / s.k),
+        tidy_number((at.x - space.x) / space.k),
+        tidy_number((at.y - space.y) / space.k),
     ]
 }
 
@@ -93,36 +93,36 @@ fn distance(a: Pt, b: Pt) -> f64 {
 }
 
 /// Every dot of an arrow, as it was last drawn.
-pub fn dots(view: &View, d: &Diagram, layout: &Layout, e: EdgeId) -> Vec<Dot> {
-    let Some(path) = layout.path(e) else {
+pub fn dots(view: &View, diagram: &Diagram, layout: &Layout, edge: EdgeId) -> Vec<Dot> {
+    let Some(path) = layout.path(edge) else {
         return Vec::new();
     };
     let (pts, spot) = (path.pts, path.spot.map(|s| s.rect));
-    let via = via_of(view, d, e);
-    let mut out: Vec<Dot> = Vec::new();
+    let via = via_of(view, diagram, edge);
+    let mut found: Vec<Dot> = Vec::new();
     let mut along = 0.0;
     let places: Vec<f64> = via
         .iter()
         .enumerate()
         .map(|(i, &v)| {
-            let n = nearest(pts, v, along);
-            along = n.along;
+            let near = nearest(pts, v, along);
+            along = near.along;
             // Lines side by side are drawn a little beside their points, and the dot belongs on the line.
-            out.push(Dot {
-                at: if n.off < 40.0 { n.at } else { v },
+            found.push(Dot {
+                at: if near.off < 40.0 { near.at } else { v },
                 i,
                 solid: true,
             });
-            n.along
+            near.along
         })
         .collect();
     let mut sum = 0.0;
     for w in pts.windows(2) {
-        let (p, q) = (w[0], w[1]);
-        let level = (p.x - q.x).abs() > (p.y - q.y).abs();
+        let (p, end_of) = (w[0], w[1]);
+        let level = (p.x - end_of.x).abs() > (p.y - end_of.y).abs();
         // Along the piece, and across it.
         let split = |v: Pt| if level { (v.x, v.y) } else { (v.y, v.x) };
-        let ((pa, pc), (qa, _)) = (split(p), split(q));
+        let ((pa, pc), (qa, _)) = (split(p), split(end_of));
         let end = if level { view.w } else { view.h };
         let mut a = pa.min(qa).max(0.0);
         let mut b = pa.max(qa).min(end);
@@ -147,53 +147,57 @@ pub fn dots(view: &View, d: &Diagram, layout: &Layout, e: EdgeId) -> Vec<Dot> {
         let m = (a + b) / 2.0;
         let at = if level { pt(m, p.y) } else { pt(p.x, m) };
         let here = sum + (m - pa).abs();
-        if b - a > 36.0 && out.iter().all(|o| distance(o.at, at) > 26.0) {
-            out.push(Dot {
+        if b - a > 36.0 && found.iter().all(|dot| distance(dot.at, at) > 26.0) {
+            found.push(Dot {
                 at,
                 i: places.iter().filter(|&&v| v < here).count(),
                 solid: false,
             });
         }
-        sum += distance(p, q);
+        sum += distance(p, end_of);
     }
-    out
+    found
 }
 
 /// What a press on the selected arrow takes hold of: one of its dots, or the line itself.
 pub fn grab(
     view: &View,
-    d: &Diagram,
+    diagram: &Diagram,
     layout: &Layout,
-    e: EdgeId,
+    edge: EdgeId,
     x: f64,
     y: f64,
     near: f64,
 ) -> Option<Dot> {
     let p = pt(x, y);
-    let far = |o: &Dot| distance(o.at, p);
-    let mut hits: Vec<Dot> = dots(view, d, layout, e)
+    let distance_to = |dot: &Dot| distance(dot.at, p);
+    let mut hits: Vec<Dot> = dots(view, diagram, layout, edge)
         .into_iter()
-        .filter(|o| far(o) < near)
+        .filter(|dot| distance_to(dot) < near)
         .collect();
-    hits.sort_by(|a, b| b.solid.cmp(&a.solid).then(far(a).total_cmp(&far(b))));
+    hits.sort_by(|a, b| {
+        b.solid
+            .cmp(&a.solid)
+            .then(distance_to(a).total_cmp(&distance_to(b)))
+    });
     if let Some(&first) = hits.first() {
         return Some(first);
     }
-    let path = layout.path(e)?;
-    let on = nearest(path.pts, p, 0.0);
-    if on.off > 7.0 {
+    let path = layout.path(edge)?;
+    let on_line = nearest(path.pts, p, 0.0);
+    if on_line.off > 7.0 {
         return None;
     }
     let mut along = 0.0;
-    let i = via_of(view, d, e)
+    let i = via_of(view, diagram, edge)
         .into_iter()
         .filter(|&v| {
             along = nearest(path.pts, v, along).along;
-            along < on.along
+            along < on_line.along
         })
         .count();
     Some(Dot {
-        at: on.at,
+        at: on_line.at,
         i,
         solid: false,
     })
@@ -205,17 +209,17 @@ pub type Guide = [f64; 4];
 /// Lines a dragged point up with the points or boxes before and after it, so that the line stays straight there.
 pub fn straighten(
     view: &View,
-    d: &Diagram,
+    diagram: &Diagram,
     layout: &Layout,
-    e: EdgeId,
+    edge: EdgeId,
     i: usize,
     from: Pt,
 ) -> (Pt, Vec<Guide>) {
-    let pts = layout.path(e).map_or(&[][..], |p| p.pts);
-    let via = via_of(view, d, e);
+    let pts = layout.path(edge).map_or(&[][..], |p| p.pts);
+    let via = via_of(view, diagram, edge);
     let (x, y) = (from.x, from.y);
     let mut guides: [Option<Guide>; 2] = [None, None];
-    let (mut bx, mut by) = (6.0, 6.0);
+    let (mut best_x, mut best_y) = (6.0, 6.0);
     let mut at = from;
     let before = i
         .checked_sub(1)
@@ -224,13 +228,13 @@ pub fn straighten(
         .copied();
     let after = via.get(i + 1).or(pts.last()).copied();
     for p in [before, after].into_iter().flatten() {
-        if (p.x - x).abs() < bx {
-            bx = (p.x - x).abs();
+        if (p.x - x).abs() < best_x {
+            best_x = (p.x - x).abs();
             at.x = p.x;
             guides[0] = Some([p.x, p.y, p.x, y]);
         }
-        if (p.y - y).abs() < by {
-            by = (p.y - y).abs();
+        if (p.y - y).abs() < best_y {
+            best_y = (p.y - y).abs();
             at.y = p.y;
             guides[1] = Some([p.x, p.y, x, p.y]);
         }
@@ -239,19 +243,22 @@ pub fn straighten(
 }
 
 /// The change that gives an arrow these points to pass. With none, it finds its own way again.
-pub fn set_via(d: &Diagram, e: EdgeId, via: Vec<[f64; 2]>) -> Op {
+pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<[f64; 2]>) -> Op {
     let via: Option<Arc<[[f64; 2]]>> = (!via.is_empty()).then(|| via.into());
-    Op::eset(d[e].id.clone(), EdgePatch(vec![EdgeField::Via(via)]))
+    Op::eset(
+        diagram[edge].id.clone(),
+        EdgePatch(vec![EdgeField::Via(via)]),
+    )
 }
 
 /// The change that takes one point out, if the arrow has it.
-pub fn remove_dot(d: &Diagram, e: EdgeId, i: usize) -> Option<Op> {
-    let via = d[e].via.as_deref()?;
+pub fn remove_dot(diagram: &Diagram, edge: EdgeId, i: usize) -> Option<Op> {
+    let via = diagram[edge].via.as_deref()?;
     let mut via = via.to_vec();
     if i < via.len() {
         via.remove(i);
     }
-    Some(set_via(d, e, via))
+    Some(set_via(diagram, edge, via))
 }
 
 /// An arrow whose points should come along with boxes that are moved.
@@ -267,18 +274,19 @@ pub struct Carried {
 
 /// Arrows whose points should come along when these boxes move together: both ends are in the boxes, the points are
 /// not.
-pub fn carried(view: &View, d: &Diagram, ns: &[BoxId]) -> Vec<Carried> {
-    let holds = |end: BoxId| ns.iter().any(|&n| d.inside(end, n));
-    d.edges()
+pub fn carried(view: &View, diagram: &Diagram, ids: &[BoxId]) -> Vec<Carried> {
+    let holds = |end: BoxId| ids.iter().any(|&id| diagram.inside(end, id));
+    diagram
+        .edges()
         .iter()
-        .filter_map(|&e| {
-            let via = d[e].via.clone()?;
-            let (a, b) = d.ends(e)?;
-            let top = d.shared(a, b);
+        .filter_map(|&edge| {
+            let via = diagram[edge].via.clone()?;
+            let (a, b) = diagram.ends(edge)?;
+            let top = diagram.shared(a, b);
             (holds(a) && holds(b) && !holds(top)).then(|| Carried {
-                e,
+                e: edge,
                 via,
-                k: view.space(d, top).k,
+                k: view.space(diagram, top).k,
             })
         })
         .collect()

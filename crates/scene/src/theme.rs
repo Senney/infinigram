@@ -48,13 +48,13 @@ impl Theme {
     }
 
     /// The fill of a box of a picked colour. `None` for a colour this version does not know.
-    pub fn fill(self, c: Pick) -> Option<Color> {
-        library::shades(c).map(|s| Color::hex(s[usize::from(self == Theme::Dark)]))
+    pub fn fill(self, picked: Pick) -> Option<Color> {
+        library::shades(picked).map(|s| Color::hex(s[usize::from(self == Theme::Dark)]))
     }
 
     /// The line and words of a picked colour.
-    pub fn pen(self, c: Pick) -> Option<Color> {
-        library::shades(c).map(|s| Color::hex(s[2 + usize::from(self == Theme::Dark)]))
+    pub fn pen(self, picked: Pick) -> Option<Color> {
+        library::shades(picked).map(|s| Color::hex(s[2 + usize::from(self == Theme::Dark)]))
     }
 }
 
@@ -76,23 +76,25 @@ pub struct Look {
 }
 
 /// How a box of a diagram looks.
-pub fn look(theme: Theme, d: &Diagram, n: BoxId) -> Look {
-    let b = &d[n];
-    let kind = kinds::kind_of(b.kind);
-    let on_dark = b.color == Some(Pick::Dark);
+pub fn look(theme: Theme, diagram: &Diagram, id: BoxId) -> Look {
+    let node = &diagram[id];
+    let kind = kinds::kind_of(node.kind);
+    let on_dark = node.color == Some(Pick::Dark);
     if kind.frame {
         // The colour of what is behind it.
-        let mut q = d.up(n).unwrap_or(n);
-        while q != n && kinds::kind_of(d[q].kind).frame {
-            let Some(p) = d.up(q) else { break };
-            q = p;
+        let mut behind = diagram.up(id).unwrap_or(id);
+        while behind != id && kinds::kind_of(diagram[behind].kind).frame {
+            let Some(parent) = diagram.up(behind) else {
+                break;
+            };
+            behind = parent;
         }
-        if q != n {
-            let s = look(theme, d, q);
+        if behind != id {
+            let look = look(theme, diagram, behind);
             return Look {
                 dash: true,
                 clear: true,
-                ..s
+                ..look
             };
         }
     }
@@ -112,7 +114,7 @@ pub fn look(theme: Theme, d: &Diagram, n: BoxId) -> Look {
         clear: false,
         dark: on_dark,
     };
-    if let Some(fill) = b.color.and_then(|c| theme.fill(c)) {
+    if let Some(fill) = node.color.and_then(|c| theme.fill(c)) {
         if kind.leaf.is_none() {
             return light_ink(fill);
         }
@@ -124,7 +126,11 @@ pub fn look(theme: Theme, d: &Diagram, n: BoxId) -> Look {
             };
         }
     }
-    let ground = if n == d.root() { Tone::Bg } else { Tone::White };
+    let ground = if id == diagram.root() {
+        Tone::Bg
+    } else {
+        Tone::White
+    };
     Look {
         fill: theme.tone(kind.fill.unwrap_or(ground)),
         ink: theme.tone(kind.ink.unwrap_or(Tone::Ink)),
