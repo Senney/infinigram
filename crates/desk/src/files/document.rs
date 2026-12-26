@@ -1,9 +1,10 @@
 //! What is known about the file the open diagram belongs to, and the rules for opening, saving and leaving it.
 
 use super::session;
-use std::fs;
+use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use std::{fmt, fs, io};
 
 use infinigram_core::model::{Diagram, LoadError, Op};
 
@@ -192,26 +193,73 @@ impl Document {
     }
 }
 
-/// Reads a diagram file, of this or an earlier version. The errors are what the app says.
+/// Why a diagram file was not read. The text is what the app says.
+#[derive(Debug)]
+pub enum ReadError {
+    /// The file could not be read from disk.
+    NotFound {
+        /// The file's name.
+        name: String,
+        /// What the system said.
+        error: io::Error,
+    },
+    /// The file is not JSON, or not of a diagram.
+    NotADiagram {
+        /// The file's name.
+        name: String,
+        /// What was wrong with it.
+        error: LoadError,
+    },
+    /// Why it cannot be loaded, in the words of [`LoadError`].
+    Load(LoadError),
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { name, .. } => write!(f, "{name} could not be found."),
+            Self::NotADiagram { name, .. } => write!(f, "{name} is not a diagram file."),
+            Self::Load(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for ReadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::NotFound { error, .. } => Some(error),
+            Self::NotADiagram { error, .. } => Some(error),
+            // Its text is this one's.
+            Self::Load(error) => error.source(),
+        }
+    }
+}
+
+/// Reads a diagram file, of this or an earlier version.
 ///
 /// # Errors
 ///
-/// What to say, if the file cannot be read or as [`parse`] says.
-pub fn read(path: &Path) -> Result<Diagram, String> {
+/// [`ReadError::NotFound`] if the file cannot be read, or as [`parse`] says.
+pub fn read(path: &Path) -> Result<Diagram, ReadError> {
     let name = session::base_name(path);
-    let bytes = fs::read(path).map_err(|_| format!("{name} could not be found."))?;
-    parse(&name, &bytes)
+    match fs::read(path) {
+        Ok(bytes) => parse(&name, &bytes),
+        Err(error) => Err(ReadError::NotFound { name, error }),
+    }
 }
 
 /// The same for the contents of a file called `name`.
 ///
 /// # Errors
 ///
-/// What to say, if the text is not a diagram, or is one of a later version.
-pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
+/// If the text is not a diagram, or is one of a later version.
+pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, ReadError> {
     Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|error| match error {
-        LoadError::Json | LoadError::NotADiagram => format!("{name} is not a diagram file."),
-        other => other.to_string(),
+        LoadError::Json | LoadError::NotADiagram => ReadError::NotADiagram {
+            name: name.to_owned(),
+            error,
+        },
+        other => ReadError::Load(other),
     })
 }
 

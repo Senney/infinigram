@@ -76,7 +76,7 @@ impl Updater {
             }
         };
         if let Err(why) = self.0.system.start(&launch) {
-            updater::lock(&self.0.state).error = Some(why);
+            updater::lock(&self.0.state).error = Some(why.to_string());
         }
     }
 }

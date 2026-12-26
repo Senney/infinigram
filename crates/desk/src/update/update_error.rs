@@ -3,11 +3,14 @@
 use std::error::Error;
 use std::{fmt, io};
 
+use super::{NetError, SystemError, UnreadableRelease};
+
 /// [`super::Updater::error`] gives the text of one, for a log.
 #[derive(Debug)]
 pub(super) enum UpdateError {
-    /// What [`super::Net`], [`super::System`] or the reading of a release said.
-    Reported(String),
+    Net(NetError),
+    System(SystemError),
+    Release(UnreadableRelease),
     Io(io::Error),
     /// The download is longer than the release says.
     TooLarge,
@@ -18,7 +21,9 @@ pub(super) enum UpdateError {
 impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Reported(why) => f.write_str(why),
+            Self::Net(error) => error.fmt(f),
+            Self::System(error) => error.fmt(f),
+            Self::Release(error) => error.fmt(f),
             Self::Io(error) => error.fmt(f),
             Self::TooLarge => f.write_str("The download is larger than it should be."),
             Self::Damaged => f.write_str("The download was damaged."),
@@ -29,15 +34,29 @@ impl fmt::Display for UpdateError {
 impl Error for UpdateError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Net(error) => error.source(),
+            Self::System(error) => error.source(),
             Self::Io(error) => error.source(),
-            _ => None,
+            Self::Release(_) | Self::TooLarge | Self::Damaged => None,
         }
     }
 }
 
-impl From<String> for UpdateError {
-    fn from(why: String) -> Self {
-        Self::Reported(why)
+impl From<NetError> for UpdateError {
+    fn from(error: NetError) -> Self {
+        Self::Net(error)
+    }
+}
+
+impl From<SystemError> for UpdateError {
+    fn from(error: SystemError) -> Self {
+        Self::System(error)
+    }
+}
+
+impl From<UnreadableRelease> for UpdateError {
+    fn from(error: UnreadableRelease) -> Self {
+        Self::Release(error)
     }
 }
 

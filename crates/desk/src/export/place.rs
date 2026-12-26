@@ -3,8 +3,9 @@
 
 use crate::files::settings;
 use infinigram_core::place;
+use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::{fs, io};
+use std::{fmt, fs, io};
 
 use infinigram_core::place::EXPORT_HEAD;
 
@@ -49,21 +50,87 @@ fn code(error: &io::Error) -> String {
     }
 }
 
+/// Why an exported page was not saved. The text is what to tell the AI app.
+#[derive(Debug)]
+pub enum PlaceError {
+    /// The file system refused.
+    Write {
+        /// The file that was to be written.
+        to: PathBuf,
+        /// What it said.
+        error: io::Error,
+    },
+    /// Every numbered name is taken.
+    TooMany {
+        /// The name the numbers were added to.
+        name: String,
+        /// Where they were tried.
+        folder: PathBuf,
+    },
+    /// The wanted path is not one that may be written.
+    Wanted(String),
+    /// The wanted path is in this folder, which is not there.
+    NoFolder(PathBuf),
+    /// Something other than an earlier export is at this path.
+    NotAnExport(PathBuf),
+    /// An earlier export is at this path, and was not to be replaced.
+    Exists(PathBuf),
+}
+
+impl fmt::Display for PlaceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Write { to, error } => write!(
+                f,
+                "{} could not be written ({}).",
+                to.display(),
+                code(error)
+            ),
+            Self::TooMany { name, folder } => write!(
+                f,
+                "There are too many files called {name} in {}.",
+                folder.display()
+            ),
+            Self::Wanted(why) => f.write_str(why),
+            Self::NoFolder(folder) => write!(f, "There is no folder {}.", folder.display()),
+            Self::NotAnExport(to) => write!(
+                f,
+                "{} already exists and is not an Infinigram export, so it was left alone. Choose another name.",
+                to.display()
+            ),
+            Self::Exists(to) => write!(
+                f,
+                "{} already exists. Set replace to true to export over it, or choose another name.",
+                to.display()
+            ),
+        }
+    }
+}
+
+impl Error for PlaceError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Write { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+}
+
 /// Returns the full path of the new file. Without a wanted path, picks a free name in `folder`, the Downloads one.
 /// What an AI app asks for can be steered by text in a diagram, so this only ever writes a web page, on this
 /// computer, and never over a file that is not an earlier export.
 ///
 /// # Errors
 ///
-/// What to tell the AI app: the path it wants cannot be used, something other than an export is there, `replace` was
-/// needed, or writing did not work.
+/// The path it wants cannot be used, something other than an export is there, `replace` was needed, or writing did
+/// not work.
 pub fn place_page(
     html: &str,
     name: &str,
     folder: &Path,
     wanted: &str,
     replace: bool,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, PlaceError> {
     // Only a name, never a way elsewhere.
     let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
     if wanted.is_empty() {
@@ -78,41 +145,33 @@ pub fn place_page(
                 Ok(()) => return Ok(to),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => {
-                    return Err(format!(
-                        "{} could not be written ({}).",
-                        to.display(),
-                        code(&error)
-                    ));
+                    return Err(PlaceError::Write { to, error });
                 }
             }
         }
-        return Err(format!(
-            "There are too many files called {name} in {}.",
-            folder.display()
-        ));
+        return Err(PlaceError::TooMany {
+            name: name.to_owned(),
+            folder: folder.to_owned(),
+        });
     }
-    let to = place::wanted_path(wanted)?;
-    let shown = to.display();
+    let to = place::wanted_path(wanted).map_err(PlaceError::Wanted)?;
     match create(&to, html.as_bytes()) {
         Ok(()) => return Ok(to),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let dir = to.parent().unwrap_or(&to);
-            return Err(format!("There is no folder {}.", dir.display()));
+            return Err(PlaceError::NoFolder(dir.to_owned()));
         }
-        Err(error) => return Err(format!("{shown} could not be written ({}).", code(&error))),
+        Err(error) => return Err(PlaceError::Write { to, error }),
     }
     if !earlier_export(&to).unwrap_or(false) {
-        return Err(format!(
-            "{shown} already exists and is not an Infinigram export, so it was left alone. Choose another name."
-        ));
+        return Err(PlaceError::NotAnExport(to));
     }
     if !replace {
-        return Err(format!(
-            "{shown} already exists. Set replace to true to export over it, or choose another name."
-        ));
+        return Err(PlaceError::Exists(to));
     }
-    settings::write_safely(&to, html.as_bytes())
-        .map_err(|error| format!("{shown} could not be written ({}).", code(&error)))?;
-    Ok(to)
+    match settings::write_safely(&to, html.as_bytes()) {
+        Ok(()) => Ok(to),
+        Err(error) => Err(PlaceError::Write { to, error }),
+    }
 }

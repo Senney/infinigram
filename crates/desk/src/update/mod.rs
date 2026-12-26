@@ -19,10 +19,12 @@ mod updater;
 mod writable;
 
 pub use install::SWAP;
-pub use net::{Http, Net, allowed, mac_proxy};
+pub use net::{Http, Net, NetError, allowed, mac_proxy};
 pub use notice::{AUTOMATIC, LOOKING, Notice, downloading, downloading_keep_working};
-pub use release::{Asset, FEED, PER_PAGE, Platform, REPO, Release, newer, newest, read_release};
+pub use release::{
+    Asset, FEED, PER_PAGE, Platform, REPO, Release, UnreadableRelease, newer, newest, read_release,
+};
 pub use setup::Setup;
 pub use status::{Phase, Status};
-pub use system::{Launch, Os, System};
+pub use system::{Launch, Os, System, SystemError};
 pub use updater::Updater;

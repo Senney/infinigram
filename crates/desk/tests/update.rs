@@ -15,7 +15,7 @@ use infinigram_desk::update;
 use infinigram_desk::update::SWAP;
 use infinigram_desk::update::{
     FEED, Http, Launch, Net, PER_PAGE, Phase, Platform, REPO, Release, Setup, Status, System,
-    Updater,
+    SystemError, Updater,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -376,7 +376,7 @@ struct Commands {
 struct Pretend(Arc<Mutex<Commands>>);
 
 impl System for Pretend {
-    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String> {
+    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), SystemError> {
         let mut c = self
             .0
             .lock()
@@ -385,7 +385,7 @@ impl System for Pretend {
         line.extend(args.iter().map(|arg| arg.to_os_string()));
         c.ran.push(line);
         if c.fail.is_some_and(|f| program.ends_with(f)) {
-            return Err("no".into());
+            return Err(SystemError::Other("no".into()));
         }
         // ditto "copies" the app.
         if program.ends_with("ditto") {
@@ -394,7 +394,7 @@ impl System for Pretend {
         Ok(())
     }
 
-    fn start(&self, launch: &Launch) -> Result<(), String> {
+    fn start(&self, launch: &Launch) -> Result<(), SystemError> {
         self.0
             .lock()
             .expect("no test thread panicked while holding it")
@@ -935,12 +935,15 @@ fn follows_redirects_only_where_allowed() {
         "//example.com/file",
     ] {
         assert!(
-            get(to).expect_err("it is refused").starts_with("Refused"),
+            get(to)
+                .expect_err("it is refused")
+                .to_string()
+                .starts_with("Refused"),
             "{to}"
         );
     }
     assert_eq!(
-        get("/moved").expect_err("it is refused"),
+        get("/moved").expect_err("it is refused").to_string(),
         "Too many redirects."
     );
     assert!(http.file("https://example.com/x").is_err());

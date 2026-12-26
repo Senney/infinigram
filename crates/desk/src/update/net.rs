@@ -1,11 +1,14 @@
 //! The only way out to the network, kept behind a trait so that tests use a local server.
 
 use rustls::crypto::ring;
+use std::error::Error;
+use std::fmt;
 use std::io::Read;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 use ureq::http::Response;
+use ureq::http::uri::InvalidUri;
 use ureq::{Agent, Body, Proxy};
 
 use ureq::http::Uri;
@@ -17,20 +20,74 @@ const LIST_TIMEOUT: Duration = Duration::from_secs(30);
 const LIST_LIMIT: u64 = 32 << 20;
 const REDIRECTS: usize = 10;
 
+/// Why the release list or a file was not fetched. The text is for a log.
+#[derive(Debug)]
+pub enum NetError {
+    /// The address is not one the updater may go to.
+    Refused(String),
+    /// A redirect that does not say where to.
+    NoPlace,
+    /// A redirect to, or from, something that is not an address.
+    BadAddress(Option<InvalidUri>),
+    /// One redirect after another.
+    TooManyRedirects,
+    /// The release list was answered with this status.
+    Answered(u16),
+    /// A file was answered with this status.
+    Download(u16),
+    /// The request or its answer failed on the way.
+    Request(Box<ureq::Error>),
+    /// What another [`Net`] has to say.
+    Other(Box<dyn Error + Send + Sync>),
+}
+
+impl fmt::Display for NetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(url) => write!(f, "Refused to go to {url}."),
+            Self::NoPlace => f.write_str("A redirect without a place to go."),
+            Self::BadAddress(_) => f.write_str("A bad address."),
+            Self::TooManyRedirects => f.write_str("Too many redirects."),
+            Self::Answered(status) => write!(f, "GitHub answered {status}."),
+            Self::Download(status) => write!(f, "The download failed ({status})."),
+            Self::Request(error) => error.fmt(f),
+            Self::Other(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for NetError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::BadAddress(error) => error.as_ref().map(|error| error as _),
+            // Their text is this one's.
+            Self::Request(error) => error.source(),
+            Self::Other(error) => error.source(),
+            _ => None,
+        }
+    }
+}
+
+impl From<ureq::Error> for NetError {
+    fn from(error: ureq::Error) -> Self {
+        Self::Request(Box::new(error))
+    }
+}
+
 /// What the updater asks of the outside world.
 pub trait Net: Send + Sync {
     /// The text of one page of the release list.
     ///
     /// # Errors
     ///
-    /// What to log, if the address is not allowed, cannot be reached or does not answer with the list.
-    fn list(&self, url: &str) -> Result<String, String>;
+    /// If the address is not allowed, cannot be reached or does not answer with the list.
+    fn list(&self, url: &str) -> Result<String, NetError>;
     /// The bytes of a release file. Reading fails when the download stalls.
     ///
     /// # Errors
     ///
-    /// What to log, if the address is not allowed, cannot be reached or does not answer with the file.
-    fn file(&self, url: &str) -> Result<Box<dyn Read>, String>;
+    /// If the address is not allowed, cannot be reached or does not answer with the file.
+    fn file(&self, url: &str) -> Result<Box<dyn Read>, NetError>;
 }
 
 /// GitHub and the servers it sends downloads on to, over HTTPS, and `test` (an origin ending in "/") if given.
@@ -123,18 +180,18 @@ impl Http {
         url: &str,
         accept: Option<&str>,
         total: Option<Duration>,
-    ) -> Result<Response<Body>, String> {
+    ) -> Result<Response<Body>, NetError> {
         let mut url = url.to_string();
         for _ in 0..=REDIRECTS {
             if !allowed(&url, self.test.as_deref()) {
-                return Err(format!("Refused to go to {url}."));
+                return Err(NetError::Refused(url));
             }
             let mut request = self.agent.get(&url);
             if let Some(accept) = accept {
                 request = request.header("accept", accept);
             }
             let request = request.config().timeout_global(total).build();
-            let response = request.call().map_err(|error| error.to_string())?;
+            let response = request.call()?;
             if !response.status().is_redirection() {
                 return Ok(response);
             }
@@ -142,18 +199,20 @@ impl Http {
                 .headers()
                 .get("location")
                 .and_then(|value| value.to_str().ok())
-                .ok_or("A redirect without a place to go.")?;
+                .ok_or(NetError::NoPlace)?;
             url = if to.starts_with('/') && !to.starts_with("//") {
-                let uri: Uri = url.parse().map_err(|_| "A bad address.")?;
+                let uri: Uri = url
+                    .parse()
+                    .map_err(|error| NetError::BadAddress(Some(error)))?;
                 match (uri.scheme_str(), uri.authority()) {
                     (Some(scheme), Some(authority)) => format!("{scheme}://{authority}{to}"),
-                    _ => return Err("A bad address.".into()),
+                    _ => return Err(NetError::BadAddress(None)),
                 }
             } else {
                 to.to_string()
             };
         }
-        Err("Too many redirects.".into())
+        Err(NetError::TooManyRedirects)
     }
 }
 
@@ -170,27 +229,24 @@ fn system_proxy() -> Option<Proxy> {
 }
 
 impl Net for Http {
-    fn list(&self, url: &str) -> Result<String, String> {
+    fn list(&self, url: &str) -> Result<String, NetError> {
         let mut response =
             self.get(url, Some("application/vnd.github+json"), Some(LIST_TIMEOUT))?;
         if !response.status().is_success() {
-            return Err(format!("GitHub answered {}.", response.status().as_u16()));
+            return Err(NetError::Answered(response.status().as_u16()));
         }
-        response
+        let list = response
             .body_mut()
             .with_config()
             .limit(LIST_LIMIT)
-            .read_to_string()
-            .map_err(|error| error.to_string())
+            .read_to_string()?;
+        Ok(list)
     }
 
-    fn file(&self, url: &str) -> Result<Box<dyn Read>, String> {
+    fn file(&self, url: &str) -> Result<Box<dyn Read>, NetError> {
         let response = self.get(url, None, None)?;
         if !response.status().is_success() {
-            return Err(format!(
-                "The download failed ({}).",
-                response.status().as_u16()
-            ));
+            return Err(NetError::Download(response.status().as_u16()));
         }
         Ok(Box::new(response.into_body().into_reader()))
     }

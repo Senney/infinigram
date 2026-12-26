@@ -9,7 +9,9 @@ use std::io::Read;
 use std::sync::{Arc, Mutex};
 
 use infinigram_app::shell::{Event, MenuAction};
-use infinigram_desk::update::{Launch, Net, Platform, REPO, Setup, System, Updater};
+use infinigram_desk::update::{
+    Launch, Net, NetError, Platform, REPO, Setup, System, SystemError, Updater,
+};
 use serde_json::json;
 use shell_support::{Folder, Run};
 
@@ -21,7 +23,7 @@ const SHA: &str = "03f96f8328165bef8e2c19d9613e087fd0bf3694c2374ca1e2e03a68f2d78
 struct Releases(&'static str);
 
 impl Net for Releases {
-    fn list(&self, url: &str) -> Result<String, String> {
+    fn list(&self, url: &str) -> Result<String, NetError> {
         if !url.ends_with("page=1") {
             return Ok("[]".into());
         }
@@ -39,7 +41,7 @@ impl Net for Releases {
         .to_string())
     }
 
-    fn file(&self, _: &str) -> Result<Box<dyn Read>, String> {
+    fn file(&self, _: &str) -> Result<Box<dyn Read>, NetError> {
         Ok(Box::new(FILE))
     }
 }
@@ -48,11 +50,11 @@ impl Net for Releases {
 struct Commands(Arc<Mutex<Vec<Launch>>>);
 
 impl System for Commands {
-    fn run(&self, _: &str, _: &[&OsStr]) -> Result<(), String> {
+    fn run(&self, _: &str, _: &[&OsStr]) -> Result<(), SystemError> {
         Ok(())
     }
 
-    fn start(&self, launch: &Launch) -> Result<(), String> {
+    fn start(&self, launch: &Launch) -> Result<(), SystemError> {
         self.0
             .lock()
             .expect("no test panics while it notes a launch")

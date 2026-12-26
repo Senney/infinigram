@@ -1,6 +1,8 @@
 //! Reads what GitHub says about the releases.
 
 use serde_json::Value;
+use std::error::Error;
+use std::fmt;
 
 /// Where the app comes from.
 pub const REPO: &str = "https://github.com/Senney/infinigram";
@@ -9,7 +11,17 @@ pub const PER_PAGE: usize = 100;
 /// The list of releases, newest first.
 pub const FEED: &str = "https://api.github.com/repos/Senney/infinigram/releases?per_page=100";
 
-pub(super) const UNREADABLE: &str = "GitHub gave an answer that could not be read.";
+/// GitHub's answer is not the list or the release that was asked for. The text is for a log.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct UnreadableRelease;
+
+impl fmt::Display for UnreadableRelease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("GitHub gave an answer that could not be read.")
+    }
+}
+
+impl Error for UnreadableRelease {}
 
 /// The kind of system the app runs on, which decides the file it needs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,14 +127,14 @@ fn truthy(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// What to log, if `data` is not a list of releases.
+/// If `data` is not a list of releases, or one of them cannot be read.
 pub fn newest(
     data: &Value,
     platform: Platform,
     current: &str,
     from: Option<&str>,
-) -> Result<Option<Release>, String> {
-    let list = data.as_array().ok_or(UNREADABLE)?;
+) -> Result<Option<Release>, UnreadableRelease> {
+    let list = data.as_array().ok_or(UnreadableRelease)?;
     let kind = parse(current).map(|numbers| numbers.len());
     let mut best: Option<Release> = None;
     for entry in list {
@@ -152,16 +164,16 @@ pub fn newest(
 ///
 /// # Errors
 ///
-/// What to log, if the release is not named after a version.
+/// If the release is not named after a version.
 pub fn read_release(
     entry: &Value,
     platform: Platform,
     from: Option<&str>,
-) -> Result<Release, String> {
+) -> Result<Release, UnreadableRelease> {
     let tag = entry["tag_name"].as_str().unwrap_or("");
     let version = tag.strip_prefix('v').unwrap_or(tag).to_string();
     if parse(&version).is_none() {
-        return Err(UNREADABLE.into());
+        return Err(UnreadableRelease);
     }
     let file = platform.file_name(&version).and_then(|name| {
         let asset = entry["assets"]

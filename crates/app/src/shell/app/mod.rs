@@ -8,6 +8,7 @@ mod ai;
 mod app;
 mod config;
 mod documents;
+mod export_error;
 mod input;
 mod updates;
 

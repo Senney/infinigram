@@ -3,22 +3,99 @@
 
 use super::session;
 use infinigram_core::{convert, library, model, util};
-use std::fs;
+use std::error::Error;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs, io};
 
 use base64::engine::general_purpose::STANDARD;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, ImageReader};
+use image::{DynamicImage, ImageError, ImageFormat, ImageReader};
 use infinigram_core::model::Asset;
 
 /// The longest side of a kept picture, in pixels.
 const LONGEST: u32 = 1024;
 /// A picture that is small enough and shorter than this as a data address is kept as it came.
 const KEEP_UNDER: usize = 400_000;
-const UNREADABLE: &str = "That picture could not be read.";
+
+/// Why a file is not made an asset. The text is what to say.
+#[derive(Debug)]
+pub enum AssetError {
+    /// The bytes could not be looked at for their format.
+    Guess(io::Error),
+    /// The format is not one that is read.
+    UnknownFormat,
+    /// The picture is damaged, or too large to read.
+    Decode(ImageError),
+    /// The picture is zero wide or high.
+    NoPixels,
+    /// The picture could not be written anew.
+    Encode,
+    /// An SVG that cannot be made safe.
+    Svg(String),
+}
+
+impl fmt::Display for AssetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Guess(_) | Self::UnknownFormat | Self::Decode(_) | Self::NoPixels => {
+                f.write_str("That picture could not be read.")
+            }
+            Self::Encode => f.write_str("The picture could not be made."),
+            Self::Svg(why) => f.write_str(why),
+        }
+    }
+}
+
+impl Error for AssetError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Guess(error) => Some(error),
+            Self::Decode(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+/// Why one dropped file gave no icons.
+#[derive(Debug)]
+enum IconsError {
+    /// Not a kind of file that is taken. Holds its name.
+    NotSupported(String),
+    NotFound {
+        name: String,
+        error: io::Error,
+    },
+    Library(String),
+    Picture(AssetError),
+}
+
+impl fmt::Display for IconsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotSupported(name) => write!(
+                f,
+                "{name} is not a picture, an icon library, a database schema or a diagram."
+            ),
+            Self::NotFound { name, .. } => write!(f, "{name} could not be found."),
+            Self::Library(why) => f.write_str(why),
+            Self::Picture(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for IconsError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::NotFound { error, .. } => Some(error),
+            // Its text is this one's.
+            Self::Picture(error) => error.source(),
+            Self::NotSupported(_) | Self::Library(_) => None,
+        }
+    }
+}
 
 /// What a file is, going by its name, as the app takes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,26 +217,26 @@ pub fn take(paths: &[PathBuf]) -> Taken {
                 id: model::uid(),
                 asset,
             })),
-            Err(error) => errors.push(error),
+            Err(error) => errors.push(error.to_string()),
         }
     }
     Taken::Icons { added, errors }
 }
 
-fn icons(path: &Path) -> Result<Vec<Asset>, String> {
+fn icons(path: &Path) -> Result<Vec<Asset>, IconsError> {
     let kind = kind_of(path);
     if !matches!(kind, FileKind::Library | FileKind::Picture) {
-        return Err(format!(
-            "{} is not a picture, an icon library, a database schema or a diagram.",
-            session::base_name(path)
-        ));
+        return Err(IconsError::NotSupported(session::base_name(path)));
     }
-    let bytes =
-        fs::read(path).map_err(|_| format!("{} could not be found.", session::base_name(path)))?;
+    let bytes = fs::read(path).map_err(|error| IconsError::NotFound {
+        name: session::base_name(path),
+        error,
+    })?;
     if kind == FileKind::Library {
-        convert::excalidraw_icons(&String::from_utf8_lossy(&bytes))
+        convert::excalidraw_icons(&String::from_utf8_lossy(&bytes)).map_err(IconsError::Library)
     } else {
-        Ok(vec![picture_asset(path, &bytes)?])
+        let asset = picture_asset(path, &bytes).map_err(IconsError::Picture)?;
+        Ok(vec![asset])
     }
 }
 
@@ -167,8 +244,8 @@ fn icons(path: &Path) -> Result<Vec<Asset>, String> {
 ///
 /// # Errors
 ///
-/// What to say, if the bytes are not a picture that can be read, or an SVG that cannot be made safe.
-pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
+/// If the bytes are not a picture that can be read, or an SVG that cannot be made safe.
+pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, AssetError> {
     use image::ImageDecoder as _;
 
     let name = match stem(path) {
@@ -176,24 +253,23 @@ pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
         text => text,
     };
     if extension(path) == "svg" {
-        let svg = convert::clean_svg(&String::from_utf8_lossy(bytes))?;
+        let svg = convert::clean_svg(&String::from_utf8_lossy(bytes)).map_err(AssetError::Svg)?;
         return Ok(Asset::new(name, svg.src, Some(svg.ratio)));
     }
-    let unreadable = |_| UNREADABLE.to_owned();
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|_| UNREADABLE.to_owned())?;
-    let format = reader.format().ok_or(UNREADABLE)?;
-    let mut decoder = reader.into_decoder().map_err(unreadable)?;
+        .map_err(AssetError::Guess)?;
+    let format = reader.format().ok_or(AssetError::UnknownFormat)?;
+    let mut decoder = reader.into_decoder().map_err(AssetError::Decode)?;
     // Photos say which way up they are, and browsers listen.
     let turned = decoder.orientation().ok();
-    let mut image = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(AssetError::Decode)?;
     if let Some(orientation) = turned {
         image.apply_orientation(orientation);
     }
     let (w, h) = (image.width(), image.height());
     if w == 0 || h == 0 {
-        return Err(UNREADABLE.into());
+        return Err(AssetError::NoPixels);
     }
     let shrink = (f64::from(LONGEST) / f64::from(w.max(h))).min(1.0);
     // The canvas cannot show a BMP, so that is always written anew.
@@ -210,7 +286,7 @@ pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
     } else {
         image.resize_exact(w, h, FilterType::Triangle)
     };
-    let (mime, data) = encode(&image).ok_or("The picture could not be made.")?;
+    let (mime, data) = encode(&image).ok_or(AssetError::Encode)?;
     Ok(Asset::new(
         name,
         data_address(mime, &data),

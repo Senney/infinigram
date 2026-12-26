@@ -7,9 +7,9 @@ use std::{fs, io, process};
 
 use sha2::{Digest, Sha256};
 
-use super::Asset;
 use super::update_error::UpdateError;
 use super::updater::Updater;
+use super::{Asset, SystemError};
 use crate::hex;
 
 impl Updater {
@@ -71,7 +71,7 @@ impl Updater {
         Ok(())
     }
 
-    pub(super) fn verify_app(&self, app: &Path) -> Result<(), String> {
+    pub(super) fn verify_app(&self, app: &Path) -> Result<(), SystemError> {
         self.0.system.run(
             "/usr/bin/codesign",
             &[

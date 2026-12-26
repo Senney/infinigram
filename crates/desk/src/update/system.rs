@@ -1,8 +1,10 @@
 //! Running other programs, kept behind a trait so that tests only pretend.
 
+use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::{fmt, io};
 
 /// A program to start and leave running after the app has ended.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -17,41 +19,99 @@ pub struct Launch {
     pub verbatim: bool,
 }
 
+/// Why another program did not do what was asked. The text is for a log.
+#[derive(Debug)]
+pub enum SystemError {
+    /// A program that was to be waited for did not start.
+    Run {
+        /// The program.
+        program: String,
+        /// What the system said.
+        error: io::Error,
+    },
+    /// A program ended without success.
+    Failed {
+        /// The program.
+        program: String,
+        /// How it ended.
+        status: ExitStatus,
+        /// What it wrote to its error output.
+        said: String,
+    },
+    /// A program that was to be left running did not start.
+    Start(io::Error),
+    /// What another [`System`] has to say.
+    Other(Box<dyn Error + Send + Sync>),
+}
+
+impl fmt::Display for SystemError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Run { program, error } => write!(f, "{program}: {error}"),
+            Self::Failed {
+                program,
+                status,
+                said,
+            } => write!(f, "{program}: {status} {said}"),
+            Self::Start(error) => error.fmt(f),
+            Self::Other(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for SystemError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The text of what is held is part of this one, so the chain goes on from there.
+        match self {
+            Self::Run { error, .. } | Self::Start(error) => error.source(),
+            Self::Other(error) => error.source(),
+            Self::Failed { .. } => None,
+        }
+    }
+}
+
 /// What the updater asks of the system.
 pub trait System: Send + Sync {
     /// Runs a program and waits for it to succeed.
     ///
     /// # Errors
     ///
-    /// What to log, if the program cannot be started or does not succeed.
-    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String>;
+    /// If the program cannot be started or does not succeed.
+    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), SystemError>;
     /// Starts a program on its own, so that it outlives the app.
     ///
     /// # Errors
     ///
-    /// What to log, if the program cannot be started.
-    fn start(&self, launch: &Launch) -> Result<(), String>;
+    /// If the program cannot be started.
+    fn start(&self, launch: &Launch) -> Result<(), SystemError>;
 }
 
 /// The real system.
 pub struct Os;
 
 impl System for Os {
-    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String> {
+    fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), SystemError> {
         let output = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
             .output()
-            .map_err(|error| format!("{program}: {error}"))?;
+            .map_err(|error| SystemError::Run {
+                program: program.to_owned(),
+                error,
+            })?;
         if output.status.success() {
             Ok(())
         } else {
             let why = String::from_utf8_lossy(&output.stderr);
-            Err(format!("{program}: {} {}", output.status, why.trim()))
+            Err(SystemError::Failed {
+                program: program.to_owned(),
+                status: output.status,
+                said: why.trim().to_owned(),
+            })
         }
     }
 
-    fn start(&self, launch: &Launch) -> Result<(), String> {
+    fn start(&self, launch: &Launch) -> Result<(), SystemError> {
         let mut command = Command::new(&launch.program);
         command
             .current_dir(&launch.cwd)
@@ -83,6 +143,6 @@ impl System for Os {
                 command.process_group(0);
             }
         }
-        command.spawn().map(drop).map_err(|error| error.to_string())
+        command.spawn().map(drop).map_err(SystemError::Start)
     }
 }

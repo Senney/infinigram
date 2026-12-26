@@ -1,17 +1,19 @@
 //! Opening, saving, leaving and exporting.
 
-use std::fs;
+use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs};
 
 use infinigram_core::model::Asset;
-use infinigram_desk::export::{self, PNG_SCALE};
+use infinigram_desk::export::{self, PNG_SCALE, PictureError};
 use infinigram_desk::files::document::{self, CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING};
-use infinigram_desk::files::pictures::{self, FileKind};
+use infinigram_desk::files::pictures::{self, AssetError, FileKind};
 use infinigram_desk::files::{self, Event as Written, SaveStep, session};
 use infinigram_draw::{Pt, Size};
 use infinigram_editor::{Editor, ExportKind, Incoming};
 use infinigram_gpu::{Canvas, Image, Offscreen};
 
+use super::export_error::ExportError;
 use super::{App, Pictures, app};
 use crate::shell::event::{Clip, Picture};
 use crate::shell::host::{About, FileDialog, Host, MessageBox, Purpose};
@@ -136,7 +138,7 @@ impl<H: Host> App<H> {
                 let name = self.files.document().name();
                 self.toast(format!("Opened {name}"));
             }
-            Err(why) => self.toast(why),
+            Err(why) => self.toast(why.to_string()),
         }
     }
 
@@ -144,7 +146,7 @@ impl<H: Host> App<H> {
         let name = session::base_name(path);
         let read = fs::read(path)
             .map_err(|_| "That file could not be opened.".to_owned())
-            .and_then(|bytes| document::parse(&name, &bytes));
+            .and_then(|bytes| document::parse(&name, &bytes).map_err(|error| error.to_string()));
         match read {
             Ok(diagram) => {
                 self.editor.open(diagram, false);
@@ -233,27 +235,6 @@ impl<H: Host> App<H> {
 
     // ---------- pictures and pages ----------
 
-    /// The device that draws pictures, opened when first needed.
-    pub(super) fn offscreen(&mut self) -> Result<&mut Offscreen, String> {
-        if self.offscreen.is_none() {
-            let made = self
-                .host
-                .offscreen()
-                .map_err(|e| format!("The picture could not be made: {e}"))?;
-            self.offscreen = Some(Pictures {
-                device: made,
-                used: self.now,
-            });
-        }
-        match &mut self.offscreen {
-            Some(Pictures { device, used }) => {
-                *used = self.now;
-                Ok(device)
-            }
-            None => Err("The picture could not be made.".to_owned()),
-        }
-    }
-
     /// Draws `width` by `height` points and gives the PNG.
     pub(super) fn png(
         &mut self,
@@ -261,26 +242,18 @@ impl<H: Host> App<H> {
         height: f64,
         scale: f64,
         paint: impl FnOnce(&mut Editor, &mut Canvas),
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Vec<u8>, PictureError> {
         // The editor is borrowed by the drawing while the device is borrowed from the app.
-        self.offscreen()?;
-        let Some(Pictures { device, .. }) = &mut self.offscreen else {
-            return Err("The picture could not be made.".to_owned());
-        };
+        let device = offscreen(&mut self.offscreen, &mut self.host, self.now)?;
         let editor = &mut self.editor;
-        let image: Image = device
-            .render(width, height, scale, |canvas| paint(editor, canvas))
-            .map_err(|e| format!("The picture could not be made: {e}"))?;
+        let image: Image = device.render(width, height, scale, |canvas| paint(editor, canvas))?;
         export::encode_png(&image)
     }
 
-    fn svg(&mut self) -> Result<Vec<u8>, String> {
+    fn svg(&mut self) -> Result<Vec<u8>, PictureError> {
         let theme = self.theme();
         let Size { w, h } = self.editor.export_size();
-        self.offscreen()?;
-        let Some(Pictures { device, .. }) = &mut self.offscreen else {
-            return Err("The picture could not be made.".to_owned());
-        };
+        let device = offscreen(&mut self.offscreen, &mut self.host, self.now)?;
         let editor = &mut self.editor;
         let diagram = editor.diagram().clone();
         let text = export::svg_with(&diagram, w, h, &mut device.canvas, |out| {
@@ -290,8 +263,8 @@ impl<H: Host> App<H> {
     }
 
     /// The person's own diagram as one page.
-    pub(super) fn html(&self) -> Result<String, String> {
-        let parts = self.page.as_ref().ok_or(page::MISSING)?;
+    pub(super) fn html(&self) -> Result<String, ExportError> {
+        let parts = self.page.as_ref().ok_or(ExportError::NoPage)?;
         Ok(page::assemble(
             parts,
             self.editor.store().real(),
@@ -306,12 +279,12 @@ impl<H: Host> App<H> {
         }
         self.editor.commit_text();
         let (ending, data) = match kind {
-            ExportKind::Svg => ("svg", self.svg()),
+            ExportKind::Svg => ("svg", self.svg().map_err(ExportError::from)),
             ExportKind::Png => {
                 let theme = self.theme();
                 let Size { w, h } = self.editor.export_size();
                 let data = self.png(w, h, PNG_SCALE, |editor, g| editor.paint_export(g, theme));
-                ("png", data)
+                ("png", data.map_err(ExportError::from))
             }
             ExportKind::Html => ("html", self.html().map(String::into_bytes)),
         };
@@ -475,7 +448,7 @@ impl<H: Host> App<H> {
             } else {
                 match pictures::picture_asset(path, &bytes) {
                     Ok(asset) => incoming.push(Incoming::Picture(asset)),
-                    Err(why) => self.toast(why),
+                    Err(why) => self.toast(why.to_string()),
                 }
             }
         }
@@ -499,7 +472,7 @@ impl<H: Host> App<H> {
                 Ok(asset) => self
                     .editor
                     .add_pictures(vec![Incoming::Picture(asset)], Some(self.pointer)),
-                Err(why) => self.toast(why),
+                Err(why) => self.toast(why.to_string()),
             }
         } else if let Some(text) = clip.text {
             self.editor.paste_text(&text);
@@ -595,11 +568,56 @@ fn diagrams() -> Vec<(String, Vec<&'static str>)> {
 }
 
 /// A picture from the clipboard as an icon, named as a browser names a pasted one.
-fn pasted_picture(p: Picture) -> Result<Asset, String> {
+fn pasted_picture(p: Picture) -> Result<Asset, PasteError> {
     let bytes = export::encode_png(&Image {
         width: p.width,
         height: p.height,
         rgba: p.rgba,
-    })?;
-    pictures::picture_asset(Path::new("image.png"), &bytes)
+    })
+    .map_err(PasteError::Encode)?;
+    pictures::picture_asset(Path::new("image.png"), &bytes).map_err(PasteError::Asset)
+}
+
+/// Why a picture from the clipboard is not taken.
+#[derive(Debug)]
+enum PasteError {
+    Encode(PictureError),
+    Asset(AssetError),
+}
+
+impl fmt::Display for PasteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Encode(error) => error.fmt(f),
+            Self::Asset(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for PasteError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The text of what is held is this one's, so the chain goes on from there.
+        match self {
+            Self::Encode(error) => error.source(),
+            Self::Asset(error) => error.source(),
+        }
+    }
+}
+
+/// The device that draws pictures, opened when first needed. It takes the fields it needs, so that the editor can be
+/// borrowed beside it.
+fn offscreen<'app, H: Host>(
+    slot: &'app mut Option<Pictures>,
+    host: &mut H,
+    now: f64,
+) -> Result<&'app mut Offscreen, PictureError> {
+    let pictures = match slot {
+        Some(pictures) => pictures,
+        none @ None => none.insert(Pictures {
+            device: host.offscreen()?,
+            used: now,
+        }),
+    };
+    pictures.used = now;
+    Ok(&mut pictures.device)
 }

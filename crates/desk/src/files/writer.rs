@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
-use std::{fs, thread};
+use std::{fs, io, thread};
 
 use infinigram_core::model::Diagram;
 
@@ -49,11 +49,11 @@ pub(crate) enum Done {
     Saved {
         to: PathBuf,
         mark: Mark,
-        result: Result<f64, String>,
+        result: io::Result<f64>,
     },
     Exported {
         to: PathBuf,
-        result: Result<(), String>,
+        result: io::Result<()>,
     },
 }
 
@@ -130,9 +130,7 @@ impl Drop for Writer {
 }
 
 fn run(job: Job) -> Option<Done> {
-    let write = |to: &PathBuf, data: &[u8]| {
-        settings::write_safely(to, data).map_err(|error| error.to_string())
-    };
+    let write = |to: &PathBuf, data: &[u8]| settings::write_safely(to, data);
     match job {
         Job::Save { to, diagram, mark } => {
             let text = diagram.to_json();

@@ -239,6 +239,7 @@ fn png_and_pictures_of_a_box() {
     );
     assert!(
         huge.expect_err("a picture that large is refused")
+            .to_string()
             .starts_with("The picture could not be made: ")
     );
 
@@ -278,7 +279,9 @@ fn an_ai_app_can_only_write_its_own_pages() {
     let second = export::place_page(page, "../Shop", &dir, "", false).expect("the page is placed");
     assert_eq!(second, dir.join("Shop (2).html"));
     let wanted = first.to_str().expect("the path is text");
-    let err = export::place_page(page, "Shop", &dir, wanted, false).expect_err("it is refused");
+    let err = export::place_page(page, "Shop", &dir, wanted, false)
+        .expect_err("it is refused")
+        .to_string();
     assert!(err.ends_with(
         "already exists. Set replace to true to export over it, or choose another name."
     ));
@@ -297,7 +300,8 @@ fn an_ai_app_can_only_write_its_own_pages() {
         other.to_str().expect("the path is text"),
         true,
     )
-    .expect_err("it is refused");
+    .expect_err("it is refused")
+    .to_string();
     assert!(
         err.contains("is not an Infinigram export, so it was left alone"),
         "{err}"
@@ -314,7 +318,8 @@ fn an_ai_app_can_only_write_its_own_pages() {
         gone.to_str().expect("the path is text"),
         false,
     )
-    .expect_err("it is refused");
+    .expect_err("it is refused")
+    .to_string();
     assert_eq!(
         err,
         format!("There is no folder {}.", dir.join("no").display())
@@ -330,7 +335,9 @@ fn an_ai_app_can_only_write_its_own_pages() {
         ),
     ] {
         assert_eq!(
-            export::place_page(page, "x", &dir, wanted, true).expect_err("it is refused"),
+            export::place_page(page, "x", &dir, wanted, true)
+                .expect_err("it is refused")
+                .to_string(),
             error
         );
     }

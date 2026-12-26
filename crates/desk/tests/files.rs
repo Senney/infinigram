@@ -188,12 +188,12 @@ fn saving_unsaved_work_a_crash_and_another_program() {
     assert_eq!(files.recent().len(), 1, "missing ones are left out");
     fs::write(&file, "{\"nope\":1}").expect("the file is written");
     assert_eq!(
-        files.open(&file).expect_err("it is refused"),
+        files.open(&file).expect_err("it is refused").to_string(),
         "shop.izd is not a diagram file."
     );
     assert_eq!(files.document().name(), "shop.izd");
     assert_eq!(
-        files.open(&other).expect_err("it is refused"),
+        files.open(&other).expect_err("it is refused").to_string(),
         "other file.izd could not be found."
     );
 }
@@ -280,7 +280,8 @@ fn older_files_open_and_bad_ones_are_refused() {
         assert_eq!(
             files
                 .open(&temp.path("bad.json"))
-                .expect_err("it is refused"),
+                .expect_err("it is refused")
+                .to_string(),
             error
         );
     }

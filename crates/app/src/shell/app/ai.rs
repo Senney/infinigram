@@ -15,6 +15,7 @@ use infinigram_draw::Size;
 use infinigram_editor::{Answer, PictureJob, Reply};
 
 use super::App;
+use super::export_error::ExportError;
 use crate::shell::event::Event;
 use crate::shell::host::Host;
 
@@ -117,13 +118,13 @@ impl<H: Host> App<H> {
                             let diagram = self.editor.store().real();
                             place::file_name(&diagram[diagram.root()].name)
                         };
-                        let folder = self
-                            .downloads
-                            .clone()
-                            .ok_or("The Downloads folder could not be found.")?;
-                        export::place_page(&html, &name, &folder, &job.path, job.replace)
+                        let folder = self.downloads.clone().ok_or(ExportError::NoDownloads)?;
+                        let to = export::place_page(&html, &name, &folder, &job.path, job.replace)?;
+                        Ok(to)
                     });
-                    let file = file.map(|p| p.display().to_string());
+                    let file = file
+                        .map(|p| p.display().to_string())
+                        .map_err(|error| error.to_string());
                     self.editor
                         .exported(&job, file.as_deref().map_err(String::as_str))
                 }
@@ -150,7 +151,7 @@ impl<H: Host> App<H> {
             editor.paint_picture(job, canvas, theme);
         }) {
             Ok(png) => job.answer(STANDARD.encode(png)),
-            Err(why) => Answer::failed(why),
+            Err(why) => Answer::failed(why.to_string()),
         }
     }
 

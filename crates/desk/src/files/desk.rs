@@ -8,7 +8,7 @@ use std::{fs, io, path};
 
 use infinigram_core::model::Diagram;
 
-use super::document::{Document, SaveStep};
+use super::document::{Document, ReadError, SaveStep};
 use super::session::{Recent, Session};
 use super::settings::Settings;
 use super::writer::{Done, Job, Notify, SmallFile, Writer};
@@ -182,12 +182,12 @@ impl Files {
     }
 
     /// Opens a file: from the Open window, the recent list, a double click or a second start. Ask about unsaved
-    /// changes first. On an error nothing has changed, and the text says what to tell.
+    /// changes first. On an error nothing has changed, and its text says what to tell.
     ///
     /// # Errors
     ///
     /// As [`document::read`].
-    pub fn open(&mut self, path: &Path) -> Result<Diagram, String> {
+    pub fn open(&mut self, path: &Path) -> Result<Diagram, ReadError> {
         let path = path::absolute(path).unwrap_or_else(|_| path.to_owned());
         let diagram = document::read(&path)?;
         self.draft_due = None;

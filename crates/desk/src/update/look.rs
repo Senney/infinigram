@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::saved::Ready;
 use super::update_error::UpdateError;
 use super::updater::Updater;
-use super::{FEED, PER_PAGE, Phase, Platform, Release};
+use super::{FEED, PER_PAGE, Phase, Platform, Release, UnreadableRelease};
 
 const PAGES: usize = 10;
 
@@ -137,8 +137,7 @@ impl Updater {
         let separator = if feed.contains('?') { '&' } else { '?' };
         for page in 1..=PAGES {
             let text = self.0.net.list(&format!("{feed}{separator}page={page}"))?;
-            let list: Value =
-                serde_json::from_str(&text).map_err(|_| release::UNREADABLE.to_owned())?;
+            let list: Value = serde_json::from_str(&text).map_err(|_| UnreadableRelease)?;
             let best = release::newest(&list, setup.platform, &setup.version, from.as_deref())?;
             if best.is_some()
                 || list
