@@ -1,0 +1,87 @@
+//! Which files and processes are this program.
+
+use std::path::Path;
+
+use super::sys;
+
+/// What follows the program's name in that of an old version, renamed aside while it still ran.
+pub const ASIDE: &str = ".old-";
+
+/// Whether `other` is `program`, or an old version of it that was renamed aside. Names are compared as Windows does,
+/// without regard to case; the folders must already be in one form.
+pub fn is_the_program(program: &Path, other: &Path) -> bool {
+    let low = |p: Option<&std::ffi::OsStr>| p.map(|s| s.to_string_lossy().to_lowercase());
+    let (Some(name), Some(found)) = (low(program.file_name()), low(other.file_name())) else {
+        return false;
+    };
+    low(program.parent().map(Path::as_os_str)) == low(other.parent().map(Path::as_os_str))
+        && found
+            .strip_prefix(&name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(ASIDE))
+}
+
+/// Ends the MCP servers that run `program`, from its own file or from one renamed aside, and waits for them to be gone.
+/// Other processes, and other programs, are left alone. Returns how many were ended.
+pub fn stop_mcp(program: &Path) -> usize {
+    sys::stop_mcp(program)
+}
+
+/// Deletes the old versions beside `program` that were renamed aside. One that still runs stays for next time.
+pub fn clear_old(program: &Path) {
+    let (Some(folder), Some(name)) = (program.parent(), program.file_name()) else {
+        return;
+    };
+    let start = format!("{}{ASIDE}", name.to_string_lossy());
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&start) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_program_and_its_old_versions_count() {
+        let program = Path::new("/p/Infinigram/Infinigram.exe");
+        let is = |other: &str| is_the_program(program, Path::new(other));
+        assert!(is("/p/Infinigram/Infinigram.exe"));
+        assert!(is("/p/infinigram/INFINIGRAM.EXE"));
+        assert!(is("/p/Infinigram/Infinigram.exe.old-0"));
+        assert!(!is("/p/Infinigram/Infinigram.exe.saving"));
+        assert!(!is("/p/Infinigram/Uninstall.exe"));
+        assert!(!is("/p/Other/Infinigram.exe"));
+    }
+
+    #[test]
+    fn old_versions_are_cleared_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("infinigram-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "Z.exe",
+            "Z.exe.old-0",
+            "Z.exe.old-12",
+            "Z.exe.bak",
+            "mine.old-1",
+        ] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        clear_old(&dir.join("Z.exe"));
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["Z.exe", "Z.exe.bak", "mine.old-1"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_process_that_is_no_mcp_server_of_ours_is_left() {
+        // This test program holds no mark, and is not this path anyway.
+        assert_eq!(stop_mcp(Path::new("C:\\nowhere\\Infinigram.exe")), 0);
+    }
+}

@@ -1,0 +1,31 @@
+//! The named mutexes.
+
+use super::sys;
+use crate::files::settings::RELEASE;
+
+/// The mutex of the window app, per person's session and per flavour. `installer/flavour.mjs` names the same.
+pub const APP_MUTEX: &str = if RELEASE {
+    "Local\\InfinigramRunning"
+} else {
+    "Local\\InfinigramRustPreviewRunning"
+};
+
+/// The start of the mutex of an MCP server; its process id follows.
+pub const MCP_MUTEX: &str = if RELEASE {
+    "Local\\InfinigramMcp-"
+} else {
+    "Local\\InfinigramRustPreviewMcp-"
+};
+
+/// A named mutex that is held until this is dropped or the process ends.
+pub struct Held(#[allow(dead_code, reason = "only kept")] sys::Handle);
+
+/// Says that the window app is running.
+pub fn hold_app() -> Option<Held> {
+    sys::create(APP_MUTEX).map(Held)
+}
+
+/// Says that this process is an MCP server.
+pub fn hold_mcp() -> Option<Held> {
+    sys::create(&format!("{MCP_MUTEX}{}", std::process::id())).map(Held)
+}
