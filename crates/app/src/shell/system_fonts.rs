@@ -1,6 +1,7 @@
 //! A font of the system's for characters that the panels' own fonts lack. The canvas does this for itself.
 
-use fontdb::{Database, ID};
+use fontdb::{Database, FaceInfo, ID, Style, Weight};
+use std::fmt::{Debug, Formatter};
 
 /// A font file.
 pub struct SystemFont {
@@ -12,8 +13,8 @@ pub struct SystemFont {
     pub index: u32,
 }
 
-impl std::fmt::Debug for SystemFont {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Debug for SystemFont {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "SystemFont({})", self.name)
     }
 }
@@ -58,9 +59,7 @@ fn covers(db: &Database, id: ID, wanted: &[char]) -> Vec<char> {
 pub fn find(missing: &[char]) -> Vec<SystemFont> {
     let mut db = Database::new();
     db.load_system_fonts();
-    let regular = |f: &&fontdb::FaceInfo| {
-        f.style == fontdb::Style::Normal && f.weight == fontdb::Weight::NORMAL
-    };
+    let regular = |f: &&FaceInfo| f.style == Style::Normal && f.weight == Weight::NORMAL;
     let mut order: Vec<ID> = Vec::new();
     for family in PREFERRED {
         order.extend(

@@ -1,15 +1,12 @@
 //! The drop-down list.
 
 use super::face::BODY;
-use super::keys;
 use super::kit::Kit;
-use super::layer;
-use super::paint;
-use super::text;
+use super::{keys, layer, paint, text};
 use egui::accesskit::Role;
 use egui::{
-    Color32, CornerRadius, Id, Order, PointerButton, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo,
-    pos2, vec2,
+    Color32, CornerRadius, Event, Id, Key, Modifiers, Order, PointerButton, Rect, Sense, Shape,
+    Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 impl Kit {
@@ -35,7 +32,7 @@ impl Kit {
             pal.ink,
         );
         let c = pos2(rect.right() - 10.0, rect.center().y + 0.5);
-        painter.add(egui::Shape::line(
+        painter.add(Shape::line(
             vec![
                 c + vec2(-4.0, -2.25),
                 c + vec2(0.0, 1.75),
@@ -58,7 +55,7 @@ impl Kit {
         // Enter and Space click too, but over an open list they choose.
         let pressed = r.clicked() && (open.is_none() || r.clicked_by(PointerButton::Primary));
         // Keys typed fast arrive together, and each of them counts.
-        let presses = |key| ctx.input_mut(|i| i.count_and_consume_key(egui::Modifiers::NONE, key));
+        let presses = |key| ctx.input_mut(|i| i.count_and_consume_key(Modifiers::NONE, key));
         let last = items.len().saturating_sub(1);
         if pressed {
             self.list = match open {
@@ -69,26 +66,26 @@ impl Kit {
             ctx.request_repaint();
         } else if r.has_focus() && open.is_none() {
             // Arrows change a closed select, as they do in a browser.
-            let down = presses(egui::Key::ArrowDown);
+            let down = presses(Key::ArrowDown);
             let to = (current + down)
                 .min(last)
-                .saturating_sub(presses(egui::Key::ArrowUp));
+                .saturating_sub(presses(Key::ArrowUp));
             picked = Some(to);
         }
         if let Some((_, mut marked)) = self.list.filter(|(of, _)| *of == id) {
-            marked = (marked + presses(egui::Key::ArrowDown))
+            marked = (marked + presses(Key::ArrowDown))
                 .min(last)
-                .saturating_sub(presses(egui::Key::ArrowUp));
-            if keys::key(&ctx, egui::Key::Home) {
+                .saturating_sub(presses(Key::ArrowUp));
+            if keys::key(&ctx, Key::Home) {
                 marked = 0;
             }
-            if keys::key(&ctx, egui::Key::End) {
+            if keys::key(&ctx, Key::End) {
                 marked = items.len().saturating_sub(1);
             }
             // A letter goes to the next choice that starts with it.
             let typed = ctx.input(|i| {
                 i.events.iter().find_map(|e| match e {
-                    egui::Event::Text(t) => t.chars().next(),
+                    Event::Text(t) => t.chars().next(),
                     _ => None,
                 })
             });
@@ -147,7 +144,7 @@ impl Kit {
                     closed = true;
                 }
             }
-            let chose = keys::key(&ctx, egui::Key::Enter) | keys::key(&ctx, egui::Key::Space);
+            let chose = keys::key(&ctx, Key::Enter) | keys::key(&ctx, Key::Space);
             if chose && !pressed {
                 picked = Some(marked);
                 closed = true;

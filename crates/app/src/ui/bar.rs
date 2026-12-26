@@ -1,7 +1,9 @@
 //! The bar at the top, with the breadcrumbs and the notice about updates, and the footer with the tools.
 
 use egui::accesskit::Role;
-use egui::{CornerRadius, Id, Rect, Stroke, StrokeKind, Ui as Egui, Vec2, pos2, vec2};
+use egui::{
+    CornerRadius, Id, Pos2, Rect, Stroke, StrokeKind, Ui as Egui, Vec2, WidgetInfo, pos2, vec2,
+};
 use infinigram_editor::{Command, Editor, Tool, ZOOM_BUTTON};
 
 use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
@@ -236,7 +238,7 @@ fn crumbs(ui: &mut Ui, g: &Egui, ed: &mut Editor, x: f32, room: f32, pad: f32) {
                 - (r.right() - inner.right()).max(0.0))
             .clamp(0.0, over);
         }
-        res.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, c.to.is_some(), &c.label));
+        res.widget_info(|| WidgetInfo::labeled(Role::Button, c.to.is_some(), &c.label));
         if res.clicked()
             && let Some(to) = c.to
         {
@@ -257,7 +259,7 @@ impl Set {
     }
 
     /// The room of each button in a set whose top left is `at`.
-    fn rects(&self, at: egui::Pos2) -> Vec<Rect> {
+    fn rects(&self, at: Pos2) -> Vec<Rect> {
         let mut x = at.x + 5.0;
         self.widths
             .iter()

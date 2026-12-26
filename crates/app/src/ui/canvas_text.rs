@@ -1,11 +1,13 @@
 //! The text field that is typed in on the canvas, over the text it changes.
 
+use egui::text::LayoutJob;
 use egui::{
-    Align, Align2, Context, Event, EventFilter, Id, ImeEvent, Key, Modifiers, Order, Rect,
-    Ui as Egui, pos2, vec2,
+    Align, Align2, Context, Event, EventFilter, Frame, Id, ImeEvent, Key, Margin, Modifiers, Order,
+    Rect, Sense, TextBuffer, TextEdit, TextFormat, Ui as Egui, WidgetInfo, pos2, vec2,
 };
 use infinigram_draw::Align as Side;
 use infinigram_editor::Editor;
+use std::mem;
 
 use super::Ui;
 use super::kit::{self, Face, Type};
@@ -84,7 +86,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
         ui.field.start();
     }
-    if std::mem::take(&mut ui.field.fresh) {
+    if mem::take(&mut ui.field.fresh) {
         // Before the field is made, so that what was typed since it opened is not lost.
         ctx.memory_mut(|m| m.request_focus(key));
         // Keys that came with it are meant for it. An Enter alone may be what opened it.
@@ -94,9 +96,9 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     if focused {
         let enter = ctx.input_mut(|i| {
             let plain = i.modifiers.shift && field.multiline;
-            !plain && i.consume_key(Modifiers::NONE, egui::Key::Enter)
+            !plain && i.consume_key(Modifiers::NONE, Key::Enter)
         });
-        let escape = kit::key(&ctx, egui::Key::Escape);
+        let escape = kit::key(&ctx, Key::Escape);
         if enter || escape {
             ui.field.end();
             if enter {
@@ -122,15 +124,15 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let at = pos2(field.rect.x as f32, field.rect.y as f32);
     let width = field.rect.w as f32;
     let inner_w = (width - 16.0).max(1.0);
-    let mut layout = move |g: &Egui, buf: &dyn egui::TextBuffer, wrap: f32| {
-        let mut job = egui::text::LayoutJob::default();
+    let mut layout = move |g: &Egui, buf: &dyn TextBuffer, wrap: f32| {
+        let mut job = LayoutJob::default();
         job.wrap.max_width = wrap;
         job.halign = halign;
         job.keep_trailing_whitespace = true;
         job.append(
             buf.as_str(),
             0.0,
-            egui::TextFormat {
+            TextFormat {
                 font_id: ty.id(),
                 color: pal.ink,
                 line_height: Some(line),
@@ -146,7 +148,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
 
     let top = kit::layer(&ctx, Order::Foreground, "edit");
     ui.kit.covered.push(outer);
-    top.interact(outer, key.with("box"), egui::Sense::CLICK);
+    top.interact(outer, key.with("box"), Sense::CLICK);
     kit::boxed(top.painter(), outer, 5, pal.panel, pal.hot, 2.0);
 
     let inner = Rect::from_min_size(at + vec2(8.0, 4.0), vec2(inner_w, rows as f32 * line));
@@ -158,10 +160,10 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         kit::select_all(&ctx, key, text.chars().count());
     }
     let res = child.add(
-        egui::TextEdit::multiline(&mut text)
+        TextEdit::multiline(&mut text)
             .id(key)
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
             .desired_width(inner_w)
             .desired_rows(1)
             .min_size(vec2(inner_w, 0.0))
@@ -181,7 +183,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     }
     ui.field.held |= res.has_focus();
     res.widget_info(|| {
-        let mut info = egui::WidgetInfo::text_edit(true, "", text.as_str(), "");
+        let mut info = WidgetInfo::text_edit(true, "", text.as_str(), "");
         info.label = Some("Edit text".to_owned());
         info
     });

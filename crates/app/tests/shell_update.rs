@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use infinigram_app::shell::{Event, MenuAction};
 use infinigram_desk::update::{Launch, Net, Platform, REPO, Setup, System, Updater};
 use serde_json::json;
-use shell_support::{Folder, Run, config};
+use shell_support::{Folder, Run};
 
 /// The installer that is offered, and its digest.
 const FILE: &[u8] = b"pretend installer";
@@ -78,7 +78,7 @@ fn installed(dir: &Folder, offered: &'static str, commands: &Commands) -> Run {
     };
     let mut run = Run::wired(|post| {
         let post = post.clone();
-        let mut config = config(dir);
+        let mut config = shell_support::config(dir);
         config.updater = Some(Updater::new(
             setup,
             Releases(offered),

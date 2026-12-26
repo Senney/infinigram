@@ -1,6 +1,7 @@
 //! What the panels cost, per frame. Run by hand, on a quiet machine:
 //! `cargo test --release -p infinigram-app --test ui_perf -- --ignored --nocapture`
 
+use egui::Event;
 use infinigram_app::ui::testing::Screen;
 
 /// The middle of many times of `Ui::show`, with the pointer moving so that nothing is skipped.
@@ -8,7 +9,7 @@ fn measure(what: &str, s: &mut Screen) {
     let mut times: Vec<f64> = (0..200)
         .map(|i| {
             let at = egui::pos2(100.0 + (i % 7) as f32, 300.0);
-            s.frame(vec![egui::Event::PointerMoved(at)]);
+            s.frame(vec![Event::PointerMoved(at)]);
             s.show_ms
         })
         .collect();

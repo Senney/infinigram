@@ -1,10 +1,8 @@
 //! Buttons.
 
-use super::face::BODY;
-use super::face::Type;
+use super::face::{BODY, Type};
 use super::kit::Kit;
-use super::paint;
-use super::text;
+use super::{paint, text};
 use egui::accesskit::Role;
 use egui::{Color32, Id, Rect, Response, Ui, Vec2, WidgetInfo, pos2};
 

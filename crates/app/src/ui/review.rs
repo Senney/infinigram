@@ -1,7 +1,7 @@
 //! The bar of a suggestion that is waiting, above the tools.
 
 use egui::accesskit::{Live, Role};
-use egui::{Id, Rect, Ui as Egui, pos2, vec2};
+use egui::{CursorIcon, Id, Rect, Ui as Egui, WidgetInfo, pos2, vec2};
 use infinigram_editor::{Command, Editor};
 
 use super::Ui;
@@ -110,12 +110,9 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         kit::ring(list.painter(), summary, 3, pal.hot);
     }
     let open = ui.review.open;
-    res.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &bar.count));
+    res.widget_info(|| WidgetInfo::labeled(Role::Button, true, &bar.count));
     ctx.accesskit_node_builder(res.id, |n| n.set_expanded(open));
-    if res
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-    {
+    if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         ui.review.open = !open;
         ctx.request_repaint();
     }

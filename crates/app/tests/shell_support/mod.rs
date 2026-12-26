@@ -3,11 +3,13 @@
 // Each of the test programs uses its own part of this.
 #![allow(dead_code)]
 
+use egui::{Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use std::{env, fs};
 
 use egui::accesskit::NodeId;
 use infinigram_app::shell::{App, Config, Event, FileDialog, Host, MessageBox, Post, Purpose};
@@ -94,9 +96,9 @@ impl Folder {
     pub fn new() -> Folder {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("igs-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
+        let path = env::temp_dir().join(format!("igs-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
         Folder(path)
     }
 
@@ -107,7 +109,7 @@ impl Folder {
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -115,7 +117,7 @@ impl Drop for Folder {
 #[derive(Clone, Debug)]
 pub struct Seen {
     pub name: String,
-    pub rect: egui::Rect,
+    pub rect: Rect,
 }
 
 pub struct Run {
@@ -191,9 +193,9 @@ impl Run {
     /// One frame with what a window would tell the panels.
     pub fn frame(&mut self, events: Vec<egui::Event>) {
         self.now += 16.0;
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
                 egui::vec2(SIZE.0 as f32, SIZE.1 as f32),
             )),
             time: Some(self.now / 1000.0),
@@ -212,7 +214,7 @@ impl Run {
                 .filter_map(|(id, n)| {
                     let name = n.label().or_else(|| n.value())?.to_owned();
                     let b = n.bounds()?;
-                    let rect = egui::Rect::from_min_max(
+                    let rect = Rect::from_min_max(
                         egui::pos2(b.x0 as f32, b.y0 as f32),
                         egui::pos2(b.x1 as f32, b.y1 as f32),
                     );
@@ -222,7 +224,7 @@ impl Run {
         }
         self.more = out
             .viewport_output
-            .get(&egui::ViewportId::ROOT)
+            .get(&ViewportId::ROOT)
             .is_some_and(|v| v.repaint_delay.is_zero());
     }
 
@@ -311,9 +313,9 @@ impl Run {
         let at = |p: (f64, f64)| egui::pos2(p.0 as f32, p.1 as f32);
         let button = |p: (f64, f64), pressed| egui::Event::PointerButton {
             pos: at(p),
-            button: egui::PointerButton::Primary,
+            button: PointerButton::Primary,
             pressed,
-            modifiers: egui::Modifiers::NONE,
+            modifiers: Modifiers::NONE,
         };
         // Presses a second apart are not a double click.
         self.now += 1000.0;
@@ -346,7 +348,7 @@ impl Run {
                 physical_key: None,
                 pressed: true,
                 repeat: false,
-                modifiers: egui::Modifiers::NONE,
+                modifiers: Modifiers::NONE,
             }]);
         }
         self.app.handle(Event::KeyUp(key), self.now);
@@ -404,7 +406,7 @@ impl Run {
 
 /// The name of the diagram in a file.
 pub fn name_in(path: &Path) -> String {
-    let text = std::fs::read_to_string(path).unwrap();
+    let text = fs::read_to_string(path).unwrap();
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     v["root"]["name"].as_str().unwrap().to_owned()
 }
@@ -414,5 +416,5 @@ pub fn write_diagram(path: &Path, name: &str) {
     let text = infinigram_desk::files::sample().to_json();
     let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
     v["root"]["name"] = name.into();
-    std::fs::write(path, v.to_string()).unwrap();
+    fs::write(path, v.to_string()).unwrap();
 }

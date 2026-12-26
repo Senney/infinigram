@@ -1,17 +1,17 @@
 //! Fields for one line of text and for several.
 
-use super::face::BODY;
-use super::face::Type;
+use super::face::{BODY, Type};
 use super::kit::Kit;
-use super::layer;
-use super::paint;
-use super::text;
-use egui::{Context, Id, Rect, Response, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use super::{layer, paint, text};
+use egui::{
+    Context, CursorIcon, Frame, Id, Margin, Rect, Response, RichText, ScrollArea, Sense, Stroke,
+    TextBuffer, TextEdit, Ui, WidgetInfo, pos2, vec2,
+};
 
 /// Selects all of the field `id`, which holds `len` characters, for when it next has the keyboard.
 pub(crate) fn select_all(ctx: &Context, id: Id, len: usize) {
     use egui::text::{CCursor, CCursorRange};
-    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
     let all = CCursorRange::two(CCursor::new(0), CCursor::new(len));
     state.cursor.set_char_range(Some(all));
     state.store(ctx, id);
@@ -31,7 +31,7 @@ impl Kit {
         let pal = self.pal;
         // A click on the padding is a click in the field.
         let around = ui.interact(rect, id.with("box"), Sense::CLICK);
-        if around.on_hover_cursor(egui::CursorIcon::Text).clicked() {
+        if around.on_hover_cursor(CursorIcon::Text).clicked() {
             ui.ctx().memory_mut(|m| m.request_focus(id));
         }
         paint::boxed(ui.painter(), rect, 5, pal.bg, pal.line, 1.0);
@@ -42,18 +42,14 @@ impl Kit {
         );
         let mut child = layer::child(ui, inner, id.with("in"));
         child.set_clip_rect(inner.expand2(vec2(1.0, 2.0)).intersect(ui.clip_rect()));
-        let edit = egui::TextEdit::singleline(text)
+        let edit = TextEdit::singleline(text)
             .id(id)
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
             .desired_width(inner.width())
             .font(BODY.id())
             .text_color(pal.ink)
-            .hint_text(
-                egui::RichText::new(hint)
-                    .font(BODY.id())
-                    .color(pal.placeholder),
-            );
+            .hint_text(RichText::new(hint).font(BODY.id()).color(pal.placeholder));
         let r = child.add(edit);
         self.after_field(ui, &r, rect, id);
         r.widget_info(|| {
@@ -94,7 +90,7 @@ impl Kit {
     ) -> Response {
         let pal = self.pal;
         let around = ui.interact(rect, id.with("box"), Sense::CLICK);
-        if around.on_hover_cursor(egui::CursorIcon::Text).clicked() {
+        if around.on_hover_cursor(CursorIcon::Text).clicked() {
             ui.ctx().memory_mut(|m| m.request_focus(id));
         }
         paint::boxed(ui.painter(), rect, 5, pal.bg, pal.line, 1.0);
@@ -102,29 +98,25 @@ impl Kit {
         let mut child = layer::child(ui, inner, id.with("in"));
         child.set_clip_rect(inner.expand(1.0).intersect(ui.clip_rect()));
         let ink = pal.ink;
-        let mut layout = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
+        let mut layout = |ui: &Ui, buf: &dyn TextBuffer, width: f32| {
             let max = if wrap { width } else { f32::INFINITY };
             text::galley(ui, buf.as_str(), ty, ink, max)
         };
-        let r = egui::ScrollArea::new([!wrap, true])
+        let r = ScrollArea::new([!wrap, true])
             .id_salt(id.with("scroll"))
             .auto_shrink(false)
             .max_height(inner.height())
             .max_width(inner.width())
             .show(&mut child, |ui| {
-                let edit = egui::TextEdit::multiline(text)
+                let edit = TextEdit::multiline(text)
                     .id(id)
-                    .frame(egui::Frame::NONE)
-                    .margin(egui::Margin::ZERO)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
                     .desired_width(if wrap { inner.width() } else { f32::INFINITY })
                     .desired_rows(1)
                     .min_size(vec2(inner.width(), inner.height()))
                     .font(ty.id())
-                    .hint_text(
-                        egui::RichText::new(hint)
-                            .font(ty.id())
-                            .color(pal.placeholder),
-                    )
+                    .hint_text(RichText::new(hint).font(ty.id()).color(pal.placeholder))
                     .layouter(&mut layout);
                 ui.add(edit)
             })
@@ -151,7 +143,7 @@ impl Kit {
         let corner = Rect::from_min_max(rect.max - vec2(14.0, 14.0), rect.max);
         let r = ui
             .interact(corner, id.with("grip"), Sense::DRAG)
-            .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+            .on_hover_cursor(CursorIcon::ResizeVertical);
         if r.dragged() { r.drag_delta().y } else { 0.0 }
     }
 }

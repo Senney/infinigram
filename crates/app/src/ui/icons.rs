@@ -1,8 +1,10 @@
 //! Icons and pictures for the panels: drawn once into pixels at the size they show, and kept.
 
+use resvg::tiny_skia::Pixmap;
+use resvg::usvg::{Resolvers, Tree};
 use std::collections::HashMap;
 
-use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use egui::{
     Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, pos2, vec2,
 };
@@ -154,19 +156,19 @@ impl Icons {
 
 /// A picture from a data address, no larger than `px` either way.
 fn decode(src: &str, px: u32) -> Option<ColorImage> {
+    use base64::Engine as _;
+
     let (head, body) = src.strip_prefix("data:")?.split_once(',')?;
     let bytes = if head.ends_with(";base64") {
-        base64::engine::general_purpose::STANDARD
-            .decode(body.trim())
-            .ok()?
+        STANDARD.decode(body.trim()).ok()?
     } else {
         percent(body)
     };
     if head.starts_with("image/svg") {
-        let tree = resvg::usvg::Tree::from_data(
+        let tree = Tree::from_data(
             &bytes,
             &resvg::usvg::Options::default(),
-            &resvg::usvg::Resolvers::default(),
+            &Resolvers::default(),
         )
         .ok()?;
         let size = tree.size();
@@ -175,7 +177,7 @@ fn decode(src: &str, px: u32) -> Option<ColorImage> {
             (size.width() * k).round().max(1.0) as u32,
             (size.height() * k).round().max(1.0) as u32,
         );
-        let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)?;
+        let mut pixmap = Pixmap::new(w, h)?;
         resvg::render(
             &tree,
             resvg::tiny_skia::Transform::from_scale(k, k),

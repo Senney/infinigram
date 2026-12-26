@@ -1,3 +1,7 @@
+use egui::Theme;
+use infinigram_draw::Pt;
+use kit::{Added, BODY};
+use std::mem;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
@@ -7,8 +11,9 @@ use infinigram_editor::{Command, Editor, Effect, Key as EditorKey, Mods, Panel};
 
 use super::dialogs::{self, Dialog};
 use super::kit::{self, Kit, Pal};
-use super::{Facts, Shown};
-use super::{bar, canvas_text, icons, menus, outline, props, review, shapes, symbols};
+use super::{
+    Facts, Shown, bar, canvas_text, icons, menus, outline, props, review, shapes, symbols,
+};
 
 /// The panel on the left.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,7 +35,7 @@ pub struct Ui {
     pub(super) kit: Kit,
     /// The colours the style of `ctx` was last set for.
     pub(super) dark: Option<bool>,
-    pub(super) fonts: Vec<kit::Added>,
+    pub(super) fonts: Vec<Added>,
     pub(super) missing: symbols::Missing,
     pub(super) started: bool,
     pub(super) side: Option<Side>,
@@ -94,9 +99,9 @@ impl Ui {
             self.kit.pal = Pal::new(facts.dark);
             kit::style(ctx, self.kit.pal);
             ctx.set_theme(if facts.dark {
-                egui::Theme::Dark
+                Theme::Dark
             } else {
-                egui::Theme::Light
+                Theme::Light
             });
         }
         self.kit.begin(now);
@@ -132,10 +137,10 @@ impl Ui {
                 self.side = Some(Side::Shapes);
             }
         }
-        if std::mem::take(&mut self.left_shapes) {
+        if mem::take(&mut self.left_shapes) {
             ed.close_library();
         }
-        if std::mem::take(&mut self.surrender) {
+        if mem::take(&mut self.surrender) {
             surrender(ctx);
         }
         if let Some((_, until @ None)) = &mut self.toast {
@@ -182,7 +187,7 @@ impl Ui {
             0.0
         };
         Shown {
-            asks: std::mem::take(&mut self.kit.asks),
+            asks: mem::take(&mut self.kit.asks),
             free: Some(Rect {
                 x,
                 y: 0.0,
@@ -200,7 +205,7 @@ impl Ui {
         let pal = self.kit.pal;
         // As wide as its words, up to the half of the window that is right of the middle.
         let most = (screen.width() * 0.5).min(screen.width() * 0.9) - 32.0;
-        let galley = kit::galley(ui, text, kit::BODY, pal.bg, most.max(40.0));
+        let galley = kit::galley(ui, text, BODY, pal.bg, most.max(40.0));
         let size = galley.size() + vec2(32.0, 20.0);
         let x = screen.center().x - size.x / 2.0;
         let y = if ed.review_bar().is_some() {
@@ -337,7 +342,7 @@ impl Ui {
 
     /// Opens the right-click menu for a place on the canvas.
     pub fn open_context_menu(&mut self, ed: &mut Editor, x: f64, y: f64) {
-        let items = ed.context_menu(infinigram_draw::Pt { x, y });
+        let items = ed.context_menu(Pt { x, y });
         self.kit.list = None;
         self.pop = Some(Pop::Context(menus::Menu {
             at: pos2(x as f32, y as f32),
@@ -416,7 +421,7 @@ impl Ui {
     pub fn add_font(&mut self, name: &str, bytes: Vec<u8>, index: u32) {
         let name = format!("added:{name}");
         self.fonts.retain(|f| f.name != name);
-        self.fonts.push(kit::Added {
+        self.fonts.push(Added {
             name,
             bytes: Arc::new(bytes),
             index,

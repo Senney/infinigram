@@ -1,9 +1,9 @@
 //! The notice about a new version, the entry in the menu, and installing when the app ends. Ported from
 //! `src/update.ts`; the finding and fetching are `infinigram-desk`'s.
 
-use infinigram_desk::update::{
-    LOOKING, Phase, Status, Updater, downloading, downloading_keep_working,
-};
+use infinigram_desk::update::{self, LOOKING, Phase, Status, Updater};
+use std::thread;
+use ui::Update;
 
 use super::App;
 use crate::shell::event::Event;
@@ -71,7 +71,7 @@ impl<H: Host> App<H> {
         let notice = status
             .notice()
             .map(|n| (n.text, n.button.to_owned(), key(n.key.0, &n.key.1)));
-        self.facts.update = ui::Update {
+        self.facts.update = Update {
             notice: notice.filter(|n| n.2 != self.updates.dismissed),
             menu: Some(status.menu_label()),
             automatic: status.auto,
@@ -83,7 +83,7 @@ impl<H: Host> App<H> {
         self.show_update(status);
         if self.updates.asking == Some(false) && status.phase == Phase::Downloading {
             self.updates.asking = Some(true);
-            self.toast(downloading_keep_working(&status.version));
+            self.toast(update::downloading_keep_working(&status.version));
         }
     }
 
@@ -99,13 +99,13 @@ impl<H: Host> App<H> {
         self.updates.dismissed.clear();
         self.show_update(&status);
         if status.phase == Phase::Downloading {
-            return self.toast(downloading(&status.version));
+            return self.toast(update::downloading(&status.version));
         }
         self.toast(LOOKING);
         self.updates.asking = Some(false);
         let done = updater.check_in_background();
         let post = self.post.clone();
-        let _ = std::thread::Builder::new().spawn(move || {
+        let _ = thread::Builder::new().spawn(move || {
             if let Ok(status) = done.recv() {
                 post(Event::UpdateLooked(status));
             }

@@ -2,6 +2,7 @@
 
 //! The `infinigram` program: the app, and with `mcp` the server that AI apps start.
 
+use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -10,14 +11,14 @@ use infinigram_desk::files::{Settings, settings};
 use infinigram_desk::{mcp, running};
 
 fn main() -> ExitCode {
-    let args: Vec<OsString> = std::env::args_os().collect();
+    let args: Vec<OsString> = env::args_os().collect();
     // Before anything else is started: it needs no window and nothing of the app's.
     if args.get(1).is_some_and(|a| a == "mcp") {
         return serve(&args);
     }
     // For the Windows uninstaller: a program that runs cannot be deleted.
     if args.get(1).is_some_and(|a| a == "--stop-mcp") {
-        running::stop_mcp(&std::env::current_exe().unwrap_or_default());
+        running::stop_mcp(&env::current_exe().unwrap_or_default());
         return ExitCode::SUCCESS;
     }
     if args.iter().skip(1).any(|a| a == "--version") {
@@ -35,7 +36,7 @@ fn serve(args: &[OsString]) -> ExitCode {
     let named = args
         .iter()
         .any(|a| a.to_str().is_some_and(|a| a.starts_with(settings::DIR_ARG)))
-        || std::env::var_os(settings::DIR_ENV).is_some_and(|v| !v.is_empty());
+        || env::var_os(settings::DIR_ENV).is_some_and(|v| !v.is_empty());
     if let Some(settings) = named.then(|| Settings::locate(args)).flatten() {
         config.settings = settings.dir().to_owned();
     }

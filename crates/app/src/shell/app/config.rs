@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use infinigram_desk::export::downloads;
+use infinigram_desk::export;
 use infinigram_desk::files::Settings;
 use infinigram_desk::update::Updater;
 
@@ -35,7 +35,7 @@ impl Config {
             open: None,
             mac: cfg!(target_os = "macos"),
             updater: None,
-            downloads: downloads(),
+            downloads: export::downloads(),
             connect: true,
             page: page::PARTS,
             version: VERSION.to_owned(),

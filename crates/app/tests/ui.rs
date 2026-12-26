@@ -2,10 +2,12 @@
 //! `test/boxes.mjs`, `test/arrows.mjs` and `test/desktop.mjs`.
 
 use egui::accesskit::Role;
+use egui::{Color32, Event, FontFamily, FontId, ImeEvent, Modifiers, PointerButton};
 use infinigram_app::ui::testing::Screen;
 use infinigram_app::ui::{Ask, Recent, ThemeChoice, Unsaved, Update};
 use infinigram_core::model::Diagram;
-use infinigram_editor::{ExportKind, Key, Mods};
+use infinigram_editor::{Command, ExportKind, Key, Mods};
+use infinigram_gpu::Image;
 use serde_json::json;
 
 const PLAIN: Mods = Mods {
@@ -236,12 +238,12 @@ fn keys_typed_at_once_in_a_select_all_count() {
     let keys = [egui::Key::ArrowDown, egui::Key::ArrowDown, egui::Key::Enter];
     s.frame(
         keys.into_iter()
-            .map(|key| egui::Event::Key {
+            .map(|key| Event::Key {
                 key,
                 physical_key: None,
                 pressed: true,
                 repeat: false,
-                modifiers: egui::Modifiers::NONE,
+                modifiers: Modifiers::NONE,
             })
             .collect(),
     );
@@ -520,10 +522,10 @@ fn breadcrumbs_leave_out_the_middle_of_a_long_way() {
     assert!(!s.has("Outline"));
     assert!(!s.has("Tidy"));
     for _ in 0..8 {
-        s.ed.run(infinigram_editor::Command::LevelAbove);
+        s.ed.run(Command::LevelAbove);
     }
     let deep = s.ed.diagram().find("place").unwrap();
-    s.ed.run(infinigram_editor::Command::FlyTo(deep));
+    s.ed.run(Command::FlyTo(deep));
     s.settle();
     let left_out = s
         .nodes()
@@ -715,14 +717,12 @@ fn input_methods_write_into_the_fields() {
     s.select(&["Card provider"]);
     press(&mut s, Key::F2);
     #[allow(deprecated)]
-    s.frame(vec![egui::Event::Ime(egui::ImeEvent::Enabled)]);
-    s.frame(vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+    s.frame(vec![Event::Ime(ImeEvent::Enabled)]);
+    s.frame(vec![Event::Ime(ImeEvent::Preedit {
         text: "にほ".into(),
         active_range_chars: None,
     })]);
-    s.frame(vec![egui::Event::Ime(egui::ImeEvent::Commit(
-        "日本".into(),
-    ))]);
+    s.frame(vec![Event::Ime(ImeEvent::Commit("日本".into()))]);
     s.settle();
     assert_eq!(s.ed.text_field().unwrap().text, "日本");
 }
@@ -893,7 +893,7 @@ fn changes_of_theme_scale_and_fonts_leave_no_old_letters() {
             before.now = after.now - 16.0;
             before.settle();
             let want = before.render(&mut Painter::new().unwrap());
-            let off = |a: &infinigram_gpu::Image| {
+            let off = |a: &Image| {
                 a.rgba
                     .iter()
                     .zip(&want.rgba)
@@ -908,11 +908,11 @@ fn changes_of_theme_scale_and_fonts_leave_no_old_letters() {
 
 #[test]
 fn typing_replaces_the_text_however_it_arrives() {
-    let text = |t: &str| egui::Event::Text(t.to_owned());
+    let text = |t: &str| Event::Text(t.to_owned());
     // In the very frame the field first shows.
     let mut s = shop();
     s.select(&["Card provider"]);
-    s.ed.run(infinigram_editor::Command::Rename);
+    s.ed.run(Command::Rename);
     s.ed.take_effects();
     s.frame(vec![text("B"), text("a")]);
     s.settle();
@@ -922,11 +922,11 @@ fn typing_replaces_the_text_however_it_arrives() {
     s.select(&["Card provider"]);
     press(&mut s, Key::F2);
     let at = egui::pos2(700.0, 690.0);
-    s.frame(vec![egui::Event::PointerButton {
+    s.frame(vec![Event::PointerButton {
         pos: at,
-        button: egui::PointerButton::Primary,
+        button: PointerButton::Primary,
         pressed: false,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     }]);
     s.type_text("Bank");
     assert_eq!(s.ed.text_field().unwrap().text, "Bank");
@@ -951,8 +951,8 @@ fn no_entry_of_the_right_click_menu_runs_into_its_keys() {
             for e in entries {
                 let room = e.rect.width() - 10.0 - 9.0;
                 let words = s.ctx.fonts_mut(|f| {
-                    let font = egui::FontId::new(15.0, egui::FontFamily::Proportional);
-                    f.layout_no_wrap(e.name.clone(), font, egui::Color32::WHITE)
+                    let font = FontId::new(15.0, FontFamily::Proportional);
+                    f.layout_no_wrap(e.name.clone(), font, Color32::WHITE)
                         .size()
                         .x
                 });

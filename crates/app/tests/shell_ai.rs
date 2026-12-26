@@ -5,17 +5,20 @@ mod shell_support;
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Command as Program, Stdio};
+use std::process::{Child, Command as Program, Stdio};
+use std::time::Duration;
 use std::{fs, thread};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use infinigram_app::shell::Event;
+use std::sync::mpsc;
+
+use infinigram_app::shell::{Event, page};
 use infinigram_app::ui::Ask;
 use infinigram_desk::connect::Setup;
 use infinigram_desk::link::{self, Answer};
 use serde_json::{Value, json};
-use shell_support::{Folder, Run, config};
+use shell_support::{Folder, Run};
 
 /// The sample open, with the line to AI apps.
 fn open(dir: &Folder) -> Run {
@@ -68,7 +71,7 @@ fn reads_sees_and_moves_the_view_without_changing_anything() {
 
 #[test]
 fn exports_a_web_page_and_refuses_to_write_anything_else() {
-    if infinigram_app::shell::page::PARTS.is_none() {
+    if page::PARTS.is_none() {
         return;
     }
     let dir = Folder::new();
@@ -144,7 +147,7 @@ fn a_suggestion_waits_for_the_person_and_tells_what_they_chose() {
     });
     for _ in 0..5 {
         run.wait(50.0);
-        thread::sleep(std::time::Duration::from_millis(20));
+        thread::sleep(Duration::from_millis(20));
     }
     assert!(!waiting.is_finished(), "it did not wait");
     run.click("Accept");
@@ -185,7 +188,7 @@ fn ai_apps_get_nothing_while_they_are_not_let_in() {
 #[test]
 fn a_mac_app_without_its_window_has_no_diagram_open() {
     let dir = Folder::new();
-    let mut config = config(&dir);
+    let mut config = shell_support::config(&dir);
     config.mac = true;
     let mut run = Run::with(config);
     run.click("Sample shop Explore a finished example");
@@ -221,8 +224,8 @@ fn the_extension_is_handed_to_claude_desktop_or_shown() {
 
 /// The program itself, as an AI app starts it.
 struct Server {
-    child: std::process::Child,
-    said: std::sync::mpsc::Receiver<Value>,
+    child: Child,
+    said: mpsc::Receiver<Value>,
 }
 
 impl Server {
@@ -235,7 +238,7 @@ impl Server {
             .spawn()
             .unwrap();
         let out = BufReader::new(child.stdout.take().unwrap());
-        let (send, said) = std::sync::mpsc::channel();
+        let (send, said) = mpsc::channel();
         thread::spawn(move || {
             for line in out.lines().map_while(Result::ok) {
                 let _ = send.send(serde_json::from_str(&line).unwrap_or(Value::Null));

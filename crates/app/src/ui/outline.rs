@@ -1,9 +1,11 @@
 //! The outline of the diagram and, under it, the links of the selected box.
 
 use egui::accesskit::Role;
-use egui::{Color32, Id, Rect, Sense, Ui as Egui, pos2, vec2};
+use egui::{Color32, Context, Id, Key, Rect, Sense, Ui as Egui, WidgetInfo, pos2, vec2};
 use infinigram_core::links::Way;
-use infinigram_editor::{Command, Editor, LinkList, OutlineRow};
+use infinigram_editor::{Command, Editor, LinkList, LinkRow, OutlineRow};
+use std::fmt::Debug;
+use std::hash::Hash;
 
 use super::Ui;
 use super::kit::{self, Face, Type};
@@ -35,7 +37,7 @@ const ABOUT: Type = Type::new(Face::Sans, 13.0, 16.25);
 const ROW: Type = Type::new(Face::Sans, 15.0, 18.75);
 const WAY: Type = Type::new(Face::Bold, 14.0, 20.3);
 
-fn row_id(n: impl std::hash::Hash + std::fmt::Debug) -> Id {
+fn row_id(n: impl Hash + Debug) -> Id {
     Id::unique(("ig-row", n))
 }
 
@@ -110,28 +112,28 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
     {
         let is_box = |r: &&OutlineRow| matches!(r, OutlineRow::Box { .. });
         let mut to = None;
-        if kit::key(&ctx, egui::Key::ArrowDown) {
+        if kit::key(&ctx, Key::ArrowDown) {
             to = (at + 1..outline.rows.len()).find(|&i| is_box(&&outline.rows[i]));
         }
-        if kit::key(&ctx, egui::Key::ArrowUp) {
+        if kit::key(&ctx, Key::ArrowUp) {
             to = (0..at).rev().find(|&i| is_box(&&outline.rows[i]));
         }
-        if kit::key(&ctx, egui::Key::Home) {
+        if kit::key(&ctx, Key::Home) {
             to = Some(0);
         }
-        if kit::key(&ctx, egui::Key::End) {
+        if kit::key(&ctx, Key::End) {
             to = (0..outline.rows.len())
                 .rev()
                 .find(|&i| is_box(&&outline.rows[i]));
         }
-        if kit::key(&ctx, egui::Key::ArrowRight) {
+        if kit::key(&ctx, Key::ArrowRight) {
             match open {
                 Some(false) => toggled = Some(*n),
                 Some(true) => to = Some(at + 1),
                 None => {}
             }
         }
-        if kit::key(&ctx, egui::Key::ArrowLeft) {
+        if kit::key(&ctx, Key::ArrowLeft) {
             if *open == Some(true) {
                 toggled = Some(*n);
             } else {
@@ -211,7 +213,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                         ink.gamma_multiply(0.65),
                     );
                     let label = format!("{} {name}", if *open { "Close" } else { "Open" });
-                    res.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    res.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                     if res.clicked() {
                         toggled = Some(*n);
                     }
@@ -245,12 +247,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                     kit::ring(list.painter(), button.shrink(5.0), 4, pal.hot);
                 }
                 res.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::Role::Button,
-                        true,
-                        *selected,
-                        format!("{name} {kind}"),
-                    )
+                    WidgetInfo::selected(Role::Button, true, *selected, format!("{name} {kind}"))
                 });
                 let (level, open, selected) = (*depth + 1, *open, *selected);
                 ctx.accesskit_node_builder(res.id, |node| {
@@ -281,7 +278,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
     }
 }
 
-fn offset_of(ctx: &egui::Context, list: Id) -> f32 {
+fn offset_of(ctx: &Context, list: Id) -> f32 {
     kit::scrolled(ctx, list)
 }
 
@@ -289,7 +286,7 @@ fn offset_of(ctx: &egui::Context, list: Id) -> f32 {
 enum Part<'a> {
     Title(&'a str),
     Way(&'a str, Way),
-    Link(&'a infinigram_editor::LinkRow),
+    Link(&'a LinkRow),
     Note(&'a str),
 }
 
@@ -422,11 +419,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
                     kit::ring(list.painter(), r.shrink(5.0), 4, pal.hot);
                 }
                 res.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::Role::Button,
-                        true,
-                        format!("{} {}", row.name, row.about),
-                    )
+                    WidgetInfo::labeled(Role::Button, true, format!("{} {}", row.name, row.about))
                 });
                 ui.kit.title(&res, &row.path);
                 if res.clicked() {

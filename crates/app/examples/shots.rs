@@ -3,8 +3,9 @@
 //! `cargo run -p infinigram-app --example shots -- <folder> [state,state]`
 
 use std::path::PathBuf;
+use std::{env, fs};
 
-use infinigram_app::ui::testing::{Painter, Screen, save_png};
+use infinigram_app::ui::testing::{self, Painter, Screen};
 use infinigram_app::ui::{Recent, Update};
 use infinigram_editor::{Command, Key, Mods};
 use serde_json::json;
@@ -244,10 +245,10 @@ fn arrange(screen: &mut Screen, state: &str) {
 }
 
 fn main() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     let out = PathBuf::from(args.next().unwrap_or_else(|| "shots".into()));
     let only = args.next();
-    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     for &state in STATES {
         if only
             .as_ref()
@@ -263,7 +264,7 @@ fn main() -> Result<(), String> {
                 let mut painter = Painter::new().ok_or("no graphics adapter")?;
                 let image = screen.render(&mut painter);
                 let theme = if dark { "dark" } else { "light" };
-                save_png(&image, &out.join(format!("{state}-{size}-{theme}.png")))?;
+                testing::save_png(&image, &out.join(format!("{state}-{size}-{theme}.png")))?;
             }
         }
     }

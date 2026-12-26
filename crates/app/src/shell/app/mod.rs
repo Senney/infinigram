@@ -11,6 +11,5 @@ mod documents;
 mod input;
 mod updates;
 
-use app::start_files;
 pub use app::{App, MIN_SIZE, Post, SIZE};
 pub use config::Config;

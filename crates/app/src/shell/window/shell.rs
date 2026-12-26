@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use arboard::Clipboard;
+use egui::{Key, Modifiers, OutputCommand, ViewportId};
+use std::mem;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread::JoinHandle;
@@ -14,8 +17,7 @@ use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
 use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Theme as SystemTheme, Window};
 
-use super::gfx::Screen;
-use super::gfx::{Drawn, Gpu};
+use super::gfx::{Drawn, Gpu, Screen};
 use super::native::{Native, Want};
 use super::trace::Trace;
 use super::win::Win;
@@ -77,7 +79,7 @@ impl Shell {
     }
 
     pub(super) fn wants(&mut self, el: &ActiveEventLoop) {
-        for want in std::mem::take(&mut self.app.host().wants) {
+        for want in mem::take(&mut self.app.host().wants) {
             match want {
                 Want::Quit => el.exit(),
                 Want::Close => {
@@ -145,7 +147,7 @@ impl Shell {
         let scale = window.scale_factor();
         let panels = egui_winit::State::new(
             self.app.ctx().clone(),
-            egui::ViewportId::ROOT,
+            ViewportId::ROOT,
             &window,
             Some(scale as f32),
             window.theme(),
@@ -234,7 +236,7 @@ impl Shell {
     }
 
     /// Draws one frame into a picture instead of the window, and writes it to `to`.
-    pub(super) fn picture(&mut self, el: &ActiveEventLoop, to: &std::path::Path) {
+    pub(super) fn picture(&mut self, el: &ActiveEventLoop, to: &Path) {
         let now = self.now();
         let (Some(gpu), Some(win)) = (&self.gpu, &mut self.win) else {
             return;
@@ -291,7 +293,7 @@ impl Shell {
         // Links go to the browser by the app's own way, which only opens the web.
         let mut links = Vec::new();
         out.platform_output.commands.retain(|c| match c {
-            egui::OutputCommand::OpenUrl(open) => {
+            OutputCommand::OpenUrl(open) => {
                 links.push(open.url.clone());
                 false
             }
@@ -354,7 +356,7 @@ impl Shell {
         if self.moved.is_empty() {
             return;
         }
-        let trail = std::mem::take(&mut self.moved);
+        let trail = mem::take(&mut self.moved);
         let p = self.pointer(self.held.unwrap_or(Button::Other));
         self.tell(el, Event::PointerMoved(p, trail));
     }
@@ -363,7 +365,7 @@ impl Shell {
         if self.dropped.is_empty() {
             return;
         }
-        let paths = std::mem::take(&mut self.dropped);
+        let paths = mem::take(&mut self.dropped);
         let at = self
             .win
             .as_ref()
@@ -464,18 +466,14 @@ impl Shell {
             return;
         }
         let text = (action == MenuAction::Paste)
-            .then(|| {
-                arboard::Clipboard::new()
-                    .and_then(|mut c| c.get_text())
-                    .ok()
-            })
+            .then(|| Clipboard::new().and_then(|mut c| c.get_text()).ok())
             .flatten();
         let Some(win) = &mut self.win else {
             return;
         };
         let events = &mut win.panels.egui_input_mut().events;
         let undo = |shift| {
-            let modifiers = egui::Modifiers {
+            let modifiers = Modifiers {
                 shift,
                 mac_cmd: cfg!(target_os = "macos"),
                 command: true,
@@ -483,7 +481,7 @@ impl Shell {
                 alt: false,
             };
             egui::Event::Key {
-                key: egui::Key::Z,
+                key: Key::Z,
                 physical_key: None,
                 pressed: true,
                 repeat: false,

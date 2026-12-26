@@ -1,7 +1,8 @@
 //! Taking `egui`'s own look away.
 
 use super::pal::Pal;
-use egui::{Color32, Context, Stroke, Vec2};
+use egui::style::ScrollStyle;
+use egui::{Color32, Context, Margin, Stroke, Vec2};
 
 /// Takes every trace of `egui`'s own look off the parts of it that are used.
 pub(crate) fn style(ctx: &Context, pal: Pal) {
@@ -10,9 +11,9 @@ pub(crate) fn style(ctx: &Context, pal: Pal) {
         s.interaction.interact_radius = 0.0;
         s.interaction.selectable_labels = false;
         s.spacing.item_spacing = Vec2::ZERO;
-        s.spacing.window_margin = egui::Margin::ZERO;
+        s.spacing.window_margin = Margin::ZERO;
         s.spacing.icon_width = 0.0;
-        s.spacing.scroll = egui::style::ScrollStyle::floating();
+        s.spacing.scroll = ScrollStyle::floating();
         s.spacing.scroll.floating_width = 6.0;
         s.spacing.scroll.bar_width = 6.0;
         s.spacing.scroll.bar_inner_margin = 2.0;

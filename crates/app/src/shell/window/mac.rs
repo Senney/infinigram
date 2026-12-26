@@ -3,8 +3,10 @@
 //!
 //! winit installs a delegate of its own, so the methods are added to its class.
 
+use std::ffi::CStr;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::{mem, ptr};
 
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{MainThreadMarker, msg_send, sel};
@@ -62,13 +64,13 @@ pub(super) fn install(to: Post) {
         let Some(delegate) = delegate.as_ref() else {
             return;
         };
-        let class = std::ptr::from_ref::<AnyClass>(delegate.class()).cast_mut();
-        let add = |name: Sel, function: Imp, types: &std::ffi::CStr| {
+        let class = ptr::from_ref::<AnyClass>(delegate.class()).cast_mut();
+        let add = |name: Sel, function: Imp, types: &CStr| {
             objc2::ffi::class_addMethod(class, name, function, types.as_ptr());
         };
         add(
             sel!(application:openURLs:),
-            std::mem::transmute::<
+            mem::transmute::<
                 extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, &NSArray<NSURL>),
                 Imp,
             >(open_urls),
@@ -76,7 +78,7 @@ pub(super) fn install(to: Post) {
         );
         add(
             sel!(applicationShouldHandleReopen:hasVisibleWindows:),
-            std::mem::transmute::<
+            mem::transmute::<
                 extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, Bool) -> Bool,
                 Imp,
             >(reopen),
@@ -88,13 +90,12 @@ pub(super) fn install(to: Post) {
         );
         add(
             sel!(applicationShouldTerminate:),
-            std::mem::transmute::<
-                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize,
-                Imp,
-            >(should_terminate),
+            mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize, Imp>(
+                should_terminate,
+            ),
             c"Q@:@",
         );
-        let () = msg_send![&app, setDelegate: std::ptr::null::<AnyObject>()];
+        let () = msg_send![&app, setDelegate: ptr::null::<AnyObject>()];
         let () = msg_send![&app, setDelegate: delegate];
     }
 }

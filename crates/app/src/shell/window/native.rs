@@ -1,8 +1,13 @@
 //! The real system behind [`Host`]: its file and message windows, clipboard, browser and file manager.
 
+use arboard::Clipboard;
+use rfd::{AsyncFileDialog, AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::pin::Pin;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::{env, thread};
 
 use infinigram_gpu::Offscreen;
 use winit::window::Window;
@@ -24,7 +29,7 @@ pub(super) struct Native {
     pub window: Option<Arc<Window>>,
     pub gpu: Option<(wgpu::Device, wgpu::Queue, String)>,
     /// Kept for as long as the app runs: on Linux what was copied is served from here.
-    clipboard: Option<arboard::Clipboard>,
+    clipboard: Option<Clipboard>,
     pub title: String,
     pub wants: Vec<Want>,
 }
@@ -41,9 +46,9 @@ impl Native {
         }
     }
 
-    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
+    fn clipboard(&mut self) -> Option<&mut Clipboard> {
         if self.clipboard.is_none() {
-            self.clipboard = arboard::Clipboard::new().ok();
+            self.clipboard = Clipboard::new().ok();
         }
         self.clipboard.as_mut()
     }
@@ -51,13 +56,11 @@ impl Native {
     /// Runs `open` on a thread, since it may wait for another program, and says when nothing would.
     fn opening(&self, path: PathBuf, open: impl FnOnce(&Path) -> bool + Send + 'static) {
         let post = self.post.clone();
-        let _ = std::thread::Builder::new()
-            .name("open".into())
-            .spawn(move || {
-                if !open(&path) {
-                    post(Event::NotOpened(path));
-                }
-            });
+        let _ = thread::Builder::new().name("open".into()).spawn(move || {
+            if !open(&path) {
+                post(Event::NotOpened(path));
+            }
+        });
     }
 }
 
@@ -67,8 +70,8 @@ fn can_ask() -> bool {
 }
 
 fn zenity() -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("zenity").is_file()))
+    env::var_os("PATH")
+        .is_some_and(|path| env::split_paths(&path).any(|dir| dir.join("zenity").is_file()))
 }
 
 /// Whether there is nothing that shows a window for files, so that none chosen does not mean that the person
@@ -78,7 +81,7 @@ fn no_file_window() -> bool {
         return false;
     }
     // Without a session bus there is no portal to ask.
-    std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() || portal_answers() == Some(false)
+    env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() || portal_answers() == Some(false)
 }
 
 /// Whether the portal for files is there, or `None` if that cannot be found out.
@@ -94,8 +97,8 @@ fn portal_answers() -> Option<bool> {
             "org.freedesktop.portal.FileChooser",
             "version",
         ])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .ok()
         .map(|s| s.success())
@@ -103,7 +106,7 @@ fn portal_answers() -> Option<bool> {
 
 impl Host for Native {
     fn choose(&mut self, dialog: FileDialog) {
-        let mut d = rfd::AsyncFileDialog::new();
+        let mut d = AsyncFileDialog::new();
         if let Some(window) = &self.window {
             d = d.set_parent(window.as_ref());
         }
@@ -120,8 +123,7 @@ impl Host for Native {
         }
         // The window is asked for on this thread, which a Mac insists on; the answer is waited for on another.
         let (purpose, post) = (dialog.purpose, self.post.clone());
-        let chosen: std::pin::Pin<Box<dyn Future<Output = Vec<PathBuf>> + Send>> = if dialog.saves()
-        {
+        let chosen: Pin<Box<dyn Future<Output = Vec<PathBuf>> + Send>> = if dialog.saves() {
             let answer = d.save_file();
             Box::pin(async move {
                 answer
@@ -146,16 +148,14 @@ impl Host for Native {
                     .collect()
             })
         };
-        let spawned = std::thread::Builder::new()
-            .name("dialog".into())
-            .spawn(move || {
-                let paths = pollster::block_on(chosen);
-                let none = paths.is_empty();
-                post(Event::Chosen(purpose, paths));
-                if none && no_file_window() {
-                    post(Event::NoFileWindow);
-                }
-            });
+        let spawned = thread::Builder::new().name("dialog".into()).spawn(move || {
+            let paths = pollster::block_on(chosen);
+            let none = paths.is_empty();
+            post(Event::Chosen(purpose, paths));
+            if none && no_file_window() {
+                post(Event::NoFileWindow);
+            }
+        });
         if spawned.is_err() {
             (self.post)(Event::Chosen(purpose, Vec::new()));
         }
@@ -173,23 +173,23 @@ impl Host for Native {
         } else {
             format!("{}\n\n{}", question.message, question.detail)
         };
-        let mut d = rfd::AsyncMessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
+        let mut d = AsyncMessageDialog::new()
+            .set_level(MessageLevel::Warning)
             .set_title("Infinigram")
             .set_description(text)
-            .set_buttons(rfd::MessageButtons::YesNoCancelCustom(a, b, c));
+            .set_buttons(MessageButtons::YesNoCancelCustom(a, b, c));
         if let Some(window) = &self.window {
             d = d.set_parent(window.as_ref());
         }
         let answer = d.show();
         let (buttons, cancel, post) = (question.buttons, question.cancel, self.post.clone());
-        let spawned = std::thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("question".into())
             .spawn(move || {
                 let button = match pollster::block_on(answer) {
-                    rfd::MessageDialogResult::Yes => 0,
-                    rfd::MessageDialogResult::No => 1,
-                    rfd::MessageDialogResult::Custom(said) => {
+                    MessageDialogResult::Yes => 0,
+                    MessageDialogResult::No => 1,
+                    MessageDialogResult::Custom(said) => {
                         buttons.iter().position(|b| *b == said).unwrap_or(cancel)
                     }
                     _ => cancel,
@@ -245,7 +245,7 @@ impl Host for Native {
 
     fn show_file(&mut self, path: &Path) {
         if cfg!(windows) {
-            let mut select = std::ffi::OsString::from("/select,");
+            let mut select = OsString::from("/select,");
             select.push(path);
             let _ = Command::new("explorer").arg(select).spawn();
         } else if cfg!(target_os = "macos") {

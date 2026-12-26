@@ -1,9 +1,8 @@
 //! Lists that scroll.
 
-use super::keys;
 use super::kit::Kit;
-use super::layer;
-use egui::{Context, CornerRadius, Id, Rect, Response, Sense, Ui, pos2, vec2};
+use super::{keys, layer};
+use egui::{Context, CornerRadius, Id, Key, Rect, Response, Sense, Ui, pos2, vec2};
 
 /// Where a scrolled list is.
 #[derive(Clone, Copy, Default)]
@@ -112,9 +111,9 @@ impl Kit {
         let Some(at) = ids.iter().position(|&i| Some(i) == focused) else {
             return;
         };
-        let to = if keys::key(ctx, egui::Key::ArrowDown) {
+        let to = if keys::key(ctx, Key::ArrowDown) {
             (at + 1) % ids.len()
-        } else if keys::key(ctx, egui::Key::ArrowUp) {
+        } else if keys::key(ctx, Key::ArrowUp) {
             (at + ids.len() - 1) % ids.len()
         } else {
             return;

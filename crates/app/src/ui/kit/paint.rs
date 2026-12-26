@@ -1,6 +1,6 @@
 //! Boxes, rings, shadows and small shapes.
 
-use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Stroke, StrokeKind, vec2};
+use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, vec2};
 
 /// A filled box with a border inside its edge, as CSS draws one.
 pub(crate) fn boxed(
@@ -49,5 +49,5 @@ pub(crate) fn triangle(painter: &Painter, at: Pos2, size: f32, down: bool, color
     } else {
         vec![at + vec2(-w, -h), at + vec2(w, 0.0), at + vec2(-w, h)]
     };
-    painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+    painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
 }

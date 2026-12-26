@@ -1,10 +1,12 @@
 //! The properties of what is selected, on the right.
 
 use egui::accesskit::Role;
-use egui::{Color32, Id, Rect, Sense, Stroke, Ui as Egui, pos2, vec2};
-use infinigram_core::library::{COLORS, shades};
+use egui::{Color32, Id, Key, Rect, Sense, Stroke, Ui as Egui, WidgetInfo, pos2, vec2};
+use infinigram_core::library::{self, COLORS};
 use infinigram_core::model::End;
-use infinigram_editor::{Align, Command, END_NAMES, Editor, Properties, kind_options};
+use infinigram_draw::Color;
+use infinigram_editor::{Align, Command, END_NAMES, Editor, Properties};
+use std::iter;
 
 use super::kit::{self, BODY, Button, Face, SMALL, Type};
 use super::{Side, Ui};
@@ -82,7 +84,7 @@ fn parts(p: &Properties, state: &State) -> Vec<(Part, f32)> {
     out
 }
 
-fn colour(c: infinigram_draw::Color) -> Color32 {
+fn colour(c: Color) -> Color32 {
     Color32::from_rgb(c.0, c.1, c.2)
 }
 
@@ -177,14 +179,14 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                         _ => Command::SetName(text),
                     });
                 }
-                if res.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if res.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter)) {
                     ui.surrender = true;
                 }
             }
             Part::Kind => {
                 let Some(one) = &p.one else { continue };
                 label("Type", kit::id("fkind"));
-                let all: Vec<_> = kind_options().collect();
+                let all: Vec<_> = infinigram_editor::kind_options().collect();
                 let names: Vec<&str> = all.iter().map(|k| k.1).collect();
                 let now = all.iter().position(|k| k.0 == one.kind).unwrap_or(0);
                 if let Some(i) = ui
@@ -340,13 +342,13 @@ fn swatches(ui: &mut Ui, g: &Egui, ed: &mut Editor, p: &Properties, r: Rect) {
     let pal = ui.kit.pal;
     let dark = pal.dark;
     let step = (r.width() - 28.0) / COLORS.len() as f32;
-    let all = std::iter::once(None).chain(COLORS.iter().map(|c| Some(c.0)));
+    let all = iter::once(None).chain(COLORS.iter().map(|c| Some(c.0)));
     for (i, c) in all.enumerate() {
         let at = Rect::from_min_size(pos2(r.left() + step * i as f32, r.top()), vec2(28.0, 28.0));
         let key = kit::id("swatch").with(i);
         let res = ui.kit.control(g, at, key, false, false);
-        let fill = match c.and_then(shades) {
-            Some(s) => colour(infinigram_draw::Color::hex(s[usize::from(dark)])),
+        let fill = match c.and_then(library::shades) {
+            Some(s) => colour(Color::hex(s[usize::from(dark)])),
             None => pal.white,
         };
         let border = if res.hovered() { pal.ink } else { pal.dim };
@@ -359,7 +361,7 @@ fn swatches(ui: &mut Ui, g: &Egui, ed: &mut Editor, p: &Properties, r: Rect) {
             format!("{c:?}").to_lowercase()
         });
         let pressed = p.color == c;
-        res.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, pressed, &name));
+        res.widget_info(|| WidgetInfo::selected(Role::Button, true, pressed, &name));
         let tip = if c.is_none() { "Default" } else { &name };
         ui.kit.title(&res, tip);
         if res.clicked() {

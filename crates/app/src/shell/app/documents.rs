@@ -3,19 +3,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use infinigram_desk::export::{PNG_SCALE, encode_png, kind_name, suggested_name, svg_with};
-use infinigram_desk::files::document::{CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING, parse};
-use infinigram_desk::files::pictures::{FileKind, kind_of, picture_asset};
-use infinigram_desk::files::session::base_name;
-use infinigram_desk::files::{Event as Written, SaveStep};
+use infinigram_core::model::Asset;
+use infinigram_desk::export::{self, PNG_SCALE};
+use infinigram_desk::files::document::{self, CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING};
+use infinigram_desk::files::pictures::{self, FileKind};
+use infinigram_desk::files::{self, Event as Written, SaveStep, session};
 use infinigram_draw::Pt;
 use infinigram_editor::{Editor, ExportKind, Incoming};
-use infinigram_gpu::{Image, Offscreen};
+use infinigram_gpu::{Canvas, Image, Offscreen};
 
-use super::{App, start_files};
+use super::{App, app};
 use crate::shell::event::{Clip, Picture};
 use crate::shell::host::{About, FileDialog, Host, MessageBox, Purpose};
-use crate::shell::page::{self, assemble};
+use crate::shell::page::{self};
 use crate::ui::Unsaved;
 
 /// What the editor says when something would change the diagram while a suggestion is shown.
@@ -113,7 +113,7 @@ impl<H: Host> App<H> {
     fn replace(&mut self, with_sample: bool) {
         self.files.forget();
         if with_sample {
-            self.editor.open(infinigram_desk::files::sample(), false);
+            self.editor.open(files::sample(), false);
         } else {
             self.editor.new_diagram();
         }
@@ -135,10 +135,10 @@ impl<H: Host> App<H> {
     }
 
     fn open_dropped(&mut self, path: &Path) {
-        let name = base_name(path);
+        let name = session::base_name(path);
         let read = fs::read(path)
             .map_err(|_| "That file could not be opened.".to_owned())
-            .and_then(|bytes| parse(&name, &bytes));
+            .and_then(|bytes| document::parse(&name, &bytes));
         match read {
             Ok(d) => {
                 self.editor.open(d, false);
@@ -157,7 +157,7 @@ impl<H: Host> App<H> {
         if self.native.is_some() {
             return self.called_off(then);
         }
-        let name = suggested_name(self.editor.store().real(), "izd");
+        let name = export::suggested_name(self.editor.store().real(), "izd");
         match self.files.save_step(as_new, &name) {
             // One is being written already.
             None => self.called_off(then),
@@ -251,7 +251,7 @@ impl<H: Host> App<H> {
         width: f64,
         height: f64,
         scale: f64,
-        paint: impl FnOnce(&mut Editor, &mut infinigram_gpu::Canvas),
+        paint: impl FnOnce(&mut Editor, &mut Canvas),
     ) -> Result<Vec<u8>, String> {
         // The editor is borrowed by the drawing while the device is borrowed from the app.
         self.offscreen()?;
@@ -262,7 +262,7 @@ impl<H: Host> App<H> {
         let image: Image = device
             .render(width, height, scale, |canvas| paint(editor, canvas))
             .map_err(|e| format!("The picture could not be made: {e}"))?;
-        encode_png(&image)
+        export::encode_png(&image)
     }
 
     fn svg(&mut self) -> Result<Vec<u8>, String> {
@@ -274,7 +274,7 @@ impl<H: Host> App<H> {
         };
         let editor = &mut self.editor;
         let diagram = editor.diagram().clone();
-        let text = svg_with(&diagram, w, h, &mut device.canvas, |out| {
+        let text = export::svg_with(&diagram, w, h, &mut device.canvas, |out| {
             editor.paint_export(out, theme);
         });
         Ok(text.into_bytes())
@@ -283,7 +283,12 @@ impl<H: Host> App<H> {
     /// The person's own diagram as one page.
     pub(super) fn html(&self) -> Result<String, String> {
         let parts = self.page.as_ref().ok_or(page::MISSING)?;
-        Ok(assemble(parts, self.editor.store().real(), None, None))
+        Ok(page::assemble(
+            parts,
+            self.editor.store().real(),
+            None,
+            None,
+        ))
     }
 
     pub(super) fn export(&mut self, kind: ExportKind) {
@@ -303,11 +308,11 @@ impl<H: Host> App<H> {
         };
         match data {
             Ok(data) => {
-                let name = suggested_name(self.editor.diagram(), ending);
+                let name = export::suggested_name(self.editor.diagram(), ending);
                 self.native = Some(Native::Export(data));
                 self.host.choose(FileDialog {
                     purpose: Purpose::Export,
-                    filters: vec![(kind_name(ending), vec![ending])],
+                    filters: vec![(export::kind_name(ending), vec![ending])],
                     start: Some(name.into()),
                 });
             }
@@ -382,7 +387,7 @@ impl<H: Host> App<H> {
                 Some(1) => self.ask_where(path, then),
                 // With no box to ask in, the save window does the asking: nothing is replaced unseen.
                 None => {
-                    let name = base_name(&path);
+                    let name = session::base_name(&path);
                     self.toast(format!("{name} was changed by another program."));
                     self.ask_where(path, then);
                 }
@@ -413,13 +418,13 @@ impl<H: Host> App<H> {
                     .open_sql(&text, name.as_deref().unwrap_or("Database"));
                 self.changed = true;
             }
-            Err(_) => self.toast(format!("{} could not be found.", base_name(path))),
+            Err(_) => self.toast(format!("{} could not be found.", session::base_name(path))),
         }
     }
 
     /// Files dropped or pasted onto the canvas.
     pub(super) fn take_files(&mut self, paths: &[PathBuf], at: Pt) {
-        let of = |kind| paths.iter().find(|p| kind_of(p) == kind).cloned();
+        let of = |kind| paths.iter().find(|p| pictures::kind_of(p) == kind).cloned();
         if let Some(diagram) = of(FileKind::Diagram) {
             if self.native.is_none() {
                 self.leave(Then::Dropped(diagram));
@@ -436,11 +441,11 @@ impl<H: Host> App<H> {
     fn add_icons(&mut self, paths: &[PathBuf], at: Option<Pt>) {
         let mut incoming = Vec::new();
         for path in paths {
-            let name = base_name(path);
+            let name = session::base_name(path);
             let lower = name.to_lowercase();
             // The editor reads these itself. Pixel pictures are made ready here.
             let as_text = lower.ends_with(".svg") || lower.ends_with(".excalidrawlib");
-            if !as_text && kind_of(path) != FileKind::Picture {
+            if !as_text && pictures::kind_of(path) != FileKind::Picture {
                 incoming.push(Incoming::Text {
                     file: name,
                     text: String::new(),
@@ -455,7 +460,7 @@ impl<H: Host> App<H> {
                 let text = String::from_utf8_lossy(&bytes).into_owned();
                 incoming.push(Incoming::Text { file: name, text });
             } else {
-                match picture_asset(path, &bytes) {
+                match pictures::picture_asset(path, &bytes) {
                     Ok(asset) => incoming.push(Incoming::Picture(asset)),
                     Err(why) => self.toast(why),
                 }
@@ -560,7 +565,7 @@ impl<H: Host> App<H> {
         }
         self.window_open = true;
         self.files.flush();
-        let (files, restored) = start_files(self.files.settings().clone(), &self.post);
+        let (files, restored) = app::start_files(self.files.settings().clone(), &self.post);
         self.files = files;
         self.leaving = None;
         self.after_save = None;
@@ -573,15 +578,15 @@ impl<H: Host> App<H> {
 }
 
 fn diagrams() -> Vec<(String, Vec<&'static str>)> {
-    vec![(kind_name("izd"), vec!["izd", "json"])]
+    vec![(export::kind_name("izd"), vec!["izd", "json"])]
 }
 
 /// A picture from the clipboard as an icon, named as a browser names a pasted one.
-fn pasted_picture(p: Picture) -> Result<infinigram_core::model::Asset, String> {
-    let bytes = encode_png(&Image {
+fn pasted_picture(p: Picture) -> Result<Asset, String> {
+    let bytes = export::encode_png(&Image {
         width: p.width,
         height: p.height,
         rgba: p.rgba,
     })?;
-    picture_asset(Path::new("image.png"), &bytes)
+    pictures::picture_asset(Path::new("image.png"), &bytes)
 }

@@ -1,11 +1,12 @@
 //! The windows that take over until they are answered: start, database schema, unsaved changes, connecting an AI,
 //! and the keyboard shortcuts.
 
+use egui::{Frame, Margin, Response, TextBuffer, TextEdit, WidgetInfo};
 use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui::{Color32, Context, CursorIcon, Galley, Id, Order, Rect, Sense, Ui as Egui, pos2, vec2};
-use infinigram_editor::{Editor, shortcuts};
+use infinigram_editor::Editor;
 
 use super::kit::{self, BODY, Button, Face, Kit, Look, SMALL, Type};
 use super::{Ask, Facts, Ui, Unsaved};
@@ -276,7 +277,7 @@ fn blocks(ui: &Ui, g: &Egui, dialog: Dialog, facts: &Facts, width: f32) -> Vec<B
         }
         Dialog::Keys => {
             let bold = Type::new(Face::Bold, 16.0, 23.2);
-            let list = shortcuts(facts.mac);
+            let list = infinigram_editor::shortcuts(facts.mac);
             let keys: Vec<_> = list
                 .iter()
                 .map(|(k, _)| kit::galley(g, k, bold, pal.ink, f32::INFINITY))
@@ -389,7 +390,7 @@ fn piece(
 ) {
     let ctx = g.ctx().clone();
     let pal = ui.kit.pal;
-    let follow = |ui: &mut Ui, res: &egui::Response| ui.kit.follow(&ctx, scroll, view, res);
+    let follow = |ui: &mut Ui, res: &Response| ui.kit.follow(&ctx, scroll, view, res);
     match part {
         Part::Words(galley, text, role) => {
             g.painter().galley(r.min, galley, pal.ink);
@@ -430,7 +431,7 @@ fn piece(
                     kit::ring(g.painter(), at, 6, pal.hot);
                 }
                 res.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name} {about}"))
+                    WidgetInfo::labeled(Role::Button, true, format!("{name} {about}"))
                 });
                 if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     ui.kit.asks.push(match i {
@@ -478,11 +479,7 @@ fn piece(
                     kit::ring(g.painter(), at, 6, pal.hot);
                 }
                 res.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::Role::Button,
-                        true,
-                        format!("{} {path}", file.name),
-                    )
+                    WidgetInfo::labeled(Role::Button, true, format!("{} {path}", file.name))
                 });
                 ui.kit.title(&res, &path);
                 if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -566,14 +563,14 @@ fn piece(
             let text: &str = &facts.claude.command;
             let mut shown = text;
             let res = child.add(
-                egui::TextEdit::multiline(&mut shown)
+                TextEdit::multiline(&mut shown)
                     .id(kit::id("ccommand"))
-                    .frame(egui::Frame::NONE)
-                    .margin(egui::Margin::ZERO)
+                    .frame(Frame::NONE)
+                    .margin(Margin::ZERO)
                     .desired_width(r.width() - 20.0)
                     .desired_rows(1)
                     .font(CODE.id())
-                    .layouter(&mut |_: &Egui, _: &dyn egui::TextBuffer, _: f32| command.clone()),
+                    .layouter(&mut |_: &Egui, _: &dyn TextBuffer, _: f32| command.clone()),
             );
             if res.gained_focus() {
                 kit::select_all(&ctx, res.id, text.chars().count());

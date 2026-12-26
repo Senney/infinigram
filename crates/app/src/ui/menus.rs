@@ -1,8 +1,9 @@
 //! The menu, the find box and the right-click menu.
 
 use egui::accesskit::Role;
-use egui::{Id, Rect, Ui as Egui, pos2, vec2};
+use egui::{Id, Key, Pos2, Rect, Ui as Egui, WidgetInfo, pos2, vec2};
 use infinigram_editor::{Command, Editor, ExportKind, Found, Item};
+use std::mem;
 
 use super::dialogs::Dialog;
 use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
@@ -10,7 +11,7 @@ use super::{Ask, Facts, Pop, ThemeChoice, Ui};
 
 /// An open right-click menu.
 pub(crate) struct Menu {
-    pub at: egui::Pos2,
+    pub at: Pos2,
     pub items: Vec<Item>,
 }
 
@@ -225,7 +226,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let Some(Pop::Find(find)) = &mut ui.pop else {
         return;
     };
-    let mut find = std::mem::take(find);
+    let mut find = mem::take(find);
     let screen = g.ctx().content_rect();
     let width = 520f32.min(screen.width() - 24.0);
     let left = screen.center().x - width / 2.0;
@@ -240,9 +241,9 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let typing = ctx.memory(|m| m.has_focus(field));
     let (mut down, mut up, mut enter) = (false, false, false);
     if typing {
-        down = kit::key(&ctx, egui::Key::ArrowDown);
-        up = kit::key(&ctx, egui::Key::ArrowUp);
-        enter = kit::key(&ctx, egui::Key::Enter);
+        down = kit::key(&ctx, Key::ArrowDown);
+        up = kit::key(&ctx, Key::ArrowUp);
+        enter = kit::key(&ctx, Key::Enter);
     }
     let rev = ed.diagram().rev();
     let inner_w = width - 22.0;
@@ -361,11 +362,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
         ui.kit.follow(&ctx, scroll, view, &res);
         res.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                format!("{}, {}", hit.name, hit.about),
-            )
+            WidgetInfo::labeled(Role::Button, true, format!("{}, {}", hit.name, hit.about))
         });
         if res.clicked() {
             chosen = Some(hit.n);
@@ -466,7 +463,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     ui.kit.walk(g.ctx(), &ids);
     // Down from nothing goes to the first.
     if g.ctx().memory(|m| m.focused()).is_none()
-        && kit::key(g.ctx(), egui::Key::ArrowDown)
+        && kit::key(g.ctx(), Key::ArrowDown)
         && let Some(&first) = ids.first()
     {
         g.ctx().memory_mut(|m| m.request_focus(first));

@@ -2,11 +2,9 @@
 
 use super::face::BODY;
 use super::kit::Kit;
-use super::paint;
-use super::pal;
-use super::text;
+use super::{paint, pal, text};
 use egui::accesskit::Role;
-use egui::{Color32, Id, Rect, Response, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
+use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 
 impl Kit {
     /// A tick box with words beside it. `rect` is the whole row.
@@ -48,7 +46,7 @@ impl Kit {
                 },
             );
             let p = |x: f32, y: f32| tick.min + vec2(x, y);
-            painter.add(egui::Shape::line(
+            painter.add(Shape::line(
                 vec![p(4.5, 10.5), p(8.5, 14.5), p(15.5, 6.0)],
                 stroke,
             ));

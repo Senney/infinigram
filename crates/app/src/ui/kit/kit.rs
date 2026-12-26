@@ -1,12 +1,8 @@
 //! What the controls share during a frame.
 
-use super::face::Face;
-use super::face::Type;
-use super::keys;
-use super::layer;
-use super::paint;
+use super::face::{Face, Type};
 use super::pal::Pal;
-use super::text;
+use super::{keys, layer, paint, text};
 use crate::ui::Ask;
 use crate::ui::icons::Icons;
 use egui::{

@@ -2,6 +2,13 @@
 //! pointer is while files are dragged, and how far Windows scrolls for a notch.
 
 use infinigram_draw::Pt;
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::env;
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::process::{Command, Stdio};
+#[cfg(target_os = "macos")]
+use std::ptr;
+use std::thread;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
@@ -17,16 +24,14 @@ pub(super) fn dark() -> Option<bool> {
 /// Asks what has to be asked, on a thread, and posts the answers: at the start and when the window gets the
 /// keyboard again, since the person may have been in the settings.
 pub(super) fn look(post: Post) {
-    let _ = std::thread::Builder::new()
-        .name("system".into())
-        .spawn(move || {
-            if let Some(calm) = less_motion() {
-                post(Event::ReducedMotion(calm));
-            }
-            if let Some(dark) = dark() {
-                post(Event::SystemDark(dark));
-            }
-        });
+    let _ = thread::Builder::new().name("system".into()).spawn(move || {
+        if let Some(calm) = less_motion() {
+            post(Event::ReducedMotion(calm));
+        }
+        if let Some(dark) = dark() {
+            post(Event::SystemDark(dark));
+        }
+    });
 }
 
 #[cfg(windows)]
@@ -58,9 +63,9 @@ fn less_motion() -> Option<bool> {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn answer(program: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new(program)
+    let out = Command::new(program)
         .args(args)
-        .stderr(std::process::Stdio::null())
+        .stderr(Stdio::null())
         .output()
         .ok()?;
     out.status
@@ -81,7 +86,7 @@ fn less_motion() -> Option<bool> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn portal_dark() -> Option<bool> {
     // Without a session bus the tool would start one.
-    std::env::var_os("DBUS_SESSION_BUS_ADDRESS")?;
+    env::var_os("DBUS_SESSION_BUS_ADDRESS")?;
     let said = answer(
         "gdbus",
         &[
@@ -175,8 +180,7 @@ fn pointer_of(handle: RawWindowHandle, _scale: f64) -> Option<Pt> {
         let window: *mut AnyObject = msg_send![view, window];
         let window = window.as_ref()?;
         let at: NSPoint = msg_send![window, mouseLocationOutsideOfEventStream];
-        let at: NSPoint =
-            msg_send![view, convertPoint: at, fromView: std::ptr::null::<AnyObject>()];
+        let at: NSPoint = msg_send![view, convertPoint: at, fromView: ptr::null::<AnyObject>()];
         let bounds: NSRect = msg_send![view, bounds];
         let flipped: bool = msg_send![view, isFlipped];
         Some(Pt {

@@ -1,13 +1,18 @@
 //! From the command line to the event loop: one copy, the last diagram brought back, then the window.
 
+use rfd::{MessageDialog, MessageLevel};
 use std::ffi::OsString;
-use std::io::Write as _;
-use std::panic;
-use std::path::Path;
+use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::time::{Instant, UNIX_EPOCH};
+use std::{env, fs, panic, thread};
+#[cfg(windows)]
+use winit::event_loop::EventLoopBuilder;
+#[cfg(windows)]
+use winit::window::Icon;
 
 use infinigram_desk::files::Settings;
 use infinigram_desk::running;
@@ -53,9 +58,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
         .iter()
         .find_map(|a| a.to_str()?.strip_prefix(SHOT))
         .filter(|_| hidden)
-        .map(std::path::PathBuf::from);
+        .map(PathBuf::from);
     clear_old_versions();
-    let trace = Trace(std::env::var_os("INFINIGRAM_TRACE").map(|_| started));
+    let trace = Trace(env::var_os("INFINIGRAM_TRACE").map(|_| started));
     let Some(settings) = Settings::locate(args) else {
         eprintln!("Infinigram: the system does not say where to keep settings.");
         return ExitCode::FAILURE;
@@ -89,7 +94,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     super::mac::install(post.clone());
     trace.mark("event loop");
 
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let cwd = env::current_dir().unwrap_or_default();
     let file = single::file_from_args(args, &cwd);
     let notify = {
         let proxy = proxy.clone();
@@ -115,13 +120,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let display = event_loop.owned_display_handle();
     let opening = {
         let display = display.clone();
-        std::thread::Builder::new()
+        thread::Builder::new()
             .name("graphics".into())
             .spawn(move || Gpu::open(&display, None).map(|(gpu, _)| gpu))
             .ok()
     };
 
-    let colours = std::thread::Builder::new()
+    let colours = thread::Builder::new()
         .name("colours".into())
         .spawn(super::system::dark)
         .ok();
@@ -186,7 +191,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 /// After an update, what was renamed aside is deleted, unless it still runs. Only beside an installed program.
 fn clear_old_versions() {
     if cfg!(windows)
-        && let Ok(exe) = std::env::current_exe()
+        && let Ok(exe) = env::current_exe()
         && exe.with_file_name("Uninstall.exe").is_file()
     {
         running::clear_old(&exe);
@@ -211,8 +216,8 @@ fn no_window(why: &str, hidden: bool) -> ExitCode {
     if hidden {
         return ExitCode::FAILURE;
     }
-    rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
+    MessageDialog::new()
+        .set_level(MessageLevel::Error)
         .set_title("Infinigram")
         .set_description(text)
         .show();
@@ -230,15 +235,17 @@ fn log_faults(settings: &Settings) {
 }
 
 fn note(log: &Path, what: &str) {
-    let fresh = std::fs::metadata(log).is_ok_and(|m| m.len() > LOG_SIZE);
-    let mut options = std::fs::OpenOptions::new();
+    use std::io::Write as _;
+
+    let fresh = fs::metadata(log).is_ok_and(|m| m.len() > LOG_SIZE);
+    let mut options = OpenOptions::new();
     options.create(true);
     if fresh {
         options.write(true).truncate(true);
     } else {
         options.append(true);
     }
-    let seconds = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
+    let seconds = UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
     if let Ok(mut file) = options.open(log) {
         let _ = writeln!(file, "{seconds} Infinigram {VERSION}: {what}");
     }
@@ -256,7 +263,7 @@ pub(super) fn platform(attributes: WindowAttributes) -> WindowAttributes {
     {
         use winit::platform::windows::{IconExtWindows as _, WindowAttributesExtWindows as _};
         // The first icon among the program's resources.
-        let icon = winit::window::Icon::from_resource(1, None).ok();
+        let icon = Icon::from_resource(1, None).ok();
         attributes
             .with_window_icon(icon.clone())
             .with_taskbar_icon(icon)
@@ -268,7 +275,7 @@ pub(super) fn platform(attributes: WindowAttributes) -> WindowAttributes {
 }
 
 #[cfg(windows)]
-fn note_pinches(builder: &mut winit::event_loop::EventLoopBuilder<Msg>, pinched: Arc<AtomicBool>) {
+fn note_pinches(builder: &mut EventLoopBuilder<Msg>, pinched: Arc<AtomicBool>) {
     use std::sync::atomic::Ordering;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, WM_MOUSEWHEEL};
     use winit::platform::windows::EventLoopBuilderExtWindows as _;
@@ -339,16 +346,16 @@ mod tests {
 
     #[test]
     fn faults_are_written_to_a_log_that_stays_small() {
-        let dir = std::env::temp_dir().join(format!("infinigram-log-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = env::temp_dir().join(format!("infinigram-log-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
         let log = dir.join(LOG);
         note(&log, "one");
         note(&log, "two");
-        let text = std::fs::read_to_string(&log).unwrap();
+        let text = fs::read_to_string(&log).unwrap();
         assert!(text.contains("one") && text.contains("two"));
         note(&log, &"x".repeat(LOG_SIZE as usize));
         note(&log, "three");
-        assert!(std::fs::metadata(&log).unwrap().len() < 200);
-        std::fs::remove_dir_all(dir).unwrap();
+        assert!(fs::metadata(&log).unwrap().len() < 200);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

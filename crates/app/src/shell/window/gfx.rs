@@ -1,5 +1,8 @@
 //! The graphics card: a device, and the window's surface with the canvas and then egui drawn in one pass.
 
+use egui::{ClippedPrimitive, TexturesDelta};
+use egui_wgpu::ScreenDescriptor;
+use image::RgbaImage;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -195,7 +198,7 @@ impl Screen {
     }
 
     /// Sends the panels' new pictures to the card. Do it for every frame, shown or not.
-    pub fn textures(&mut self, gpu: &Gpu, delta: &egui::TexturesDelta) {
+    pub fn textures(&mut self, gpu: &Gpu, delta: &TexturesDelta) {
         for (id, images) in &delta.set {
             for image in images {
                 self.egui
@@ -205,7 +208,7 @@ impl Screen {
     }
 
     /// Lets go of the pictures the panels are done with, after the frame that last used them.
-    pub fn free(&mut self, delta: &egui::TexturesDelta) {
+    pub fn free(&mut self, delta: &TexturesDelta) {
         for id in &delta.free {
             self.egui.free_texture(id);
         }
@@ -216,7 +219,7 @@ impl Screen {
         &mut self,
         gpu: &Gpu,
         window: &Arc<Window>,
-        panels: &[egui::ClippedPrimitive],
+        panels: &[ClippedPrimitive],
         pixels_per_point: f32,
         ground: [f64; 3],
     ) -> Drawn {
@@ -258,11 +261,11 @@ impl Screen {
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
-        panels: &[egui::ClippedPrimitive],
+        panels: &[ClippedPrimitive],
         pixels_per_point: f32,
         ground: [f64; 3],
     ) {
-        let screen = egui_wgpu::ScreenDescriptor {
+        let screen = ScreenDescriptor {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
         };
@@ -302,10 +305,10 @@ impl Screen {
     pub fn picture(
         &mut self,
         gpu: &Gpu,
-        panels: &[egui::ClippedPrimitive],
+        panels: &[ClippedPrimitive],
         pixels_per_point: f32,
         ground: [f64; 3],
-    ) -> Result<image::RgbaImage, String> {
+    ) -> Result<RgbaImage, String> {
         let (width, height) = self.size();
         let size = wgpu::Extent3d {
             width,
@@ -366,6 +369,6 @@ impl Screen {
             }
             p[3] = 255;
         }
-        image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "no pixels".to_owned())
+        RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "no pixels".to_owned())
     }
 }

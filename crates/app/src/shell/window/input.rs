@@ -1,6 +1,8 @@
 //! What the window system says, in the editor's words.
 
-use infinigram_editor::{Cursor, Key, Mods};
+use egui::CursorIcon;
+use infinigram_editor::{Button, Cursor, Key, Mods};
+use std::mem;
 use winit::event::{MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 
@@ -34,12 +36,12 @@ pub(super) fn mods(state: ModifiersState) -> Mods {
     }
 }
 
-pub(super) fn button(button: MouseButton) -> infinigram_editor::Button {
+pub(super) fn button(button: MouseButton) -> Button {
     match button {
-        MouseButton::Left => infinigram_editor::Button::Left,
-        MouseButton::Middle => infinigram_editor::Button::Middle,
-        MouseButton::Right => infinigram_editor::Button::Right,
-        _ => infinigram_editor::Button::Other,
+        MouseButton::Left => Button::Left,
+        MouseButton::Middle => Button::Middle,
+        MouseButton::Right => Button::Right,
+        _ => Button::Other,
     }
 }
 
@@ -82,7 +84,7 @@ impl Clicked {
 
     /// Whether the turn that has come is the release of the one before.
     pub fn again(&mut self) -> bool {
-        std::mem::take(&mut self.released)
+        mem::take(&mut self.released)
     }
 }
 
@@ -92,14 +94,14 @@ pub(super) fn pinch(magnification: f64) -> f64 {
     -100.0 * (1.0 + magnification).max(0.01).ln()
 }
 
-pub(super) fn cursor(c: Cursor) -> egui::CursorIcon {
+pub(super) fn cursor(c: Cursor) -> CursorIcon {
     match c {
-        Cursor::Default => egui::CursorIcon::Default,
-        Cursor::Text => egui::CursorIcon::Text,
-        Cursor::Crosshair => egui::CursorIcon::Crosshair,
-        Cursor::Grab => egui::CursorIcon::Grab,
-        Cursor::Grabbing => egui::CursorIcon::Grabbing,
-        Cursor::Move => egui::CursorIcon::Move,
+        Cursor::Default => CursorIcon::Default,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::Crosshair => CursorIcon::Crosshair,
+        Cursor::Grab => CursorIcon::Grab,
+        Cursor::Grabbing => CursorIcon::Grabbing,
+        Cursor::Move => CursorIcon::Move,
     }
 }
 

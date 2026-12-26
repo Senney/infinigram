@@ -5,11 +5,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
-use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use infinigram_core::place::file_name;
+use infinigram_core::place;
 use infinigram_desk::connect::Setup;
-use infinigram_desk::export::place_page;
+use infinigram_desk::export;
 use infinigram_desk::link::{self, Link, Request, Responder};
 use infinigram_editor::{Answer, PictureJob, Reply};
 
@@ -114,13 +113,13 @@ impl<H: Host> App<H> {
                     let file = self.html().and_then(|html| {
                         let name = {
                             let d = self.editor.store().real();
-                            file_name(&d[d.root()].name)
+                            place::file_name(&d[d.root()].name)
                         };
                         let folder = self
                             .downloads
                             .clone()
                             .ok_or("The Downloads folder could not be found.")?;
-                        place_page(&html, &name, &folder, &job.path, job.replace)
+                        export::place_page(&html, &name, &folder, &job.path, job.replace)
                     });
                     let file = file.map(|p| p.display().to_string());
                     self.editor
@@ -141,6 +140,8 @@ impl<H: Host> App<H> {
     }
 
     fn picture(&mut self, job: &PictureJob) -> Answer {
+        use base64::Engine as _;
+
         let theme = self.theme();
         let (w, h) = PictureJob::SIZE;
         match self.png(w, h, 1.0, |editor, canvas| {

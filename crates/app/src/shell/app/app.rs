@@ -1,13 +1,17 @@
+use egui::{Context, FullOutput, RawInput, ViewportId};
+use infinigram_core::model::BoxId;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{mem, thread};
+use ui::Recent;
 
 use std::path::PathBuf;
 
 use infinigram_core::model::Diagram;
 use infinigram_desk::connect;
 use infinigram_desk::files::session::RECENT_SHOWN;
-use infinigram_desk::files::{Files, Prefs, Restored, Settings, sample};
+use infinigram_desk::files::{self, Files, Prefs, Restored, Settings};
 use infinigram_draw::{Pt, Surface};
 use infinigram_editor::{Command, Cursor, Editor, Effect, ExportKind, Theme};
 use infinigram_gpu::{Offscreen, TextRuler};
@@ -38,7 +42,7 @@ pub struct App<H: Host> {
     pub(super) host: H,
     pub(super) post: Post,
     pub(super) editor: Editor,
-    pub(super) ctx: egui::Context,
+    pub(super) ctx: Context,
     pub(super) ui: Ui,
     pub(super) files: Files,
     pub(super) prefs: Prefs,
@@ -67,7 +71,7 @@ pub struct App<H: Host> {
     /// When egui asks to be drawn again.
     pub(super) repaint_at: Option<f64>,
     /// The zoom of the last frame, and until when the view counts as moving.
-    pub(super) zoom: (Option<infinigram_core::model::BoxId>, f64),
+    pub(super) zoom: (Option<BoxId>, f64),
     pub(super) moving_until: Option<f64>,
 
     /// The diagram's revision that the recovery copy knows of.
@@ -104,7 +108,7 @@ impl<H: Host> App<H> {
         let mut editor = Editor::new(Diagram::blank(), SIZE.0, SIZE.1, Box::new(ruler));
         editor.set_mac(config.mac);
         editor.set_wheel_pans(prefs.wheel_pans());
-        let ctx = egui::Context::default();
+        let ctx = Context::default();
         // Ctrl with plus and minus is the canvas's: the panels do not grow, as today's page does not.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let ui = Ui::new(&ctx);
@@ -181,12 +185,12 @@ impl<H: Host> App<H> {
                 self.ui.close_start();
             }
             Restored::FirstLaunch | Restored::Nothing => {
-                self.editor.open(sample(), false);
+                self.editor.open(files::sample(), false);
                 self.files.forget();
                 self.open_start();
             }
             Restored::Unreadable(why) => {
-                self.editor.open(sample(), false);
+                self.editor.open(files::sample(), false);
                 self.open_start();
                 self.ui.toast(why, self.now);
             }
@@ -205,7 +209,7 @@ impl<H: Host> App<H> {
         if self.connect {
             let dir = self.files.settings().dir().to_owned();
             let (version, post) = (self.version.clone(), self.post.clone());
-            let _ = std::thread::Builder::new()
+            let _ = thread::Builder::new()
                 .name("connect".into())
                 .spawn(move || match connect::prepare(&dir, &version) {
                     Ok(setup) => post(Event::Connected(setup)),
@@ -241,7 +245,7 @@ impl<H: Host> App<H> {
     }
 
     /// What the panels draw with.
-    pub fn ctx(&self) -> &egui::Context {
+    pub fn ctx(&self) -> &Context {
         &self.ctx
     }
 
@@ -391,7 +395,7 @@ impl<H: Host> App<H> {
             .recent()
             .into_iter()
             .take(RECENT_SHOWN)
-            .map(|r| ui::Recent {
+            .map(|r| Recent {
                 name: r.name,
                 path: r.path,
             })
@@ -421,7 +425,7 @@ impl<H: Host> App<H> {
             return;
         }
         let post = self.post.clone();
-        let _ = std::thread::Builder::new()
+        let _ = thread::Builder::new()
             .name("fonts".into())
             .spawn(move || post(Event::Fonts(system_fonts::find(&new))));
     }
@@ -682,7 +686,7 @@ impl<H: Host> App<H> {
     // ---------- drawing ----------
 
     /// One frame of the panels. What they ask for is done, and what they cover is taken into account.
-    pub fn frame(&mut self, input: egui::RawInput, now: f64) -> egui::FullOutput {
+    pub fn frame(&mut self, input: RawInput, now: f64) -> FullOutput {
         self.tick(now);
         self.changed = false;
         self.repaint_at = None;
@@ -706,13 +710,10 @@ impl<H: Host> App<H> {
         }
         self.sync();
         self.find_fonts();
-        self.repaint_at = out
-            .viewport_output
-            .get(&egui::ViewportId::ROOT)
-            .and_then(|v| {
-                let wait = v.repaint_delay.as_secs_f64() * 1000.0;
-                (wait < 1e9).then_some(self.now + wait)
-            });
+        self.repaint_at = out.viewport_output.get(&ViewportId::ROOT).and_then(|v| {
+            let wait = v.repaint_delay.as_secs_f64() * 1000.0;
+            (wait < 1e9).then_some(self.now + wait)
+        });
         out
     }
 
@@ -739,7 +740,7 @@ impl<H: Host> App<H> {
 
     /// The last things before the program ends: everything written, a waiting update put in place, the line closed.
     pub fn finish(&mut self) {
-        if std::mem::replace(&mut self.finished, true) {
+        if mem::replace(&mut self.finished, true) {
             return;
         }
         self.files.flush();

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use egui::Context;
 use egui::epaint::text::{FontPriority, GlyphBitmap, GlyphRasterizer, RasterizedGlyph};
 
-use super::icons::{commands, coverage, white};
+use super::icons;
 
 /// Characters that were asked for and that nothing could draw.
 pub(crate) type Missing = Arc<Mutex<BTreeSet<char>>>;
@@ -85,10 +85,10 @@ fn draw(c: char, px: f32) -> Option<RasterizedGlyph> {
     let up = (800.0 * k).ceil() + 1.0;
     let w = (advance * k).ceil() as u32 + 2;
     let h = up as u32 + (120.0 * k).ceil() as u32 + 1;
-    let mask = coverage(&commands(path, k, 1.0, up), (pen * k) as f32, w, h);
+    let mask = icons::coverage(&icons::commands(path, k, 1.0, up), (pen * k) as f32, w, h);
     Some(RasterizedGlyph {
         bitmap: GlyphBitmap {
-            image: white(&mask, w as usize, h as usize),
+            image: icons::white(&mask, w as usize, h as usize),
             offset_px: egui::vec2(-1.0, -up as f32),
             is_color: false,
         },

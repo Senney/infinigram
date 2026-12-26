@@ -1,5 +1,7 @@
 //! The panel of shapes and icons on the left.
 
+use egui::text::LayoutJob;
+use egui::{Align, Color32, TextFormat, WidgetInfo};
 use std::sync::Arc;
 
 use egui::accesskit::Role;
@@ -61,14 +63,14 @@ const TILE: f32 = 78.0;
 const LABEL: Type = Type::new(Face::Sans, 13.0, 14.95);
 
 /// The words under a tile, centred on where it is drawn.
-fn label(g: &Egui, name: &str, ink: egui::Color32) -> Arc<Galley> {
-    let mut job = egui::text::LayoutJob::default();
+fn label(g: &Egui, name: &str, ink: Color32) -> Arc<Galley> {
+    let mut job = LayoutJob::default();
     job.wrap.max_width = TILE - 6.0;
-    job.halign = egui::Align::Center;
+    job.halign = Align::Center;
     job.append(
         name,
         0.0,
-        egui::TextFormat {
+        TextFormat {
             font_id: LABEL.id(),
             color: ink,
             line_height: Some(LABEL.line),
@@ -256,9 +258,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     if ui.kit.ringed(&res) {
                         kit::ring(list.painter(), at, 6, pal.hot);
                     }
-                    res.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, &item.name)
-                    });
+                    res.widget_info(|| WidgetInfo::labeled(Role::Button, true, &item.name));
                     ui.kit.title(&res, &item.name);
                     let res = res.on_hover_cursor(CursorIcon::Grab);
                     if res.is_pointer_button_down_on()
