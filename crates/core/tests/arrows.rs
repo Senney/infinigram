@@ -15,7 +15,7 @@ const NONE: [Option<usize>; 2] = [None, None];
 fn read(file: &str) -> Value {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    serde_json::from_str(&text).unwrap()
+    serde_json::from_str(&text).expect("a recording is JSON")
 }
 
 fn list(v: &Value) -> &[Value] {
@@ -87,7 +87,7 @@ fn recorded_routes() {
         assert_eq!(n as f64, num(&case["n"]), "{}", case["name"]);
     }
     for case in list(&data["cases"]) {
-        let name = case["name"].as_str().unwrap();
+        let name = case["name"].as_str().expect("a case has a name");
         let (a, b) = (anchor(&case["a"]), anchor(&case["b"]));
         same(routes::direct(&a, &b).as_deref(), &case["direct"], name);
         let boxes = if case["boxes"].is_null() {
@@ -115,7 +115,9 @@ fn recorded_routes() {
             same(got.as_deref(), &case["route"], name);
             assert_eq!(
                 asked.get(),
-                case["othersAsked"].as_bool().unwrap(),
+                case["othersAsked"]
+                    .as_bool()
+                    .expect("a case says if others were asked"),
                 "{name}"
             );
             for (path, key) in [
@@ -138,7 +140,7 @@ fn recorded_routes() {
 fn recorded_steering() {
     let data = read("steer.json");
     for case in list(&data["cases"]) {
-        let name = case["name"].as_str().unwrap();
+        let name = case["name"].as_str().expect("a case has a name");
         let (a, b) = (anchor(&case["a"]), anchor(&case["b"]));
         let (via, boxes) = (points(&case["via"]), areas(&case["boxes"]));
         let gap = num(&case["gap"]);
@@ -151,16 +153,18 @@ fn recorded_steering() {
         }
     }
     for case in list(&data["behind"]) {
-        let d = Diagram::from_json(&case["diagram"].to_string()).unwrap();
+        let d = Diagram::from_json(&case["diagram"].to_string()).expect("a recorded diagram loads");
         for entry in list(&case["edges"]) {
-            let e = d.find_edge(entry[0].as_str().unwrap()).unwrap();
+            let e = d
+                .find_edge(entry[0].as_str().expect("an arrow id"))
+                .expect("the arrow of the case");
             let got: Vec<&str> = steer::behind(&d, e)
                 .into_iter()
                 .map(|n| &*d[n].id)
                 .collect();
             let want: Vec<&str> = list(&entry[1])
                 .iter()
-                .map(|v| v.as_str().unwrap())
+                .map(|v| v.as_str().expect("a box id"))
                 .collect();
             assert_eq!(got, want, "{} {}", case["name"], entry[0]);
         }
@@ -170,7 +174,7 @@ fn recorded_steering() {
 #[test]
 fn recorded_lanes() {
     for case in list(&read("lanes.json")["cases"]) {
-        let name = case["name"].as_str().unwrap();
+        let name = case["name"].as_str().expect("a case has a name");
         let strands: Vec<Strand> = list(&case["strands"])
             .iter()
             .map(|s| Strand {
@@ -235,7 +239,7 @@ fn goes_around_a_box_in_the_way() {
         &at(400.0, 0.0, 100.0, 60.0),
         &wall,
     )
-    .unwrap();
+    .expect("a path through the point");
     assert_eq!(
         routes::crossings(&path(&[(100.0, 30.0), (400.0, 30.0)]), &wall),
         1
@@ -250,7 +254,7 @@ fn rows_are_met_at_their_sides() {
         flat: true,
         ..at(x, y, 100.0, 10.0)
     };
-    let pts = plain(&row(0.0, 0.0), &row(20.0, 200.0), &[]).unwrap();
+    let pts = plain(&row(0.0, 0.0), &row(20.0, 200.0), &[]).expect("a path between the rows");
     assert_eq!(pts[0].y, 5.0);
     assert_eq!(pts[0].y, pts[1].y);
     assert_eq!(pts[2].y, pts[3].y);
@@ -271,7 +275,7 @@ fn strands(pairs: &[(Anchor, Anchor)]) -> Vec<Strand> {
     pairs
         .iter()
         .map(|&(a, b)| Strand {
-            pts: plain(&a, &b, &[]).unwrap(),
+            pts: plain(&a, &b, &[]).expect("a path between the boxes"),
             a,
             b,
             via: Vec::new(),
@@ -307,7 +311,7 @@ fn arrows_between_the_same_boxes_run_side_by_side() {
     clear(&all);
     let mut ys: Vec<f64> = all
         .iter()
-        .map(|p| p.iter().find(|p| p.x == 100.0).unwrap().y)
+        .map(|p| p.iter().find(|p| p.x == 100.0).expect("a piece at x 100").y)
         .collect();
     ys.sort_by(f64::total_cmp);
     let gaps: Vec<f64> = ys.windows(2).map(|p| p[1] - p[0]).collect();
@@ -413,11 +417,16 @@ fn steered_arrows() {
     want.push(pt(650.0, 100.0));
     assert_eq!(turns(&a, &b, &via, &[], 26.0), Some(want));
     assert_eq!(turns(&a, &b, &[pt(50.0, 50.0)], &[], 26.0), None);
-    let pts = turns(&a, &b, &[pt(50.0, 50.0), pt(350.0, 200.0)], &[], 26.0).unwrap();
+    let pts = turns(&a, &b, &[pt(50.0, 50.0), pt(350.0, 200.0)], &[], 26.0)
+        .expect("a path through the points");
     assert_eq!(pts[1], pt(50.0, 200.0));
     let row = |a: Anchor| Anchor { flat: true, ..a };
-    let pts = turns(&row(a), &row(b), &[pt(350.0, 200.0)], &[], 26.0).unwrap();
-    assert_eq!((pts[0].y, pts.last().unwrap().y), (50.0, 50.0));
+    let pts =
+        turns(&row(a), &row(b), &[pt(350.0, 200.0)], &[], 26.0).expect("a path through the points");
+    assert_eq!(
+        (pts[0].y, pts.last().expect("a path has points").y),
+        (50.0, 50.0)
+    );
     assert!(passes(&pts, pt(350.0, 200.0)));
 }
 
@@ -437,7 +446,7 @@ fn any_points_give_a_square_path_through_all_of_them() {
     let wall = rect(300.0, 0.0, 100.0, 100.0);
     let mut rnd = Numbers(7);
     for i in 0..400 {
-        let via: Vec<Pt> = (0..1 + i % 5)
+        let via: Vec<Pt> = (0..=(i % 5))
             .map(|_| {
                 pt(
                     (rnd.next(1200.0) - 300.0).round(),
@@ -454,7 +463,7 @@ fn any_points_give_a_square_path_through_all_of_them() {
         if via.is_empty() {
             continue;
         }
-        let pts = turns(&a, &b, &via, &[wall], 26.0).unwrap();
+        let pts = turns(&a, &b, &via, &[wall], 26.0).expect("a path through the points");
         let flat: Vec<bool> = pts
             .windows(2)
             .map(|p| {
@@ -466,7 +475,8 @@ fn any_points_give_a_square_path_through_all_of_them() {
         let big = |r: Anchor| at(r.rect.x * 8.0, r.rect.y * 8.0, 800.0, 800.0);
         let far_via: Vec<Pt> = via.iter().map(|v| pt(v.x * 8.0, v.y * 8.0)).collect();
         let far_wall = rect(2400.0, 0.0, 800.0, 800.0);
-        let far = turns(&big(a), &big(b), &far_via, &[far_wall], 208.0).unwrap();
+        let far = turns(&big(a), &big(b), &far_via, &[far_wall], 208.0)
+            .expect("a path through the points");
         let back: Path = far.iter().map(|p| pt(p.x / 8.0, p.y / 8.0)).collect();
         assert_eq!(back, pts);
         if via.len() == 1 {
@@ -501,7 +511,7 @@ fn two_steered_along_the_same_line_still_come_apart() {
     let (a, b) = (square_box(0.0, 0.0), square_box(600.0, 0.0));
     let wall = [rect(300.0, 0.0, 100.0, 100.0)];
     let via = vec![pt(350.0, 200.0)];
-    let pts = turns(&a, &b, &via, &wall, 26.0).unwrap();
+    let pts = turns(&a, &b, &via, &wall, 26.0).expect("a path through the points");
     let strand = || Strand {
         pts: pts.clone(),
         a,

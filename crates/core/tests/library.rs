@@ -55,5 +55,10 @@ fn the_speed_test_has_its_boxes() {
         r#""x":0,"y":0,"w":1000,"h":800,"kids":[{"id":"b1","kind":"service","name":"Service 1","#,
         r#""desc":"","code":"","x":20,"y":85,"w":78,"h":62.400000000000006,"kids":[{"id":"b2""#
     )));
-    assert_eq!(Diagram::from_json(&text).unwrap().to_json(), text);
+    assert_eq!(
+        Diagram::from_json(&text)
+            .expect("what was saved loads")
+            .to_json(),
+        text
+    );
 }

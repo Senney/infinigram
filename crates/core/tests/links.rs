@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use infinigram_core::links;
+use infinigram_core::links::{self, Way};
 use infinigram_core::model::Diagram;
 use serde_json::{Value, json};
 
@@ -21,11 +21,11 @@ fn make(edges: &[Value]) -> Diagram {
     let a = boxed("a", vec![boxed("a1", vec![]), boxed("a2", vec![])]);
     let b = boxed("b", vec![boxed("b1", vec![])]);
     let file = json!({"root": boxed("root", vec![a, b, boxed("c", vec![])]), "edges": edges});
-    Diagram::from_json(&file.to_string()).unwrap()
+    Diagram::from_json(&file.to_string()).expect("the diagram of the test loads")
 }
 
 fn seen(d: &Diagram, id: &str) -> Vec<String> {
-    links::links_of(d, d.find(id).unwrap())
+    links::links_of(d, d.find(id).expect("a box of the test"))
         .iter()
         .map(|l| format!("{} {} {}", l.way.as_str(), d[l.own].id, d[l.other].id))
         .collect()
@@ -42,7 +42,7 @@ fn links_of_a_box_include_those_of_everything_inside_it() {
     assert_eq!(seen(&d, "a"), ["out a1 b1", "in a c"]);
     assert_eq!(seen(&d, "a1"), ["out a1 b1", "out a1 a2"]);
     assert_eq!(seen(&d, "b"), ["in b1 a1", "out b c"]);
-    assert!(seen(&d, "root").is_empty());
+    assert_eq!(seen(&d, "root"), [""; 0]);
 }
 
 #[test]
@@ -57,7 +57,12 @@ fn the_arrowheads_say_which_way_a_line_runs() {
     let ways = |id: &str| -> Vec<String> {
         seen(&d, id)
             .iter()
-            .map(|s| s.split(' ').next().unwrap().to_owned())
+            .map(|s| {
+                s.split(' ')
+                    .next()
+                    .expect("split gives at least one part")
+                    .to_owned()
+            })
             .collect()
     };
     assert_eq!(ways("a"), ["in", "both", "both", "out", "out"]);
@@ -71,11 +76,14 @@ fn a_line_between_two_selected_boxes_runs_both_ways() {
         json!({"from": "c", "to": "b1"}),
         json!({"from": "a1", "to": "a2"}),
     ]);
-    let some: HashSet<_> = ["a", "b"].iter().map(|i| d.find(i).unwrap()).collect();
+    let some: HashSet<_> = ["a", "b"]
+        .iter()
+        .map(|i| d.find(i).expect("a box of the test"))
+        .collect();
     let ways: Vec<Option<&str>> = d
         .edges()
         .iter()
-        .map(|&e| links::way_of(&d, e, &some).map(|w| w.as_str()))
+        .map(|&e| links::way_of(&d, e, &some).map(Way::as_str))
         .collect();
     assert_eq!(ways, [Some("both"), Some("in"), None]);
 }
