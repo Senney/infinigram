@@ -1,2 +1,5 @@
 # Written by the tests
-test/looks
+recordings
+# Built
+target
+dist

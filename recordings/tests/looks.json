@@ -1,0 +1,7 @@
+{"cases":[
+{"name":"kinds-dark","diagram":"corpus/every-box.izd","camera":{"box":"root","x":610,"y":1340,"k":1},"W":1260,"H":2720,"inset":0,"theme":"dark","marks":null},
+{"name":"kinds-light","diagram":"corpus/every-box.izd","camera":{"box":"root","x":610,"y":1340,"k":1},"W":1260,"H":2720,"inset":0,"theme":"light","marks":null},
+{"name":"meeting","diagram":"corpus/arrows-to-shapes.izd","camera":{"box":"root","x":1260,"y":610,"k":1},"W":2560,"H":1260,"inset":0,"theme":"light","marks":null},
+{"name":"opening","diagram":"tests/diagrams/opening.json","camera":{"box":"root","x":1930,"y":2830,"k":1},"W":3900,"H":5700,"inset":0,"theme":"light","marks":null},
+{"name":"shapes","diagram":"corpus/every-shape.izd","camera":{"box":"root","x":990,"y":1190,"k":1},"W":2020,"H":2420,"inset":0,"theme":"light","marks":null}
+]}

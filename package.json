@@ -1,102 +1,22 @@
 {
   "name": "infinigram",
-  "productName": "Infinigram",
-  "version": "0.4.0",
   "private": true,
-  "description": "System diagrams you can zoom into without end",
-  "author": "Infinigram",
+  "description": "What builds and tests Infinigram needs from npm. The app itself is Rust: see README.md.",
   "type": "module",
-  "main": "dist-electron/main.cjs",
-  "scripts": {
-    "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "vite build && node build/electron.mjs",
-    "start": "npm run build && electron .",
-    "test": "vitest run",
-    "test:ui": "node test/ui.mjs && node test/looks.mjs && node test/arrows.mjs && node test/boxes.mjs && node test/pictures.mjs && node test/gestures.mjs",
-    "test:desktop": "node test/desktop.mjs",
-    "format": "prettier --write src electron test build",
-    "dist:win": "npm run build && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSION=$npm_package_version -DNUMBERS=${npm_package_version%%-*} build/windows.nsi",
-    "dist:linux": "npm run build && electron-builder --linux --publish never",
-    "dist:mac": "npm run build && electron-builder --mac --publish never",
-    "test:mcp": "node test/mcp.mjs",
-    "test:update": "node test/update.mjs"
+  "engines": {
+    "node": ">=22"
   },
-  "build": {
-    "appId": "app.infinigram",
-    "files": [
-      "dist/**",
-      "dist-electron/**",
-      "LICENSES.txt"
-    ],
-    "extraResources": [
-      {
-        "from": "LICENSES.txt",
-        "to": "LICENSES.txt"
-      }
-    ],
-    "downloadAlternateFFmpeg": true,
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "fileAssociations": [
-      {
-        "ext": "izd",
-        "name": "Infinigram diagram",
-        "role": "Editor"
-      }
-    ],
-    "win": {
-      "target": [
-        "dir"
-      ],
-      "icon": "build/icon.png"
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "universal"
-          ]
-        }
-      ],
-      "category": "public.app-category.developer-tools",
-      "icon": "build/icon.png",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "artifactName": "Infinigram-${version}.${ext}"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Development",
-      "icon": "build/icon.png",
-      "artifactName": "Infinigram-${version}.${ext}"
-    }
+  "scripts": {
+    "format": "prettier --write \"installer/**/*.mjs\""
   },
   "prettier": {
     "printWidth": 120,
     "singleQuote": true
   },
   "devDependencies": {
-    "@anthropic-ai/mcpb": "^2.1.2",
     "@modelcontextprotocol/client": "^2.6.0",
-    "@modelcontextprotocol/server": "^2.6.0",
-    "@types/node": "^26.6.12",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "playwright": "^1.63.0",
-    "prettier": "^3.10.3",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.5",
-    "vitest": "^5.1.2",
-    "zod": "^4.6.7"
-  },
-  "dependencies": {
-    "@dagrejs/dagre": "^3.1.5"
+    "prettier": "^3.10.3"
   }
 }
