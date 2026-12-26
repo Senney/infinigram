@@ -773,6 +773,8 @@ impl<H: Host> App<H> {
 
     /// After a fault: keeps the unsaved work, as far as that can still be done.
     pub fn keep_after_crash(&mut self) {
+        // First what was already on its way to the disk: a second fault below ends the program at once.
+        self.files.flush();
         let store = self.editor.store();
         if store.dirty() || self.files.document().path().is_none() {
             if store.dirty() {
