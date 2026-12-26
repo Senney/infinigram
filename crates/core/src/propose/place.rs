@@ -1,6 +1,7 @@
 //! Works out where new boxes go.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use super::Mark;
 use super::refusal::Refusal;
@@ -23,7 +24,7 @@ impl Work<'_> {
                     .count();
                 if rows > 0 && rows == kids.len() {
                     let h = (node.w * f64::max(108.0 + 72.0 * rows as f64, 300.0)) / UNIT;
-                    let id = node.id.clone();
+                    let id = Arc::clone(&node.id);
                     self.run(vec![Op::set(id, BoxPatch::new().h(h))])?;
                 }
             }
@@ -81,19 +82,16 @@ impl Work<'_> {
                     .collect();
                 let patch = spot(&self.diagram, home, id, &others, &mates);
                 unplaced.remove(&id);
-                match patch {
-                    Some(patch) => {
-                        let id = self.diagram[id].id.clone();
-                        self.run(vec![Op::set(id, patch)])?;
-                    }
-                    None => {
-                        self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
-                        self.lines.push(format!(
-                            "Rearrange {} to make room",
-                            ask::path_of(&self.diagram, home)
-                        ));
-                        break;
-                    }
+                if let Some(patch) = patch {
+                    let id = Arc::clone(&self.diagram[id].id);
+                    self.run(vec![Op::set(id, patch)])?;
+                } else {
+                    self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
+                    self.lines.push(format!(
+                        "Rearrange {} to make room",
+                        ask::path_of(&self.diagram, home)
+                    ));
+                    break;
                 }
             }
         }
@@ -119,7 +117,7 @@ impl Work<'_> {
                     .enumerate()
                     .map(|(i, &k)| {
                         let patch = BoxPatch::new().y(i as f64 * 72.0).h(72.0);
-                        Op::set(self.diagram[k].id.clone(), patch)
+                        Op::set(Arc::clone(&self.diagram[k].id), patch)
                     })
                     .collect();
                 self.run(ops)?;

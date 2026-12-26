@@ -1,6 +1,7 @@
 //! Which way arrows run, seen from a box: into it, out of it, or both.
 
 use std::collections::HashSet;
+use std::hash::BuildHasher;
 
 use crate::model::{BoxId, Diagram, EdgeData, EdgeId, End, Heads};
 
@@ -17,26 +18,32 @@ pub enum Way {
 
 impl Way {
     /// `"in"`, `"out"` or `"both"`.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Way::In => "in",
-            Way::Out => "out",
-            Way::Both => "both",
+            Self::In => "in",
+            Self::Out => "out",
+            Self::Both => "both",
         }
     }
 }
 
 /// What is drawn at each end of an arrow, `(tail, head)`.
+#[must_use]
 pub fn ends_of(edge: &EdgeData) -> (End, End) {
-    let tail = edge.tail.unwrap_or(if edge.heads == Some(Heads::Both) {
-        End::Arrow
-    } else {
-        End::Nothing
+    let tail = edge.tail.unwrap_or_else(|| {
+        if edge.heads == Some(Heads::Both) {
+            End::Arrow
+        } else {
+            End::Nothing
+        }
     });
-    let head = edge.head.unwrap_or(if edge.heads == Some(Heads::Neither) {
-        End::Nothing
-    } else {
-        End::Arrow
+    let head = edge.head.unwrap_or_else(|| {
+        if edge.heads == Some(Heads::Neither) {
+            End::Nothing
+        } else {
+            End::Arrow
+        }
     });
     (tail, head)
 }
@@ -76,7 +83,11 @@ fn way(diagram: &Diagram, edge: EdgeId, held: impl Fn(BoxId) -> bool) -> Option<
 }
 
 /// How an arrow runs for these boxes and all that is in them. `None` when it does not cross into or out of any.
-pub fn way_of(diagram: &Diagram, edge: EdgeId, boxes: &HashSet<BoxId>) -> Option<Way> {
+pub fn way_of<S: BuildHasher>(
+    diagram: &Diagram,
+    edge: EdgeId,
+    boxes: &HashSet<BoxId, S>,
+) -> Option<Way> {
     if boxes.is_empty() {
         return None;
     }

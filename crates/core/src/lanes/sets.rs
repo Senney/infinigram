@@ -9,8 +9,8 @@ pub(super) struct Sets {
 }
 
 impl Sets {
-    pub(super) fn new(n: usize) -> Sets {
-        Sets {
+    pub(super) fn new(n: usize) -> Self {
+        Self {
             parent: (0..n as u32).collect(),
             grew: vec![false; n],
             joined: false,

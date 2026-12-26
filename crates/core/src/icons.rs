@@ -30,12 +30,14 @@ pub fn provide(mut icons: Vec<Icon>) {
 
 /// Every icon, in the order the app lists them.
 #[cfg(not(feature = "given-icons"))]
+#[must_use]
 pub fn all() -> &'static [Icon] {
     ALL
 }
 
 /// The icon with this name.
 #[cfg(not(feature = "given-icons"))]
+#[must_use]
 pub fn get(name: &str) -> Option<&'static Icon> {
     BY_NAME
         .binary_search_by(|&i| ALL[usize::from(i)].name.cmp(name))

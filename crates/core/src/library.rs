@@ -16,11 +16,13 @@ pub const KINDS: [(Kind, &str); 19] = {
 };
 
 /// The name people see for a kind. "Box" for one this version does not know.
+#[must_use]
 pub fn kind_name(kind: Kind) -> &'static str {
     kinds::label_of(kind)
 }
 
 /// What a box drawn inside each kind starts out as.
+#[must_use]
 pub fn next_kind(kind: Kind) -> Option<Kind> {
     kinds::kind_of(kind).next
 }
@@ -28,6 +30,7 @@ pub fn next_kind(kind: Kind) -> Option<Kind> {
 pub use crate::kinds::{is_leaf, is_row};
 
 /// The word for `n` of something.
+#[must_use]
 pub fn plural(word: &str, n: usize) -> String {
     if n == 1 {
         word.to_owned()
@@ -95,6 +98,7 @@ const fn row(label: &'static str, icon: &'static str, kind: Kind) -> Row {
 
 impl Row {
     /// This shape as something to place. `heading` is the group it is listed under.
+    #[must_use]
     pub fn item(&self, heading: &str) -> LibraryItem {
         LibraryItem {
             name: self.label.into(),
@@ -109,15 +113,15 @@ impl Row {
         }
     }
 
-    const fn shape(mut self, shape: Shape) -> Row {
+    const fn shape(mut self, shape: Shape) -> Self {
         self.shape = Some(shape);
         self
     }
-    const fn color(mut self, color: Color) -> Row {
+    const fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self
     }
-    const fn ratio(mut self, ratio: f64) -> Row {
+    const fn ratio(mut self, ratio: f64) -> Self {
         self.ratio = Some(ratio);
         self
     }
@@ -125,7 +129,10 @@ impl Row {
 
 /// The built-in shapes, by heading. The first group is placed without icons.
 pub const LIBRARY: &[(&str, &[Row])] = {
-    use Kind::*;
+    use Kind::{
+        Actor, App, Class, Column, Component, Database, External, Field, Group, Method, Note,
+        Queue, Service, State, Step, Table,
+    };
     use Shape::{Cylinder, Ellipse, Hexagon, Pill, Slant};
     const DIAMOND: Shape = Shape::Diamond;
     const ICON: Shape = Shape::Icon;
@@ -252,6 +259,7 @@ pub const COLORS: [(Color, [u32; 4]); 7] = [
 ];
 
 /// The four shades of a colour, in the order `COLORS` gives them. `None` for one this version does not know.
+#[must_use]
 pub fn shades(color: Color) -> Option<[u32; 4]> {
     COLORS
         .iter()

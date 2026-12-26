@@ -131,6 +131,10 @@ pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, Refusal> {
 }
 
 /// Reads the list of changes as AI apps send it, with a message a model can act on when it does not fit.
+///
+/// # Errors
+///
+/// When `v` is not a list, or one of the changes in it cannot be read.
 pub fn parse_edits(v: &Value) -> Result<Vec<Edit>, String> {
     let list = v
         .as_array()

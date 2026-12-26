@@ -22,13 +22,13 @@ pub enum Side {
 }
 
 impl Side {
-    pub(super) fn parse(text: &str) -> Side {
+    pub(super) fn parse(text: &str) -> Self {
         match text {
-            "above" => Side::Above,
-            "below" => Side::Below,
-            "left" => Side::Left,
-            "right" => Side::Right,
-            other => Side::Other(other.to_owned()),
+            "above" => Self::Above,
+            "below" => Self::Below,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            other => Self::Other(other.to_owned()),
         }
     }
 }
@@ -154,16 +154,17 @@ pub enum Edit {
 
 impl Edit {
     /// The value of `do` in JSON.
+    #[must_use]
     pub fn action(&self) -> &str {
         match self {
-            Edit::Add { .. } => "add",
-            Edit::Set { .. } => "set",
-            Edit::Move { .. } => "move",
-            Edit::Connect { .. } => "connect",
-            Edit::SetArrow { .. } => "set_arrow",
-            Edit::Delete { .. } => "delete",
-            Edit::Tidy { .. } => "tidy",
-            Edit::Unknown(s) => s,
+            Self::Add { .. } => "add",
+            Self::Set { .. } => "set",
+            Self::Move { .. } => "move",
+            Self::Connect { .. } => "connect",
+            Self::SetArrow { .. } => "set_arrow",
+            Self::Delete { .. } => "delete",
+            Self::Tidy { .. } => "tidy",
+            Self::Unknown(s) => s,
         }
     }
 }

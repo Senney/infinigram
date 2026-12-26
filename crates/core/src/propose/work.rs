@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::sync::Arc;
 
 use super::refusal::Refusal;
 use super::{Mark, Marks, Stop};
@@ -17,7 +18,7 @@ pub(super) struct Ordered<T> {
 
 impl<T: Clone + Eq + Hash> Ordered<T> {
     pub(super) fn new() -> Self {
-        Ordered {
+        Self {
             list: Vec::new(),
             has: HashSet::new(),
         }
@@ -132,7 +133,7 @@ impl Work<'_> {
             };
             seen = up;
         }
-        self.places.add(self.diagram[seen].id.clone());
+        self.places.add(Arc::clone(&self.diagram[seen].id));
     }
 
     pub(super) fn not_beside(&self, beside: String, home: BoxId) -> Refusal {
@@ -160,15 +161,14 @@ impl Work<'_> {
     }
 
     pub(super) fn settle(&mut self, home: BoxId, node: BoxId, beside: Option<BoxId>) {
-        let at = match self.loose.iter().position(|loose| loose.home == home) {
-            Some(at) => at,
-            None => {
-                self.loose.push(Loose {
-                    home,
-                    newcomers: Vec::new(),
-                });
-                self.loose.len() - 1
-            }
+        let at = if let Some(at) = self.loose.iter().position(|loose| loose.home == home) {
+            at
+        } else {
+            self.loose.push(Loose {
+                home,
+                newcomers: Vec::new(),
+            });
+            self.loose.len() - 1
         };
         let newcomers = &mut self.loose[at].newcomers;
         match newcomers.iter_mut().find(|newcomer| newcomer.id == node) {
@@ -189,8 +189,7 @@ impl Work<'_> {
             .loose
             .iter()
             .find(|loose| loose.home == home)
-            .map(|loose| loose.newcomers.iter().map(|newcomer| newcomer.id).collect())
-            .unwrap_or_default();
+            .map_or_default(|loose| loose.newcomers.iter().map(|newcomer| newcomer.id).collect());
         let mut widths: Vec<f64> = self
             .diagram
             .kids(home)
@@ -209,7 +208,7 @@ impl Work<'_> {
         let w = widths.get(widths.len() / 2).copied().unwrap_or(240.0);
         let scale = kinds::kind_of(kind)
             .scale
-            .or(shapes::shape_of(shape).scale)
+            .or_else(|| shapes::shape_of(shape).scale)
             .unwrap_or(1.0);
         f64::min(w * scale, 600.0)
     }

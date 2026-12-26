@@ -74,7 +74,7 @@ struct Grid {
 }
 
 impl Grid {
-    fn new(boxes: &[Rect]) -> Grid {
+    fn new(boxes: &[Rect]) -> Self {
         let finite = |r: &Rect| (r.x + r.w).is_finite() && (r.y + r.h).is_finite();
         let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
         let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -104,7 +104,7 @@ impl Grid {
             let per = cells / span;
             if per.is_finite() { per } else { 0.0 }
         };
-        let mut grid = Grid {
+        let mut grid = Self {
             x0,
             y0,
             per_x: per(across, x1 - x0),
@@ -188,7 +188,7 @@ enum BoxSide {
 /// A side that a path can turn beside, of some boxes.
 struct Side {
     at: f64,
-    side: BoxSide,
+    of_box: BoxSide,
     /// The first three boxes that have it. Two can be left out, so one of these remains if any does.
     by: [u32; 3],
 }
@@ -227,6 +227,7 @@ fn hits(r: &Rect, a: Pt, b: Pt) -> bool {
 }
 
 /// How many of the boxes a path runs through.
+#[must_use]
 pub fn crossings(pts: &[Pt], boxes: &[Rect]) -> usize {
     boxes
         .iter()
@@ -236,8 +237,9 @@ pub fn crossings(pts: &[Pt], boxes: &[Rect]) -> usize {
 
 impl Walls {
     /// Takes the boxes in. `route`, `steer` and `separate` name them by their place in this list.
+    #[must_use]
     pub fn new(boxes: &[Rect]) -> Self {
-        Walls {
+        Self {
             grid: (boxes.len() > FEW).then(|| Grid::new(boxes)),
             boxes: boxes.to_vec(),
             sides: OnceLock::new(),
@@ -402,7 +404,7 @@ impl Walls {
                     let i = *seen.entry((at.to_bits(), side)).or_insert_with(|| {
                         all.push(Side {
                             at,
-                            side,
+                            of_box: side,
                             by: [NONE; 3],
                         });
                         all.len() as u32 - 1
@@ -418,19 +420,19 @@ impl Walls {
         let mut late: SmallVec<[Late; 8]> = SmallVec::new();
         for s in all {
             while let Some(&Late { box_and_side, at }) = late.first() {
-                if box_and_side > (s.by[0], s.side) {
+                if box_and_side > (s.by[0], s.of_box) {
                     break;
                 }
                 late.remove(0);
                 f(box_and_side.1, at);
             }
             if !skipped(s.by[0] as usize) {
-                f(s.side, s.at);
+                f(s.of_box, s.at);
             } else if let Some(&k) = s.by[1..]
                 .iter()
                 .find(|&&k| k != NONE && !skipped(k as usize))
             {
-                let box_and_side = (k, s.side);
+                let box_and_side = (k, s.of_box);
                 let i = late.partition_point(|other| other.box_and_side < box_and_side);
                 late.insert(
                     i,
@@ -448,6 +450,11 @@ impl Walls {
 }
 
 /// The path if nothing were in the way. `None` when the boxes overlap.
+#[must_use]
+#[expect(
+    clippy::manual_midpoint,
+    reason = "paths have to come out bit for bit as they were recorded"
+)]
 pub fn direct(a: &Anchor, b: &Anchor) -> Option<Path> {
     let (ra, rb) = (a.rect, b.rect);
     let y0 = ra.y.max(rb.y);
@@ -578,7 +585,7 @@ fn side(start: f64, size: f64, v: f64, gap: f64) -> Option<f64> {
 }
 
 /// Tries every simple path that turns in a gap beside one of the boxes: Z and U shapes, and single corners.
-fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
+fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick<'_>) {
     let (ra, rb) = (a.rect, b.rect);
     let ax = ra.x + ra.w / 2.0;
     let ay = ra.y + ra.h / 2.0;
@@ -586,7 +593,7 @@ fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
     let by = rb.y + rb.h / 2.0;
     let side_x = |r: Rect, x: f64| side(r.x, r.w, x, gap);
     let side_y = |r: Rect, y: f64| side(r.y, r.h, y, gap);
-    let turn = |side: BoxSide, at: f64, pick: &mut Pick| {
+    let turn = |side: BoxSide, at: f64, pick: &mut Pick<'_>| {
         let at = match side {
             BoxSide::Left | BoxSide::Top => at - gap,
             BoxSide::Right | BoxSide::Bottom => at + gap,
@@ -615,11 +622,11 @@ fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
 }
 
 /// Leaves both boxes sideways: straight across, a Z between them, or a C around one side.
-fn sideways(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
+fn sideways(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick<'_>) {
     let (ra, rb) = (a.rect, b.rect);
     let ay = ra.y + ra.h / 2.0;
     let by = rb.y + rb.h / 2.0;
-    let add = |x: f64, pick: &mut Pick| {
+    let add = |x: f64, pick: &mut Pick<'_>| {
         let end = |r: Rect| {
             if x >= r.x + r.w {
                 Some(r.x + r.w)

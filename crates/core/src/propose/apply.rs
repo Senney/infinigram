@@ -39,7 +39,10 @@ impl Work<'_> {
                     return Err(Refusal::NameNeeded);
                 }
                 let w = self.width(home, kind, look.shape);
-                let h = w * look.ratio.or(kinds::kind_of(kind).ratio).unwrap_or(0.76);
+                let h = w * look
+                    .ratio
+                    .or_else(|| kinds::kind_of(kind).ratio)
+                    .unwrap_or(0.76);
                 let x = (UNIT - w) / 2.0;
                 let y = (self.diagram[home].interior_h() - h) / 2.0;
                 let id = self.id();
@@ -74,14 +77,14 @@ impl Work<'_> {
                     }
                 }
                 let beside = self.beside(home, None, near)?;
-                let parent = self.diagram[home].id.clone();
+                let parent = Arc::clone(&self.diagram[home].id);
                 self.run(vec![Op::add(parent, tree)])?;
                 let node = self.diagram.find(&id).ok_or(Refusal::NotAdded)?;
                 if let Some(key) = key {
                     self.keys.insert(key.to_owned(), node);
                 }
                 self.settle(home, node, beside);
-                self.mark(self.diagram[node].id.clone(), Mark::Add);
+                self.mark(Arc::clone(&self.diagram[node].id), Mark::Add);
                 self.visit(home);
                 self.lines.push(format!(
                     "Add {} ({}) in {}",
@@ -155,8 +158,8 @@ impl Work<'_> {
                     )));
                 }
                 let was = ask::tag(&self.diagram, target_box);
-                let id = self.diagram[target_box].id.clone();
-                self.run(vec![Op::set(id.clone(), patch)])?;
+                let id = Arc::clone(&self.diagram[target_box].id);
+                self.run(vec![Op::set(Arc::clone(&id), patch)])?;
                 self.mark(id, Mark::Change);
                 self.visit(self.diagram.up(target_box).unwrap_or(target_box));
                 let what = given.join(", ");
@@ -202,7 +205,7 @@ impl Work<'_> {
                 }
                 let beside = self.beside(home, Some(node), near)?;
                 self.settle(home, node, beside);
-                let id = self.diagram[node].id.clone();
+                let id = Arc::clone(&self.diagram[node].id);
                 if from == home {
                     self.mark(id, Mark::Move);
                 } else {
@@ -216,15 +219,15 @@ impl Work<'_> {
                     if let Some([x, y]) = at {
                         patch = patch.x(x).y(y);
                     }
-                    let parent = self.diagram[home].id.clone();
-                    self.run(vec![Op::mv(id.clone(), parent, None, patch)])?;
+                    let parent = Arc::clone(&self.diagram[home].id);
+                    self.run(vec![Op::mv(Arc::clone(&id), parent, None, patch)])?;
                     self.mark(id, Mark::Move);
                     // An arrow cannot join a box to one that now holds it.
                     for &edge in self.diagram.edges() {
                         if let Some((x, y)) = self.diagram.ends(edge)
                             && (self.diagram.inside(x, y) || self.diagram.inside(y, x))
                         {
-                            self.gone_arrows.add(self.diagram[edge].id.clone());
+                            self.gone_arrows.add(Arc::clone(&self.diagram[edge].id));
                         }
                     }
                 }
@@ -256,7 +259,10 @@ impl Work<'_> {
                     });
                 }
                 let text = ask::clip(label.as_deref().unwrap_or(""), 400);
-                let (from, to) = (self.diagram[start].id.clone(), self.diagram[end].id.clone());
+                let (from, to) = (
+                    Arc::clone(&self.diagram[start].id),
+                    Arc::clone(&self.diagram[end].id),
+                );
                 let twice = self.diagram.edges().iter().any(|&other| {
                     let other = &self.diagram[other];
                     other.from == from
@@ -271,7 +277,7 @@ impl Work<'_> {
                     });
                 }
                 let id: Id = Arc::from(self.id());
-                let mut edge = EdgeData::new(id.clone(), from, to).with_label(text.clone());
+                let mut edge = EdgeData::new(Arc::clone(&id), from, to).with_label(text.clone());
                 if *dashed == Some(true) {
                     edge.dash = Some(1.0);
                 }
@@ -284,7 +290,7 @@ impl Work<'_> {
                 self.run(vec![Op::eadd(edge)])?;
                 if let Some(path) = path.as_ref().filter(|p| !p.is_empty()) {
                     self.paths.push(PendingPath {
-                        edge: id.clone(),
+                        edge: Arc::clone(&id),
                         stops: path.clone(),
                         change: self.change,
                     });
@@ -312,7 +318,7 @@ impl Work<'_> {
             } => {
                 let found = ask::locate_arrow(&self.diagram, arrow).map_err(Refusal::Lookup)?;
                 let edge = &self.diagram[found];
-                let id = edge.id.clone();
+                let id = Arc::clone(&edge.id);
                 let mut patch = EdgePatch::new();
                 if let Some(words) = label {
                     patch = patch.label(Some(ask::clip(words, 400)));
@@ -334,12 +340,12 @@ impl Work<'_> {
                     };
                     let tail = look::arrow_end(
                         tail.as_deref()
-                            .or(ask::end_text(edge, "tail", edge.tail))
+                            .or_else(|| ask::end_text(edge, "tail", edge.tail))
                             .unwrap_or(was_tail),
                     )?;
                     let head = look::arrow_end(
                         head.as_deref()
-                            .or(ask::end_text(edge, "head", edge.head))
+                            .or_else(|| ask::end_text(edge, "head", edge.head))
                             .unwrap_or(was_head),
                     )?;
                     patch = patch.tail(Some(tail)).head(Some(head)).heads(None);
@@ -353,13 +359,13 @@ impl Work<'_> {
                         patch = patch.via(None);
                     } else {
                         self.paths.push(PendingPath {
-                            edge: id.clone(),
+                            edge: Arc::clone(&id),
                             stops: path.clone(),
                             change: self.change,
                         });
                     }
                 }
-                self.run(vec![Op::eset(id.clone(), patch)])?;
+                self.run(vec![Op::eset(Arc::clone(&id), patch)])?;
                 self.mark(id, Mark::Change);
                 let (start, end) = self.ends(found)?;
                 self.visit(self.diagram.shared(start, end));
@@ -377,7 +383,7 @@ impl Work<'_> {
                         let found =
                             ask::locate_arrow(&self.diagram, arrow).map_err(Refusal::Lookup)?;
                         let (start, end) = self.ends(found)?;
-                        self.gone_arrows.add(self.diagram[found].id.clone());
+                        self.gone_arrows.add(Arc::clone(&self.diagram[found].id));
                         self.visit(self.diagram.shared(start, end));
                         let words = match self.diagram[found]
                             .label

@@ -1,6 +1,7 @@
 //! Which boxes and arrows a suggestion touches, and how.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::model::Id;
 
@@ -19,12 +20,13 @@ pub enum Mark {
 
 impl Mark {
     /// `"add"`, `"change"`, `"move"` or `"delete"`.
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Mark::Add => "add",
-            Mark::Change => "change",
-            Mark::Move => "move",
-            Mark::Delete => "delete",
+            Self::Add => "add",
+            Self::Change => "change",
+            Self::Move => "move",
+            Self::Delete => "delete",
         }
     }
 }
@@ -44,18 +46,18 @@ pub struct Marks {
 
 impl Marks {
     /// The mark on this box or arrow.
+    #[must_use]
     pub fn get(&self, id: &str) -> Option<Mark> {
         self.at.get(id).map(|&i| self.list[i].mark)
     }
 
     /// Gives a mark, in place of any there is.
     pub fn set(&mut self, id: Id, mark: Mark) {
-        match self.at.get(&id) {
-            Some(&i) => self.list[i].mark = mark,
-            None => {
-                self.at.insert(id.clone(), self.list.len());
-                self.list.push(Entry { id, mark });
-            }
+        if let Some(&i) = self.at.get(&id) {
+            self.list[i].mark = mark
+        } else {
+            self.at.insert(Arc::clone(&id), self.list.len());
+            self.list.push(Entry { id, mark });
         }
     }
 
@@ -65,11 +67,13 @@ impl Marks {
     }
 
     /// How many there are.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.list.len()
     }
 
     /// Whether there are none.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
     }

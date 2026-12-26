@@ -7,7 +7,7 @@ use super::sweep::{self, Cells, Packed};
 use crate::routes::Span;
 
 /// Moves every piece of one direction that needs it.
-pub(super) fn sort(pieces: &mut [Piece], room: &mut Room, direction: &Direction) {
+pub(super) fn sort(pieces: &mut [Piece], room: &mut Room, direction: &Direction<'_>) {
     let (gap, eps) = (direction.gap, direction.eps);
     let n = pieces.len();
     let near = gap * 0.99;

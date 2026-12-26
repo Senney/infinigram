@@ -121,7 +121,7 @@ pub(super) struct Direction<'strands> {
 }
 
 /// Spreads one set of pieces that touch each other, moving them as little as possible.
-pub(super) fn spread(pieces: &mut [Piece], room: &mut Room, direction: &Direction) {
+pub(super) fn spread(pieces: &mut [Piece], room: &mut Room, direction: &Direction<'_>) {
     let &Direction {
         strands,
         walls,

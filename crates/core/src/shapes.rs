@@ -255,6 +255,7 @@ static ICON: ShapeDef = ShapeDef {
 };
 
 /// What a shape is. None, or one that is not known here, is a rectangle.
+#[must_use]
 pub fn shape_of(shape: Option<Shape>) -> &'static ShapeDef {
     match shape {
         Some(Shape::Pill) => &PILL,

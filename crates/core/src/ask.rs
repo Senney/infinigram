@@ -120,6 +120,10 @@ pub fn path_of(diagram: &Diagram, id: BoxId) -> String {
 }
 
 /// Finds the box a model means: "#id", a name, or the end of a path such as "Orders service / Checkout".
+///
+/// # Errors
+///
+/// When there is no such box, or more than one has that name. The message says what a model can do about it.
 pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
     let want = js_trim(reference);
     if let Some(id) = want.strip_prefix('#') {
@@ -165,6 +169,10 @@ pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
 }
 
 /// Finds the arrow with this id, with or without `#`.
+///
+/// # Errors
+///
+/// When there is no arrow with this id.
 pub fn locate_arrow(diagram: &Diagram, reference: &str) -> Result<EdgeId, String> {
     let want = js_trim(reference);
     diagram
@@ -204,9 +212,7 @@ pub fn arrow_line(diagram: &Diagram, id: EdgeId) -> String {
     } else {
         String::new()
     };
-    let words = some(edge.label.as_deref())
-        .map(|l| format!(" \"{}\"", flat(&l)))
-        .unwrap_or_default();
+    let words = some(edge.label.as_deref()).map_or_default(|l| format!(" \"{}\"", flat(&l)));
     format!(
         "{} {} {}{words}{ends} (arrow #{})",
         tag(diagram, a),

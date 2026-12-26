@@ -137,10 +137,10 @@ impl Walk<'_> {
             way.cost += dx.abs() + dy.abs() + self.through([p, q]) as f64 * self.bend * 1e3;
             if let Some(was) = way.heading.filter(|&was| was != now) {
                 // Doubling back hides a piece.
-                way.cost += if was.is_flat() != now.is_flat() {
-                    self.bend
-                } else {
+                way.cost += if was.is_flat() == now.is_flat() {
                     self.bend * 100.0
+                } else {
+                    self.bend
                 };
             }
             way.heading = Some(now);

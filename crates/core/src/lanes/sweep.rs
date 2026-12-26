@@ -14,7 +14,7 @@ fn sweep(items: &mut [Item], live: &mut Vec<Item>, sets: &mut Sets, eps: f64) {
 /// [`sweep`] over pieces that are already in the order they start in.
 pub(super) fn sweep_sorted(items: &[Item], live: &mut Vec<Item>, sets: &mut Sets, eps: f64) {
     live.clear();
-    for &q in items.iter() {
+    for &q in items {
         // A piece too short to overlap anything joins nothing.
         if q.hi - q.lo <= eps {
             continue;
@@ -91,7 +91,7 @@ pub(super) struct Packed {
 }
 
 impl Packed {
-    pub(super) fn new(items: &[Item], live: &mut Vec<Item>, eps: f64) -> Packed {
+    pub(super) fn new(items: &[Item], live: &mut Vec<Item>, eps: f64) -> Self {
         let n = items.len();
         let mut along: Vec<Item> = items
             .iter()
@@ -102,7 +102,7 @@ impl Packed {
         let mut ever = Sets::new(n);
         sweep_sorted(&along, live, &mut ever, eps);
         let group = (0..n).map(|p| ever.find(p) as u32).collect();
-        Packed { along, group }
+        Self { along, group }
     }
 
     /// Whether each set holds all it ever could, so that another look would find nothing.

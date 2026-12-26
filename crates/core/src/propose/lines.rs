@@ -5,6 +5,7 @@ use super::work::{PendingPath, Work};
 use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
 use crate::{ask, convert, kinds, steer};
+use std::sync::Arc;
 
 impl Work<'_> {
     /// Works out where the lines go, and notes what still passes behind something.
@@ -39,7 +40,7 @@ impl Work<'_> {
                 .collect::<Result<Vec<_>, _>>()
                 .and_then(|via| {
                     let v = EdgePatch::new().via(Some(via.into()));
-                    self.run(vec![Op::eset(id.clone(), v)])
+                    self.run(vec![Op::eset(Arc::clone(&id), v)])
                 })
                 .map_err(|why| refusal::refused(change, edits[change].action(), &why))?;
             let over: Vec<String> = steer::behind(&self.diagram, edge)
@@ -99,16 +100,7 @@ impl Work<'_> {
             if kid == node || kinds::is_leaf(other.kind) {
                 continue;
             }
-            let (gap, apart) = if away[0] != 0.0 {
-                (
-                    if away[0] > 0.0 {
-                        other.x - of.x - of.w
-                    } else {
-                        of.x - other.x - other.w
-                    },
-                    other.y >= of.y + of.h || of.y >= other.y + other.h,
-                )
-            } else {
+            let (gap, apart) = if away[0] == 0.0 {
                 (
                     if away[1] > 0.0 {
                         other.y - of.y - of.h
@@ -116,6 +108,15 @@ impl Work<'_> {
                         of.y - other.y - other.h
                     },
                     other.x >= of.x + of.w || of.x >= other.x + other.w,
+                )
+            } else {
+                (
+                    if away[0] > 0.0 {
+                        other.x - of.x - of.w
+                    } else {
+                        of.x - other.x - other.w
+                    },
+                    other.y >= of.y + of.h || of.y >= other.y + other.h,
                 )
             };
             if !apart && gap > 0.0 {

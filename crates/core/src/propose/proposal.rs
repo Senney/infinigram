@@ -1,6 +1,7 @@
 //! A suggestion: how it is worked out, and what comes of it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::refusal::{self, Refusal};
 use super::work::{Ordered, Work};
@@ -26,6 +27,10 @@ pub struct Proposal {
 
 /// Works out a suggestion on a copy of the diagram. `ids` keeps the ids of new boxes and arrows the same when a
 /// suggestion is worked out again: they are taken from it in order, and more are added to it as needed.
+///
+/// # Errors
+///
+/// When there are no changes, or one of them does not work. Then nothing is suggested.
 pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result<Proposal, String> {
     if edits.is_empty() {
         return Err(Refusal::NoChanges.to_string());
@@ -76,15 +81,15 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
         })
         .collect();
     for edit in diagram.touching(&top) {
-        work.gone_arrows.add(diagram[edit].id.clone());
+        work.gone_arrows.add(Arc::clone(&diagram[edit].id));
     }
     for a in work.gone_arrows.list {
-        work.marks.set(a.clone(), Mark::Delete);
+        work.marks.set(Arc::clone(&a), Mark::Delete);
         work.ops.push(Op::edel(a));
     }
     for n in top {
-        let id = work.diagram[n].id.clone();
-        work.marks.set(id.clone(), Mark::Delete);
+        let id = Arc::clone(&work.diagram[n].id);
+        work.marks.set(Arc::clone(&id), Mark::Delete);
         work.ops.push(Op::del(id));
     }
     Ok(Proposal {
