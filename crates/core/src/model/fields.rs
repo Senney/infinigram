@@ -587,7 +587,11 @@ impl Asset {
     pub(crate) fn from_json(value: Value) -> Self {
         let mut a = Self::blank();
         match value {
-            Value::Object(map) => map.into_iter().for_each(|(k, value)| a.read(&k, value)),
+            Value::Object(map) => {
+                for (k, value) in map {
+                    a.read(&k, value);
+                }
+            }
             other => a.odd = Some(Box::new(other)),
         }
         a
