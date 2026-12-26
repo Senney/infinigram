@@ -211,7 +211,7 @@ impl Editor {
                 edge.via = Some(via.into());
             }
             (edge.from, edge.to, edge.id) = (Arc::clone(from), Arc::clone(to), model::uid().into());
-            ops.push(Op::eadd(edge));
+            ops.push(Op::add_edge(edge));
         }
         self.change(ops, None);
         self.select_ids(added.iter().map(|id| &**id));

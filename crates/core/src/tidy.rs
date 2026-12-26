@@ -242,7 +242,10 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], scope: Scope)
                     .is_some_and(|c| shifted.contains(&c))
             })
         {
-            ops.push(Op::eset(Arc::clone(&edge.id), EdgePatch::new().via(None)));
+            ops.push(Op::set_edge(
+                Arc::clone(&edge.id),
+                EdgePatch::new().via(None),
+            ));
         }
     }
     ops

@@ -921,9 +921,9 @@ impl Watcher {
                 let mut ops: Vec<Op> = diagram
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(Arc::clone(&diagram[e].id)))
+                    .map(|&e| Op::delete_edge(Arc::clone(&diagram[e].id)))
                     .collect();
-                ops.push(Op::del(id));
+                ops.push(Op::delete(id));
                 ops
             }),
         }

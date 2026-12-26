@@ -216,7 +216,7 @@ impl Work<'_> {
                         patch = patch.x(x).y(y);
                     }
                     let parent = Arc::clone(&self.diagram[home].id);
-                    self.run(vec![Op::mv(Arc::clone(&id), parent, None, patch)])?;
+                    self.run(vec![Op::move_into(Arc::clone(&id), parent, None, patch)])?;
                     self.mark(id, Mark::Move);
                     // An arrow cannot join a box to one that now holds it.
                     for &edge in self.diagram.edges() {
@@ -283,7 +283,7 @@ impl Work<'_> {
                     edge.tail = Some(look::arrow_end(tail.as_deref().unwrap_or("none"))?);
                     edge.head = Some(look::arrow_end(head.as_deref().unwrap_or("arrow"))?);
                 }
-                self.run(vec![Op::eadd(edge)])?;
+                self.run(vec![Op::add_edge(edge)])?;
                 if let Some(path) = path.as_ref().filter(|p| !p.is_empty()) {
                     self.paths.push(PendingPath {
                         edge: Arc::clone(&id),
@@ -361,7 +361,7 @@ impl Work<'_> {
                         });
                     }
                 }
-                self.run(vec![Op::eset(Arc::clone(&id), patch)])?;
+                self.run(vec![Op::set_edge(Arc::clone(&id), patch)])?;
                 self.mark(id, Mark::Change);
                 let (start, end) = self.ends(found)?;
                 self.visit(self.diagram.shared(start, end));

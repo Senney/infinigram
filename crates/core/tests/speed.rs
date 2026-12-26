@@ -61,10 +61,13 @@ fn speed() {
         vec![Op::set("b3", BoxPatch::new().name("x"))]
     });
     undo(&mut d, "apply + undo: label an arrow", &|| {
-        vec![Op::eset("l0_0", EdgePatch::new().label(Some("x".into())))]
+        vec![Op::set_edge(
+            "l0_0",
+            EdgePatch::new().label(Some("x".into())),
+        )]
     });
     undo(&mut d, "apply + undo: move a class", &|| {
-        vec![Op::mv("b4", "b2100", None, BoxPatch::new())]
+        vec![Op::move_into("b4", "b2100", None, BoxPatch::new())]
     });
     let tree: Tree = d.tree(d.find("b4").expect("the box is in the diagram"));
     undo(&mut d, "apply + undo: add a box", &|| {
@@ -73,15 +76,15 @@ fn speed() {
         vec![Op::add("b2", t)]
     });
     undo(&mut d, "apply + undo: delete a class", &|| {
-        vec![Op::del("b5")]
+        vec![Op::delete("b5")]
     });
     let b1 = d.find("b1").expect("the box is in the diagram");
     let edels: Vec<Op> = d
         .touching(&[b1])
         .iter()
-        .map(|&e| Op::edel(Arc::clone(&d[e].id)))
+        .map(|&e| Op::delete_edge(Arc::clone(&d[e].id)))
         .collect();
     undo(&mut d, "apply + undo: delete a service (2041)", &|| {
-        edels.iter().cloned().chain([Op::del("b1")]).collect()
+        edels.iter().cloned().chain([Op::delete("b1")]).collect()
     });
 }

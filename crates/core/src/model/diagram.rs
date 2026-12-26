@@ -647,7 +647,7 @@ impl Diagram {
 
     fn step(&mut self, op: Op, back: &mut Vec<Op>) -> Result<(), OpError> {
         let bent = match &op {
-            Op::Mv { id, .. } => self.bent(id)?,
+            Op::Move { id, .. } => self.bent(id)?,
             _ => Vec::new(),
         };
         let inverse = self.one(op)?;
@@ -690,7 +690,7 @@ impl Diagram {
             let edge = &self[edge_id];
             let Some(via) = &edge.via else { continue };
             let via: Arc<[Pt]> = via.iter().map(|&p| self.convert(p, was, now)).collect();
-            let op = Op::Eset {
+            let op = Op::SetEdge {
                 id: Arc::clone(&edge.id),
                 patch: EdgePatch(vec![EdgeField::Via(Some(via))]),
             };
@@ -737,9 +737,9 @@ impl Diagram {
                 if self.dangling > 0 {
                     self.reconnect();
                 }
-                Op::Del { id }
+                Op::Delete { id }
             }
-            Op::Del { id } => {
+            Op::Delete { id } => {
                 let box_id = self.need(&id)?;
                 let Some(parent) = self.up(box_id) else {
                     return Err(OpError::DeleteRoot);
@@ -759,7 +759,7 @@ impl Diagram {
                 let patch = self.node_mut(box_id).data.swap(patch);
                 Op::Set { id, patch }
             }
-            Op::Mv {
+            Op::Move {
                 id,
                 parent,
                 index,
@@ -789,14 +789,14 @@ impl Diagram {
                     self.index_add(edge_id);
                 }
                 let patch: BoxPatch = self.node_mut(box_id).data.swap(patch);
-                Op::Mv {
+                Op::Move {
                     id,
                     parent: Arc::clone(&self[from].id),
                     index: Some(was),
                     patch,
                 }
             }
-            Op::Eadd { edge: data, index } => {
+            Op::AddEdge { edge: data, index } => {
                 let a = self.need(&data.from)?;
                 let b = self.need(&data.to)?;
                 if self.edge_ids.contains_key(&data.id) {
@@ -815,9 +815,9 @@ impl Diagram {
                 self.edge_order.insert(i, edge_id);
                 Arc::make_mut(&mut self.edge_ids).insert(Arc::clone(&id), edge_id);
                 self.index_add(edge_id);
-                Op::Edel { id }
+                Op::DeleteEdge { id }
             }
-            Op::Edel { id } => {
+            Op::DeleteEdge { id } => {
                 let edge_id = self.need_edge(&id)?;
                 self.index_remove(edge_id);
                 let rank = self[edge_id].rank;
@@ -829,12 +829,12 @@ impl Diagram {
                     .remove(edge_id.0, Some(id))
                     .expect("an arrow that is in the diagram");
                 self.dangling -= usize::from(edge.dangling());
-                Op::Eadd {
+                Op::AddEdge {
                     edge: Box::new(edge.data),
                     index: Some(i),
                 }
             }
-            Op::Eset { id, patch } => {
+            Op::SetEdge { id, patch } => {
                 let edge_id = self.need_edge(&id)?;
                 let rejoins = patch.0.iter().any(|f| matches!(f.key(), "from" | "to"));
                 if rejoins {
@@ -845,7 +845,7 @@ impl Diagram {
                     self.resolve(edge_id);
                     self.index_add(edge_id);
                 }
-                Op::Eset { id, patch }
+                Op::SetEdge { id, patch }
             }
             Op::Asset { id, asset } => {
                 let was = match asset {

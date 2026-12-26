@@ -247,7 +247,7 @@ impl Serialize for Op {
                 }
                 map.serialize_entry("n", tree)?;
             }
-            Self::Del { id } => {
+            Self::Delete { id } => {
                 map.serialize_entry("t", "del")?;
                 map.serialize_entry("id", &**id)?;
             }
@@ -256,7 +256,7 @@ impl Serialize for Op {
                 map.serialize_entry("id", &**id)?;
                 map.serialize_entry("v", patch)?;
             }
-            Self::Mv {
+            Self::Move {
                 id,
                 parent,
                 index,
@@ -270,18 +270,18 @@ impl Serialize for Op {
                 }
                 map.serialize_entry("v", patch)?;
             }
-            Self::Eadd { edge, index } => {
+            Self::AddEdge { edge, index } => {
                 map.serialize_entry("t", "eadd")?;
                 map.serialize_entry("e", edge)?;
                 if let Some(index) = index {
                     map.serialize_entry("i", index)?;
                 }
             }
-            Self::Edel { id } => {
+            Self::DeleteEdge { id } => {
                 map.serialize_entry("t", "edel")?;
                 map.serialize_entry("id", &**id)?;
             }
-            Self::Eset { id, patch } => {
+            Self::SetEdge { id, patch } => {
                 map.serialize_entry("t", "eset")?;
                 map.serialize_entry("id", &**id)?;
                 map.serialize_entry("v", patch)?;
@@ -315,27 +315,27 @@ fn op(value: Value) -> Result<Op, String> {
             index: place(take("i")),
             tree: Box::new(tree(take("n"), &Arc::from(""))?),
         },
-        "del" => Op::Del {
+        "del" => Op::Delete {
             id: text(take("id"))?,
         },
         "set" => Op::Set {
             id: text(take("id"))?,
             patch: box_patch(take("v"))?,
         },
-        "mv" => Op::Mv {
+        "mv" => Op::Move {
             id: text(take("id"))?,
             parent: text(take("p"))?,
             index: place(take("i")),
             patch: box_patch(take("v"))?,
         },
-        "eadd" => Op::Eadd {
+        "eadd" => Op::AddEdge {
             edge: Box::new(edge(take("e"))?),
             index: place(take("i")),
         },
-        "edel" => Op::Edel {
+        "edel" => Op::DeleteEdge {
             id: text(take("id"))?,
         },
-        "eset" => Op::Eset {
+        "eset" => Op::SetEdge {
             id: text(take("id"))?,
             patch: edge_patch(take("v"))?,
         },

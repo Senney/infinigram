@@ -85,7 +85,7 @@ pub struct Guide {
 /// When the arrow is not in the diagram.
 pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<Pt>) -> Op {
     let via: Option<Arc<[Pt]>> = (!via.is_empty()).then(|| via.into());
-    Op::eset(
+    Op::set_edge(
         Arc::clone(&diagram[edge].id),
         EdgePatch(vec![EdgeField::Via(via)]),
     )

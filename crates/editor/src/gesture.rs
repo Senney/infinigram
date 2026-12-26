@@ -413,7 +413,7 @@ impl Editor {
         let along = moving.along.iter().filter_map(|c| {
             let via: Arc<[Pt]> = infinigram_scene::shifted(&c.via, dx, dy, c.scale).into();
             let id = Arc::clone(&diagram.edge(c.edge)?.id);
-            Some(Op::eset(id, EdgePatch::new().via(Some(via))))
+            Some(Op::set_edge(id, EdgePatch::new().via(Some(via))))
         });
         let boxes = moving.was.iter().filter_map(|was| {
             let id = Arc::clone(&diagram.get(was.node)?.id);
@@ -435,14 +435,14 @@ impl Editor {
         let mut ops: Vec<Op> = moving
             .tweaks
             .into_iter()
-            .filter(|o| matches!(o, Op::Eset { .. }))
+            .filter(|o| matches!(o, Op::SetEdge { .. }))
             .collect();
         for &node in &moving.nodes {
             let Some(parent) = diagram.up(node) else {
                 continue;
             };
             let patch = self.between(parent, into).scaled(&diagram[node]);
-            ops.push(Op::mv(
+            ops.push(Op::move_into(
                 Arc::clone(&diagram[node].id),
                 Arc::clone(&diagram[into].id),
                 None,
@@ -487,7 +487,7 @@ impl Editor {
         let Some(id) = diagram.edge(steering.edge).map(|e| Arc::clone(&e.id)) else {
             return;
         };
-        steering.tweaks = vec![Op::eset(id, EdgePatch::new().via(Some(via.into())))];
+        steering.tweaks = vec![Op::set_edge(id, EdgePatch::new().via(Some(via.into())))];
         self.show_preview(steering.tweaks.clone());
     }
 
@@ -612,7 +612,7 @@ impl Editor {
         if self.view.can_link(diagram, Some(from), Some(to)) {
             let edge = arrow(&diagram[from].id, &diagram[to].id);
             let id = Arc::clone(&edge.id);
-            self.change(vec![Op::eadd(edge)], None);
+            self.change(vec![Op::add_edge(edge)], None);
             self.set_tool(Tool::Move);
             if let Some(edge) = self.store.diagram().find_edge(&id) {
                 self.select(&[], Some(edge));
@@ -666,7 +666,7 @@ impl Editor {
         }
         let edge = arrow(&first.id, &node.id);
         let parent = Arc::clone(&diagram[parent].id);
-        self.add_and_name(parent, node, vec![Op::eadd(edge)]);
+        self.add_and_name(parent, node, vec![Op::add_edge(edge)]);
     }
 
     /// Words go where was clicked: into the text there, or as a new one.

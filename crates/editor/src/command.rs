@@ -714,7 +714,7 @@ impl Editor {
             .into_iter()
             .map(|c| {
                 let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.scale);
-                Op::eset(
+                Op::set_edge(
                     Arc::clone(&diagram[c.edge].id),
                     EdgePatch::new().via(Some(via.into())),
                 )

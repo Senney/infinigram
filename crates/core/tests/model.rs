@@ -40,15 +40,15 @@ fn every_kind_of_change_can_be_undone_exactly() {
         .apply(vec![
             Op::set("a", BoxPatch::new().name("x").color(Some(Color::Red))),
             Op::add("b1", boxed("n", vec![])),
-            Op::Mv {
+            Op::Move {
                 id: "a2".into(),
                 parent: "b".into(),
                 index: Some(0),
                 patch: BoxPatch::new().x(5.0),
             },
-            Op::eadd(EdgeData::new("g", "n", "a")),
-            Op::eset("e", EdgePatch::new().label(Some("hi".into()))),
-            Op::edel("f"),
+            Op::add_edge(EdgeData::new("g", "n", "a")),
+            Op::set_edge("e", EdgePatch::new().label(Some("hi".into()))),
+            Op::delete_edge("f"),
             Op::asset("i", Some(Asset::new("pic", "", None))),
         ])
         .expect("the changes fit the diagram");
@@ -69,8 +69,8 @@ fn a_failing_batch_changes_nothing() {
     let before = d.to_json();
     let err = d.apply(vec![
         Op::set("a", BoxPatch::new().name("x")),
-        Op::del("a2"),
-        Op::del("nope"),
+        Op::delete("a2"),
+        Op::delete("nope"),
     ]);
     assert_eq!(
         err.expect_err("there is no such box").to_string(),
@@ -88,18 +88,21 @@ fn changes_are_refused_with_the_same_words() {
     let mut d = fresh();
     let mut fails = |op: Op| d.apply(vec![op]).expect_err("the change is refused");
     assert_eq!(
-        fails(Op::mv("a", "a1", None, BoxPatch::new())),
+        fails(Op::move_into("a", "a1", None, BoxPatch::new())),
         OpError::IntoItself
     );
     assert_eq!(
-        fails(Op::del("root")).to_string(),
+        fails(Op::delete("root")).to_string(),
         "The outermost box cannot be deleted."
     );
     assert_eq!(
-        fails(Op::eadd(EdgeData::new("e", "a", "b"))).to_string(),
+        fails(Op::add_edge(EdgeData::new("e", "a", "b"))).to_string(),
         "Two arrows share the id e"
     );
-    assert_eq!(fails(Op::edel("zz")).to_string(), "No arrow with id zz");
+    assert_eq!(
+        fails(Op::delete_edge("zz")).to_string(),
+        "No arrow with id zz"
+    );
     assert_eq!(
         fails(Op::add("a", boxed("b1", vec![]))).to_string(),
         "Two boxes share the id b1"
@@ -158,14 +161,14 @@ fn look_ups() {
 #[test]
 fn bends_stay_where_they_are_when_the_box_that_measures_them_changes() {
     let mut d = fresh();
-    d.apply(vec![Op::eset(
+    d.apply(vec![Op::set_edge(
         "f",
         EdgePatch::new().via(Some([pt(100.0, 200.0)].as_slice().into())),
     )])
     .expect("the changes fit the diagram");
     let before = d.to_json();
     let back = d
-        .apply(vec![Op::mv("a2", "b", None, BoxPatch::new())])
+        .apply(vec![Op::move_into("a2", "b", None, BoxPatch::new())])
         .expect("the changes fit the diagram");
     let f = d.find_edge("f").expect("the arrow is in the diagram");
     let a = d.find("a").expect("the box is in the diagram");
@@ -181,7 +184,7 @@ fn a_deleted_box_keeps_its_number_when_it_comes_back() {
     let a1 = d.find("a1").expect("the box is in the diagram");
     let e = d.find_edge("e").expect("the arrow is in the diagram");
     let back = d
-        .apply(vec![Op::del("a")])
+        .apply(vec![Op::delete("a")])
         .expect("the changes fit the diagram");
     assert!(!d.contains(a1));
     assert_eq!(d.ends(e), None);
@@ -342,7 +345,7 @@ fn depth_has_no_limit() {
 
     let mut d = d;
     let back = d
-        .apply(vec![Op::del("1")])
+        .apply(vec![Op::delete("1")])
         .expect("the changes fit the diagram");
     assert_eq!(d.len(), 1);
     d.apply(back).expect("the changes fit the diagram");

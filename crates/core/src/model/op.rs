@@ -22,7 +22,7 @@ pub enum Op {
         tree: Box<Tree>,
     },
     /// Takes a box out, with all that is in it. Arrows to it stay, so remove those first.
-    Del {
+    Delete {
         /// Id of the box.
         id: Id,
     },
@@ -34,7 +34,7 @@ pub enum Op {
         patch: BoxPatch,
     },
     /// Moves a box into the box `parent`, which can be the one it is in, to change its order.
-    Mv {
+    Move {
         /// Id of the box.
         id: Id,
         /// Id of the box it goes into.
@@ -45,19 +45,19 @@ pub enum Op {
         patch: BoxPatch,
     },
     /// Adds an arrow.
-    Eadd {
+    AddEdge {
         /// The arrow.
         edge: Box<EdgeData>,
         /// Place in the list of arrows.
         index: Option<usize>,
     },
     /// Takes an arrow out.
-    Edel {
+    DeleteEdge {
         /// Id of the arrow.
         id: Id,
     },
     /// Changes fields of an arrow.
-    Eset {
+    SetEdge {
         /// Id of the arrow.
         id: Id,
         /// New values.
@@ -73,7 +73,7 @@ pub enum Op {
 }
 
 impl Op {
-    /// Adds `tree` at the end of box `p`.
+    /// Adds `tree` at the end of the box `parent`.
     pub fn add(parent: impl Into<Id>, tree: Tree) -> Self {
         Self::Add {
             parent: parent.into(),
@@ -83,8 +83,8 @@ impl Op {
     }
 
     /// Takes a box out.
-    pub fn del(id: impl Into<Id>) -> Self {
-        Self::Del { id: id.into() }
+    pub fn delete(id: impl Into<Id>) -> Self {
+        Self::Delete { id: id.into() }
     }
 
     /// Changes fields of a box.
@@ -96,13 +96,13 @@ impl Op {
     }
 
     /// Moves a box.
-    pub fn mv(
+    pub fn move_into(
         id: impl Into<Id>,
         parent: impl Into<Id>,
         index: Option<usize>,
         patch: BoxPatch,
     ) -> Self {
-        Self::Mv {
+        Self::Move {
             id: id.into(),
             parent: parent.into(),
             index,
@@ -112,21 +112,21 @@ impl Op {
 
     /// Adds an arrow at the end of the list.
     #[must_use]
-    pub fn eadd(edge: EdgeData) -> Self {
-        Self::Eadd {
+    pub fn add_edge(edge: EdgeData) -> Self {
+        Self::AddEdge {
             edge: Box::new(edge),
             index: None,
         }
     }
 
     /// Takes an arrow out.
-    pub fn edel(id: impl Into<Id>) -> Self {
-        Self::Edel { id: id.into() }
+    pub fn delete_edge(id: impl Into<Id>) -> Self {
+        Self::DeleteEdge { id: id.into() }
     }
 
     /// Changes fields of an arrow.
-    pub fn eset(id: impl Into<Id>, patch: EdgePatch) -> Self {
-        Self::Eset {
+    pub fn set_edge(id: impl Into<Id>, patch: EdgePatch) -> Self {
+        Self::SetEdge {
             id: id.into(),
             patch,
         }

@@ -89,12 +89,12 @@ pub fn propose(
     }
     for a in work.gone_arrows.list {
         work.marks.set(Arc::clone(&a), Mark::Delete);
-        work.ops.push(Op::edel(a));
+        work.ops.push(Op::delete_edge(a));
     }
     for n in top {
         let id = Arc::clone(&work.diagram[n].id);
         work.marks.set(Arc::clone(&id), Mark::Delete);
-        work.ops.push(Op::del(id));
+        work.ops.push(Op::delete(id));
     }
     Ok(Proposal {
         ops: work.ops,

@@ -79,9 +79,9 @@ impl Maker {
                 let mut ops: Vec<Op> = d
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(Arc::clone(&d[e].id)))
+                    .map(|&e| Op::delete_edge(Arc::clone(&d[e].id)))
                     .collect();
-                ops.push(Op::del(id(n)));
+                ops.push(Op::delete(id(n)));
                 ops
             }
             3 => {
@@ -102,7 +102,7 @@ impl Maker {
                 let len = d.kids(any).len() - usize::from(d.up(n) == Some(any));
                 let v = BoxPatch::new().y(self.random.below(100) as f64);
                 let i = at.map(|i| i.min(len));
-                vec![Op::mv(id(n), id(any), i, v)]
+                vec![Op::move_into(id(n), id(any), i, v)]
             }
             6 | 7 if others.len() > 1 => {
                 let (a, b) = (self.random.pick(others), self.random.pick(others));
@@ -112,13 +112,13 @@ impl Maker {
                 let e = EdgeData::new(self.id("e"), id(a), id(b));
                 let i = self.random.below(edges.len() + 1);
                 let i = (self.random.below(2) > 0).then_some(i);
-                vec![Op::Eadd {
+                vec![Op::AddEdge {
                     edge: Box::new(e),
                     index: i,
                 }]
             }
             8 if !edges.is_empty() => {
-                vec![Op::edel(Arc::clone(&d[self.random.pick(edges)].id))]
+                vec![Op::delete_edge(Arc::clone(&d[self.random.pick(edges)].id))]
             }
             9 if !edges.is_empty() => {
                 let e = &d[self.random.pick(edges)];
@@ -127,7 +127,7 @@ impl Maker {
                     .pick(&[None, Some([pt(1.0, 2.0), pt(30.5, 40.0)])])
                     .map(|v| v.as_slice().into());
                 let v = EdgePatch::new().via(via).label(Some(self.id("label ")));
-                vec![Op::eset(Arc::clone(&e.id), v)]
+                vec![Op::set_edge(Arc::clone(&e.id), v)]
             }
             10 if !edges.is_empty() && others.len() > 1 => {
                 let e = &d[self.random.pick(edges)];
@@ -135,7 +135,7 @@ impl Maker {
                 if id(to) == e.from {
                     return vec![];
                 }
-                vec![Op::eset(Arc::clone(&e.id), EdgePatch::new().to(id(to)))]
+                vec![Op::set_edge(Arc::clone(&e.id), EdgePatch::new().to(id(to)))]
             }
             11 => {
                 let v = self
@@ -195,7 +195,7 @@ fn random_changes_undo_and_redo() {
 
             // The same batch with something that cannot work at its end changes nothing.
             let mut failing = ops.clone();
-            failing.push(Op::del("no such box"));
+            failing.push(Op::delete("no such box"));
             assert!(d.apply(failing).is_err());
             assert_eq!(plain(&d), before, "seed {seed}");
             check_index(&d);
@@ -232,7 +232,7 @@ fn many_arrows_put_between_two_others_stay_in_order() {
     d.edges_in(d.root());
     for i in 0..100 {
         let e = EdgeData::new(format!("e{i}"), "a", "b");
-        let op = Op::Eadd {
+        let op = Op::AddEdge {
             edge: Box::new(e),
             index: Some(1),
         };

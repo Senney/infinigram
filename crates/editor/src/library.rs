@@ -466,7 +466,7 @@ impl Editor {
         let id = Arc::clone(&tree.id);
         let (tables, relationships) = (tree.kids.len(), edges.len());
         let mut ops = vec![Op::add(Arc::clone(&diagram[parent].id), tree)];
-        ops.extend(edges.into_iter().map(Op::eadd));
+        ops.extend(edges.into_iter().map(Op::add_edge));
         self.change(ops, None);
         self.select(&[], None);
         self.stop();

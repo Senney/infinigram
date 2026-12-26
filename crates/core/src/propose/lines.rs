@@ -43,7 +43,7 @@ impl Work<'_> {
                 .collect::<Result<Vec<_>, _>>()
                 .and_then(|via| {
                     let v = EdgePatch::new().via(Some(via.into()));
-                    self.run(vec![Op::eset(Arc::clone(&id), v)])
+                    self.run(vec![Op::set_edge(Arc::clone(&id), v)])
                 })
                 .map_err(|why| ProposeError::change(change, edits[change].action(), why))?;
             let over: Vec<String> = steer::behind(&self.diagram, edge)

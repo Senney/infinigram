@@ -157,7 +157,7 @@ impl Editor {
     pub(crate) fn remove(&mut self) {
         let diagram = self.store.diagram();
         if let Some(edge) = self.store.selected_edge() {
-            let op = Op::edel(Arc::clone(&diagram[edge].id));
+            let op = Op::delete_edge(Arc::clone(&diagram[edge].id));
             return self.change(vec![op], None);
         }
         let nodes = self.roots();
@@ -167,11 +167,11 @@ impl Editor {
         let arrows = diagram.touching(&nodes);
         let ops = arrows
             .iter()
-            .map(|&edge| Op::edel(Arc::clone(&diagram[edge].id)))
+            .map(|&edge| Op::delete_edge(Arc::clone(&diagram[edge].id)))
             .chain(
                 nodes
                     .iter()
-                    .map(|&node| Op::del(Arc::clone(&diagram[node].id))),
+                    .map(|&node| Op::delete(Arc::clone(&diagram[node].id))),
             )
             .collect();
         self.change(ops, None);
@@ -200,7 +200,7 @@ impl Editor {
             tree.y += by;
             ops.push(Op::add(Arc::clone(&diagram[parent].id), tree.clone()));
         }
-        ops.extend(edges.into_iter().map(|(_, edge)| Op::eadd(edge)));
+        ops.extend(edges.into_iter().map(|(_, edge)| Op::add_edge(edge)));
         let ids: Vec<_> = boxes.iter().map(|t| Arc::clone(&t.id)).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
@@ -227,7 +227,7 @@ impl Editor {
         let id = Arc::clone(&new.id);
         let mut ops = vec![Op::add(Arc::clone(&diagram[parent].id), new)];
         ops.extend(nodes.iter().map(|&node| {
-            Op::mv(
+            Op::move_into(
                 Arc::clone(&diagram[node].id),
                 Arc::clone(&id),
                 None,
@@ -258,17 +258,17 @@ impl Editor {
             .edges()
             .iter()
             .filter(|&&edge| diagram[edge].from == data.id || diagram[edge].to == data.id)
-            .map(|&edge| Op::edel(Arc::clone(&diagram[edge].id)))
+            .map(|&edge| Op::delete_edge(Arc::clone(&diagram[edge].id)))
             .collect();
         ops.extend(kids.iter().map(|&k| {
-            Op::mv(
+            Op::move_into(
                 Arc::clone(&diagram[k].id),
                 Arc::clone(&diagram[parent].id),
                 None,
                 fit.scaled(&diagram[k]),
             )
         }));
-        ops.push(Op::del(Arc::clone(&data.id)));
+        ops.push(Op::delete(Arc::clone(&data.id)));
         let ids: Vec<_> = kids.iter().map(|&k| Arc::clone(&diagram[k].id)).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
@@ -301,7 +301,7 @@ impl Editor {
         let (new_w, new_h) = (new.w, new.h);
         let mut ops = vec![Op::add(Arc::clone(&diagram[root].id), new)];
         ops.extend(nodes.iter().map(|&node| {
-            Op::mv(
+            Op::move_into(
                 Arc::clone(&diagram[node].id),
                 Arc::clone(&id),
                 None,
@@ -369,7 +369,10 @@ impl Editor {
                 "There is nothing to tidy here. Zoom into a box with something in it first.",
             );
         }
-        let lines = ops.iter().filter(|o| matches!(o, Op::Eset { .. })).count();
+        let lines = ops
+            .iter()
+            .filter(|o| matches!(o, Op::SetEdge { .. }))
+            .count();
         let blocked = self.store.suggesting();
         self.change(ops, None);
         if lines > 0 && !blocked {
@@ -457,7 +460,7 @@ impl Editor {
                     Stack::Front => diagram.kids(parent).len() - 1,
                     Stack::Back => 0,
                 };
-                Some(Op::mv(
+                Some(Op::move_into(
                     Arc::clone(&diagram[node].id),
                     Arc::clone(&diagram[parent].id),
                     Some(i),
@@ -497,7 +500,7 @@ impl Editor {
         };
         let id = Arc::clone(&self.store.diagram()[edge].id);
         let tag = tag.map(|t| format!("{id}{t}"));
-        self.change(vec![Op::eset(id, patch)], tag.as_deref());
+        self.change(vec![Op::set_edge(id, patch)], tag.as_deref());
     }
 
     /// The ends of the selected arrow are set together, so that a file from version 0.1 becomes clear.

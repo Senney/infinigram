@@ -49,7 +49,7 @@ fn selection_drops_what_is_gone_and_the_outermost_box() {
     );
     assert_eq!(s.select(&[root, a, b], None), Some(Event::Select));
     assert_eq!(s.selected(), [a, b]);
-    s.change(vec![Op::del("a")], None)
+    s.change(vec![Op::delete("a")], None)
         .expect("the change is allowed");
     assert_eq!(s.selected(), [b]);
 }
