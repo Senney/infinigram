@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::io::Write as _;
-use std::panic::{self, AssertUnwindSafe};
+use std::panic;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ use winit::event_loop::EventLoop;
 use winit::window::Window;
 use winit::window::WindowAttributes;
 
+use super::crash_guard::CrashGuard;
 use super::native::Native;
 use super::{Gpu, Msg, SHOT_AFTER, Shell, Trace};
 use crate::shell::app::{App, Config, Post};
@@ -155,24 +156,23 @@ pub fn run(args: &[OsString]) -> ExitCode {
         hidden,
         shot: shot.map(|to| (SHOT_AFTER, to)),
     };
-    let ran = panic::catch_unwind(AssertUnwindSafe(|| event_loop.run_app(&mut shell)));
+    // A panic goes on to end the program with a failure, after the guard has kept the unsaved work.
+    let ran = {
+        let guard = CrashGuard {
+            held: &mut shell,
+            rescue: |shell: &mut Shell| shell.app.keep_after_crash(),
+        };
+        event_loop.run_app(&mut *guard.held)
+    };
+    shell.app.finish();
     match ran {
-        Ok(Ok(())) if shell.failed.is_none() => {
-            shell.app.finish();
-            ExitCode::SUCCESS
-        }
-        Ok(result) => {
-            shell.app.finish();
+        Ok(()) if shell.failed.is_none() => ExitCode::SUCCESS,
+        result => {
             let why = shell
                 .failed
                 .take()
                 .or_else(|| result.err().map(|e| e.to_string()));
             no_window(&why.unwrap_or_default(), hidden)
-        }
-        Err(_) => {
-            // What faulted may fault again here, and the log has it already.
-            let _ = panic::catch_unwind(AssertUnwindSafe(|| shell.app.keep_after_crash()));
-            ExitCode::FAILURE
         }
     }
 }
