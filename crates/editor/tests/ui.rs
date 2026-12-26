@@ -3,11 +3,14 @@
 
 mod common;
 
-use common::*;
+use common::App;
 use infinigram_core::model::{Diagram, End, Kind, Op};
-use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_editor::*;
+use infinigram_draw::{Pt, Rect};
+use infinigram_editor::{
+    Align, Button, Command, Effect, Incoming, Item, Key, LibraryItem, OutlineRow, Panel, Theme,
+    Wheel,
+};
 use serde_json::{Value, json};
 
 const WIDTH: f64 = 1280.0;
@@ -15,7 +18,7 @@ const HEIGHT: f64 = 800.0;
 
 /// The sample in a window with the library open at its side.
 fn shop() -> App {
-    let mut app = App::new(sample(), WIDTH, HEIGHT);
+    let mut app = App::new(common::sample(), WIDTH, HEIGHT);
     app.e.resize(WIDTH, HEIGHT, 276.0);
     app.drain();
     app
@@ -28,7 +31,7 @@ fn go(app: &mut App, id: &str) {
     app.drain();
 }
 
-fn rect(app: &App, id: &str) -> infinigram_draw::Rect {
+fn rect(app: &App, id: &str) -> Rect {
     app.e.view().rect(app.e.diagram(), app.box_of(id))
 }
 
@@ -96,7 +99,7 @@ fn texts(svg: &str) -> Vec<(String, f64, f64)> {
 
 fn export(app: &mut App) -> String {
     let (w, h) = app.e.export_size();
-    let mut surface = SvgSurface::new(w, h, measured());
+    let mut surface = SvgSurface::new(w, h, common::measured());
     app.e.paint_export(&mut surface, Theme::Light);
     surface.into_svg("")
 }
@@ -409,7 +412,7 @@ fn imports_icons_the_clipboard_and_far_places() {
     }
     assert_eq!(
         saved(&app),
-        serde_json::from_str::<Value>(&sample().to_json()).unwrap()
+        serde_json::from_str::<Value>(&common::sample().to_json()).unwrap()
     );
     while app.e.enabled(&Command::Redo) {
         app.run(Command::Redo);
@@ -425,10 +428,10 @@ fn imports_icons_the_clipboard_and_far_places() {
     ];
     let kids = far
         .iter()
-        .map(|&(id, x, y)| node(id, "group", [x, y, 300.0, 200.0], json!({})))
+        .map(|&(id, x, y)| common::node(id, "group", [x, y, 300.0, 200.0], json!({})))
         .collect();
     app.e
-        .open(diagram_of(kids, json!([]), 1000.0, 640.0), false);
+        .open(common::diagram_of(kids, json!([]), 1000.0, 640.0), false);
     for (id, ..) in far {
         go(&mut app, id);
         let r = rect(&app, "root");
@@ -446,7 +449,7 @@ fn a_hundred_and_twenty_levels_deep_stays_exact() {
     let mut inner: Vec<Value> = Vec::new();
     for i in (1..=120).rev() {
         let more = json!({"name": format!("Level {i}"), "kids": inner});
-        inner = vec![node(
+        inner = vec![common::node(
             &format!("d{i}"),
             "component",
             [300.123, 210.7, 333.3, 240.0],
@@ -766,10 +769,14 @@ fn sql_a_small_window_and_the_export() {
 fn three() -> App {
     let kids = [("left", 50.0), ("mid", 420.0), ("right", 790.0)]
         .iter()
-        .map(|&(id, x)| node(id, "service", [x, 200.0, 160.0, 120.0], json!({})))
+        .map(|&(id, x)| common::node(id, "service", [x, 200.0, 160.0, 120.0], json!({})))
         .collect();
     let edges = json!([{"id": "e", "from": "left", "to": "right", "label": "calls"}]);
-    let mut app = App::new(diagram_of(kids, edges, 1000.0, 700.0), WIDTH, HEIGHT);
+    let mut app = App::new(
+        common::diagram_of(kids, edges, 1000.0, 700.0),
+        WIDTH,
+        HEIGHT,
+    );
     go(&mut app, "root");
     app.pick("e");
     app
@@ -867,12 +874,12 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
 fn arrows_between_the_same_two_boxes_come_apart_and_each_can_be_clicked() {
     let kids = [("left", 50.0), ("right", 750.0)]
         .iter()
-        .map(|&(id, x)| node(id, "service", [x, 300.0, 200.0, 200.0], json!({})))
+        .map(|&(id, x)| common::node(id, "service", [x, 300.0, 200.0, 200.0], json!({})))
         .collect();
     let edges: Vec<Value> = (1..=5)
         .map(|i| json!({"id": format!("e{i}"), "from": "left", "to": "right", "label": format!("call {i}")}))
         .collect();
-    let diagram = diagram_of(kids, Value::Array(edges), 1000.0, 800.0);
+    let diagram = common::diagram_of(kids, Value::Array(edges), 1000.0, 800.0);
     let mut app = App::new(diagram, WIDTH, HEIGHT);
     go(&mut app, "root");
     let spots: Vec<(String, f64, f64)> = texts(&export(&mut app))

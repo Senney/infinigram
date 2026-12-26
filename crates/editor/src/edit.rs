@@ -1,13 +1,10 @@
 //! The editing commands. Each one is a single undo step.
 
-use infinigram_core::kinds::{is_frame, is_leaf};
-use infinigram_core::library::plural;
-use infinigram_core::links::ends_of;
 use infinigram_core::model::{
     BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, Pt as Point, UNIT,
 };
-use infinigram_core::tidy::tidy_ops;
-use infinigram_scene::{Space, carried, extent, set_via, shifted};
+use infinigram_core::{kinds, library, links, tidy};
+use infinigram_scene::{Camera, Space};
 
 use crate::{Align, Editor, make};
 
@@ -142,11 +139,11 @@ impl Editor {
             return;
         }
         let d = self.store.diagram();
-        let loose = carried(&self.view, d, &ns);
+        let loose = infinigram_scene::carried(&self.view, d, &ns);
         let (mut boxes, mut edges) = self.copies(&ns);
         for (e, copy) in &mut edges {
             if let Some(c) = loose.iter().find(|c| c.e == *e) {
-                copy.via = Some(shifted(&c.via, 18.0, 18.0, c.k).into());
+                copy.via = Some(infinigram_scene::shifted(&c.via, 18.0, 18.0, c.k).into());
             }
         }
         let mut ops = Vec::new();
@@ -174,7 +171,7 @@ impl Editor {
         };
         if let [one] = ns[..]
             && !d.kids(one).is_empty()
-            && is_frame(d[one].kind)
+            && kinds::is_frame(d[one].kind)
         {
             return self.ungroup(one);
         }
@@ -265,9 +262,9 @@ impl Editor {
         let k = if filling > 0.0 {
             filling
         } else {
-            self.view.w / extent(d, root).w
+            self.view.w / infinigram_scene::extent(d, root).w
         };
-        self.view.cam = infinigram_scene::Camera {
+        self.view.cam = Camera {
             f: root,
             x: middle_x,
             y: middle_y,
@@ -281,7 +278,7 @@ impl Editor {
     pub(crate) fn tidy(&mut self) {
         let d = self.store.diagram();
         let mut chosen = self.roots();
-        chosen.retain(|&n| !is_leaf(d[n].kind));
+        chosen.retain(|&n| !kinds::is_leaf(d[n].kind));
         let some = chosen.len() > 1;
         let p = if some {
             d.up(chosen[0])
@@ -297,9 +294,9 @@ impl Editor {
         }
         if !some {
             chosen = d.kids(p).to_vec();
-            chosen.retain(|&n| !is_leaf(d[n].kind));
+            chosen.retain(|&n| !kinds::is_leaf(d[n].kind));
         }
-        let ops = tidy_ops(d, p, &chosen, some);
+        let ops = tidy::tidy_ops(d, p, &chosen, some);
         if ops.is_empty() {
             return self.notice(
                 "There is nothing to tidy here. Zoom into a box with something in it first.",
@@ -309,7 +306,7 @@ impl Editor {
         let blocked = self.store.suggesting();
         self.change(ops, None);
         if lines > 0 && !blocked {
-            let s = plural("line", lines);
+            let s = library::plural("line", lines);
             self.notice(format!(
                 "Tidied. {lines} steered {s} went back to an automatic path. Undo restores everything."
             ));
@@ -425,7 +422,7 @@ impl Editor {
         let Some(e) = self.store.selected_edge() else {
             return;
         };
-        let (was_tail, was_head) = ends_of(&self.store.diagram()[e]);
+        let (was_tail, was_head) = links::ends_of(&self.store.diagram()[e]);
         self.set_arrow(
             None,
             EdgePatch::new()
@@ -440,7 +437,7 @@ impl Editor {
             return;
         };
         let data: &EdgeData = &self.store.diagram()[e];
-        let (tail, head) = ends_of(data);
+        let (tail, head) = links::ends_of(data);
         let via = data
             .via
             .as_deref()
@@ -466,7 +463,7 @@ impl Editor {
             .map(<[Point]>::to_vec)
             .unwrap_or_default();
         via.insert(i.min(via.len()), at);
-        let op = set_via(d, e, via);
+        let op = infinigram_scene::set_via(d, e, via);
         self.change(vec![op], None);
     }
 }

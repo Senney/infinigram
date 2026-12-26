@@ -3,15 +3,16 @@
 
 mod common;
 
-use common::*;
+use common::{App, Report};
+use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_editor::*;
+use infinigram_editor::{Command, PictureJob, Reply, Theme, Wheel};
 use infinigram_scene::Layouter;
 use serde_json::{Value, json};
 
 fn open(name: &str) -> App {
     let mut app = App::new(
-        diagram(&format!("recordings/corpus/{name}.izd")),
+        common::diagram(&format!("recordings/corpus/{name}.izd")),
         1280.0,
         800.0,
     );
@@ -32,7 +33,7 @@ fn stand(app: &mut App, id: &str, closer: f64) {
 
 fn export(app: &mut App) -> String {
     let (w, h) = app.e.export_size();
-    let mut surface = SvgSurface::new(w, h, measured());
+    let mut surface = SvgSurface::new(w, h, common::measured());
     app.e.paint_export(&mut surface, Theme::Light);
     surface.into_svg("")
 }
@@ -78,7 +79,7 @@ fn the_dots_of_a_picked_arrow_are_where_they_were() {
         for (i, &(id, closer)) in stops.iter().enumerate() {
             let at = format!("arrows-{name}-{}", i + 1);
             stand(&mut app, id, closer);
-            let theirs = text(&format!("recordings/looks/{at}-dots.txt"));
+            let theirs = common::text(&format!("recordings/looks/{at}-dots.txt"));
             let edges: Vec<_> = app.e.diagram().edges().iter().copied().take(40).collect();
             for (e, was) in edges.into_iter().zip(theirs.lines()) {
                 app.e.select(&[], Some(e));
@@ -152,7 +153,7 @@ fn same_look(name: &str, svg: &str) {
         }
         line
     };
-    let theirs = text(&format!("recordings/looks/{name}.svg.txt"));
+    let theirs = common::text(&format!("recordings/looks/{name}.svg.txt"));
     let ours: Vec<String> = svg.lines().map(brief).collect();
     let theirs: Vec<&str> = theirs.lines().collect();
     for (i, (a, b)) in ours.iter().zip(&theirs).enumerate() {
@@ -224,7 +225,7 @@ fn a_picture_for_an_ai_app_leaves_the_view_and_the_selection_alone() {
             panic!("no picture");
         };
         let (w, h) = PictureJob::SIZE;
-        let mut surface = SvgSurface::new(w, h, measured());
+        let mut surface = SvgSurface::new(w, h, common::measured());
         app.e.paint_picture(&job, &mut surface, Theme::Light);
         surface.into_svg("")
     };
@@ -253,7 +254,7 @@ fn find(app: &App, id: &str) -> (f64, f64) {
     let view = app.e.view();
     let scene = view.scene(d, &[], None, None);
     let mut layouter = Layouter::default();
-    let layout = layouter.layout(&scene, &mut measured());
+    let layout = layouter.layout(&scene, &mut common::measured());
     let wanted = d.find_edge(id);
     let mut spots = Vec::new();
     for y in (60..740).step_by(3) {
@@ -298,8 +299,7 @@ fn an_arrow_can_be_clicked_right_after_a_change_a_move_an_undo_and_a_zoom() {
         delta_y: -120.0,
         ..Wheel::default()
     };
-    app.e
-        .wheel(turn, infinigram_draw::Pt { x: 300.0, y: 300.0 });
+    app.e.wheel(turn, Pt { x: 300.0, y: 300.0 });
     app.drain();
     check(&mut app, "e2");
 }

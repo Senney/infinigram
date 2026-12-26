@@ -5,11 +5,12 @@ mod common;
 
 use std::collections::{HashMap, HashSet};
 
-use common::*;
+use common::{App, Report};
 use infinigram_core::model::{BoxId, Diagram};
+use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_editor::*;
-use infinigram_scene::paint_overlay;
+use infinigram_editor::{Button, Command, Key, Pointer, PointerKind, Reply, Theme, Wheel};
+use infinigram_scene::{Layouter, paint_overlay};
 use serde_json::{Map, Value, json};
 
 /// JavaScript's `Math.round`.
@@ -303,32 +304,35 @@ impl Play {
             }
             return;
         }
-        let a = list(step);
-        let at = |i: usize| num(&a[i]);
+        let a = common::list(step);
+        let at = |i: usize| common::num(&a[i]);
         let button = |i: usize| match a.get(i).and_then(Value::as_str) {
             Some("middle") => Button::Middle,
             Some("right") => Button::Right,
             _ => Button::Left,
         };
-        match str(&a[0]) {
+        match common::str(&a[0]) {
             "touch" => {
-                let to = a[1..].iter().map(|p| (num(&p[0]), num(&p[1]))).collect();
+                let to = a[1..]
+                    .iter()
+                    .map(|p| (common::num(&p[0]), common::num(&p[1])))
+                    .collect();
                 self.touch(to);
             }
             "select" => {
-                let ids: Vec<&str> = a[1..].iter().map(str).collect();
+                let ids: Vec<&str> = a[1..].iter().map(common::str).collect();
                 self.app.select(&ids);
             }
-            "pick" => self.app.pick(str(&a[1])),
+            "pick" => self.app.pick(common::str(&a[1])),
             "hover" => self.app.move_to(at(1), at(2)),
             "dot" => {
-                let e = self.app.e.diagram().find_edge(str(&a[1])).unwrap();
+                let e = self.app.e.diagram().find_edge(common::str(&a[1])).unwrap();
                 let view = self.app.e.view();
                 let d = self.app.e.diagram();
-                let mut layouter = infinigram_scene::Layouter::default();
+                let mut layouter = Layouter::default();
                 let selected = self.app.e.store().selected_edge();
                 let scene = view.scene(d, &[], selected, None);
-                let layout = layouter.layout(&scene, &mut measured());
+                let layout = layouter.layout(&scene, &mut common::measured());
                 let dot = infinigram_scene::dots(view, d, layout, e)[at(2) as usize];
                 self.place = (dot.at.x, dot.at.y);
                 self.app.down(dot.at.x, dot.at.y, Button::Left);
@@ -339,11 +343,7 @@ impl Play {
                 // The system asks for the menu as the right button goes down.
                 if pressed == Button::Right {
                     let (x, y) = self.app.mouse;
-                    self.menu = !self
-                        .app
-                        .e
-                        .context_menu(infinigram_draw::Pt { x, y })
-                        .is_empty();
+                    self.menu = !self.app.e.context_menu(Pt { x, y }).is_empty();
                     self.app.drain();
                 }
             }
@@ -368,7 +368,7 @@ impl Play {
                     ..Wheel::default()
                 };
                 let (x, y) = self.app.mouse;
-                self.app.e.wheel(turn, infinigram_draw::Pt { x, y });
+                self.app.e.wheel(turn, Pt { x, y });
                 self.app.drain();
             }
             "wait" => self.app.wait(at(1)),
@@ -430,31 +430,31 @@ fn keep(all: &Value, cases: Vec<Value>, lines: &Value) {
         .collect();
     let cases: Vec<String> = cases.iter().map(Value::to_string).collect();
     let cases = cases.join(",\n");
-    save(
+    common::save(
         "recordings/tests/gestures.json",
         &format!("{{{head}\"cases\":[\n{cases}\n]}}\n"),
     );
-    save("recordings/looks/gestures.json", &pretty(lines));
+    common::save("recordings/looks/gestures.json", &common::pretty(lines));
 }
 
 #[test]
 fn gestures_do_what_they_did() {
-    let all = json("recordings/tests/gestures.json");
-    let lines = json("recordings/looks/gestures.json");
+    let all = common::json("recordings/tests/gestures.json");
+    let lines = common::json("recordings/looks/gestures.json");
     // What `UPDATE=1` writes back.
     let (mut kept, mut new_lines, mut retaken) = (Vec::new(), lines.clone(), false);
-    let (w, h) = (num(&all["W"]), num(&all["H"]));
+    let (w, h) = (common::num(&all["W"]), common::num(&all["H"]));
     let mut r = Report::default();
     let mut drawn = Report::default();
-    let cases = list(&all["cases"]);
+    let cases = common::list(&all["cases"]);
     // A new gesture has no lines until it is saved.
-    if !updating() {
+    if !common::updating() {
         assert_eq!(cases.len(), lines.as_object().unwrap().len());
     }
     let recorded_list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     let (mut moments, mut ops_checked) = (0, 0);
     for case in cases {
-        let title = str(&case["name"]);
+        let title = common::str(&case["name"]);
         let diagram = Diagram::from_json(&all["diagram"].to_string()).unwrap();
         let mut play = Play {
             app: App::new(diagram, w, h),
@@ -471,13 +471,13 @@ fn gestures_do_what_they_did() {
         let mut said = Vec::new();
         let see = |play: &mut Play, began: &mut Began, said: &mut Vec<String>, what: &str| {
             let over = play.app.e.overlay(Theme::Light);
-            let mut surface = SvgSurface::new(w, h, measured());
+            let mut surface = SvgSurface::new(w, h, common::measured());
             paint_overlay(&mut surface, &over, Theme::Light, w, h);
             said.push(format!("{what}: {}", state(&mut play.app, began)));
             surface.into_svg("")
         };
         let mut overlays = Vec::new();
-        for step in list(&case["steps"]) {
+        for step in common::list(&case["steps"]) {
             if step == "see" || step == "picture" {
                 overlays.push(see(&mut play, &mut began, &mut said, "then"));
             } else {
@@ -516,7 +516,7 @@ fn gestures_do_what_they_did() {
         said.push(format!("more to undo: {}", play.app.e.store().can_undo()));
 
         let theirs = recorded_list(&lines[title]);
-        let theirs: Vec<&str> = theirs.iter().map(str).collect();
+        let theirs: Vec<&str> = theirs.iter().map(common::str).collect();
         r.same(|| format!("{title}: lines"), said.len(), theirs.len());
         for (i, (ours, theirs)) in said.iter().zip(&theirs).enumerate() {
             r.checked += 1;
@@ -529,7 +529,12 @@ fn gestures_do_what_they_did() {
         );
         for (i, (ours, theirs)) in overlays.iter().zip(recorded).enumerate() {
             moments += 1;
-            compare_svg(&mut drawn, &format!("{title} #{i}"), ours, str(theirs));
+            common::compare_svg(
+                &mut drawn,
+                &format!("{title} #{i}"),
+                ours,
+                common::str(theirs),
+            );
         }
         // New ids are matched up across the changes and their outcome.
         let mut names: HashMap<String, String> = began.ids.iter().cloned().collect();
@@ -572,14 +577,14 @@ fn gestures_do_what_they_did() {
             ));
         }
         let theirs = recorded_list(&case["removed"]);
-        let mut theirs: Vec<&str> = theirs.iter().map(str).collect();
+        let mut theirs: Vec<&str> = theirs.iter().map(common::str).collect();
         theirs.sort_unstable();
         let mut removed: Vec<&str> = removed.into_iter().map(String::as_str).collect();
         removed.sort_unstable();
         r.same(|| format!("{title}: removed"), removed.clone(), theirs);
 
         let differs = (r.failed.len(), drawn.failed.len()) != before;
-        if updating() && differs {
+        if common::updating() && differs {
             r.failed.truncate(before.0);
             drawn.failed.truncate(before.1);
             let mut new = case.clone();

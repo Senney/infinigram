@@ -5,17 +5,12 @@
 
 use std::sync::Arc;
 
-use infinigram_core::kinds::{is_ink, is_leaf, is_words, kind_of, label_of, next_in};
 use infinigram_core::model::{
-    BoxId, BoxPatch, Diagram, EdgeId, EdgePatch, Id, Kind, Op, Pt as Point, UNIT,
+    BoxId, BoxPatch, Diagram, EdgeId, EdgePatch, Id, Kind, Op, Pt as Point, Tree, UNIT,
 };
-use infinigram_core::shapes::shape_of;
-use infinigram_core::util::clamp;
+use infinigram_core::{kinds, shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
-use infinigram_scene::{
-    Carried, Dot, Guide, Overlay, Pull, Stroking, Theme, View, carried, look, shifted, straighten,
-    to_units,
-};
+use infinigram_scene::{Carried, Dot, Guide, Overlay, Pull, Stroking, Theme, View};
 
 use crate::{Cursor, Editor, Effect, Tool, arrow, make, point};
 
@@ -143,7 +138,7 @@ impl Gesture {
             .collect();
         Gesture::Moving(Box::new(Moving {
             from: at,
-            along: carried(view, d, &ns),
+            along: infinigram_scene::carried(view, d, &ns),
             ns,
             pick,
             was,
@@ -231,7 +226,7 @@ impl Gesture {
             Gesture::Inking { p, pts } => {
                 over.ink = Some(Stroking {
                     pts: pts.clone(),
-                    color: look(theme, d, *p).ink,
+                    color: infinigram_scene::look(theme, d, *p).ink,
                 });
             }
             Gesture::Linking { at, from } => {
@@ -258,7 +253,7 @@ fn snap(view: &View, d: &Diagram, b: Rect, skip: &[BoxId], p: BoxId) -> (Pt, Vec
     }
     let (mut bx, mut by) = (6.0, 6.0);
     for &q in d.kids(p) {
-        if skip.contains(&q) || is_ink(d[q].kind) {
+        if skip.contains(&q) || kinds::is_ink(d[q].kind) {
             continue;
         }
         let r = view.rect(d, q);
@@ -388,7 +383,7 @@ impl Editor {
         self.take_back();
         let d = self.store.diagram();
         let along = m.along.iter().filter_map(|c| {
-            let via: Arc<[Point]> = shifted(&c.via, dx, dy, c.k).into();
+            let via: Arc<[Point]> = infinigram_scene::shifted(&c.via, dx, dy, c.k).into();
             let id = d.edge(c.e)?.id.clone();
             Some(Op::eset(id, EdgePatch::new().via(Some(via))))
         });
@@ -424,7 +419,7 @@ impl Editor {
         let d = self.store.diagram();
         let b = &d[r.n];
         let wide = (r.w + (to.at.x - r.from.x) / r.k).max(12.0 / r.k);
-        let v = if to.shift || is_words(b.kind) || shape_of(b.shape).bare {
+        let v = if to.shift || kinds::is_words(b.kind) || shapes::shape_of(b.shape).bare {
             let v = BoxPatch::new().w(wide).h(r.h * wide / r.w);
             match r.fs {
                 Some(fs) => v.fs(Some(fs * wide / r.w)),
@@ -444,7 +439,7 @@ impl Editor {
     fn put_dot(&mut self, s: &mut Steering, at: Pt) {
         let d = self.store.diagram();
         let mut via = s.via.clone();
-        let units = to_units(&self.view, d, s.e, at);
+        let units = infinigram_scene::to_units(&self.view, d, s.e, at);
         let i = s.dot.i.min(via.len());
         if s.dot.solid && i < via.len() {
             via[i] = units;
@@ -464,7 +459,7 @@ impl Editor {
             s.dot.at.y + to.at.y - s.from.y,
         );
         self.put_dot(s, at);
-        let (line, guides) = straighten(
+        let (line, guides) = infinigram_scene::straighten(
             &self.view,
             self.store.diagram(),
             self.painter.layout(),
@@ -508,11 +503,13 @@ impl Editor {
         }
         let s = self.view.space(d, p);
         let like = if p == d.root() {
-            d.kids(p).iter().find(|&&k| kind_of(d[k].kind).spreads)
+            d.kids(p)
+                .iter()
+                .find(|&&k| kinds::kind_of(d[k].kind).spreads)
         } else {
             None
         };
-        let kind = like.map_or_else(|| next_in(d[p].kind), |&k| d[k].kind);
+        let kind = like.map_or_else(|| kinds::next_in(d[p].kind), |&k| d[k].kind);
         let mut n = make(
             kind,
             (b.x - s.x) / s.k,
@@ -520,13 +517,13 @@ impl Editor {
             b.w / s.k,
             b.h / s.k,
         );
-        n.name = format!("New {}", label_of(kind).to_lowercase());
+        n.name = format!("New {}", kinds::label_of(kind).to_lowercase());
         let p = d[p].id.clone();
         self.add_and_name(p, n, Vec::new());
     }
 
     /// Adds a box that was just made by hand, and lets the person name it.
-    fn add_and_name(&mut self, p: Id, n: infinigram_core::model::Tree, more: Vec<Op>) {
+    fn add_and_name(&mut self, p: Id, n: Tree, more: Vec<Op>) {
         let id = n.id.clone();
         let mut ops = vec![Op::add(p, n)];
         ops.extend(more);
@@ -588,7 +585,7 @@ impl Editor {
         // Let go over empty space: make another box like the first one there, already joined.
         let Some(p) = d.up(from) else { return };
         let first = &d[from];
-        if self.view.room(d, at.x, at.y, |_| false) != p || is_leaf(first.kind) {
+        if self.view.room(d, at.x, at.y, |_| false) != p || kinds::is_leaf(first.kind) {
             return;
         }
         let s = self.view.space(d, p);
@@ -599,15 +596,15 @@ impl Editor {
             first.w,
             first.h,
         );
-        n.name = format!("New {}", label_of(first.kind).to_lowercase());
+        n.name = format!("New {}", kinds::label_of(first.kind).to_lowercase());
         n.shape = first.shape;
-        if shape_of(first.shape).bare {
+        if shapes::shape_of(first.shape).bare {
             n.icon.clone_from(&first.icon);
             n.img.clone_from(&first.img);
         }
         if p != d.root() {
-            n.x = clamp(n.x, 0.0, (UNIT - n.w).max(0.0));
-            n.y = clamp(n.y, 0.0, (UNIT * d[p].h / d[p].w - n.h).max(0.0));
+            n.x = util::clamp(n.x, 0.0, (UNIT - n.w).max(0.0));
+            n.y = util::clamp(n.y, 0.0, (UNIT * d[p].h / d[p].w - n.h).max(0.0));
         }
         // Straighten it when it is nearly level with, or below, the first box.
         if (n.y - first.y).abs() < first.h * 0.35 {
@@ -633,7 +630,7 @@ impl Editor {
         self.set_tool(Tool::Move);
         let n = self.box_at(at);
         let d = self.store.diagram();
-        if is_words(d[n].kind) {
+        if kinds::is_words(d[n].kind) {
             self.select(&[n], None);
             self.rename(n);
         } else {

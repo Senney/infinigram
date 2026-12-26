@@ -5,9 +5,10 @@ mod common;
 
 use std::sync::{Mutex, MutexGuard};
 
-use common::*;
+use common::{App, Report};
 use infinigram_core::model::{Diagram, Kind, Shape};
-use infinigram_editor::*;
+use infinigram_draw::Pt;
+use infinigram_editor::{Command, Item, Key, LibraryItem, OutlineRow};
 use serde_json::{Map, Value, json};
 
 const KINDS: [&str; 19] = [
@@ -49,12 +50,16 @@ fn made(kind: &str, at: [f64; 4], more: &Value) -> Value {
     for (k, v) in more.as_object().unwrap() {
         extra[k] = v.clone();
     }
-    node("one", kind, at, extra)
+    common::node("one", kind, at, extra)
 }
 
 /// Opens a diagram with one unit as one pixel.
 fn open(kids: Vec<Value>) -> App {
-    let mut app = App::new(diagram_of(kids, json!([]), 1000.0, 800.0), 1280.0, 800.0);
+    let mut app = App::new(
+        common::diagram_of(kids, json!([]), 1000.0, 800.0),
+        1280.0,
+        800.0,
+    );
     app.look("root", 540.0, 340.0, 1.0);
     app
 }
@@ -122,7 +127,7 @@ fn try_out(kind: &str, more: Value) -> Value {
             app.middle("one")
         }
     };
-    let mut got = serde_json::Map::new();
+    let mut got = Map::new();
 
     let mut app = open(described());
     let (x, y) = spot(&app);
@@ -155,7 +160,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     let (x, y) = spot(&app);
     let menu: Vec<&str> = app
         .e
-        .context_menu(infinigram_draw::Pt { x, y })
+        .context_menu(Pt { x, y })
         .iter()
         .filter_map(|item| match item {
             Item::Entry { text, .. } => Some(*text),
@@ -256,15 +261,15 @@ fn turn() -> MutexGuard<'static, ()> {
 
 fn recorded() -> Value {
     let _turn = turn();
-    json(FILE)
+    common::json(FILE)
 }
 
 /// Saves what came out now in the place of what was recorded under a name.
 fn keep(name: &str, got: Value) {
     let _turn = turn();
-    let mut all = json(FILE);
+    let mut all = common::json(FILE);
     all[name] = ordered(&got, &all[name]);
-    save(FILE, &pretty(&all));
+    common::save(FILE, &common::pretty(&all));
 }
 
 /// With the keys in the order they were in, so that only what changed shows as changed.
@@ -287,7 +292,7 @@ fn ordered(got: &Value, was: &Value) -> Value {
 
 /// The same as recorded, or with `UPDATE=1` recorded anew.
 fn check(was: &Value, name: &str, got: Value) {
-    if updating() && sorted(&got) != sorted(&was[name]) {
+    if common::updating() && sorted(&got) != sorted(&was[name]) {
         keep(name, got);
     } else {
         assert_eq!(sorted(&got), sorted(&was[name]), "{name}");
@@ -297,7 +302,7 @@ fn check(was: &Value, name: &str, got: Value) {
 /// Compares with what is recorded under a name, telling each part that differs.
 fn same(report: &mut Report, was: &Value, name: &str, got: Value) {
     let expected = &was[name];
-    if updating() && got != *expected {
+    if common::updating() && got != *expected {
         return keep(name, got);
     }
     match (got.as_object(), expected.as_object()) {
@@ -381,7 +386,7 @@ fn everything_in_the_library_is_placed_as_before() {
 #[test]
 fn the_type_list_and_changing_a_type() {
     let was = recorded();
-    let list: Vec<String> = kind_options()
+    let list: Vec<String> = infinigram_editor::kind_options()
         .map(|(k, label)| format!("{}: {label}", k.as_str()))
         .collect();
     check(&was, "type list", json!(list));

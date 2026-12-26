@@ -1,9 +1,9 @@
 //! Typing straight onto the canvas: what is being typed over, where its text field goes, and what happens with what
 //! was typed. The window has the text field itself.
 
-use infinigram_core::kinds::{Leaf, is_ink, is_leaf, is_words, kind_of};
+use infinigram_core::kinds::Leaf;
 use infinigram_core::model::{BoxId, BoxPatch, Id, Kind, Op, Tree};
-use infinigram_core::util::clamp;
+use infinigram_core::{kinds, util};
 use infinigram_draw::{Align, Pt, Rect, rect};
 
 use crate::{Editor, Effect, make};
@@ -77,7 +77,7 @@ impl Editor {
     fn open_edit(&mut self, target: Target, x: f64, y: f64, w: f64, px: f64, text: String) {
         self.close_edit(true);
         let multiline = match &target {
-            Target::Rename(n) => is_leaf(self.store.diagram()[*n].kind),
+            Target::Rename(n) => kinds::is_leaf(self.store.diagram()[*n].kind),
             Target::New { .. } => true,
         };
         let field = TextField {
@@ -103,22 +103,22 @@ impl Editor {
         }
         let r = self.view.rect(d, n);
         let (view_w, view_h) = (self.view.w, self.view.h);
-        let x = clamp(r.x, 8.0, view_w - 140.0);
+        let x = util::clamp(r.x, 8.0, view_w - 140.0);
         let b = &d[n];
         let name = b.name.clone();
-        if is_words(b.kind) {
-            let px = clamp(b.fs.unwrap_or(18.0) * r.w / b.w, 14.0, 60.0);
-            let y = clamp(r.y, 64.0, view_h - 140.0) - 4.0;
+        if kinds::is_words(b.kind) {
+            let px = util::clamp(b.fs.unwrap_or(18.0) * r.w / b.w, 14.0, 60.0);
+            let y = util::clamp(r.y, 64.0, view_h - 140.0) - 4.0;
             let w = (r.w + px * 2.0).max(160.0);
             self.open_edit(Target::Rename(n), x - 8.0, y, w, px, name);
-        } else if !is_ink(b.kind) {
-            let below = if kind_of(b.kind).leaf == Some(Leaf::Card) {
+        } else if !kinds::is_ink(b.kind) {
+            let below = if kinds::kind_of(b.kind).leaf == Some(Leaf::Card) {
                 0.0
             } else {
                 (r.h * 0.2).min(60.0)
             };
-            let y = clamp(r.y + below, 64.0, view_h - 140.0);
-            let w = clamp(r.w, 160.0, 420.0);
+            let y = util::clamp(r.y + below, 64.0, view_h - 140.0);
+            let w = util::clamp(r.w, 160.0, 420.0);
             self.open_edit(Target::Rename(n), x, y, w, 16.0, name);
         }
     }
@@ -172,7 +172,7 @@ impl Editor {
                 if !d.contains(n) || t == d[n].name {
                     return;
                 }
-                let (words, fs, id) = (is_words(d[n].kind), d[n].fs, d[n].id.clone());
+                let (words, fs, id) = (kinds::is_words(d[n].kind), d[n].fs, d[n].id.clone());
                 if t.is_empty() && words {
                     self.select(&[n], None);
                     self.remove();

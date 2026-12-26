@@ -3,12 +3,20 @@
 
 mod common;
 
-use common::*;
-use infinigram_core::model::{BoxId, Color, End, Kind, Shape};
-use infinigram_draw::Pt;
-use infinigram_editor::*;
-use serde_json::{Value, json};
+use std::ops::Range;
+use std::thread;
 
+use common::App;
+use infinigram_core::model::{BoxId, Color, Diagram, End, Kind, Shape};
+use infinigram_draw::Pt;
+use infinigram_draw::svg::SvgSurface;
+use infinigram_editor::{
+    Align, Button, Command, ExportKind, Incoming, Item, Key, LibraryItem, Mods, OutlineRow,
+    Pointer, PointerKind, Reply, Theme, Tool, Wheel,
+};
+
+use serde::Deserialize;
+use serde_json::{Deserializer, Value, json};
 /// The same numbers every run.
 struct Dice(u64);
 
@@ -419,7 +427,7 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             let what = request(app, dice);
             let reply = app.e.answer(&what, app.time);
             if let Reply::Picture(job) = reply {
-                let mut surface = infinigram_draw::svg::SvgSurface::new(1200.0, 800.0, measured());
+                let mut surface = SvgSurface::new(1200.0, 800.0, common::measured());
                 app.e.paint_picture(&job, &mut surface, Theme::Dark);
             }
         }
@@ -496,9 +504,9 @@ fn same_text(now: &str, was: &str, what: &str) {
         return;
     }
     let read = |s: &str| {
-        let mut de = serde_json::Deserializer::from_str(s);
+        let mut de = Deserializer::from_str(s);
         de.disable_recursion_limit();
-        <Value as serde::Deserialize>::deserialize(&mut de).unwrap()
+        <Value as Deserialize>::deserialize(&mut de).unwrap()
     };
     let at = now
         .bytes()
@@ -526,7 +534,7 @@ struct TellWhere<'name> {
 
 impl Drop for TellWhere<'_> {
     fn drop(&mut self) {
-        if std::thread::panicking() {
+        if thread::panicking() {
             eprintln!("{}, seed {}, event {}", self.name, self.seed, self.event);
         }
     }
@@ -534,9 +542,9 @@ impl Drop for TellWhere<'_> {
 
 fn run(name: &str, seed: u64, events: usize) -> usize {
     let start = match name {
-        "sample" => sample(),
-        "empty" => infinigram_core::model::Diagram::blank(),
-        _ => diagram(&format!("recordings/corpus/{name}.izd")),
+        "sample" => common::sample(),
+        "empty" => Diagram::blank(),
+        _ => common::diagram(&format!("recordings/corpus/{name}.izd")),
     };
     let mut app = App::new(start, 1280.0, 800.0);
     let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
@@ -575,7 +583,7 @@ fn run(name: &str, seed: u64, events: usize) -> usize {
     steps
 }
 
-fn several(names: &[&str], seeds: std::ops::Range<u64>, events: usize) {
+fn several(names: &[&str], seeds: Range<u64>, events: usize) {
     let mut steps = 0;
     for name in names {
         for seed in seeds.clone() {

@@ -3,10 +3,10 @@
 
 use std::collections::HashSet;
 
-use infinigram_core::kinds::{is_frame, is_leaf, is_row, label_of};
-use infinigram_core::library::{KINDS, plural};
-use infinigram_core::links::{Link, Way, ends_of, links_of};
+use infinigram_core::library::KINDS;
+use infinigram_core::links::{Link, Way};
 use infinigram_core::model::{BoxId, Color, Diagram, EdgeData, End, Id, Kind, UNIT};
+use infinigram_core::{kinds, library, links};
 
 use crate::{Editor, Effect, Panel, Tool};
 
@@ -27,8 +27,8 @@ pub const END_NAMES: [(End, &str); 9] = [
 pub fn kind_options() -> impl Iterator<Item = (Kind, &'static str)> {
     KINDS
         .iter()
-        .filter(|(k, _)| !is_leaf(*k))
-        .map(|&(k, _)| (k, label_of(k)))
+        .filter(|(k, _)| !kinds::is_leaf(*k))
+        .map(|&(k, _)| (k, kinds::label_of(k)))
 }
 
 /// One step of the way down to where the view is.
@@ -207,7 +207,7 @@ impl Places {
 fn called(d: &Diagram, n: BoxId) -> String {
     let b = &d[n];
     if b.name.is_empty() {
-        label_of(b.kind).to_owned()
+        kinds::label_of(b.kind).to_owned()
     } else {
         b.name.clone()
     }
@@ -289,8 +289,8 @@ impl Editor {
             return None;
         }
         let n = self.single_selected();
-        let holder = n.filter(|&n| !is_leaf(d[n].kind));
-        let links = n.map(|n| links_of(d, n)).unwrap_or_default();
+        let holder = n.filter(|&n| !kinds::is_leaf(d[n].kind));
+        let links = n.map(|n| links::links_of(d, n)).unwrap_or_default();
         let color = match edge {
             Some(e) => d[e].color,
             None => selected.first().and_then(|&n| d[n].color),
@@ -308,7 +308,7 @@ impl Editor {
             }),
             arrow: edge.and_then(|e| {
                 let data: &EdgeData = &d[e];
-                let (tail, head) = ends_of(data);
+                let (tail, head) = links::ends_of(data);
                 let (a, b) = d.ends(e)?;
                 let at = |n: BoxId, or: &str| {
                     let name = &d[n].name;
@@ -328,7 +328,7 @@ impl Editor {
             links: (!links.is_empty()).then(|| count_links(&links)),
             zoom_and_icon: holder.is_some(),
             duplicate_and_wrap: edge.is_none(),
-            wrap_label: if n.is_some_and(|n| is_frame(d[n].kind) && !d.kids(n).is_empty()) {
+            wrap_label: if n.is_some_and(|n| kinds::is_frame(d[n].kind) && !d.kids(n).is_empty()) {
                 "Remove this boundary"
             } else {
                 "Wrap in a box"
@@ -434,14 +434,14 @@ impl Editor {
                 .kids(n)
                 .iter()
                 .copied()
-                .filter(|&k| !is_leaf(d[k].kind))
+                .filter(|&k| !kinds::is_leaf(d[k].kind))
                 .collect();
             let open = self.places.open.contains(&d[n].id);
             rows.push(OutlineRow::Box {
                 n,
                 depth,
                 name: called(d, n),
-                kind: label_of(d[n].kind),
+                kind: kinds::label_of(d[n].kind),
                 open: (!kids.is_empty()).then_some(open),
                 selected: selected.contains(&n),
                 current: n == here,
@@ -464,7 +464,7 @@ impl Editor {
         let d = self.store.diagram();
         let n = self.single_selected()?;
         d.up(n)?;
-        let links = links_of(d, n);
+        let links = links::links_of(d, n);
         let groups = [
             (Way::In, "Inbound", "to"),
             (Way::Out, "Outbound", "from"),
@@ -506,7 +506,7 @@ impl Editor {
                 way,
                 title: format!("{title} ({})", some.len()),
                 rows,
-                more: (over > 0).then(|| format!("{over} more {}.", plural("link", over))),
+                more: (over > 0).then(|| format!("{over} more {}.", library::plural("link", over))),
             })
         })
         .collect();
@@ -525,7 +525,11 @@ impl Editor {
         }
         let Some(p) = d.up(other) else { return };
         // One column or method says little on its own, so stay with the table or class around it.
-        let to = if is_row(d[other].kind) { p } else { other };
+        let to = if kinds::is_row(d[other].kind) {
+            p
+        } else {
+            other
+        };
         self.stop();
         self.places.reveal(self.store.diagram(), p);
         self.select(&[other], None);
@@ -553,7 +557,7 @@ impl Editor {
             let mut hits = Vec::new();
             for n in d.by_age() {
                 let b = &d[n];
-                let text = format!("{} {}", b.name, label_of(b.kind)).to_lowercase();
+                let text = format!("{} {}", b.name, kinds::label_of(b.kind)).to_lowercase();
                 if d.up(n).is_none() || !text.contains(&q) {
                     continue;
                 }
@@ -574,7 +578,7 @@ impl Editor {
                 Found {
                     n,
                     name: called(d, n),
-                    about: format!("{} in {}", label_of(d[n].kind), inside.join(" / ")),
+                    about: format!("{} in {}", kinds::label_of(d[n].kind), inside.join(" / ")),
                 }
             })
             .collect()

@@ -2,13 +2,13 @@
 
 mod common;
 
-use common::*;
+use common::App;
 use infinigram_core::model::Diagram;
-use infinigram_editor::*;
+use infinigram_editor::{Answer, Command, Effect, Reply};
 use serde_json::{Value, json};
 
 fn shop() -> App {
-    let mut app = App::new(sample(), 1280.0, 800.0);
+    let mut app = App::new(common::sample(), 1280.0, 800.0);
     app.drain();
     app
 }

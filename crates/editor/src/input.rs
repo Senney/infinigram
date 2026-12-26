@@ -1,9 +1,10 @@
 //! Mouse, pen and touch on the canvas: which gesture a press starts, pinching, and clicks. What each gesture does is
 //! in `gesture.rs`.
 
-use infinigram_core::kinds::{is_ink, is_leaf};
-use infinigram_core::model::BoxId;
+use infinigram_core::kinds;
+use infinigram_core::model::{BoxId, EdgeId};
 use infinigram_draw::Pt;
+use infinigram_scene::Dot;
 
 use crate::gesture::{Gesture, To};
 use crate::{Cursor, Editor, Effect, Item, Mods, Tool};
@@ -117,7 +118,7 @@ impl Editor {
     }
 
     /// The dot of the selected arrow near the point.
-    fn grab_dot(&mut self, at: Pt, near: f64) -> Option<infinigram_scene::Dot> {
+    fn grab_dot(&mut self, at: Pt, near: f64) -> Option<Dot> {
         let e = self.store.selected_edge()?;
         self.arrange();
         infinigram_scene::grab(
@@ -131,7 +132,7 @@ impl Editor {
         )
     }
 
-    fn edge_at(&mut self, at: Pt) -> Option<infinigram_core::model::EdgeId> {
+    fn edge_at(&mut self, at: Pt) -> Option<EdgeId> {
         self.arrange();
         self.view.hit_edge(self.painter.layout(), at.x, at.y)
     }
@@ -223,7 +224,7 @@ impl Editor {
         let d = self.store.diagram();
         if let Some(one) = self.single() {
             let r = self.view.rect(d, one);
-            if !is_ink(d[one].kind) && (r.right() - at.x).hypot(r.bottom() - at.y) < near {
+            if !kinds::is_ink(d[one].kind) && (r.right() - at.x).hypot(r.bottom() - at.y) < near {
                 return Gesture::resizing(&self.view, d, at, one);
             }
         }
@@ -406,7 +407,7 @@ impl Editor {
         let n = self.box_at(at);
         let d = self.store.diagram();
         let root = n == d.root();
-        let leaf = is_leaf(d[n].kind);
+        let leaf = kinds::is_leaf(d[n].kind);
         let child = d.up(n).is_some();
         let movable = self.view.movable(d, n);
         let edge = if root || self.view.openness(d, n) >= 0.5 {

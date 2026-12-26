@@ -2,14 +2,14 @@
 
 mod common;
 
-use common::*;
+use common::App;
 use infinigram_core::links::Way;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Op};
-use infinigram_editor::*;
+use infinigram_editor::Command;
 use serde_json::{Value, json};
 
 fn cases(file: &str) -> Vec<Value> {
-    let all = json(&format!("recordings/{file}"));
+    let all = common::json(&format!("recordings/{file}"));
     all["cases"].as_array().unwrap().clone()
 }
 

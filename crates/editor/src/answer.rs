@@ -2,11 +2,10 @@
 //! `electron/link.ts` hands them on. Making pictures and writing files is left to the window. Ported from
 //! `src/link.ts`.
 
-use infinigram_core::ask::{find, locate, outline, path_of, read, tag};
 use infinigram_core::model::{BoxId, Diagram, Id};
-use infinigram_core::propose::parse_edits;
+use infinigram_core::{ask, propose};
 use infinigram_draw::Surface;
-use infinigram_scene::{Painter, Scene, Style, Theme, picture_camera};
+use infinigram_scene::{Painter, Scene, Style, Theme};
 use serde_json::{Value, json};
 
 use crate::review::State;
@@ -154,7 +153,7 @@ fn at(d: &Diagram, v: &Value) -> Result<BoxId, String> {
     if name.trim().is_empty() {
         Ok(d.root())
     } else {
-        locate(d, name)
+        ask::locate(d, name)
     }
 }
 
@@ -186,15 +185,15 @@ impl Editor {
                     depth
                 };
                 let depth = depth.clamp(1.0, 6.0).ceil() as usize;
-                said(outline(d, at(d, &args["box"])?, depth))
+                said(ask::outline(d, at(d, &args["box"])?, depth))
             }
-            "find" => said(find(d, text(&args["text"]), text(&args["type"]))),
-            "read" => said(read(d, at(d, &args["box"])?)),
+            "find" => said(ask::find(d, text(&args["text"]), text(&args["type"]))),
+            "read" => said(ask::read(d, at(d, &args["box"])?)),
             "picture" => {
                 let plan = self.review.waiting().map(|s| &s.plan);
                 let shown = plan.map_or(d, |p| &p.diagram);
                 let n = at(shown, &args["box"])?;
-                let mut about = path_of(shown, n);
+                let mut about = ask::path_of(shown, n);
                 about.push_str(if plan.is_some() {
                     ". This includes the suggestion that is waiting, marked + ~ → and ×."
                 } else {
@@ -216,7 +215,7 @@ impl Editor {
                 }
                 let shown = self.store.diagram();
                 let seen = shown.find(&d[n].id).unwrap_or(shown.root());
-                let reply = format!("The app now shows {}.", tag(d, n));
+                let reply = format!("The app now shows {}.", ask::tag(d, n));
                 self.fly_to(seen);
                 said(reply)
             }
@@ -228,7 +227,7 @@ impl Editor {
                 if changes.as_array().is_none_or(Vec::is_empty) {
                     return Err("There are no changes in that.".into());
                 }
-                let edits = parse_edits(changes)?;
+                let edits = propose::parse_edits(changes)?;
                 self.suggest(edits, text(&args["summary"]), &who(client))?;
                 let Some(s) = &self.review.last else {
                     return Err(FAILED.into());
@@ -332,7 +331,7 @@ impl Editor {
         let d = plan.map_or(self.store.real(), |p| &p.diagram);
         let n = d.find(&job.of).unwrap_or(d.root());
         let (w, h) = PictureJob::SIZE;
-        let mut scene = Scene::new(d, picture_camera(d, n, w, h), w, h);
+        let mut scene = Scene::new(d, infinigram_scene::picture_camera(d, n, w, h), w, h);
         scene.marks = plan.map(|p| &p.marks);
         Painter::default().paint(g, &scene, &Style::new(theme));
     }

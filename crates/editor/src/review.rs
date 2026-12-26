@@ -1,8 +1,9 @@
 //! Changes suggested by an AI app: shown in place, then accepted or rejected by the person. Nothing else can apply
 //! them.
 
-use infinigram_core::model::BoxId;
-use infinigram_core::propose::{Edit, Marks, Proposal, propose};
+use infinigram_core::model::{BoxId, Diagram};
+use infinigram_core::propose;
+use infinigram_core::propose::{Edit, Marks, Proposal};
 use infinigram_core::store::Store;
 use infinigram_scene::Camera;
 
@@ -130,7 +131,7 @@ impl Editor {
     /// Offers changes for the person to accept. An error leaves everything as it is.
     pub(crate) fn suggest(&mut self, edits: Vec<Edit>, why: &str, who: &str) -> Result<(), String> {
         let mut ids = Vec::new();
-        let plan = propose(self.store.real(), &edits, &mut ids)?;
+        let plan = propose::propose(self.store.real(), &edits, &mut ids)?;
         if self.waiting_suggestion() {
             self.finish_review(State::Dropped, "It was replaced by a newer suggestion.");
         }
@@ -171,7 +172,7 @@ impl Editor {
         if s.rev == rev {
             return true;
         }
-        match propose(self.store.real(), &s.edits, &mut s.ids) {
+        match propose::propose(self.store.real(), &s.edits, &mut s.ids) {
             Ok(plan) => {
                 (s.plan, s.rev) = (plan, rev);
                 true
@@ -207,7 +208,7 @@ impl Editor {
         self.swap_to(suggestion);
     }
 
-    fn swap_to(&mut self, suggestion: Option<(infinigram_core::model::Diagram, Marks)>) {
+    fn swap_to(&mut self, suggestion: Option<(Diagram, Marks)>) {
         let was = self.store.diagram();
         let to = match &suggestion {
             Some((d, _)) => d,

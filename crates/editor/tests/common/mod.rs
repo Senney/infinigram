@@ -1,15 +1,17 @@
 //! What the tests of the editor share: an editor that measures text as the recordings did, pointer and key helpers,
 //! and ways to make diagrams. Reading the recordings and comparing SVG comes from the scene's tests.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports, reason = "each test uses its own part")]
 
 #[path = "../../../scene/tests/common/mod.rs"]
 mod scene_common;
 
-pub use scene_common::*;
+pub use scene_common::{
+    Report, compare_svg, diagram, json, list, measured, num, pretty, save, str, text, updating,
+};
 
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_draw::svg::SvgSurface;
-use infinigram_editor::*;
+use infinigram_editor::{Button, Camera, Command, Editor, Effect, Key, Mods, Pointer, Theme};
 use serde_json::{Value, json};
 
 /// An editor in a window, with what it asked the window to do.
@@ -27,7 +29,7 @@ pub struct App {
 impl App {
     pub fn new(diagram: Diagram, w: f64, h: f64) -> App {
         App {
-            e: Editor::new(diagram, w, h, Box::new(measured())),
+            e: Editor::new(diagram, w, h, Box::new(scene_common::measured())),
             time: 1000.0,
             mods: Mods::default(),
             mouse: (w / 2.0, h / 2.0),
@@ -216,7 +218,7 @@ impl App {
     /// What is drawn, as SVG.
     pub fn picture(&mut self) -> String {
         let (w, h) = (self.e.view().w, self.e.view().h);
-        let mut surface = SvgSurface::new(w, h, measured());
+        let mut surface = SvgSurface::new(w, h, scene_common::measured());
         self.e.paint(&mut surface, Theme::Light);
         surface.into_svg("")
     }

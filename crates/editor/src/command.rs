@@ -1,9 +1,9 @@
 //! Everything that a key, a menu, the right-click menu or a button can do, the keys that do it, and the right-click
 //! menu.
 
-use infinigram_core::kinds::{is_frame, is_ink, is_leaf};
+use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
-use infinigram_scene::{Dot, carried, shifted, to_units};
+use infinigram_scene::Dot;
 
 use crate::{Cursor, Editor, Effect, ExportKind, Panel, Tool};
 
@@ -481,7 +481,7 @@ impl Editor {
             Command::FlyInto(n) => self.fly_into(n),
             Command::Enter => {
                 if let Some(n) = self.single_selected() {
-                    if is_leaf(self.store.diagram()[n].kind) {
+                    if kinds::is_leaf(self.store.diagram()[n].kind) {
                         self.rename(n);
                     } else {
                         self.fly_into(n);
@@ -593,8 +593,8 @@ impl Editor {
             Command::AutomaticPath | Command::RemovePoint(_) => {
                 edit && edge.is_some_and(|e| d[e].via.is_some())
             }
-            Command::Rename => edit && single.is_some_and(|n| !is_ink(d[n].kind)),
-            Command::PickIcon => edit && single.is_some_and(|n| !is_leaf(d[n].kind)),
+            Command::Rename => edit && single.is_some_and(|n| !kinds::is_ink(d[n].kind)),
+            Command::PickIcon => edit && single.is_some_and(|n| !kinds::is_leaf(d[n].kind)),
             Command::RemoveIcon => edit && self.icon_for.is_some(),
             Command::ShowSuggestion => self.waiting_suggestion() && !self.store.suggesting(),
             Command::HideSuggestion => self.store.suggesting(),
@@ -651,10 +651,10 @@ impl Editor {
         }
         let roots = self.roots();
         let d = self.store.diagram();
-        let mut ops: Vec<Op> = carried(&self.view, d, &roots)
+        let mut ops: Vec<Op> = infinigram_scene::carried(&self.view, d, &roots)
             .into_iter()
             .map(|c| {
-                let via = shifted(&c.via, dx * step, dy * step, c.k);
+                let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.k);
                 Op::eset(d[c.e].id.clone(), EdgePatch::new().via(Some(via.into())))
             })
             .collect();
@@ -689,14 +689,14 @@ impl Editor {
             command,
         };
         let mut items = Vec::new();
-        if let Some(n) = n.filter(|&n| !is_leaf(d[n].kind)) {
+        if let Some(n) = n.filter(|&n| !kinds::is_leaf(d[n].kind)) {
             items.push(entry("Zoom in", "Enter", Command::FlyInto(n)));
         }
-        if n.is_some_and(|n| !is_ink(d[n].kind)) {
+        if n.is_some_and(|n| !kinds::is_ink(d[n].kind)) {
             items.push(entry("Rename", "F2", Command::Rename));
         }
         if !selected.is_empty() {
-            let boundary = n.is_some_and(|n| is_frame(d[n].kind) && !d.kids(n).is_empty());
+            let boundary = n.is_some_and(|n| kinds::is_frame(d[n].kind) && !d.kids(n).is_empty());
             let wrap = if boundary {
                 "Remove this boundary"
             } else {
@@ -731,7 +731,7 @@ impl Editor {
                 items.push(if dot.solid {
                     entry("Remove this point", "", Command::RemovePoint(dot.i))
                 } else {
-                    let at = to_units(&self.view, d, e, dot.at);
+                    let at = infinigram_scene::to_units(&self.view, d, e, dot.at);
                     entry("Add a point here", "", Command::AddPoint { i: dot.i, at })
                 });
             }

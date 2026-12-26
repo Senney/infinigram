@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use infinigram_core::model::{Assets, BoxId, Clip, EdgeData, EdgeId, Id, Op, Tree, uid};
-use infinigram_scene::{carried, via_of};
+use infinigram_core::model;
+use infinigram_core::model::{Assets, BoxId, Clip, EdgeData, EdgeId, Id, Op, Tree};
 
 use crate::{Editor, Effect};
 
@@ -27,7 +27,7 @@ fn renew(tree: &mut Tree, ids: &mut HashMap<Id, Id>, of: &mut HashMap<Id, usize>
     // A list of what is left rather than recursion, so that depth has no limit.
     let mut left = vec![tree];
     while let Some(tree) = left.pop() {
-        let id: Id = uid().into();
+        let id: Id = model::uid().into();
         of.insert(tree.id.clone(), root);
         ids.insert(std::mem::replace(&mut tree.data.id, id.clone()), id);
         left.extend(tree.kids.iter_mut());
@@ -56,7 +56,7 @@ impl Editor {
                 let data: &EdgeData = &d[e];
                 let (from, to) = (ids.get(&data.from)?, ids.get(&data.to)?);
                 let mut copy = data.clone();
-                (copy.id, copy.from, copy.to) = (uid().into(), from.clone(), to.clone());
+                (copy.id, copy.from, copy.to) = (model::uid().into(), from.clone(), to.clone());
                 Some((e, copy))
             })
             .collect();
@@ -72,13 +72,13 @@ impl Editor {
         let d = self.store.diagram();
         let b = self.view.bounds_of(d, &ns);
         let (middle_x, middle_y) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
-        let bent = carried(&self.view, d, &ns);
+        let bent = infinigram_scene::carried(&self.view, d, &ns);
         let (mut boxes, edges) = self.copies(&ns);
         let edges = edges
             .into_iter()
             .map(|(e, mut copy)| {
                 if bent.iter().any(|c| c.e == e) {
-                    let via: Vec<[f64; 2]> = via_of(&self.view, d, e)
+                    let via: Vec<[f64; 2]> = infinigram_scene::via_of(&self.view, d, e)
                         .into_iter()
                         .map(|p| [p.x - middle_x, p.y - middle_y])
                         .collect();
@@ -192,7 +192,7 @@ impl Editor {
                     .collect();
                 e.via = Some(via.into());
             }
-            (e.from, e.to, e.id) = (from.clone(), to.clone(), uid().into());
+            (e.from, e.to, e.id) = (from.clone(), to.clone(), model::uid().into());
             ops.push(Op::eadd(e));
         }
         self.change(ops, None);

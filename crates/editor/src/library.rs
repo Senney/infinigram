@@ -1,17 +1,10 @@
 //! Adding things: from the library of shapes and icons, pictures and icon libraries, and tables from SQL. Ported
 //! from the panel on the left in `src/panels.ts` and from `src/edit.ts`.
 
-use infinigram_core::convert::{clean_svg, excalidraw_icons};
-use infinigram_core::icons;
-use infinigram_core::kinds::kind_of;
-use infinigram_core::library::{LIBRARY, LibraryItem, plural};
-use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT, uid};
-use infinigram_core::schema::schema_to_box;
-use infinigram_core::shapes::shape_of;
-use infinigram_core::sql::parse_sql;
-use infinigram_core::util::clamp;
+use infinigram_core::library::{LIBRARY, LibraryItem};
+use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
+use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
-use infinigram_scene::extent;
 
 use crate::{BLOCKED, Editor, Effect, Panel, make};
 
@@ -57,7 +50,7 @@ pub enum Incoming {
 
 /// The height over width of the box for a picture, leaving room for its name.
 fn icon_ratio(ratio: Option<f64>) -> f64 {
-    clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
+    util::clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
 }
 
 fn nice(name: &str) -> String {
@@ -235,9 +228,9 @@ impl Editor {
         let d = self.store.diagram();
         let p = self.view.room(d, at.x, at.y, |_| false);
         let s = self.view.space(d, p);
-        let pw = shape_of(item.shape)
+        let pw = shapes::shape_of(item.shape)
             .placed
-            .or(kind_of(item.kind).placed)
+            .or(kinds::kind_of(item.kind).placed)
             .unwrap_or(170.0);
         let ph = pw * item.ratio.unwrap_or(0.76);
         let (w, h) = (pw / s.k, ph / s.k);
@@ -256,8 +249,8 @@ impl Editor {
         n.img.clone_from(&item.img);
         n.color = item.color;
         if p != d.root() {
-            n.x = clamp(n.x, 0.0, (UNIT - w).max(0.0));
-            n.y = clamp(n.y, 0.0, (d[p].interior_h() - h).max(0.0));
+            n.x = util::clamp(n.x, 0.0, (UNIT - w).max(0.0));
+            n.y = util::clamp(n.y, 0.0, (d[p].interior_h() - h).max(0.0));
         }
         let id = n.id.clone();
         let mut ops = Vec::new();
@@ -325,12 +318,12 @@ impl Editor {
                 Incoming::Text { file, text } => {
                     let lower = file.to_lowercase();
                     if lower.ends_with(".excalidrawlib") {
-                        match excalidraw_icons(&text) {
+                        match convert::excalidraw_icons(&text) {
                             Ok(list) => {
                                 n += list.len();
                                 let ops = list
                                     .into_iter()
-                                    .map(|a| Op::asset(uid(), Some(a)))
+                                    .map(|a| Op::asset(model::uid(), Some(a)))
                                     .collect();
                                 self.change(ops, None);
                             }
@@ -344,7 +337,7 @@ impl Editor {
                         ));
                         continue;
                     }
-                    match clean_svg(&text) {
+                    match convert::clean_svg(&text) {
                         Ok(svg) => Asset::new(Self::picture_name(&file), svg.src, Some(svg.ratio)),
                         Err(e) => {
                             self.notice(e);
@@ -353,7 +346,7 @@ impl Editor {
                     }
                 }
             };
-            let id = uid();
+            let id = model::uid();
             match at {
                 Some(at) => {
                     let item = own(&picture.name, &id, &picture);
@@ -375,7 +368,10 @@ impl Editor {
             self.effect(Effect::OpenPanel(Panel::Library));
         }
         if at.is_none() {
-            self.notice(format!("Added {n} {} to Your icons.", plural("icon", n)));
+            self.notice(format!(
+                "Added {n} {} to Your icons.",
+                library::plural("icon", n)
+            ));
         }
         self.redraw();
     }
@@ -390,12 +386,12 @@ impl Editor {
             "" => "Database",
             name => name,
         };
-        let (mut tree, edges) = schema_to_box(&parse_sql(sql), name)?;
+        let (mut tree, edges) = schema::schema_to_box(&sql::parse_sql(sql), name)?;
         let d = self.store.diagram();
         let p = self.here();
         let root = p == d.root();
         let tall = if root {
-            extent(d, p).h
+            infinigram_scene::extent(d, p).h
         } else {
             d[p].interior_h()
         };
@@ -404,7 +400,7 @@ impl Editor {
         let most: f64 = if empty { 420.0 } else { 260.0 };
         let w = most.min(tall * 0.6 * tree.w / tree.h);
         let h = w * tree.h / tree.w;
-        let e = extent(d, p);
+        let e = infinigram_scene::extent(d, p);
         let mut x = (UNIT - w) / 2.0;
         let mut y = (d[p].interior_h() - h) / 2.0;
         if !empty && root {
@@ -413,8 +409,8 @@ impl Editor {
         } else if !empty {
             let s = self.view.space(d, p);
             let free = self.free_spot();
-            x = clamp((free.x - s.x) / s.k - w / 2.0, 0.0, UNIT - w);
-            y = clamp((free.y - s.y) / s.k - h / 2.0, 0.0, (tall - h).max(0.0));
+            x = util::clamp((free.x - s.x) / s.k - w / 2.0, 0.0, UNIT - w);
+            y = util::clamp((free.y - s.y) / s.k - h / 2.0, 0.0, (tall - h).max(0.0));
         }
         (tree.x, tree.y, tree.w, tree.h) = (x, y, w, h);
         let id = tree.id.clone();

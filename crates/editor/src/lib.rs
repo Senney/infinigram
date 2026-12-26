@@ -20,12 +20,13 @@ mod library;
 mod panels;
 mod review;
 
+use infinigram_core::model;
 use infinigram_core::model::{
-    Assets, BoxId, BoxPatch, Diagram, EdgeData, EdgeId, Kind, Op, Pt as Point, Tree, uid,
+    Assets, BoxId, BoxPatch, Diagram, EdgeData, EdgeId, Id, Kind, Op, Pt as Point, Tree,
 };
 use infinigram_core::store::{EditError, Event, Store};
 use infinigram_draw::{Face, Pt, Ruler, Surface};
-use infinigram_scene::{Drag, Flight, Overlay, Painter, Style, Typing, View, paint_overlay};
+use infinigram_scene::{Drag, Flight, Overlay, Painter, Style, Typing, View};
 
 pub use answer::{Answer, ExportJob, PictureJob, Reply};
 pub use command::{
@@ -214,7 +215,7 @@ pub struct Editor {
     store: Store,
     view: View,
     painter: Painter,
-    ruler: std::boxed::Box<dyn Ruler>,
+    ruler: Box<dyn Ruler>,
     flight: Option<Flight>,
     tour: Option<Tour>,
     tool: Tool,
@@ -254,7 +255,7 @@ pub struct Editor {
 
 impl Editor {
     /// An editor with this diagram open in a window `w` by `h`. The ruler measures text as the window draws it.
-    pub fn new(diagram: Diagram, w: f64, h: f64, ruler: std::boxed::Box<dyn Ruler>) -> Editor {
+    pub fn new(diagram: Diagram, w: f64, h: f64, ruler: Box<dyn Ruler>) -> Editor {
         let view = View::new(&diagram, w, h);
         Editor {
             store: Store::new(diagram),
@@ -465,7 +466,7 @@ impl Editor {
     }
 
     /// The box that was added with this file id.
-    fn id_of(&self, n: BoxId) -> Option<infinigram_core::model::Id> {
+    fn id_of(&self, n: BoxId) -> Option<Id> {
         self.store.diagram().get(n).map(|b| b.id.clone())
     }
 
@@ -722,7 +723,7 @@ impl Editor {
         self.painter.paint(g, &scene, &style);
         self.stale = false;
         let over = self.marks(theme);
-        paint_overlay(g, &over, theme, self.view.w, self.view.h);
+        infinigram_scene::paint_overlay(g, &over, theme, self.view.w, self.view.h);
         self.dirty = false;
     }
 
@@ -777,12 +778,12 @@ impl Editor {
 
 /// A new box of this kind, with nothing in it yet.
 fn make(kind: Kind, x: f64, y: f64, w: f64, h: f64) -> Tree {
-    Tree::new(uid(), kind, x, y, w, h)
+    Tree::new(model::uid(), kind, x, y, w, h)
 }
 
 /// A new arrow with an empty label.
 fn arrow(from: &str, to: &str) -> EdgeData {
-    EdgeData::new(uid(), from, to).with_label("")
+    EdgeData::new(model::uid(), from, to).with_label("")
 }
 
 /// A point on screen as the diagram writes points.
