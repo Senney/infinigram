@@ -16,7 +16,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: cargo test -p infinigram-gpu --test render --no-run
       - run: |
-          T=$(cargo test -p infinigram-gpu --test render --no-run 2>&1 | grep -oE 'target[^)]*' | tr '\\' '/')
+          set +e
+          T=$(cargo test -p infinigram-gpu --test render --no-run 2>&1 | grep -oE 'target.debug[^)]*' | tr '\\' '/')
           cd crates/gpu; T=../../$T
           many() { bad=0; for i in $(seq 1 "$1"); do "$T" "${@:2}" >/tmp/o 2>&1 || { bad=$((bad+1)); tail -4 /tmp/o; }; done; echo "RESULT ${*:2}: $bad of $1 failed"; }
           many 40
