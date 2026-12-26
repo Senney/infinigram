@@ -18,7 +18,7 @@ use infinigram_core::model::Diagram;
 use infinigram_core::store::Changes;
 use infinigram_draw::Pt;
 use infinigram_editor::{Button, Command, Editor, Effect, Key, Mods, Pointer, PointerKind, Theme};
-use infinigram_gpu::{Image, Offscreen, TextRuler};
+use infinigram_gpu::{Handles, Image, Offscreen, TextRuler};
 
 use super::{Ask, Claude, Facts, Ui};
 
@@ -589,7 +589,7 @@ impl Painter {
     #[must_use]
     pub fn new() -> Option<Self> {
         let canvas = Offscreen::shared().ok()?;
-        let (device, queue) = canvas.device();
+        let Handles { device, queue } = canvas.device();
         let (device, queue) = (device.clone(), queue.clone());
         let egui = egui_wgpu::Renderer::new(&device, FORMAT, RendererOptions::default());
         Some(Self {

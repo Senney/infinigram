@@ -6,7 +6,7 @@ use std::time::Duration;
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt, rect,
 };
-use infinigram_gpu::{Canvas, Error, Image, Offscreen, Pace};
+use infinigram_gpu::{Canvas, Error, Handles, Image, Offscreen, Pace};
 
 const BLACK: Color = Color { r: 0, g: 0, b: 0 };
 const WHITE: Color = Color {
@@ -506,7 +506,7 @@ fn pictures_show_their_pixels() {
 
 fn device() -> (wgpu::Device, wgpu::Queue) {
     let off = open();
-    let (device, queue) = off.device();
+    let Handles { device, queue } = off.device();
     (device.clone(), queue.clone())
 }
 

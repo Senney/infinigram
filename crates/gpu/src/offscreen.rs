@@ -53,6 +53,15 @@ struct Opened {
     adapter: String,
 }
 
+/// What an [`Offscreen`] draws with, lent out.
+#[derive(Clone, Copy, Debug)]
+pub struct Handles<'offscreen> {
+    /// The device.
+    pub device: &'offscreen wgpu::Device,
+    /// Its queue.
+    pub queue: &'offscreen wgpu::Queue,
+}
+
 /// A device and a canvas that draws into memory.
 pub struct Offscreen {
     device: wgpu::Device,
@@ -132,8 +141,11 @@ impl Offscreen {
 
     /// What it draws with.
     #[must_use]
-    pub fn device(&self) -> (&wgpu::Device, &wgpu::Queue) {
-        (&self.device, &self.queue)
+    pub fn device(&self) -> Handles<'_> {
+        Handles {
+            device: &self.device,
+            queue: &self.queue,
+        }
     }
 
     /// Draws with a device that is already open, such as the window's. `adapter` names it, for [`Offscreen::adapter`].
