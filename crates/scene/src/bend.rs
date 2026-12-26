@@ -5,8 +5,8 @@ use std::sync::Arc;
 use infinigram_core::model::{BoxId, Diagram, EdgeField, EdgeId, EdgePatch, Op};
 use infinigram_draw::{Pt, pt};
 
-use crate::camera::View;
 use crate::layout::Layout;
+use crate::view::View;
 
 /// A dot on an arrow. A solid one is a point the line has to pass. A hollow one is a good place to pull.
 #[derive(Clone, Copy, Debug, PartialEq)]

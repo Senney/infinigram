@@ -7,10 +7,10 @@ use infinigram_core::model::{BoxId, Diagram, EdgeId};
 use infinigram_draw::{Color, Ends, Fill, Pt, Rect, Seg, Shape, Stroke, Surface, pt, rect};
 
 use crate::bend::{self, Dot, Guide};
-use crate::camera::View;
 use crate::layout::Layout;
 use crate::paint;
 use crate::theme::Theme;
+use crate::view::View;
 
 /// An arrow being pulled out of a box.
 #[derive(Clone, Copy, Debug, PartialEq)]

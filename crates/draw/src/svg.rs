@@ -7,16 +7,6 @@ use std::fmt::Write as _;
 
 use crate::{Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text};
 
-impl<R: Ruler + ?Sized> Ruler for &mut R {
-    fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
-        (**self).width(text, face, px)
-    }
-
-    fn revision(&self) -> u64 {
-        (**self).revision()
-    }
-}
-
 /// `v.toFixed(places)`: the nearest number with that many decimals, a tie going away from zero.
 fn to_fixed(v: f64, places: i32) -> String {
     // Only a number with few enough binary places can be exactly halfway, and then it is this odd number of halves.
