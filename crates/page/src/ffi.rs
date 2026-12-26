@@ -1,7 +1,16 @@
 //! The functions JavaScript calls, and the ones it provides. Plain numbers only, with strings as an address and a
 //! length, so that a few lines of loader are enough. Built only for WebAssembly.
+//!
+//! This is the only unsafe code of the crate: there is no safe way to take an address from JavaScript. What makes it
+//! sound is what `web/main.js` does. It runs on one thread, it calls one export at a time, and no import calls back into
+//! the module before it returns (a picture that loads is told of later). It passes a string as what [`alloc`] gave,
+//! after filling it, and passes it once. The handle it passes is what [`open`] gave, and there is no call that frees it.
+//!
+//! The exports are not mangled, as JavaScript finds them by name. That is sound because the module is linked from these
+//! crates alone, and nothing else in them has any of these names.
 
 use std::collections::HashSet;
+use std::ptr;
 
 use infinigram_core::icons::{self, Icon};
 use infinigram_core::model::Diagram;
@@ -11,14 +20,38 @@ use infinigram_scene::Wheel;
 use crate::canvas_surface::{self, Host};
 use crate::page::Page;
 
-mod js {
+/// What JavaScript provides.
+mod imports {
     #[link(wasm_import_module = "env")]
     unsafe extern "C" {
-        pub fn measure(at: *const u8, len: usize, face: u32) -> f64;
-        pub fn picture(id: *const u8, id_len: usize, src: *const u8, src_len: usize);
-        pub fn picture_width(id: *const u8, id_len: usize) -> f64;
-        pub fn picture_height(id: *const u8, id_len: usize) -> f64;
+        pub(super) fn measure(at: *const u8, len: usize, face: u32) -> f64;
+        pub(super) fn picture(id: *const u8, id_len: usize, src: *const u8, src_len: usize);
+        pub(super) fn picture_width(id: *const u8, id_len: usize) -> f64;
+        pub(super) fn picture_height(id: *const u8, id_len: usize) -> f64;
     }
+}
+
+/// The canvas width of a text in a face at 100 pixels.
+fn measure(text: &str, face: u32) -> f64 {
+    // SAFETY: the address and length are those of a string that lives through the call, and JavaScript only reads it.
+    unsafe { imports::measure(text.as_ptr(), text.len(), face) }
+}
+
+/// Starts loading a picture from its address.
+fn load_picture(id: &str, src: &str) {
+    // SAFETY: both strings live through the call, and JavaScript copies them out before it returns.
+    unsafe { imports::picture(id.as_ptr(), id.len(), src.as_ptr(), src.len()) }
+}
+
+/// Zero until the picture has loaded.
+fn picture_width(id: &str) -> f64 {
+    // SAFETY: the string lives through the call, and JavaScript only reads it.
+    unsafe { imports::picture_width(id.as_ptr(), id.len()) }
+}
+
+fn picture_height(id: &str) -> f64 {
+    // SAFETY: the string lives through the call, and JavaScript only reads it.
+    unsafe { imports::picture_height(id.as_ptr(), id.len()) }
 }
 
 /// The browser.
@@ -30,20 +63,15 @@ struct Browser {
 
 impl Host for Browser {
     fn measure(&mut self, text: &str, face: Face) -> f64 {
-        let face = canvas_surface::face_number(face);
-        // SAFETY: the string is alive for the call, and JavaScript only reads it.
-        unsafe { js::measure(text.as_ptr(), text.len(), face) }
+        measure(text, canvas_surface::face_number(face))
     }
 
     fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
-        // SAFETY: as above, for both strings.
-        unsafe {
-            if self.pictures.insert(id.to_owned()) {
-                js::picture(id.as_ptr(), id.len(), src.as_ptr(), src.len());
-            }
-            let w = js::picture_width(id.as_ptr(), id.len());
-            (w > 0.0).then(|| (w, js::picture_height(id.as_ptr(), id.len())))
+        if self.pictures.insert(id.to_owned()) {
+            load_picture(id, src);
         }
+        let width = picture_width(id);
+        (width > 0.0).then(|| (width, picture_height(id)))
     }
 }
 
@@ -65,14 +93,29 @@ extern "C" fn alloc(len: usize) -> *mut u8 {
 /// Takes back a string written into [`alloc`]'s room.
 ///
 /// # Safety
-/// `at` and `len` are what `alloc` gave and was given, and are used once.
+/// `at` is what `alloc` returned when it was given `len`, and it has not been taken back before.
 unsafe fn take(at: *mut u8, len: usize) -> String {
-    // SAFETY: the box that `alloc` let go of.
-    let bytes = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(at, len)) };
+    let room = ptr::slice_from_raw_parts_mut(at, len);
+    // SAFETY: the caller says that this is the boxed slice of `len` bytes that `alloc` let go of, and that nothing else
+    // owns it. `alloc` filled it with zeros, so every byte is initialized.
+    let bytes = unsafe { Box::from_raw(room) };
     String::from_utf8(bytes.into_vec()).unwrap_or_default()
 }
 
+/// The page behind a handle.
+///
+/// # Safety
+/// `held` is null or what [`open`] returned, and no other reference to what it points at is in use.
+unsafe fn borrow<'call>(held: *mut Held) -> &'call mut Held {
+    // SAFETY: `open` made the pointer from a box that is never freed, and the caller says that the borrow is the only one.
+    let held = unsafe { held.as_mut() };
+    held.expect("JavaScript calls nothing when there is no diagram to open")
+}
+
 /// Opens a diagram. The icons come one to a line, name and path with a tab between. Null if it is not a diagram.
+///
+/// # Safety
+/// Each of the three strings is what [`alloc`] returned when given the length that comes with it, and is not used again.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn open(
     json: *mut u8,
@@ -84,14 +127,12 @@ unsafe extern "C" fn open(
     w: f64,
     h: f64,
 ) -> *mut Held {
-    // SAFETY: each pair comes from `alloc`.
-    let (json, list, start) = unsafe {
-        (
-            take(json, json_len),
-            take(list, list_len),
-            take(start, start_len),
-        )
-    };
+    // SAFETY: the caller says so of each pair.
+    let json = unsafe { take(json, json_len) };
+    // SAFETY: as above.
+    let list = unsafe { take(list, list_len) };
+    // SAFETY: as above.
+    let start = unsafe { take(start, start_len) };
     // Kept for as long as the page is open.
     let list: &'static str = list.leak();
     icons::provide(
@@ -105,7 +146,7 @@ unsafe extern "C" fn open(
             .collect(),
     );
     let Ok(diagram) = Diagram::from_json(&json) else {
-        return std::ptr::null_mut();
+        return ptr::null_mut();
     };
     let start = (!start.is_empty()).then_some(start.as_str());
     Box::into_raw(Box::new(Held {
@@ -115,13 +156,15 @@ unsafe extern "C" fn open(
     }))
 }
 
-/// Exports that act on the page. The handle is what [`open`] gave; JavaScript makes one call at a time.
+/// Exports that act on the page.
 macro_rules! on_page {
     ($($name:ident($page:ident $(, $a:ident: $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
+        /// # Safety
+        /// `held` is the handle from [`open`], and no other call is running.
         #[unsafe(no_mangle)]
         unsafe extern "C" fn $name(held: *mut Held $(, $a: $t)*) $(-> $r)? {
-            // SAFETY: the handle from `open`, never freed, and no call runs inside another.
-            let $page = unsafe { &mut (*held).page };
+            // SAFETY: the caller says what `borrow` asks for.
+            let $page = &mut unsafe { borrow(held) }.page;
             $body
         }
     )*};
@@ -162,20 +205,26 @@ on_page! {
 }
 
 /// The frame, as the address of its numbers. [`out_len`] says how many there are.
+///
+/// # Safety
+/// `held` is the handle from [`open`], and no other call is running.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn paint(held: *mut Held) -> *const f64 {
-    // SAFETY: as in `on_page`.
-    let held = unsafe { &mut *held };
+    // SAFETY: the caller says what `borrow` asks for.
+    let held = unsafe { borrow(held) };
     let list = held.page.paint();
     held.len = list.len();
     list.as_ptr()
 }
 
 /// The length of the last answer.
+///
+/// # Safety
+/// `held` is the handle from [`open`], and no other call is running.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn out_len(held: *mut Held) -> usize {
-    // SAFETY: as in `on_page`.
-    unsafe { (*held).len }
+    // SAFETY: the caller says what `borrow` asks for.
+    unsafe { borrow(held) }.len
 }
 
 fn answer(held: &mut Held, text: String) -> *const u8 {
@@ -186,10 +235,12 @@ fn answer(held: &mut Held, text: String) -> *const u8 {
 
 macro_rules! ask {
     ($($name:ident($page:ident $(, $a:ident: $t:ty)*) $body:block)*) => {$(
+        /// # Safety
+        /// `held` is the handle from [`open`], and no other call is running. A string is as [`take`] asks.
         #[unsafe(no_mangle)]
         unsafe extern "C" fn $name(held: *mut Held $(, $a: $t)*) -> *const u8 {
-            // SAFETY: as in `on_page`.
-            let held = unsafe { &mut *held };
+            // SAFETY: the caller says what `borrow` asks for.
+            let held = unsafe { borrow(held) };
             let $page = &mut held.page;
             let text = $body;
             answer(held, text)
@@ -206,15 +257,21 @@ ask! {
     tour(page) { page.tour().to_string() }
     state(page) { page.state() }
     search(page, at: *mut u8, len: usize) {
-        // SAFETY: from `alloc`.
+        // SAFETY: the caller of `search` says that this is a string from `alloc`, used once.
         let words = unsafe { take(at, len) };
         page.search(&words).to_string()
     }
 }
 
 /// The number of the box with this file id.
+///
+/// # Safety
+/// `held` is the handle from [`open`], no other call is running, and the string is as [`take`] asks.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn find(held: *mut Held, at: *mut u8, len: usize) -> u32 {
-    // SAFETY: as in `on_page`, and the string is from `alloc`.
-    unsafe { (*held).page.find(&take(at, len)) }
+    // SAFETY: the caller says what `borrow` asks for.
+    let held = unsafe { borrow(held) };
+    // SAFETY: the caller says that this is a string from `alloc`, used once.
+    let id = unsafe { take(at, len) };
+    held.page.find(&id)
 }
