@@ -84,16 +84,16 @@ pub(crate) fn is_number(c: char) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sort {
+enum Kind {
     Word,
     Name,
     Text,
     Mark,
 }
 
-struct Token<'a> {
-    s: Cow<'a, str>,
-    sort: Sort,
+struct Token<'sql> {
+    text: Cow<'sql, str>,
+    kind: Kind,
 }
 
 /// Where the search for the end of a quoted part came to.
@@ -134,7 +134,7 @@ fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Closing {
     fallback.map_or(Closing::NotBefore(i), Closing::At)
 }
 
-fn tokens(sql: &str) -> Vec<Token<'_>> {
+fn tokenize(sql: &str) -> Vec<Token<'_>> {
     let bytes = sql.as_bytes();
     let mut out: Vec<Token> = Vec::new();
     // Where each `$tag$` starts, so that looking for the end of one is quick.
@@ -179,8 +179,8 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
                         Cow::Borrowed(inner)
                     };
                     out.push(Token {
-                        s,
-                        sort: Sort::Text,
+                        text: s,
+                        kind: Kind::Text,
                     });
                     i = end + 1;
                     continue;
@@ -198,8 +198,8 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
                         Cow::Borrowed(inner)
                     };
                     out.push(Token {
-                        s,
-                        sort: Sort::Name,
+                        text: s,
+                        kind: Kind::Name,
                     });
                     i = end + 1;
                     continue;
@@ -211,8 +211,8 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
             && let Some(end) = sql[i + 1..].find('`')
         {
             out.push(Token {
-                s: Cow::Borrowed(&sql[i + 1..i + 1 + end]),
-                sort: Sort::Name,
+                text: Cow::Borrowed(&sql[i + 1..i + 1 + end]),
+                kind: Kind::Name,
             });
             i += end + 2;
             continue;
@@ -226,8 +226,8 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
             match sql[i + 1..].find(']') {
                 Some(end) => {
                     out.push(Token {
-                        s: Cow::Borrowed(&sql[i + 1..i + 1 + end]),
-                        sort: Sort::Name,
+                        text: Cow::Borrowed(&sql[i + 1..i + 1 + end]),
+                        kind: Kind::Name,
                     });
                     i += end + 2;
                     continue;
@@ -272,15 +272,15 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
             i += c.len_utf8();
             if !ask::is_js_space(c) {
                 out.push(Token {
-                    s: Cow::Borrowed(&sql[start..i]),
-                    sort: Sort::Mark,
+                    text: Cow::Borrowed(&sql[start..i]),
+                    kind: Kind::Mark,
                 });
             }
             continue;
         }
         out.push(Token {
-            s: Cow::Borrowed(&sql[start..i]),
-            sort: Sort::Word,
+            text: Cow::Borrowed(&sql[start..i]),
+            kind: Kind::Word,
         });
     }
     out
@@ -319,8 +319,8 @@ const AFTER_TYPE: &[&str] = &[
 const CONSTRAINTS: &[&str] = &["CONSTRAINT", "PRIMARY", "FOREIGN", "UNIQUE", "CHECK"];
 
 /// Every token, and where brackets and dotted names end, worked out once.
-struct Text<'a> {
-    t: Vec<Token<'a>>,
+struct Tokens<'sql> {
+    all: Vec<Token<'sql>>,
     /// The first `(` at or after each place.
     next_open: Vec<usize>,
     /// The `)` that closes the `(` at each place.
@@ -342,29 +342,29 @@ struct Brackets {
     after: usize,
 }
 
-impl<'a> Text<'a> {
-    fn new(t: Vec<Token<'a>>) -> Self {
-        let n = t.len();
+impl<'sql> Tokens<'sql> {
+    fn new(all: Vec<Token<'sql>>) -> Self {
+        let n = all.len();
         let mut next_open = vec![NOWHERE; n + 1];
         let mut close = vec![NOWHERE; n];
         let mut chain: Vec<usize> = (0..n).collect();
         let mut closers = Vec::new();
         for i in (0..n).rev() {
             next_open[i] = next_open[i + 1];
-            if t[i].sort == Sort::Mark {
-                if t[i].s == "(" {
+            if all[i].kind == Kind::Mark {
+                if all[i].text == "(" {
                     next_open[i] = i;
                     close[i] = closers.pop().unwrap_or(NOWHERE);
-                } else if t[i].s == ")" {
+                } else if all[i].text == ")" {
                     closers.push(i);
                 }
             }
-            if i + 2 < n && t[i + 1].sort == Sort::Mark && t[i + 1].s == "." {
+            if i + 2 < n && all[i + 1].kind == Kind::Mark && all[i + 1].text == "." {
                 chain[i] = chain[i + 2];
             }
         }
-        Text {
-            t,
+        Tokens {
+            all,
             next_open,
             close,
             chain,
@@ -374,20 +374,20 @@ impl<'a> Text<'a> {
     /// Whether the token at `i`, if it is before `end`, is one of these words.
     fn is(&self, i: usize, end: usize, words: &[&str]) -> bool {
         i < end
-            && self.t.get(i).is_some_and(|t| {
-                t.sort == Sort::Word
+            && self.all.get(i).is_some_and(|t| {
+                t.kind == Kind::Word
                     && words
                         .iter()
-                        .any(|w| t.s.chars().flat_map(char::to_uppercase).eq(w.chars()))
+                        .any(|w| t.text.chars().flat_map(char::to_uppercase).eq(w.chars()))
             })
     }
 
     fn mark(&self, i: usize, end: usize, s: &str) -> bool {
         i < end
             && self
-                .t
+                .all
                 .get(i)
-                .is_some_and(|t| t.sort == Sort::Mark && t.s == s)
+                .is_some_and(|t| t.kind == Kind::Mark && t.text == s)
     }
 
     /// Splits at a mark, ignoring any inside brackets. Empty parts are left out.
@@ -450,7 +450,7 @@ impl<'a> Text<'a> {
             // The name runs past this part: stop at the last piece that is in it.
             last = end - 1 - (end - 1 - i) % 2;
             if last + 1 < end {
-                return (&self.t[last].s, last + 3);
+                return (&self.all[last].text, last + 3);
             }
         }
         // A dot with nothing after it is passed over.
@@ -459,19 +459,19 @@ impl<'a> Text<'a> {
         } else {
             last + 1
         };
-        (&self.t[last].s, next)
+        (&self.all[last].text, next)
     }
 
     /// The first token of each part between commas.
     fn names(&self, part: Part) -> impl Iterator<Item = &str> {
-        self.split(part, ",").map(|p| &*self.t[p.start].s)
+        self.split(part, ",").map(|p| &*self.all[p.start].text)
     }
 
     fn strings(&self, part: Part) -> Vec<String> {
-        self.t[part]
+        self.all[part]
             .iter()
-            .filter(|t| t.sort == Sort::Text)
-            .map(|t| t.s.to_string())
+            .filter(|t| t.kind == Kind::Text)
+            .map(|t| t.text.to_string())
             .collect()
     }
 }
@@ -499,70 +499,70 @@ struct Key<'a> {
 
 /// PRIMARY KEY (...), FOREIGN KEY (...) and the like. Returns false if this is a column instead.
 fn constraint<'a>(
-    x: &'a Text,
+    tokens: &'a Tokens,
     table: &mut Draft,
     name: &'a str,
-    p: Part,
+    part: Part,
     keys: &mut Vec<Key<'a>>,
 ) -> bool {
-    let (start, end) = (p.start, p.end);
+    let (start, end) = (part.start, part.end);
     let mut i = start;
-    if x.is(start, end, &["CONSTRAINT"]) {
-        let bare = x.is(start + 1, end, &["PRIMARY", "FOREIGN", "UNIQUE", "CHECK"])
-            && !x.mark(start + 2, end, ".");
+    if tokens.is(start, end, &["CONSTRAINT"]) {
+        let bare = tokens.is(start + 1, end, &["PRIMARY", "FOREIGN", "UNIQUE", "CHECK"])
+            && !tokens.mark(start + 2, end, ".");
         i += if bare { 1 } else { 2 };
     }
-    if x.is(i, end, &["PRIMARY"]) && x.is(i + 1, end, &["KEY"]) {
-        for c in x.names(x.brackets(i, end).inside) {
-            if let Some(col) = table.column(c) {
-                col.pk = true;
-                col.required = true;
+    if tokens.is(i, end, &["PRIMARY"]) && tokens.is(i + 1, end, &["KEY"]) {
+        for c in tokens.names(tokens.brackets(i, end).inside) {
+            if let Some(column) = table.column(c) {
+                column.pk = true;
+                column.required = true;
             }
         }
         return true;
     }
-    if x.is(i, end, &["FOREIGN"]) && x.is(i + 1, end, &["KEY"]) {
+    if tokens.is(i, end, &["FOREIGN"]) && tokens.is(i + 1, end, &["KEY"]) {
         let Brackets {
             inside: cols,
             after: next,
-        } = x.brackets(i, end);
-        let r = (next..end).find(|&j| x.is(j, end, &["REFERENCES"]));
+        } = tokens.brackets(i, end);
+        let r = (next..end).find(|&j| tokens.is(j, end, &["REFERENCES"]));
         if let Some(r) = r.filter(|&r| r > start) {
-            reference(x, name, x.names(cols), r, end, keys);
+            reference(tokens, name, tokens.names(cols), r, end, keys);
         }
         return true;
     }
-    if x.is(i, end, &["UNIQUE"]) {
-        let mut cols = x.names(x.brackets(i, end).inside);
+    if tokens.is(i, end, &["UNIQUE"]) {
+        let mut cols = tokens.names(tokens.brackets(i, end).inside);
         if let (Some(c), None) = (cols.next(), cols.next())
-            && let Some(col) = table.column(c)
+            && let Some(column) = table.column(c)
         {
-            col.unique = true;
+            column.unique = true;
         }
         return true;
     }
-    if x.is(i, end, &["CHECK"]) {
-        check(x, table, x.brackets(i, end).inside);
+    if tokens.is(i, end, &["CHECK"]) {
+        check(tokens, table, tokens.brackets(i, end).inside);
         return true;
     }
-    if x.is(
+    if tokens.is(
         i,
         end,
         &["EXCLUDE", "LIKE", "FULLTEXT", "SPATIAL", "PERIOD"],
     ) && i + 1 < end
-        && !x.is(start + 1, end, &["TEXT", "VARCHAR", "INT"])
+        && !tokens.is(start + 1, end, &["TEXT", "VARCHAR", "INT"])
     {
         return true;
     }
-    if x.is(i, end, &["KEY", "INDEX"])
-        && (x.mark(start + 1, end, "(") || x.mark(start + 2, end, "("))
+    if tokens.is(i, end, &["KEY", "INDEX"])
+        && (tokens.mark(start + 1, end, "(") || tokens.mark(start + 2, end, "("))
     {
         // KEY name (col) is an index. A column called "key" is followed by a type, whose brackets hold only a number.
-        let inner = x.brackets(start + 1, end).inside;
+        let inner = tokens.brackets(start + 1, end).inside;
         let first = if inner.is_empty() {
             ""
         } else {
-            &x.t[inner.start].s
+            &tokens.all[inner.start].text
         };
         return first.is_empty() || !first.bytes().all(|b| b.is_ascii_digit());
     }
@@ -570,17 +570,17 @@ fn constraint<'a>(
 }
 
 fn reference<'a>(
-    x: &'a Text,
+    tokens: &'a Tokens,
     table: &'a str,
     cols: impl Iterator<Item = &'a str>,
     i: usize,
     end: usize,
     keys: &mut Vec<Key<'a>>,
 ) {
-    let (to, next) = x.read_name(i + 1, end);
-    let mut targets = x
+    let (to, next) = tokens.read_name(i + 1, end);
+    let mut targets = tokens
         .mark(next, end, "(")
-        .then(|| x.names(x.brackets(next, end).inside));
+        .then(|| tokens.names(tokens.brackets(next, end).inside));
     for column in cols {
         let target = targets.as_mut().and_then(Iterator::next).unwrap_or("");
         keys.push(Key {
@@ -593,44 +593,48 @@ fn reference<'a>(
 }
 
 /// status IN ('a', 'b'), or PostgreSQL's own spelling: status = ANY (ARRAY['a', 'b'])
-fn check(x: &Text, table: &mut Draft, p: Part) {
-    let Some(at) = p.clone().find(|&i| x.is(i, p.end, &["IN", "ANY"])) else {
+fn check(tokens: &Tokens, table: &mut Draft, part: Part) {
+    let Some(at) = part
+        .clone()
+        .find(|&i| tokens.is(i, part.end, &["IN", "ANY"]))
+    else {
         return;
     };
-    let found = (p.start..at).find_map(|i| table.at.get(&x.t[i].s.to_lowercase()).copied());
-    let Some(col) = found else { return };
-    let values = x.strings(x.brackets(at, p.end).inside);
+    let found =
+        (part.start..at).find_map(|i| table.at.get(&tokens.all[i].text.to_lowercase()).copied());
+    let Some(column) = found else { return };
+    let values = tokens.strings(tokens.brackets(at, part.end).inside);
     if !values.is_empty() {
-        table.columns[col].values = values.into();
+        table.columns[column].values = values.into();
     }
 }
 
 fn add_column<'a>(
-    x: &'a Text,
+    tokens: &'a Tokens,
     table: &mut Draft,
     table_name: &'a str,
-    p: Part,
+    part: Part,
     keys: &mut Vec<Key<'a>>,
 ) {
-    let (start, end) = (p.start, p.end);
-    let name: &str = &x.t[start].s;
+    let (start, end) = (part.start, part.end);
+    let name: &str = &tokens.all[start].text;
     let mut at = start + 1;
-    while at < end && !(x.is(at, end, AFTER_TYPE) && at > start + 1) {
-        if x.mark(at, end, "(") {
-            at = x.brackets(at, end).after;
+    while at < end && !(tokens.is(at, end, AFTER_TYPE) && at > start + 1) {
+        if tokens.mark(at, end, "(") {
+            at = tokens.brackets(at, end).after;
         } else {
             at += 1;
         }
     }
     let typed = start + 1..at.max(start + 1).min(end);
     let mut kind = String::new();
-    for t in &x.t[typed.clone()] {
+    for t in &tokens.all[typed.clone()] {
         let quoted;
-        let word: &str = if t.sort == Sort::Text {
-            quoted = format!("'{}'", t.s);
+        let word: &str = if t.kind == Kind::Text {
+            quoted = format!("'{}'", t.text);
             &quoted
         } else {
-            &t.s
+            &t.text
         };
         let tight = matches!(word, "(" | ")" | "," | "." | "[" | "]")
             || kind.ends_with(['(', '.', ',', '[']);
@@ -639,7 +643,7 @@ fn add_column<'a>(
         }
         kind.push_str(word);
     }
-    let mut col = Column {
+    let mut column = Column {
         name: name.to_owned(),
         kind: kind.to_lowercase(),
         pk: false,
@@ -647,35 +651,35 @@ fn add_column<'a>(
         unique: false,
         values: Arc::from([]),
     };
-    if !typed.is_empty() && x.is(typed.start, end, &["ENUM", "SET"]) {
-        col.values = x.strings(typed.clone()).into();
-        col.kind = x.t[typed.start].s.to_lowercase();
+    if !typed.is_empty() && tokens.is(typed.start, end, &["ENUM", "SET"]) {
+        column.values = tokens.strings(typed.clone()).into();
+        column.kind = tokens.all[typed.start].text.to_lowercase();
     }
     let place = table.columns.len();
     table.at.entry(name.to_lowercase()).or_insert(place);
-    table.columns.push(col);
+    table.columns.push(column);
     let mut i = at;
     // The brackets looked at last: many CHECKs before one pair would look at it over and over.
     let mut checked = None;
     while i < end {
-        if x.is(i, end, &["PRIMARY"]) {
+        if tokens.is(i, end, &["PRIMARY"]) {
             table.columns[place].pk = true;
             table.columns[place].required = true;
-        } else if x.is(i, end, &["UNIQUE"]) {
+        } else if tokens.is(i, end, &["UNIQUE"]) {
             table.columns[place].unique = true;
-        } else if x.is(i, end, &["NOT"]) && x.is(i + 1, end, &["NULL"]) {
+        } else if tokens.is(i, end, &["NOT"]) && tokens.is(i + 1, end, &["NULL"]) {
             table.columns[place].required = true;
-        } else if x.is(i, end, &["REFERENCES"]) {
-            reference(x, table_name, iter::once(name), i, end, keys);
-        } else if x.is(i, end, &["CHECK"]) {
-            let inner = x.brackets(i, end).inside;
+        } else if tokens.is(i, end, &["REFERENCES"]) {
+            reference(tokens, table_name, iter::once(name), i, end, keys);
+        } else if tokens.is(i, end, &["CHECK"]) {
+            let inner = tokens.brackets(i, end).inside;
             if checked != Some(inner.start) {
                 checked = Some(inner.start);
-                check(x, table, inner);
+                check(tokens, table, inner);
             }
         }
-        if x.mark(i, end, "(") {
-            i = x.brackets(i, end).after;
+        if tokens.mark(i, end, "(") {
+            i = tokens.brackets(i, end).after;
         } else {
             i += 1;
         }
@@ -684,28 +688,29 @@ fn add_column<'a>(
 
 /// Reads the statements in a text.
 pub fn parse_sql(sql: &str) -> Schema {
-    let x = Text::new(tokens(sql));
-    let x = &x;
+    let tokens = Tokens::new(tokenize(sql));
+    let tokens = &tokens;
 
     // SQL Server scripts separate statements with GO, or not at all, so also break before each CREATE and ALTER.
     let mut statements: Vec<Part> = Vec::new();
-    for l in x.split(0..x.t.len(), ";") {
-        let mut from = l.start;
-        for i in l.start + 1..l.end {
-            let breaks = (x.is(i, l.end, &["CREATE"])
-                && x.is(
+    for line_of_sql in tokens.split(0..tokens.all.len(), ";") {
+        let mut from = line_of_sql.start;
+        for i in line_of_sql.start + 1..line_of_sql.end {
+            let breaks = (tokens.is(i, line_of_sql.end, &["CREATE"])
+                && tokens.is(
                     i + 1,
-                    l.end,
+                    line_of_sql.end,
                     &["TABLE", "TYPE", "UNIQUE", "INDEX", "NONCLUSTERED"],
                 ))
-                || (x.is(i, l.end, &["ALTER"]) && x.is(i + 1, l.end, &["TABLE"]))
-                || x.is(i, l.end, &["GO"]);
+                || (tokens.is(i, line_of_sql.end, &["ALTER"])
+                    && tokens.is(i + 1, line_of_sql.end, &["TABLE"]))
+                || tokens.is(i, line_of_sql.end, &["GO"]);
             if breaks {
                 statements.push(from..i);
                 from = i;
             }
         }
-        statements.push(from..l.end);
+        statements.push(from..line_of_sql.end);
     }
 
     // The names of the tables are needed while their keys are collected, so they are kept apart from the tables.
@@ -715,13 +720,13 @@ pub fn parse_sql(sql: &str) -> Schema {
     let mut keys: Vec<Key> = Vec::new();
     let mut enums: HashMap<String, Arc<[String]>> = HashMap::new();
 
-    for ts in statements {
-        let end = ts.end;
-        let mut i = ts.start;
-        if x.is(i, end, &["GO"]) {
+    for statement in statements {
+        let end = statement.end;
+        let mut i = statement.start;
+        if tokens.is(i, end, &["GO"]) {
             i += 1;
         }
-        if x.is(i, end, &["CREATE"]) {
+        if tokens.is(i, end, &["CREATE"]) {
             i += 1;
             const BEFORE: &[&str] = &[
                 "TEMP",
@@ -732,21 +737,21 @@ pub fn parse_sql(sql: &str) -> Schema {
                 "EXTERNAL",
                 "FOREIGN",
             ];
-            while x.is(i, end, BEFORE) {
+            while tokens.is(i, end, BEFORE) {
                 i += 1;
             }
-            if x.is(i, end, &["TYPE"]) {
-                let (name, next) = x.read_name(i + 1, end);
-                if x.is(next, end, &["AS"]) && x.is(next + 1, end, &["ENUM"]) {
-                    enums.insert(name.to_lowercase(), x.strings(next..end).into());
+            if tokens.is(i, end, &["TYPE"]) {
+                let (name, next) = tokens.read_name(i + 1, end);
+                if tokens.is(next, end, &["AS"]) && tokens.is(next + 1, end, &["ENUM"]) {
+                    enums.insert(name.to_lowercase(), tokens.strings(next..end).into());
                 }
-            } else if x.is(i, end, &["TABLE"]) {
+            } else if tokens.is(i, end, &["TABLE"]) {
                 i += 1;
-                if x.is(i, end, &["IF"]) {
+                if tokens.is(i, end, &["IF"]) {
                     i += 3;
                 }
-                let (name, next) = x.read_name(i, end);
-                if !x.mark(next, end, "(") {
+                let (name, next) = tokens.read_name(i, end);
+                if !tokens.mark(next, end, "(") {
                     continue; // CREATE TABLE ... AS SELECT, or a partition
                 }
                 let mut table = Draft {
@@ -755,15 +760,15 @@ pub fn parse_sql(sql: &str) -> Schema {
                     at: HashMap::new(),
                 };
                 let mut later = Vec::new();
-                for item in x.split(x.brackets(next, end).inside, ",") {
-                    if x.is(item.start, item.end, CONSTRAINTS) {
+                for item in tokens.split(tokens.brackets(next, end).inside, ",") {
+                    if tokens.is(item.start, item.end, CONSTRAINTS) {
                         later.push(item);
-                    } else if !constraint(x, &mut table, name, item.clone(), &mut keys) {
-                        add_column(x, &mut table, name, item, &mut keys);
+                    } else if !constraint(tokens, &mut table, name, item.clone(), &mut keys) {
+                        add_column(tokens, &mut table, name, item, &mut keys);
                     }
                 }
                 for item in later {
-                    constraint(x, &mut table, name, item, &mut keys);
+                    constraint(tokens, &mut table, name, item, &mut keys);
                 }
                 match by_name.get(&name.to_lowercase()) {
                     Some(&at) => {
@@ -777,32 +782,32 @@ pub fn parse_sql(sql: &str) -> Schema {
                     }
                 }
             }
-        } else if x.is(i, end, &["ALTER"]) && x.is(i + 1, end, &["TABLE"]) {
+        } else if tokens.is(i, end, &["ALTER"]) && tokens.is(i + 1, end, &["TABLE"]) {
             i += 2;
-            while x.is(i, end, &["ONLY", "IF", "EXISTS"]) {
+            while tokens.is(i, end, &["ONLY", "IF", "EXISTS"]) {
                 i += 1;
             }
-            let (name, next) = x.read_name(i, end);
+            let (name, next) = tokens.read_name(i, end);
             let Some(&at) = by_name.get(&name.to_lowercase()) else {
                 continue;
             };
             let (table, name) = (&mut tables[at], names[at]);
-            for part in x.split(next.min(end)..end, ",") {
-                let Some(add) = part.clone().find(|&j| x.is(j, part.end, &["ADD"])) else {
+            for part in tokens.split(next.min(end)..end, ",") {
+                let Some(add) = part.clone().find(|&j| tokens.is(j, part.end, &["ADD"])) else {
                     continue;
                 };
                 let mut rest = add + 1..part.end;
-                if x.is(rest.start, rest.end, CONSTRAINTS) {
-                    constraint(x, table, name, rest, &mut keys);
+                if tokens.is(rest.start, rest.end, CONSTRAINTS) {
+                    constraint(tokens, table, name, rest, &mut keys);
                 } else {
-                    if x.is(rest.start, rest.end, &["COLUMN"]) {
+                    if tokens.is(rest.start, rest.end, &["COLUMN"]) {
                         rest.start += 1;
                     }
-                    if x.is(rest.start, rest.end, &["IF"]) {
+                    if tokens.is(rest.start, rest.end, &["IF"]) {
                         rest.start = (rest.start + 3).min(rest.end);
                     }
-                    if rest.len() > 1 && !constraint(x, table, name, rest.clone(), &mut keys) {
-                        add_column(x, table, name, rest, &mut keys);
+                    if rest.len() > 1 && !constraint(tokens, table, name, rest.clone(), &mut keys) {
+                        add_column(tokens, table, name, rest, &mut keys);
                     }
                 }
             }
@@ -840,10 +845,10 @@ pub fn parse_sql(sql: &str) -> Schema {
             .then(|| to.at.get(&k.target.to_lowercase()).copied())
             .flatten()
             .or(primary[b]);
-        if let Some(&col) = from.at.get(&k.column.to_lowercase()) {
+        if let Some(&column) = from.at.get(&k.column.to_lowercase()) {
             kept.push(ForeignKey {
                 from: from.name.clone(),
-                column: from.columns[col].name.clone(),
+                column: from.columns[column].name.clone(),
                 to: to.name.clone(),
                 target: target.map_or_else(String::new, |i| to.columns[i].name.clone()),
             });

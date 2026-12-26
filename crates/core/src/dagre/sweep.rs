@@ -5,15 +5,15 @@ use std::mem;
 use super::{Adjacent, Layered};
 
 /// The nodes of each rank, from the first place to the last.
-pub(super) fn order(g: &Layered) -> Vec<Vec<u32>> {
-    let ranks = g.rank.iter().max().map_or(0, |&r| r as usize + 1);
+pub(super) fn order(graph: &Layered) -> Vec<Vec<u32>> {
+    let ranks = graph.rank.iter().max().map_or(0, |&r| r as usize + 1);
     // The nodes of each rank in the order they were added.
     let mut added: Vec<Vec<u32>> = vec![Vec::new(); ranks];
-    for n in 0..g.len() as u32 {
-        added[g.rank[n as usize] as usize].push(n);
+    for n in 0..graph.len() as u32 {
+        added[graph.rank[n as usize] as usize].push(n);
     }
-    let mut place = vec![0u32; g.len()];
-    let mut layers = first_order(g, &added);
+    let mut place = vec![0u32; graph.len()];
+    let mut layers = first_order(graph, &added);
     places(&layers, &mut place);
 
     let mut best = layers.clone();
@@ -26,7 +26,7 @@ pub(super) fn order(g: &Layered) -> Vec<Vec<u32>> {
         let bias_right = i % 4 >= 2;
         for k in 0..ranks.saturating_sub(usize::from(down)) {
             let r = if down { k + 1 } else { ranks - 1 - k };
-            let near = if down { &g.pred } else { &g.succ };
+            let near = if down { &graph.pred } else { &graph.succ };
             sweep.sort(&added[r], near, &mut place, bias_right);
         }
         for (layer, nodes) in layers.iter_mut().zip(&added) {
@@ -34,7 +34,7 @@ pub(super) fn order(g: &Layered) -> Vec<Vec<u32>> {
                 layer[place[n as usize] as usize] = n;
             }
         }
-        let crossings = sweep.crossings(g, &layers, &place);
+        let crossings = sweep.crossings(graph, &layers, &place);
         if crossings < least {
             without_better = 0;
             least = crossings;
@@ -58,9 +58,9 @@ pub(super) fn places(layers: &[Vec<u32>], place: &mut [u32]) {
 }
 
 /// Nodes in the order a walk down the edges first reaches them, starting from the lowest ranks.
-fn first_order(g: &Layered, added: &[Vec<u32>]) -> Vec<Vec<u32>> {
+fn first_order(graph: &Layered, added: &[Vec<u32>]) -> Vec<Vec<u32>> {
     let mut layers: Vec<Vec<u32>> = added.iter().map(|l| Vec::with_capacity(l.len())).collect();
-    let mut visited = vec![false; g.len()];
+    let mut visited = vec![false; graph.len()];
     let mut stack = Vec::new();
     let mut next = Vec::new();
     for &start in added.iter().flatten() {
@@ -69,11 +69,11 @@ fn first_order(g: &Layered, added: &[Vec<u32>]) -> Vec<Vec<u32>> {
             if mem::replace(&mut visited[v as usize], true) {
                 continue;
             }
-            layers[g.rank[v as usize] as usize].push(v);
+            layers[graph.rank[v as usize] as usize].push(v);
             next.clear();
-            next.extend_from_slice(g.succ.of(v));
-            if g.numbered > 0 {
-                next.sort_by_key(|&n| (n as usize).min(g.numbered));
+            next.extend_from_slice(graph.succ.of(v));
+            if graph.numbered > 0 {
+                next.sort_by_key(|&n| (n as usize).min(graph.numbered));
             }
             stack.extend(next.iter().rev());
         }
@@ -152,7 +152,7 @@ impl Sweep {
     }
 
     /// How many pairs of edges cross.
-    fn crossings(&mut self, g: &Layered, layers: &[Vec<u32>], place: &[u32]) -> u64 {
+    fn crossings(&mut self, graph: &Layered, layers: &[Vec<u32>], place: &[u32]) -> u64 {
         let mut total = 0;
         for pair in layers.windows(2) {
             let first = pair[1].len().next_power_of_two();
@@ -161,7 +161,7 @@ impl Sweep {
             for &v in &pair[0] {
                 self.south.clear();
                 self.south
-                    .extend(g.succ.of(v).iter().map(|&w| place[w as usize]));
+                    .extend(graph.succ.of(v).iter().map(|&w| place[w as usize]));
                 self.south.sort_unstable();
                 for &at in &self.south {
                     let mut i = at as usize + first - 1;

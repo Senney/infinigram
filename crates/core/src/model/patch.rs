@@ -198,21 +198,21 @@ impl BoxField {
     }
 
     /// Reads one entry of a change. Null takes the field away.
-    pub(crate) fn from_json(key: &str, v: Value) -> BoxField {
-        let gone = v.is_null();
+    pub(crate) fn from_json(key: &str, value: Value) -> BoxField {
+        let gone = value.is_null();
         let mut probe = BoxData::blank(Arc::from(""));
         if !gone {
-            probe.read(key, v.clone());
+            probe.read(key, value.clone());
         }
         match BoxCode::of(key) {
             Some(code) if (code != BoxCode::Id && code != BoxCode::Kids) => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
-                    BoxField::Other(key.into(), Some(v))
+                    BoxField::Other(key.into(), Some(value))
                 } else {
                     probe.field(key, !gone)
                 }
             }
-            _ => BoxField::Other(key.into(), (!gone).then_some(v)),
+            _ => BoxField::Other(key.into(), (!gone).then_some(value)),
         }
     }
 }
@@ -235,23 +235,23 @@ impl EdgeField {
         code.name()
     }
 
-    pub(crate) fn from_json(key: &str, v: Value) -> EdgeField {
-        let gone = v.is_null();
+    pub(crate) fn from_json(key: &str, value: Value) -> EdgeField {
+        let gone = value.is_null();
         let mut probe = EdgeData::blank(Arc::from(""));
         if !gone {
-            probe.read(key, v.clone());
+            probe.read(key, value.clone());
         }
         match EdgeCode::of(key) {
             Some(code) if code != EdgeCode::Id => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
-                    EdgeField::Other(key.into(), Some(v))
+                    EdgeField::Other(key.into(), Some(value))
                 } else if gone && (code == EdgeCode::From || code == EdgeCode::To) {
                     EdgeField::Other(key.into(), None)
                 } else {
                     probe.field(key, !gone)
                 }
             }
-            _ => EdgeField::Other(key.into(), (!gone).then_some(v)),
+            _ => EdgeField::Other(key.into(), (!gone).then_some(value)),
         }
     }
 }
@@ -260,7 +260,7 @@ impl BoxData {
     /// The field with this name as a change would set it. `present` says whether to give its value or take it away.
     fn field(&self, key: &str, present: bool) -> BoxField {
         let some = |s: &String| present.then(|| s.clone());
-        let n = |v: f64| present.then_some(v);
+        let n = |value: f64| present.then_some(value);
         match BoxCode::of(key) {
             Some(BoxCode::Kind) => BoxField::Kind(present.then_some(self.kind)),
             Some(BoxCode::Name) => BoxField::Name(some(&self.name)),
@@ -283,8 +283,8 @@ impl BoxData {
 
     /// What a change would have to say to put a field back as it is now.
     fn was(&self, key: &str) -> BoxField {
-        if let Some(v) = data::raw(&self.extra, key) {
-            return BoxField::Other(key.into(), Some(v.clone()));
+        if let Some(value) = data::raw(&self.extra, key) {
+            return BoxField::Other(key.into(), Some(value.clone()));
         }
         let present = BoxCode::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
         self.field(key, present)
@@ -293,19 +293,23 @@ impl BoxData {
     fn put(&mut self, field: BoxField) {
         let code = BoxCode::of(field.key());
         let gone = match &field {
-            BoxField::Kind(v) => v.is_none(),
-            BoxField::Name(v) | BoxField::Desc(v) | BoxField::Code(v) => v.is_none(),
-            BoxField::Icon(v) | BoxField::Img(v) => v.is_none(),
-            BoxField::X(v) | BoxField::Y(v) | BoxField::W(v) | BoxField::H(v) => v.is_none(),
-            BoxField::Fs(v) | BoxField::Sw(v) => v.is_none(),
-            BoxField::Shape(v) => v.is_none(),
-            BoxField::Color(v) => v.is_none(),
-            BoxField::Pts(v) => v.is_none(),
-            BoxField::Other(_, v) => v.is_none(),
+            BoxField::Kind(value) => value.is_none(),
+            BoxField::Name(value) | BoxField::Desc(value) | BoxField::Code(value) => {
+                value.is_none()
+            }
+            BoxField::Icon(value) | BoxField::Img(value) => value.is_none(),
+            BoxField::X(value) | BoxField::Y(value) | BoxField::W(value) | BoxField::H(value) => {
+                value.is_none()
+            }
+            BoxField::Fs(value) | BoxField::Sw(value) => value.is_none(),
+            BoxField::Shape(value) => value.is_none(),
+            BoxField::Color(value) => value.is_none(),
+            BoxField::Pts(value) => value.is_none(),
+            BoxField::Other(_, value) => value.is_none(),
         };
         if let BoxField::Other(key, value) = field {
             match (code, value) {
-                (_, Some(v)) => self.read(&key, v),
+                (_, Some(value)) => self.read(&key, value),
                 (None, None) => drop_raw::<BoxData>(&mut self.extra, &mut self.order, &key),
                 (Some(code), None) => self.put(self.empty(code)),
             }
@@ -315,21 +319,21 @@ impl BoxData {
             drop_raw::<BoxData>(&mut self.extra, &mut self.order, field.key());
         }
         match field {
-            BoxField::Kind(v) => self.kind = v.unwrap_or(Kind::Other),
-            BoxField::Name(v) => self.name = v.unwrap_or_default(),
-            BoxField::Desc(v) => self.desc = v.unwrap_or_default(),
-            BoxField::Code(v) => self.code = v.unwrap_or_default(),
-            BoxField::X(v) => self.x = v.unwrap_or_default(),
-            BoxField::Y(v) => self.y = v.unwrap_or_default(),
-            BoxField::W(v) => self.w = v.unwrap_or_default(),
-            BoxField::H(v) => self.h = v.unwrap_or_default(),
-            BoxField::Shape(v) => self.shape = v,
-            BoxField::Icon(v) => self.icon = v,
-            BoxField::Img(v) => self.img = v,
-            BoxField::Color(v) => self.color = v,
-            BoxField::Fs(v) => self.fs = v,
-            BoxField::Sw(v) => self.sw = v,
-            BoxField::Pts(v) => self.pts = v,
+            BoxField::Kind(value) => self.kind = value.unwrap_or(Kind::Other),
+            BoxField::Name(value) => self.name = value.unwrap_or_default(),
+            BoxField::Desc(value) => self.desc = value.unwrap_or_default(),
+            BoxField::Code(value) => self.code = value.unwrap_or_default(),
+            BoxField::X(value) => self.x = value.unwrap_or_default(),
+            BoxField::Y(value) => self.y = value.unwrap_or_default(),
+            BoxField::W(value) => self.w = value.unwrap_or_default(),
+            BoxField::H(value) => self.h = value.unwrap_or_default(),
+            BoxField::Shape(value) => self.shape = value,
+            BoxField::Icon(value) => self.icon = value,
+            BoxField::Img(value) => self.img = value,
+            BoxField::Color(value) => self.color = value,
+            BoxField::Fs(value) => self.fs = value,
+            BoxField::Sw(value) => self.sw = value,
+            BoxField::Pts(value) => self.pts = value,
             BoxField::Other(..) => {}
         }
         if let Some(code) = code.filter(|&c| c != BoxCode::Kids) {
@@ -380,8 +384,8 @@ impl EdgeData {
     }
 
     fn was(&self, key: &str) -> EdgeField {
-        if let Some(v) = data::raw(&self.extra, key) {
-            return EdgeField::Other(key.into(), Some(v.clone()));
+        if let Some(value) = data::raw(&self.extra, key) {
+            return EdgeField::Other(key.into(), Some(value.clone()));
         }
         let present = EdgeCode::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
         self.field(key, present)
@@ -391,7 +395,7 @@ impl EdgeData {
         let code = EdgeCode::of(field.key());
         if let EdgeField::Other(key, value) = field {
             match value {
-                Some(v) => self.read(&key, v),
+                Some(value) => self.read(&key, value),
                 None if key != "from" && key != "to" => {
                     if let Some(code) = code {
                         self.clear(code);
@@ -407,24 +411,24 @@ impl EdgeData {
         }
         let gone = match &field {
             EdgeField::From(_) | EdgeField::To(_) => false,
-            EdgeField::Label(v) => v.is_none(),
-            EdgeField::Dash(v) => v.is_none(),
-            EdgeField::Color(v) => v.is_none(),
-            EdgeField::Tail(v) | EdgeField::Head(v) => v.is_none(),
-            EdgeField::Via(v) => v.is_none(),
-            EdgeField::Heads(v) => v.is_none(),
+            EdgeField::Label(value) => value.is_none(),
+            EdgeField::Dash(value) => value.is_none(),
+            EdgeField::Color(value) => value.is_none(),
+            EdgeField::Tail(value) | EdgeField::Head(value) => value.is_none(),
+            EdgeField::Via(value) => value.is_none(),
+            EdgeField::Heads(value) => value.is_none(),
             EdgeField::Other(..) => false,
         };
         match field {
-            EdgeField::From(v) => self.from = v,
-            EdgeField::To(v) => self.to = v,
-            EdgeField::Label(v) => self.label = v,
-            EdgeField::Dash(v) => self.dash = v,
-            EdgeField::Color(v) => self.color = v,
-            EdgeField::Tail(v) => self.tail = v,
-            EdgeField::Head(v) => self.head = v,
-            EdgeField::Via(v) => self.via = v,
-            EdgeField::Heads(v) => self.heads = v,
+            EdgeField::From(value) => self.from = value,
+            EdgeField::To(value) => self.to = value,
+            EdgeField::Label(value) => self.label = value,
+            EdgeField::Dash(value) => self.dash = value,
+            EdgeField::Color(value) => self.color = value,
+            EdgeField::Tail(value) => self.tail = value,
+            EdgeField::Head(value) => self.head = value,
+            EdgeField::Via(value) => self.via = value,
+            EdgeField::Heads(value) => self.heads = value,
             EdgeField::Other(..) => {}
         }
         if let Some(code) = code {

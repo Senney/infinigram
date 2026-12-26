@@ -63,15 +63,15 @@ impl Deref for Node {
 #[derive(Clone, Debug)]
 pub struct Edge {
     pub(crate) data: EdgeData,
-    a: BoxId,
-    b: BoxId,
+    start: BoxId,
+    end: BoxId,
     /// Sorts arrows the way the list has them, with room to put one between two others.
     rank: u64,
 }
 
 impl Edge {
     fn dangling(&self) -> bool {
-        self.a == BoxId::NONE || self.b == BoxId::NONE
+        self.start == BoxId::NONE || self.end == BoxId::NONE
     }
 }
 
@@ -115,9 +115,9 @@ impl Iterator for Ancestors<'_> {
     type Item = BoxId;
 
     fn next(&mut self) -> Option<BoxId> {
-        let n = self.next?;
-        self.next = self.of.up(n);
-        Some(n)
+        let box_id = self.next?;
+        self.next = self.of.up(box_id);
+        Some(box_id)
     }
 }
 
@@ -131,27 +131,27 @@ impl Iterator for Walk<'_> {
     type Item = BoxId;
 
     fn next(&mut self) -> Option<BoxId> {
-        let n = self.stack.pop()?;
-        if let Some(node) = self.of.get(n) {
+        let box_id = self.stack.pop()?;
+        if let Some(node) = self.of.get(box_id) {
             self.stack.extend(node.kids.iter().rev());
         }
-        Some(n)
+        Some(box_id)
     }
 }
 
 impl Index<BoxId> for Diagram {
     type Output = Node;
     /// Panics when the box is gone.
-    fn index(&self, n: BoxId) -> &Node {
-        self.get(n).expect("a box that is in the diagram")
+    fn index(&self, box_id: BoxId) -> &Node {
+        self.get(box_id).expect("a box that is in the diagram")
     }
 }
 
 impl Index<EdgeId> for Diagram {
     type Output = Edge;
     /// Panics when the arrow is gone.
-    fn index(&self, e: EdgeId) -> &Edge {
-        self.edge(e).expect("an arrow that is in the diagram")
+    fn index(&self, edge_id: EdgeId) -> &Edge {
+        self.edge(edge_id).expect("an arrow that is in the diagram")
     }
 }
 
@@ -159,8 +159,8 @@ impl Index<EdgeId> for Diagram {
 fn gather(all: Vec<BoxId>, mut open: impl FnMut(BoxId) -> (BoxData, usize)) -> Tree {
     // From the last: what is in a box is then ready before the box, with its first on top.
     let mut done: Vec<Tree> = Vec::new();
-    for n in all.into_iter().rev() {
-        let (data, count) = open(n);
+    for box_id in all.into_iter().rev() {
+        let (data, count) = open(box_id);
         let kids = done
             .split_off(done.len() - count)
             .into_iter()
@@ -202,14 +202,14 @@ impl Builder {
         id
     }
 
-    pub fn node(&mut self, n: BoxId) -> &mut Node {
-        self.boxes.get_mut(n.0).expect("a box being built")
+    pub fn node(&mut self, box_id: BoxId) -> &mut Node {
+        self.boxes.get_mut(box_id.0).expect("a box being built")
     }
 
     /// Puts a box that has no parent into another.
-    pub fn adopt(&mut self, parent: BoxId, n: BoxId) {
-        self.node(n).parent = Some(parent);
-        self.node(parent).kids.push(n);
+    pub fn adopt(&mut self, parent: BoxId, box_id: BoxId) {
+        self.node(box_id).parent = Some(parent);
+        self.node(parent).kids.push(box_id);
     }
 
     fn add_tree(&mut self, tree: Tree) -> BoxId {
@@ -217,9 +217,9 @@ impl Builder {
         // A list of what is left rather than recursion, so that depth has no limit.
         let mut stack = vec![(tree, None)];
         while let Some((tree, parent)) = stack.pop() {
-            let n = self.add(tree.data, parent);
-            root.get_or_insert(n);
-            stack.extend(tree.kids.into_iter().rev().map(|k| (k, Some(n))));
+            let box_id = self.add(tree.data, parent);
+            root.get_or_insert(box_id);
+            stack.extend(tree.kids.into_iter().rev().map(|k| (k, Some(box_id))));
         }
         root.expect("a tree has at least its own box")
     }
@@ -235,15 +235,15 @@ impl Builder {
         let mut ids: HashMap<Id, BoxId> = HashMap::with_capacity(boxes.len());
         let mut age = 0;
         let mut stack = vec![root];
-        while let Some(n) = stack.pop() {
-            let node = boxes.get_mut(n.0).expect("a box being built");
+        while let Some(box_id) = stack.pop() {
+            let node = boxes.get_mut(box_id.0).expect("a box being built");
             node.data.defaults();
             node.age = age;
             age += 1;
-            if n != root {
+            if box_id != root {
                 usable(&node.data)?;
             }
-            if ids.insert(node.data.id.clone(), n).is_some() {
+            if ids.insert(node.data.id.clone(), box_id).is_some() {
                 return Err(shared_id(&node.data));
             }
             stack.extend(node.kids.iter().rev());
@@ -258,7 +258,7 @@ impl Builder {
                 }
             }
         }
-        let mut d = Diagram {
+        let mut diagram = Diagram {
             boxes,
             ids: Arc::new(ids),
             root,
@@ -272,7 +272,8 @@ impl Builder {
             index: OnceLock::new(),
         };
         for mut data in edges {
-            let (Some(&a), Some(&b)) = (d.ids.get(&data.from), d.ids.get(&data.to)) else {
+            let (Some(&a), Some(&b)) = (diagram.ids.get(&data.from), diagram.ids.get(&data.to))
+            else {
                 continue;
             };
             let named = data.order.has(EdgeCode::From) && data.order.has(EdgeCode::To);
@@ -280,35 +281,40 @@ impl Builder {
                 continue;
             }
             data.check_via();
-            data.from = d[a].data.id.clone();
-            data.to = d[b].data.id.clone();
-            let rank = (d.edge_order.len() as u64 + 1) * GAP;
+            data.from = diagram[a].data.id.clone();
+            data.to = diagram[b].data.id.clone();
+            let rank = (diagram.edge_order.len() as u64 + 1) * GAP;
             let id = data.id.clone();
-            let e = EdgeId(d.edges.push(Edge { data, a, b, rank }));
-            d.edge_order.push(e);
-            Arc::make_mut(&mut d.edge_ids).insert(id, e);
+            let edge_id = EdgeId(diagram.edges.push(Edge {
+                data,
+                start: a,
+                end: b,
+                rank,
+            }));
+            diagram.edge_order.push(edge_id);
+            Arc::make_mut(&mut diagram.edge_ids).insert(id, edge_id);
         }
-        Ok(d)
+        Ok(diagram)
     }
 }
 
-fn usable(n: &BoxData) -> Result<(), LoadError> {
-    if n.w > 0.0
-        && n.h > 0.0
-        && n.x.is_finite()
-        && n.y.is_finite()
-        && n.order.has(BoxCode::X)
-        && n.order.has(BoxCode::Y)
+fn usable(data: &BoxData) -> Result<(), LoadError> {
+    if data.w > 0.0
+        && data.h > 0.0
+        && data.x.is_finite()
+        && data.y.is_finite()
+        && data.order.has(BoxCode::X)
+        && data.order.has(BoxCode::Y)
     {
         Ok(())
     } else {
-        Err(LoadError::NoSize(n.name.clone()))
+        Err(LoadError::NoSize(data.name.clone()))
     }
 }
 
-fn shared_id(n: &BoxData) -> LoadError {
-    LoadError::SharedId(if n.order.has(BoxCode::Id) {
-        n.id.to_string()
+fn shared_id(data: &BoxData) -> LoadError {
+    LoadError::SharedId(if data.order.has(BoxCode::Id) {
+        data.id.to_string()
     } else {
         "undefined".into()
     })
@@ -351,13 +357,13 @@ impl Diagram {
     }
 
     /// The box with this number, if it is still there.
-    pub fn get(&self, n: BoxId) -> Option<&Node> {
-        self.boxes.get(n.0)
+    pub fn get(&self, box_id: BoxId) -> Option<&Node> {
+        self.boxes.get(box_id.0)
     }
 
     /// Whether the box is still there.
-    pub fn contains(&self, n: BoxId) -> bool {
-        self.get(n).is_some()
+    pub fn contains(&self, box_id: BoxId) -> bool {
+        self.get(box_id).is_some()
     }
 
     /// The box with this text id.
@@ -371,8 +377,8 @@ impl Diagram {
     }
 
     /// The arrow with this number, if it is still there.
-    pub fn edge(&self, e: EdgeId) -> Option<&Edge> {
-        self.edges.get(e.0)
+    pub fn edge(&self, edge_id: EdgeId) -> Option<&Edge> {
+        self.edges.get(edge_id.0)
     }
 
     /// The arrow with this text id.
@@ -386,51 +392,51 @@ impl Diagram {
     }
 
     /// The box that holds this one. `None` for the outermost box, or one that is gone.
-    pub fn up(&self, n: BoxId) -> Option<BoxId> {
-        self.get(n)?.parent
+    pub fn up(&self, box_id: BoxId) -> Option<BoxId> {
+        self.get(box_id)?.parent
     }
 
     /// The boxes in a box. Empty when it is gone.
-    pub fn kids(&self, n: BoxId) -> &[BoxId] {
-        self.get(n).map_or(&[], |n| &n.kids)
+    pub fn kids(&self, box_id: BoxId) -> &[BoxId] {
+        self.get(box_id).map_or(&[], |box_id| &box_id.kids)
     }
 
     /// The box itself, then each box around it, out to the outermost.
-    pub fn ancestors(&self, n: BoxId) -> Ancestors<'_> {
+    pub fn ancestors(&self, box_id: BoxId) -> Ancestors<'_> {
         Ancestors {
             of: self,
-            next: Some(n),
+            next: Some(box_id),
         }
     }
 
     /// How many boxes are around this one. The outermost has 0.
-    pub fn depth(&self, n: BoxId) -> usize {
-        self.ancestors(n).count() - 1
+    pub fn depth(&self, box_id: BoxId) -> usize {
+        self.ancestors(box_id).count() - 1
     }
 
     /// From the outermost box down to `n`. Allocates; `ancestors` does not.
-    pub fn path(&self, n: BoxId) -> Vec<BoxId> {
-        let mut p: Vec<BoxId> = self.ancestors(n).collect();
+    pub fn path(&self, box_id: BoxId) -> Vec<BoxId> {
+        let mut p: Vec<BoxId> = self.ancestors(box_id).collect();
         p.reverse();
         p
     }
 
     /// Whether `n` is `outer` or somewhere in it.
-    pub fn inside(&self, n: BoxId, outer: BoxId) -> bool {
-        self.ancestors(n).any(|q| q == outer)
+    pub fn inside(&self, box_id: BoxId, outer: BoxId) -> bool {
+        self.ancestors(box_id).any(|around| around == outer)
     }
 
     /// The smallest box that holds both. Both have to be in the diagram.
     pub fn shared(&self, a: BoxId, b: BoxId) -> BoxId {
         let (mut a, mut b) = (a, b);
-        let (mut da, mut db) = (self.depth(a), self.depth(b));
-        while da > db {
+        let (mut depth_a, mut depth_b) = (self.depth(a), self.depth(b));
+        while depth_a > depth_b {
             a = self.up(a).unwrap_or(self.root);
-            da -= 1;
+            depth_a -= 1;
         }
-        while db > da {
+        while depth_b > depth_a {
             b = self.up(b).unwrap_or(self.root);
-            db -= 1;
+            depth_b -= 1;
         }
         while a != b {
             a = self.up(a).unwrap_or(self.root);
@@ -440,36 +446,37 @@ impl Diagram {
     }
 
     /// The box directly in `top` that holds `n`, or is `n`. `None` when `n` is not somewhere in `top`.
-    pub fn child_toward(&self, top: BoxId, n: BoxId) -> Option<BoxId> {
-        self.ancestors(n).find(|&q| self.up(q) == Some(top))
+    pub fn child_toward(&self, top: BoxId, box_id: BoxId) -> Option<BoxId> {
+        self.ancestors(box_id)
+            .find(|&around| self.up(around) == Some(top))
     }
 
     /// The boxes an arrow starts and ends at. `None` while one of them is deleted.
-    pub fn ends(&self, e: EdgeId) -> Option<(BoxId, BoxId)> {
-        let e = self.edge(e)?;
-        (!e.dangling()).then_some((e.a, e.b))
+    pub fn ends(&self, edge_id: EdgeId) -> Option<(BoxId, BoxId)> {
+        let edge = self.edge(edge_id)?;
+        (!edge.dangling()).then_some((edge.start, edge.end))
     }
 
     /// The smallest box that holds both ends of an arrow. Its `via` points are in this box's units.
-    pub fn edge_top(&self, e: EdgeId) -> Option<BoxId> {
-        self.ends(e).map(|(a, b)| self.shared(a, b))
+    pub fn edge_top(&self, edge_id: EdgeId) -> Option<BoxId> {
+        self.ends(edge_id).map(|(a, b)| self.shared(a, b))
     }
 
     /// Calls `f` with each box an arrow is drawn in: the box shared by its ends, and each box it passes into.
-    fn drawn_in(&self, e: &Edge, mut f: impl FnMut(BoxId)) {
-        if e.dangling() {
+    fn drawn_in(&self, edge: &Edge, mut f: impl FnMut(BoxId)) {
+        if edge.dangling() {
             return;
         }
-        let top = self.shared(e.a, e.b);
-        if e.a == top || e.b == top {
+        let top = self.shared(edge.start, edge.end);
+        if edge.start == top || edge.end == top {
             return;
         }
         f(top);
-        for end in [e.a, e.b] {
-            let mut q = self.up(end);
-            while let Some(n) = q.filter(|&n| n != top) {
-                f(n);
-                q = self.up(n);
+        for end in [edge.start, edge.end] {
+            let mut around = self.up(end);
+            while let Some(box_id) = around.filter(|&box_id| box_id != top) {
+                f(box_id);
+                around = self.up(box_id);
             }
         }
     }
@@ -477,17 +484,19 @@ impl Diagram {
     fn build_index(&self) -> EdgeIndex {
         let mut index = EdgeIndex::new();
         for &id in &self.edge_order {
-            self.drawn_in(&self[id], |n| index.entry(n).or_default().push(id));
+            self.drawn_in(&self[id], |box_id| {
+                index.entry(box_id).or_default().push(id)
+            });
         }
         index
     }
 
     /// Arrows to draw inside a box: those that join two of its boxes, and those that pass through its wall.
     /// In list order.
-    pub fn edges_in(&self, n: BoxId) -> &[EdgeId] {
+    pub fn edges_in(&self, box_id: BoxId) -> &[EdgeId] {
         self.index
             .get_or_init(|| Arc::new(self.build_index()))
-            .get(&n)
+            .get(&box_id)
             .map_or(&[], Vec::as_slice)
     }
 
@@ -497,9 +506,9 @@ impl Diagram {
         };
         let rank = self[id].rank;
         let held = Arc::make_mut(&mut index);
-        self.drawn_in(&self[id], |n| {
-            let list = held.entry(n).or_default();
-            let at = list.partition_point(|&e| self[e].rank < rank);
+        self.drawn_in(&self[id], |box_id| {
+            let list = held.entry(box_id).or_default();
+            let at = list.partition_point(|&edge_id| self[edge_id].rank < rank);
             list.insert(at, id);
         });
         let _ = self.index.set(index);
@@ -510,11 +519,11 @@ impl Diagram {
             return;
         };
         let held = Arc::make_mut(&mut index);
-        self.drawn_in(&self[id], |n| {
-            if let Some(list) = held.get_mut(&n) {
-                list.retain(|&e| e != id);
+        self.drawn_in(&self[id], |box_id| {
+            if let Some(list) = held.get_mut(&box_id) {
+                list.retain(|&edge_id| edge_id != id);
                 if list.is_empty() {
-                    held.remove(&n);
+                    held.remove(&box_id);
                 }
             }
         });
@@ -524,24 +533,26 @@ impl Diagram {
     /// Arrows with an end in, or on, any of these boxes. In list order.
     pub fn touching(&self, boxes: &[BoxId]) -> Vec<EdgeId> {
         let set: HashSet<BoxId> = boxes.iter().copied().collect();
-        let held = |n: BoxId| n != BoxId::NONE && self.ancestors(n).any(|q| set.contains(&q));
+        let held = |box_id: BoxId| {
+            box_id != BoxId::NONE && self.ancestors(box_id).any(|around| set.contains(&around))
+        };
         self.edge_order
             .iter()
             .copied()
-            .filter(|&e| held(self[e].a) || held(self[e].b))
+            .filter(|&edge_id| held(self[edge_id].start) || held(self[edge_id].end))
             .collect()
     }
 
     /// The arrows between the direct children of a box, each raised to the child it starts or ends in.
-    pub fn links_between_kids(&self, n: BoxId) -> Vec<(BoxId, BoxId)> {
-        self.edges_in(n)
+    pub fn links_between_kids(&self, box_id: BoxId) -> Vec<(BoxId, BoxId)> {
+        self.edges_in(box_id)
             .iter()
-            .filter_map(|&e| {
-                let (a, b) = self.ends(e)?;
-                if self.shared(a, b) != n {
+            .filter_map(|&edge_id| {
+                let (a, b) = self.ends(edge_id)?;
+                if self.shared(a, b) != box_id {
                     return None;
                 }
-                Some((self.child_toward(n, a)?, self.child_toward(n, b)?))
+                Some((self.child_toward(box_id, a)?, self.child_toward(box_id, b)?))
             })
             .collect()
     }
@@ -549,30 +560,30 @@ impl Diagram {
     /// A point in the units of one box, in the units of another. Both boxes have to be in the diagram.
     pub fn convert(&self, [mut x, mut y]: Pt, from: BoxId, to: BoxId) -> Pt {
         let top = self.shared(from, to);
-        let mut n = from;
-        while n != top {
-            let b = &self[n];
+        let mut box_id = from;
+        while box_id != top {
+            let b = &self[box_id];
             (x, y) = (b.x + (x * b.w) / UNIT, b.y + (y * b.w) / UNIT);
-            n = b.parent.unwrap_or(top);
+            box_id = b.parent.unwrap_or(top);
         }
-        for n in self
+        for box_id in self
             .ancestors(to)
-            .take_while(|&n| n != top)
+            .take_while(|&box_id| box_id != top)
             .collect::<Vec<_>>()
             .into_iter()
             .rev()
         {
-            let b = &self[n];
+            let b = &self[box_id];
             (x, y) = (((x - b.x) * UNIT) / b.w, ((y - b.y) * UNIT) / b.w);
         }
         [x, y]
     }
 
     /// A box and all that is in it, each box before those in it, in the order of the file.
-    pub fn walk(&self, n: BoxId) -> Walk<'_> {
+    pub fn walk(&self, box_id: BoxId) -> Walk<'_> {
         Walk {
             of: self,
-            stack: vec![n],
+            stack: vec![box_id],
         }
     }
 
@@ -580,16 +591,18 @@ impl Diagram {
     pub fn by_age(&self) -> Vec<BoxId> {
         let mut all: Vec<(u64, BoxId)> = (0..self.boxes.slot_count())
             .filter_map(|i| self.boxes.at(i))
-            .map(|(key, n)| (n.age, BoxId(key)))
+            .map(|(key, box_id)| (box_id.age, BoxId(key)))
             .collect();
         all.sort_unstable();
-        all.into_iter().map(|(_, n)| n).collect()
+        all.into_iter().map(|(_, box_id)| box_id).collect()
     }
 
     /// A copy of a box and all that is in it, on its own.
-    pub fn tree(&self, n: BoxId) -> Tree {
-        let all: Vec<BoxId> = self.walk(n).collect();
-        gather(all, |n| (self[n].data.clone(), self[n].kids.len()))
+    pub fn tree(&self, box_id: BoxId) -> Tree {
+        let all: Vec<BoxId> = self.walk(box_id).collect();
+        gather(all, |box_id| {
+            (self[box_id].data.clone(), self[box_id].kids.len())
+        })
     }
 
     // ---------- changes ----------
@@ -631,14 +644,15 @@ impl Diagram {
 
     /// Arrows with points on the way, with an end in this box, and the box that those points are measured in.
     fn bent(&self, id: &Id) -> Result<Vec<(EdgeId, BoxId)>, OpError> {
-        let n = self.need(id)?;
+        let box_id = self.need(id)?;
         Ok(self
             .edge_order
             .iter()
-            .filter_map(|&e| {
-                self[e].via.as_ref()?;
-                let (a, b) = self.ends(e)?;
-                (self.inside(a, n) || self.inside(b, n)).then(|| (e, self.shared(a, b)))
+            .filter_map(|&edge_id| {
+                self[edge_id].via.as_ref()?;
+                let (a, b) = self.ends(edge_id)?;
+                (self.inside(a, box_id) || self.inside(b, box_id))
+                    .then(|| (edge_id, self.shared(a, b)))
             })
             .collect())
     }
@@ -649,14 +663,14 @@ impl Diagram {
         bent: Vec<(EdgeId, BoxId)>,
         back: &mut Vec<Op>,
     ) -> Result<(), OpError> {
-        for (e, was) in bent {
-            let Some(now) = self.edge_top(e) else {
+        for (edge_id, was) in bent {
+            let Some(now) = self.edge_top(edge_id) else {
                 continue;
             };
             if now == was {
                 continue;
             }
-            let edge = &self[e];
+            let edge = &self[edge_id];
             let Some(via) = &edge.via else { continue };
             let via: Arc<[Pt]> = via.iter().map(|&p| self.convert(p, was, now)).collect();
             let op = Op::Eset {
@@ -677,26 +691,26 @@ impl Diagram {
             .ok_or_else(|| OpError::NoArrow(id.clone()))
     }
 
-    fn node_mut(&mut self, n: BoxId) -> &mut Node {
+    fn node_mut(&mut self, box_id: BoxId) -> &mut Node {
         self.boxes
-            .get_mut(n.0)
+            .get_mut(box_id.0)
             .expect("a box that is in the diagram")
     }
 
-    fn edge_mut(&mut self, e: EdgeId) -> &mut Edge {
+    fn edge_mut(&mut self, edge_id: EdgeId) -> &mut Edge {
         self.edges
-            .get_mut(e.0)
+            .get_mut(edge_id.0)
             .expect("an arrow that is in the diagram")
     }
 
     /// One change, which either happens completely or not at all.
     fn one(&mut self, op: Op) -> Result<Op, OpError> {
         Ok(match op {
-            Op::Add { p, i, n } => {
+            Op::Add { p, i, n: tree } => {
                 let parent = self.need(&p)?;
-                self.check_new(&n).map_err(OpError::Box)?;
-                let id = n.id.clone();
-                let child = self.insert(*n, parent);
+                self.check_new(&tree).map_err(OpError::Box)?;
+                let id = tree.id.clone();
+                let child = self.insert(*tree, parent);
                 let kids = &mut self.node_mut(parent).kids;
                 kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), child);
                 if self.dangling > 0 {
@@ -705,50 +719,50 @@ impl Diagram {
                 Op::Del { id }
             }
             Op::Del { id } => {
-                let n = self.need(&id)?;
-                let Some(parent) = self.up(n) else {
+                let box_id = self.need(&id)?;
+                let Some(parent) = self.up(box_id) else {
                     return Err(OpError::DeleteRoot);
                 };
-                self.disconnect(n);
+                self.disconnect(box_id);
                 let kids = &mut self.node_mut(parent).kids;
-                let i = kids.iter().position(|&k| k == n).unwrap_or(kids.len());
+                let i = kids.iter().position(|&k| k == box_id).unwrap_or(kids.len());
                 kids.remove(i);
                 Op::Add {
                     p: self[parent].id.clone(),
                     i: Some(i),
-                    n: Box::new(self.take(n)),
+                    n: Box::new(self.take(box_id)),
                 }
             }
             Op::Set { id, v } => {
-                let n = self.need(&id)?;
-                let v = self.node_mut(n).data.swap(v);
+                let box_id = self.need(&id)?;
+                let v = self.node_mut(box_id).data.swap(v);
                 Op::Set { id, v }
             }
             Op::Mv { id, p, i, v } => {
-                let n = self.need(&id)?;
-                let from = self.up(n);
+                let box_id = self.need(&id)?;
+                let from = self.up(box_id);
                 let to = self.need(&p)?;
-                let Some(from) = from.filter(|_| !self.inside(to, n)) else {
+                let Some(from) = from.filter(|_| !self.inside(to, box_id)) else {
                     return Err(OpError::IntoItself);
                 };
                 let moved = if from == to {
                     Vec::new()
                 } else {
-                    self.touching(&[n])
+                    self.touching(&[box_id])
                 };
-                for &e in &moved {
-                    self.index_remove(e);
+                for &edge_id in &moved {
+                    self.index_remove(edge_id);
                 }
                 let kids = &mut self.node_mut(from).kids;
-                let was = kids.iter().position(|&k| k == n).unwrap_or(0);
+                let was = kids.iter().position(|&k| k == box_id).unwrap_or(0);
                 kids.remove(was);
                 let kids = &mut self.node_mut(to).kids;
-                kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), n);
-                self.node_mut(n).parent = Some(to);
-                for &e in &moved {
-                    self.index_add(e);
+                kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), box_id);
+                self.node_mut(box_id).parent = Some(to);
+                for &edge_id in &moved {
+                    self.index_add(edge_id);
                 }
-                let v: BoxPatch = self.node_mut(n).data.swap(v);
+                let v: BoxPatch = self.node_mut(box_id).data.swap(v);
                 Op::Mv {
                     id,
                     p: self[from].id.clone(),
@@ -767,26 +781,26 @@ impl Diagram {
                 let rank = self.rank_at(i);
                 let edge = Edge {
                     data: *data,
-                    a,
-                    b,
+                    start: a,
+                    end: b,
                     rank,
                 };
-                let e = EdgeId(self.edges.insert(&id, edge));
-                self.edge_order.insert(i, e);
-                Arc::make_mut(&mut self.edge_ids).insert(id.clone(), e);
-                self.index_add(e);
+                let edge_id = EdgeId(self.edges.insert(&id, edge));
+                self.edge_order.insert(i, edge_id);
+                Arc::make_mut(&mut self.edge_ids).insert(id.clone(), edge_id);
+                self.index_add(edge_id);
                 Op::Edel { id }
             }
             Op::Edel { id } => {
-                let e = self.need_edge(&id)?;
-                self.index_remove(e);
-                let rank = self[e].rank;
+                let edge_id = self.need_edge(&id)?;
+                self.index_remove(edge_id);
+                let rank = self[edge_id].rank;
                 let i = self.edge_order.partition_point(|&o| self[o].rank < rank);
                 self.edge_order.remove(i);
                 Arc::make_mut(&mut self.edge_ids).remove(&id);
                 let edge = self
                     .edges
-                    .remove(e.0, Some(id))
+                    .remove(edge_id.0, Some(id))
                     .expect("an arrow that is in the diagram");
                 self.dangling -= usize::from(edge.dangling());
                 Op::Eadd {
@@ -795,15 +809,15 @@ impl Diagram {
                 }
             }
             Op::Eset { id, v } => {
-                let e = self.need_edge(&id)?;
+                let edge_id = self.need_edge(&id)?;
                 let rejoins = v.0.iter().any(|f| matches!(f.key(), "from" | "to"));
                 if rejoins {
-                    self.index_remove(e);
+                    self.index_remove(edge_id);
                 }
-                let v = self.edge_mut(e).data.swap(v);
+                let v = self.edge_mut(edge_id).data.swap(v);
                 if rejoins {
-                    self.resolve(e);
-                    self.index_add(e);
+                    self.resolve(edge_id);
+                    self.index_add(edge_id);
                 }
                 Op::Eset { id, v }
             }
@@ -822,7 +836,10 @@ impl Diagram {
 
     /// A rank between the arrows at `i - 1` and `i`.
     fn rank_at(&mut self, i: usize) -> u64 {
-        let below = |d: &Diagram| i.checked_sub(1).map_or(0, |j| d[d.edge_order[j]].rank);
+        let below = |diagram: &Diagram| {
+            i.checked_sub(1)
+                .map_or(0, |j| diagram[diagram.edge_order[j]].rank)
+        };
         if i == self.edge_order.len() {
             return below(self) + GAP;
         }
@@ -860,7 +877,7 @@ impl Diagram {
         while let Some((mut tree, parent)) = stack.pop() {
             tree.data.defaults();
             let id = tree.data.id.clone();
-            let n = BoxId(self.boxes.insert(
+            let box_id = BoxId(self.boxes.insert(
                 &id,
                 Node {
                     data: tree.data,
@@ -870,58 +887,58 @@ impl Diagram {
                 },
             ));
             self.age += 1;
-            Arc::make_mut(&mut self.ids).insert(id, n);
+            Arc::make_mut(&mut self.ids).insert(id, box_id);
             match top {
-                None => top = Some(n),
-                Some(_) => self.node_mut(parent).kids.push(n),
+                None => top = Some(box_id),
+                Some(_) => self.node_mut(parent).kids.push(box_id),
             }
-            stack.extend(tree.kids.into_iter().rev().map(|k| (k, n)));
+            stack.extend(tree.kids.into_iter().rev().map(|k| (k, box_id)));
         }
         top.expect("a tree has at least its own box")
     }
 
     /// Takes a box that is no longer anywhere out of the lists.
-    fn take(&mut self, n: BoxId) -> Tree {
-        let all: Vec<BoxId> = self.walk(n).collect();
-        gather(all, |n| {
-            let id = self[n].data.id.clone();
+    fn take(&mut self, box_id: BoxId) -> Tree {
+        let all: Vec<BoxId> = self.walk(box_id).collect();
+        gather(all, |box_id| {
+            let id = self[box_id].data.id.clone();
             Arc::make_mut(&mut self.ids).remove(&id);
             let node = self
                 .boxes
-                .remove(n.0, Some(id))
+                .remove(box_id.0, Some(id))
                 .expect("a box that is in the diagram");
             (node.data, node.kids.len())
         })
     }
 
     /// Lets go of the arrows that end in a box that is about to be deleted.
-    fn disconnect(&mut self, n: BoxId) {
-        for e in self.touching(&[n]) {
-            self.index_remove(e);
-            let edge = &self[e];
+    fn disconnect(&mut self, box_id: BoxId) {
+        for edge_id in self.touching(&[box_id]) {
+            self.index_remove(edge_id);
+            let edge = &self[edge_id];
             let was = edge.dangling();
-            let (a, b) = (edge.a, edge.b);
-            let gone = |end: BoxId| end == BoxId::NONE || self.inside(end, n);
+            let (a, b) = (edge.start, edge.end);
+            let gone = |end: BoxId| end == BoxId::NONE || self.inside(end, box_id);
             let (lose_a, lose_b) = (gone(a), gone(b));
-            let edge = self.edge_mut(e);
+            let edge = self.edge_mut(edge_id);
             if lose_a {
-                edge.a = BoxId::NONE;
+                edge.start = BoxId::NONE;
             }
             if lose_b {
-                edge.b = BoxId::NONE;
+                edge.end = BoxId::NONE;
             }
             self.dangling += usize::from(!was);
         }
     }
 
     /// Looks up the ends of one arrow again.
-    fn resolve(&mut self, e: EdgeId) {
-        let edge = &self[e];
+    fn resolve(&mut self, edge_id: EdgeId) {
+        let edge = &self[edge_id];
         let was = edge.dangling();
         let a = self.find(&edge.from).unwrap_or(BoxId::NONE);
         let b = self.find(&edge.to).unwrap_or(BoxId::NONE);
-        let edge = self.edge_mut(e);
-        (edge.a, edge.b) = (a, b);
+        let edge = self.edge_mut(edge_id);
+        (edge.start, edge.end) = (a, b);
         let now = edge.dangling();
         self.dangling = self.dangling + usize::from(now) - usize::from(was);
     }
@@ -929,10 +946,10 @@ impl Diagram {
     /// Joins arrows to boxes that have come back.
     fn reconnect(&mut self) {
         for i in 0..self.edge_order.len() {
-            let e = self.edge_order[i];
-            if self[e].dangling() {
-                self.resolve(e);
-                self.index_add(e);
+            let edge_id = self.edge_order[i];
+            if self[edge_id].dangling() {
+                self.resolve(edge_id);
+                self.index_add(edge_id);
             }
         }
     }
@@ -941,8 +958,8 @@ impl Diagram {
 
     /// Puts a box somewhere else without an undo step, as happens all through a drag.
     /// Make the change again with `apply` when the drag ends.
-    pub fn set_geometry_direct(&mut self, n: BoxId, x: f64, y: f64, w: f64, h: f64) {
-        let Some(node) = self.boxes.get_mut(n.0) else {
+    pub fn set_geometry_direct(&mut self, box_id: BoxId, x: f64, y: f64, w: f64, h: f64) {
+        let Some(node) = self.boxes.get_mut(box_id.0) else {
             return;
         };
         let data = &mut node.data;
@@ -959,16 +976,16 @@ impl Diagram {
     }
 
     /// Changes a text size without an undo step.
-    pub fn set_font_size_direct(&mut self, n: BoxId, fs: Option<f64>) {
-        if let Some(node) = self.boxes.get_mut(n.0) {
+    pub fn set_font_size_direct(&mut self, box_id: BoxId, fs: Option<f64>) {
+        if let Some(node) = self.boxes.get_mut(box_id.0) {
             node.data.swap(BoxPatch::new().fs(fs));
             self.rev += 1;
         }
     }
 
     /// Changes the points of an arrow without an undo step.
-    pub fn set_via_direct(&mut self, e: EdgeId, via: Option<Arc<[Pt]>>) {
-        if let Some(edge) = self.edges.get_mut(e.0) {
+    pub fn set_via_direct(&mut self, edge_id: EdgeId, via: Option<Arc<[Pt]>>) {
+        if let Some(edge) = self.edges.get_mut(edge_id.0) {
             edge.data.swap(EdgePatch::new().via(via));
             self.rev += 1;
         }

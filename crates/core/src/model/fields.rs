@@ -55,10 +55,10 @@ impl Record for BoxData {
             BoxCode::W => Some(Num(self.w)),
             BoxCode::H => Some(Num(self.h)),
             BoxCode::Kids => Some(FieldRef::Kids),
-            BoxCode::Shape => self.shape.map(|v| Str(v.as_str())),
+            BoxCode::Shape => self.shape.map(|value| Str(value.as_str())),
             BoxCode::Icon => self.icon.as_deref().map(Str),
             BoxCode::Img => self.img.as_deref().map(Str),
-            BoxCode::Color => self.color.map(|v| Str(v.as_str())),
+            BoxCode::Color => self.color.map(|value| Str(value.as_str())),
             BoxCode::Fs => self.fs.map(Num),
             BoxCode::Sw => self.sw.map(Num),
             BoxCode::Pts => self.pts.as_deref().map(FieldRef::Nums),
@@ -97,11 +97,11 @@ impl Record for EdgeData {
             EdgeCode::To => Some(Str(&self.to)),
             EdgeCode::Label => self.label.as_deref().map(Str),
             EdgeCode::Dash => self.dash.map(FieldRef::Num),
-            EdgeCode::Color => self.color.map(|v| Str(v.as_str())),
-            EdgeCode::Tail => self.tail.map(|v| Str(v.as_str())),
-            EdgeCode::Head => self.head.map(|v| Str(v.as_str())),
+            EdgeCode::Color => self.color.map(|value| Str(value.as_str())),
+            EdgeCode::Tail => self.tail.map(|value| Str(value.as_str())),
+            EdgeCode::Head => self.head.map(|value| Str(value.as_str())),
             EdgeCode::Via => self.via.as_deref().map(FieldRef::Points),
-            EdgeCode::Heads => self.heads.map(|v| Str(v.as_str())),
+            EdgeCode::Heads => self.heads.map(|value| Str(value.as_str())),
         }
     }
     fn set_since(&self, code: EdgeCode) -> bool {
@@ -169,17 +169,17 @@ impl<'a, R: Record> Fields<'a, R> {
         let code = R::Code::from_number(number)?;
         let key = code.name();
         match data::raw(self.of.extras(), key) {
-            Some(v) => Some((key, FieldRef::Json(v))),
-            None => self.of.typed(code).map(|v| (key, v)),
+            Some(value) => Some((key, FieldRef::Json(value))),
+            None => self.of.typed(code).map(|value| (key, value)),
         }
     }
 
     fn unknown(&mut self) -> Option<(&'a str, FieldRef<'a>)> {
         let list = self.of.extras().as_ref()?;
-        while let Some((k, v)) = list.get(self.extra) {
+        while let Some((k, value)) = list.get(self.extra) {
             self.extra += 1;
             if R::Code::of(k).is_none() {
-                return Some((k, FieldRef::Json(v)));
+                return Some((k, FieldRef::Json(value)));
             }
         }
         None
@@ -245,8 +245,8 @@ pub(super) fn drop_raw<R: Record>(extra: &mut Extras, order: &mut Order, key: &s
 }
 
 /// A value as JavaScript would make it a number.
-fn to_number(v: &Value) -> f64 {
-    match v {
+fn to_number(value: &Value) -> f64 {
+    match value {
         Value::Null => 0.0,
         Value::Bool(b) => f64::from(u8::from(*b)),
         Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
@@ -257,8 +257,8 @@ fn to_number(v: &Value) -> f64 {
 }
 
 /// A value as JavaScript would make it a string, near enough for ids and names that are not strings.
-fn to_text(v: &Value) -> String {
-    match v {
+fn to_text(value: &Value) -> String {
+    match value {
         Value::String(s) => s.clone(),
         Value::Number(n) => {
             let mut out = String::new();
@@ -270,19 +270,20 @@ fn to_text(v: &Value) -> String {
 }
 
 /// A typed value, or the value back when it is not of this type.
-fn text(v: Value) -> Result<String, Value> {
-    match v {
+fn text(value: Value) -> Result<String, Value> {
+    match value {
         Value::String(s) => Ok(s),
         other => Err(other),
     }
 }
 
-fn numbers(v: &Value) -> Option<Arc<[f64]>> {
-    v.as_array()?.iter().map(Value::as_f64).collect()
+fn numbers(value: &Value) -> Option<Arc<[f64]>> {
+    value.as_array()?.iter().map(Value::as_f64).collect()
 }
 
-pub(crate) fn points(v: &Value) -> Option<Arc<[Pt]>> {
-    v.as_array()?
+pub(crate) fn points(value: &Value) -> Option<Arc<[Pt]>> {
+    value
+        .as_array()?
         .iter()
         .map(|p| match p.as_array()?.as_slice() {
             [x, y] => Some([x.as_f64()?, y.as_f64()?]),
@@ -298,33 +299,33 @@ impl BoxData {
     }
 
     /// `read` for a number, without making a value of it first.
-    pub(crate) fn read_num(&mut self, key: &str, v: f64) {
+    pub(crate) fn read_num(&mut self, key: &str, value: f64) {
         let (code, field) = match BoxCode::of(key) {
             Some(code @ BoxCode::X) => (code, &mut self.x),
             Some(code @ BoxCode::Y) => (code, &mut self.y),
             Some(code @ BoxCode::W) => (code, &mut self.w),
             Some(code @ BoxCode::H) => (code, &mut self.h),
-            _ => return self.read(key, json::number(v)),
+            _ => return self.read(key, json::number(value)),
         };
-        if !v.is_finite() {
+        if !value.is_finite() {
             return self.read(key, Value::Null);
         }
-        *field = v;
+        *field = value;
         self.known(key, code);
     }
 
     /// `read` for a string.
-    pub(crate) fn read_str(&mut self, key: &str, v: Cow<str>) {
+    pub(crate) fn read_str(&mut self, key: &str, value: Cow<str>) {
         let Some(code) = BoxCode::of(key) else {
-            return self.read(key, Value::String(v.into_owned()));
+            return self.read(key, Value::String(value.into_owned()));
         };
         match code {
-            BoxCode::Id => self.id = Arc::from(&*v),
-            BoxCode::Name => self.name = v.into_owned(),
-            BoxCode::Desc => self.desc = v.into_owned(),
-            BoxCode::Code => self.code = v.into_owned(),
-            BoxCode::Kind if Kind::parse(&v) != Kind::Other => self.kind = Kind::parse(&v),
-            _ => return self.read(key, Value::String(v.into_owned())),
+            BoxCode::Id => self.id = Arc::from(&*value),
+            BoxCode::Name => self.name = value.into_owned(),
+            BoxCode::Desc => self.desc = value.into_owned(),
+            BoxCode::Code => self.code = value.into_owned(),
+            BoxCode::Kind if Kind::parse(&value) != Kind::Other => self.kind = Kind::parse(&value),
+            _ => return self.read(key, Value::String(value.into_owned())),
         }
         self.known(key, code);
     }
@@ -338,9 +339,9 @@ impl BoxData {
     }
 
     /// Takes a field as a file gives it. `kids` is handled by the caller.
-    pub(crate) fn read(&mut self, key: &str, v: Value) {
+    pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = BoxCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, v);
+            set_raw(&mut self.extra, &mut self.order, false, key, value);
             return;
         };
         self.order.push(code);
@@ -350,27 +351,27 @@ impl BoxData {
         // Set when the value has to be written back as it came.
         let mut keep = None;
         match code {
-            BoxCode::Id => match text(v) {
+            BoxCode::Id => match text(value) {
                 Ok(s) => self.id = s.into(),
-                Err(v) => {
-                    self.id = to_text(&v).into();
-                    keep = Some(v);
+                Err(value) => {
+                    self.id = to_text(&value).into();
+                    keep = Some(value);
                 }
             },
             BoxCode::Kind => {
-                let kind = v.as_str().map(Kind::parse);
+                let kind = value.as_str().map(Kind::parse);
                 self.kind = kind.unwrap_or(Kind::Other);
                 if self.kind == Kind::Other {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             BoxCode::Name | BoxCode::Desc | BoxCode::Code => {
-                let s = match text(v) {
+                let s = match text(value) {
                     Ok(s) => s,
                     Err(Value::Null) => String::new(),
-                    Err(v) => {
-                        let s = to_text(&v);
-                        keep = Some(v);
+                    Err(value) => {
+                        let s = to_text(&value);
+                        keep = Some(value);
                         s
                     }
                 };
@@ -381,9 +382,9 @@ impl BoxData {
                 }
             }
             BoxCode::X | BoxCode::Y | BoxCode::W | BoxCode::H => {
-                let n = v.as_f64().unwrap_or_else(|| {
-                    let n = to_number(&v);
-                    keep = Some(v);
+                let n = value.as_f64().unwrap_or_else(|| {
+                    let n = to_number(&value);
+                    keep = Some(value);
                     n
                 });
                 match code {
@@ -394,19 +395,19 @@ impl BoxData {
                 }
             }
             BoxCode::Shape => {
-                self.shape = v.as_str().map(Shape::parse);
+                self.shape = value.as_str().map(Shape::parse);
                 if matches!(self.shape, None | Some(Shape::Other)) {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             BoxCode::Color => {
-                self.color = v.as_str().map(Color::parse);
+                self.color = value.as_str().map(Color::parse);
                 if matches!(self.color, None | Some(Color::Other)) {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             BoxCode::Icon | BoxCode::Img => {
-                let s = text(v).map_err(|v| keep = Some(v)).ok();
+                let s = text(value).map_err(|value| keep = Some(value)).ok();
                 if code == BoxCode::Icon {
                     self.icon = s;
                 } else {
@@ -414,9 +415,9 @@ impl BoxData {
                 }
             }
             BoxCode::Fs | BoxCode::Sw => {
-                let n = v.as_f64();
+                let n = value.as_f64();
                 if n.is_none() {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
                 if code == BoxCode::Fs {
                     self.fs = n;
@@ -425,15 +426,15 @@ impl BoxData {
                 }
             }
             BoxCode::Pts => {
-                self.pts = numbers(&v);
+                self.pts = numbers(&value);
                 if self.pts.is_none() {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
-            BoxCode::Kids => keep = Some(v),
+            BoxCode::Kids => keep = Some(value),
         }
-        if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, v);
+        if let Some(value) = keep {
+            set_raw(&mut self.extra, &mut self.order, true, key, value);
         }
     }
 
@@ -446,9 +447,9 @@ impl BoxData {
 }
 
 impl EdgeData {
-    pub(crate) fn read(&mut self, key: &str, v: Value) {
+    pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = EdgeCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, v);
+            set_raw(&mut self.extra, &mut self.order, false, key, value);
             return;
         };
         self.order.push(code);
@@ -458,11 +459,11 @@ impl EdgeData {
         let mut keep = None;
         match code {
             EdgeCode::Id | EdgeCode::From | EdgeCode::To => {
-                let s: Id = match text(v) {
+                let s: Id = match text(value) {
                     Ok(s) => s.into(),
-                    Err(v) => {
-                        let s = to_text(&v).into();
-                        keep = Some(v);
+                    Err(value) => {
+                        let s = to_text(&value).into();
+                        keep = Some(value);
                         s
                     }
                 };
@@ -472,25 +473,25 @@ impl EdgeData {
                     _ => self.to = s,
                 }
             }
-            EdgeCode::Label => self.label = text(v).map_err(|v| keep = Some(v)).ok(),
+            EdgeCode::Label => self.label = text(value).map_err(|value| keep = Some(value)).ok(),
             EdgeCode::Dash => {
-                self.dash = v.as_f64();
+                self.dash = value.as_f64();
                 if self.dash.is_none() {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             EdgeCode::Color => {
-                self.color = v.as_str().map(Color::parse);
+                self.color = value.as_str().map(Color::parse);
                 if matches!(self.color, None | Some(Color::Other)) {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             EdgeCode::Tail | EdgeCode::Head => {
-                let end = v.as_str().map(End::parse);
+                let end = value.as_str().map(End::parse);
                 // Null counts as missing. Anything else that is not known is still something drawn there.
-                let end = end.or((!v.is_null()).then_some(End::Other));
+                let end = end.or((!value.is_null()).then_some(End::Other));
                 if matches!(end, None | Some(End::Other)) {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
                 if code == EdgeCode::Tail {
                     self.tail = end;
@@ -499,32 +500,32 @@ impl EdgeData {
                 }
             }
             EdgeCode::Via => {
-                self.via = points(&v);
+                self.via = points(&value);
                 if self.via.is_none() {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
             EdgeCode::Heads => {
-                self.heads = v.as_str().map(Heads::parse);
+                self.heads = value.as_str().map(Heads::parse);
                 if matches!(self.heads, None | Some(Heads::Other)) {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
         }
-        if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, v);
+        if let Some(value) = keep {
+            set_raw(&mut self.extra, &mut self.order, true, key, value);
         }
     }
 
     /// Points that are not a list of pairs of numbers are dropped, as are empty lists.
     pub(crate) fn check_via(&mut self) {
         let bad = match data::raw(&self.extra, "via") {
-            Some(v) => {
-                !matches!(v, Value::Null | Value::Bool(false))
-                    && v.as_f64() != Some(0.0)
-                    && v.as_str() != Some("")
+            Some(value) => {
+                !matches!(value, Value::Null | Value::Bool(false))
+                    && value.as_f64() != Some(0.0)
+                    && value.as_str() != Some("")
             }
-            None => self.via.as_ref().is_some_and(|v| v.is_empty()),
+            None => self.via.as_ref().is_some_and(|value| value.is_empty()),
         };
         if bad {
             self.via = None;
@@ -541,35 +542,39 @@ impl EdgeData {
 }
 
 impl Asset {
-    pub(crate) fn read(&mut self, key: &str, v: Value) {
+    pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = AssetCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, v);
+            set_raw(&mut self.extra, &mut self.order, false, key, value);
             return;
         };
         self.order.push(code);
         let mut keep = None;
         match code {
-            AssetCode::Name => self.name = text(v).map_err(|v| keep = Some(v)).unwrap_or_default(),
-            AssetCode::Src => match text(v) {
+            AssetCode::Name => {
+                self.name = text(value)
+                    .map_err(|value| keep = Some(value))
+                    .unwrap_or_default()
+            }
+            AssetCode::Src => match text(value) {
                 Ok(s) => self.src = s.into(),
-                Err(v) => keep = Some(v),
+                Err(value) => keep = Some(value),
             },
             AssetCode::Ratio => {
-                self.ratio = v.as_f64();
+                self.ratio = value.as_f64();
                 if self.ratio.is_none() {
-                    keep = Some(v);
+                    keep = Some(value);
                 }
             }
         }
-        if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, v);
+        if let Some(value) = keep {
+            set_raw(&mut self.extra, &mut self.order, true, key, value);
         }
     }
 
-    pub(crate) fn from_json(v: Value) -> Asset {
+    pub(crate) fn from_json(value: Value) -> Asset {
         let mut a = Asset::blank();
-        match v {
-            Value::Object(map) => map.into_iter().for_each(|(k, v)| a.read(&k, v)),
+        match value {
+            Value::Object(map) => map.into_iter().for_each(|(k, value)| a.read(&k, value)),
             other => a.odd = Some(Box::new(other)),
         }
         a

@@ -123,7 +123,7 @@ pub(super) fn ranks(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Vec<
             .map(|(e, i)| (e.w, i))
             .chain(ids().map(|(e, i)| (e.v, i))),
     );
-    let mut s = Simplex {
+    let mut simplex = Simplex {
         edges: all,
         at,
         numbered,
@@ -139,17 +139,21 @@ pub(super) fn ranks(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Vec<
         preorder: Vec::with_capacity(n),
         links: vec![Vec::new(); n],
     };
-    s.longest_path(root);
-    s.feasible_tree();
-    s.number();
-    while let Some(leaving) = s.tree.iter().position(|&e| s.cut[s.child(e) as usize] < 0) {
-        let entering = s.enter_edge(s.tree[leaving]);
-        s.tree.remove(leaving);
-        s.tree.push(entering);
-        s.number();
-        s.update_ranks();
+    simplex.longest_path(root);
+    simplex.feasible_tree();
+    simplex.number();
+    while let Some(leaving) = simplex
+        .tree
+        .iter()
+        .position(|&e| simplex.cut[simplex.child(e) as usize] < 0)
+    {
+        let entering = simplex.enter_edge(simplex.tree[leaving]);
+        simplex.tree.remove(leaving);
+        simplex.tree.push(entering);
+        simplex.number();
+        simplex.update_ranks();
     }
-    s.rank
+    simplex.rank
 }
 
 impl Simplex {

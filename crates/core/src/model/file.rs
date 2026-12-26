@@ -12,7 +12,7 @@ use crate::json::{self, Parser, Read, Syntax};
 
 /// A box being read.
 struct Open {
-    n: BoxId,
+    box_id: BoxId,
     /// No key has been read yet.
     first: bool,
     /// Set while reading its boxes, and true before the first.
@@ -20,94 +20,103 @@ struct Open {
 }
 
 struct Root {
-    n: BoxId,
+    box_id: BoxId,
     /// `kids` is a list, which the outermost box has to have.
     listed: bool,
 }
 
 /// Reads a box and all in it, after its `{`. Without recursion, so there is no limit to depth.
-fn read_boxes(p: &mut Parser, b: &mut Builder, empty: &Id, odd: &mut bool) -> Read<Root> {
-    let root = b.add(BoxData::blank(empty.clone()), None);
+fn read_boxes(
+    parser: &mut Parser,
+    builder: &mut Builder,
+    empty: &Id,
+    odd: &mut bool,
+) -> Read<Root> {
+    let root = builder.add(BoxData::blank(empty.clone()), None);
     let mut listed = false;
     let mut stack = vec![Open {
-        n: root,
+        box_id: root,
         first: true,
         items: None,
     }];
     while let Some(top) = stack.last_mut() {
-        let n = top.n;
+        let box_id = top.box_id;
         if let Some(first) = top.items {
-            if !p.item(first)? {
+            if !parser.item(first)? {
                 top.items = None;
                 continue;
             }
             top.items = Some(false);
-            if p.peek() == b'{' {
-                p.open();
-                let kid = b.add(BoxData::blank(empty.clone()), Some(n));
+            if parser.peek() == b'{' {
+                parser.open();
+                let kid = builder.add(BoxData::blank(empty.clone()), Some(box_id));
                 stack.push(Open {
-                    n: kid,
+                    box_id: kid,
                     first: true,
                     items: None,
                 });
             } else {
-                p.value()?;
+                parser.value()?;
                 *odd = true;
             }
             continue;
         }
-        let Some(key) = p.key(top.first)? else {
+        let Some(key) = parser.key(top.first)? else {
             stack.pop();
             continue;
         };
         top.first = false;
         if key != "kids" {
             // Strings and numbers are most of a file, and go straight in.
-            match p.peek() {
+            match parser.peek() {
                 b'"' => {
-                    let s = p.string()?;
-                    b.node(n).data.read_str(&key, s);
+                    let s = parser.string()?;
+                    builder.node(box_id).data.read_str(&key, s);
                 }
                 b'-' | b'0'..=b'9' => {
-                    let v = p.num()?;
-                    b.node(n).data.read_num(&key, v);
+                    let value = parser.num()?;
+                    builder.node(box_id).data.read_num(&key, value);
                 }
                 _ => {
-                    let v = p.value()?;
-                    b.node(n).data.read(&key, v);
+                    let value = parser.value()?;
+                    builder.node(box_id).data.read(&key, value);
                 }
             }
             continue;
         }
-        let node = b.node(n);
+        let node = builder.node(box_id);
         node.data.order.push(BoxCode::Kids);
         node.kids.clear();
-        let list = p.peek() == b'[';
-        if n == root {
+        let list = parser.peek() == b'[';
+        if box_id == root {
             listed = list;
         }
         if list {
-            p.open();
+            parser.open();
             top.items = Some(true);
         } else {
             // Anything empty becomes an empty list. Other things make this no diagram.
-            let v = p.value()?;
-            let empty = v.is_null() || v == false || v == "" || v.as_f64() == Some(0.0);
+            let value = parser.value()?;
+            let empty =
+                value.is_null() || value == false || value == "" || value.as_f64() == Some(0.0);
             *odd |= !empty;
         }
     }
-    Ok(Root { n: root, listed })
+    Ok(Root {
+        box_id: root,
+        listed,
+    })
 }
 
-fn read_edge(p: &mut Parser, empty: &Id) -> Read<EdgeData> {
-    let mut e = EdgeData::blank(empty.clone());
+fn read_edge(parser: &mut Parser, empty: &Id) -> Read<EdgeData> {
+    let mut edge = EdgeData::blank(empty.clone());
     let mut first = true;
-    while let Some(key) = p.key(first)? {
+    while let Some(key) = parser.key(first)? {
         first = false;
-        let v = p.value()?;
-        e.read(&key, v);
+        let value = parser.value()?;
+        edge.read(&key, value);
     }
-    Ok(e)
+    Ok(edge)
 }
 
 struct File {
@@ -121,7 +130,7 @@ struct File {
 }
 
 fn read(text: &str) -> Result<File, Syntax> {
-    let mut p = Parser::new(text);
+    let mut parser = Parser::new(text);
     // A box takes a hundred characters or more.
     let mut file = File {
         boxes: Builder::with_capacity(text.len() / 110),
@@ -131,72 +140,72 @@ fn read(text: &str) -> Result<File, Syntax> {
         odd_boxes: false,
         odd_edges: false,
     };
-    if p.peek() != b'{' {
-        p.value()?;
-        p.end()?;
+    if parser.peek() != b'{' {
+        parser.value()?;
+        parser.end()?;
         return Ok(file);
     }
-    p.open();
+    parser.open();
     let empty: Id = Arc::from("");
     let mut first = true;
-    while let Some(key) = p.key(first)? {
+    while let Some(key) = parser.key(first)? {
         first = false;
         match &*key {
             "root" => {
                 file.boxes = Builder::new();
                 file.odd_boxes = false;
-                file.root = if p.peek() == b'{' {
-                    p.open();
+                file.root = if parser.peek() == b'{' {
+                    parser.open();
                     Some(read_boxes(
-                        &mut p,
+                        &mut parser,
                         &mut file.boxes,
                         &empty,
                         &mut file.odd_boxes,
                     )?)
                 } else {
-                    p.value()?;
+                    parser.value()?;
                     None
                 };
             }
             "edges" => {
                 file.edges.clear();
                 file.odd_edges = false;
-                if p.peek() == b'[' {
-                    p.open();
+                if parser.peek() == b'[' {
+                    parser.open();
                     let mut first = true;
-                    while p.item(first)? {
+                    while parser.item(first)? {
                         first = false;
-                        if p.peek() == b'{' {
-                            p.open();
-                            file.edges.push(read_edge(&mut p, &empty)?);
+                        if parser.peek() == b'{' {
+                            parser.open();
+                            file.edges.push(read_edge(&mut parser, &empty)?);
                         } else {
-                            file.odd_edges |= p.value()?.is_null();
+                            file.odd_edges |= parser.value()?.is_null();
                         }
                     }
                 } else {
-                    file.odd_edges = !p.value()?.is_null();
+                    file.odd_edges = !parser.value()?.is_null();
                 }
             }
             "assets" => {
                 file.assets = Assets::default();
-                if p.peek() == b'{' {
-                    p.open();
+                if parser.peek() == b'{' {
+                    parser.open();
                     let mut first = true;
-                    while let Some(id) = p.key(first)? {
+                    while let Some(id) = parser.key(first)? {
                         first = false;
-                        let v = p.value()?;
-                        file.assets.insert(id.into_owned(), Asset::from_json(v));
+                        let value = parser.value()?;
+                        file.assets.insert(id.into_owned(), Asset::from_json(value));
                     }
                 } else {
-                    p.value()?;
+                    parser.value()?;
                 }
             }
             _ => {
-                p.value()?;
+                parser.value()?;
             }
         }
     }
-    p.end()?;
+    parser.end()?;
     Ok(file)
 }
 
@@ -211,15 +220,15 @@ fn write_key(out: &mut String, key: &str, first: &mut bool) {
 fn write_field(out: &mut String, value: FieldRef) {
     match value {
         FieldRef::Str(s) => json::write_string(out, s),
-        FieldRef::Num(v) => json::write_number(out, v),
-        FieldRef::Json(v) => json::write_value(out, v),
+        FieldRef::Num(value) => json::write_number(out, value),
+        FieldRef::Json(value) => json::write_value(out, value),
         FieldRef::Nums(list) => {
             out.push('[');
-            for (i, &v) in list.iter().enumerate() {
+            for (i, &value) in list.iter().enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
-                json::write_number(out, v);
+                json::write_number(out, value);
             }
             out.push(']');
         }
@@ -308,7 +317,7 @@ fn write_assets(out: &mut String, assets: &Assets) {
         json::write_string(out, id);
         out.push(':');
         match &asset.odd {
-            Some(v) => json::write_value(out, v),
+            Some(value) => json::write_value(out, value),
             None => write_record(out, asset),
         }
     }
@@ -363,12 +372,16 @@ impl Clip {
         // They are checked as a diagram is, under an outermost box that is then left behind.
         let empty: Id = Arc::from("");
         let holder = boxes.add(BoxData::blank(empty), None);
-        for n in roots {
-            boxes.adopt(holder, n);
+        for box_id in roots {
+            boxes.adopt(holder, box_id);
         }
-        let d = boxes.finish(holder, Vec::new(), Assets::default())?;
+        let diagram = boxes.finish(holder, Vec::new(), Assets::default())?;
         Ok(Clip {
-            boxes: d.kids(d.root()).iter().map(|&n| d.tree(n)).collect(),
+            boxes: diagram
+                .kids(diagram.root())
+                .iter()
+                .map(|&box_id| diagram.tree(box_id))
+                .collect(),
             edges,
             assets,
         })
@@ -385,14 +398,14 @@ struct ClipParts {
 }
 
 fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
-    let mut p = Parser::new(text);
+    let mut parser = Parser::new(text);
     let mut builder = Builder::new();
     let (mut roots, mut edges, mut assets) = (None, Vec::new(), Assets::default());
     let empty: Id = Arc::from("");
     let mut odd = false;
-    if p.peek() != b'{' {
-        p.value()?;
-        p.end()?;
+    if parser.peek() != b'{' {
+        parser.value()?;
+        parser.end()?;
         return Ok(ClipParts {
             boxes: builder,
             roots,
@@ -400,64 +413,66 @@ fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
             assets,
         });
     }
-    p.open();
+    parser.open();
     let mut first = true;
-    while let Some(key) = p.key(first)? {
+    while let Some(key) = parser.key(first)? {
         first = false;
-        if key != Clip::KEY || p.peek() != b'{' {
-            p.value()?;
+        if key != Clip::KEY || parser.peek() != b'{' {
+            parser.value()?;
             continue;
         }
-        p.open();
+        parser.open();
         let mut first = true;
-        while let Some(key) = p.key(first)? {
+        while let Some(key) = parser.key(first)? {
             first = false;
             match &*key {
-                "boxes" if p.peek() == b'[' => {
-                    p.open();
+                "boxes" if parser.peek() == b'[' => {
+                    parser.open();
                     let list: &mut Vec<BoxId> = roots.insert(Vec::new());
                     let mut first = true;
-                    while p.item(first)? {
+                    while parser.item(first)? {
                         first = false;
-                        if p.peek() == b'{' {
-                            p.open();
-                            list.push(read_boxes(&mut p, &mut builder, &empty, &mut odd)?.n);
+                        if parser.peek() == b'{' {
+                            parser.open();
+                            list.push(
+                                read_boxes(&mut parser, &mut builder, &empty, &mut odd)?.box_id,
+                            );
                         } else {
-                            p.value()?;
+                            parser.value()?;
                             odd = true;
                         }
                     }
                 }
-                "edges" if p.peek() == b'[' => {
-                    p.open();
+                "edges" if parser.peek() == b'[' => {
+                    parser.open();
                     let mut first = true;
-                    while p.item(first)? {
+                    while parser.item(first)? {
                         first = false;
-                        if p.peek() == b'{' {
-                            p.open();
-                            edges.push(read_edge(&mut p, &empty)?);
+                        if parser.peek() == b'{' {
+                            parser.open();
+                            edges.push(read_edge(&mut parser, &empty)?);
                         } else {
-                            p.value()?;
+                            parser.value()?;
                             odd = true;
                         }
                     }
                 }
-                "assets" if p.peek() == b'{' => {
-                    p.open();
+                "assets" if parser.peek() == b'{' => {
+                    parser.open();
                     let mut first = true;
-                    while let Some(id) = p.key(first)? {
+                    while let Some(id) = parser.key(first)? {
                         first = false;
-                        let v = p.value()?;
-                        assets.insert(id.into_owned(), Asset::from_json(v));
+                        let value = parser.value()?;
+                        assets.insert(id.into_owned(), Asset::from_json(value));
                     }
                 }
                 _ => {
-                    p.value()?;
+                    parser.value()?;
                 }
             }
         }
     }
-    p.end()?;
+    parser.end()?;
     if odd {
         roots = None;
     }
@@ -476,11 +491,11 @@ impl Diagram {
         let Some(root) = file.root.filter(|r| r.listed) else {
             return Err(LoadError::NotADiagram);
         };
-        let d = file.boxes.finish(root.n, file.edges, file.assets)?;
+        let diagram = file.boxes.finish(root.box_id, file.edges, file.assets)?;
         if file.odd_boxes || file.odd_edges {
             return Err(LoadError::NotADiagram);
         }
-        Ok(d)
+        Ok(diagram)
     }
 
     /// The diagram as a file: the same text the TypeScript app saves.
@@ -490,15 +505,15 @@ impl Diagram {
         write_boxes(
             &mut out,
             self.root(),
-            |n| &self[n].data,
-            |n, i| self.kids(n).get(i).copied(),
+            |box_id| &self[box_id].data,
+            |box_id, i| self.kids(box_id).get(i).copied(),
         );
         out.push_str(",\"edges\":[");
-        for (i, &e) in self.edges().iter().enumerate() {
+        for (i, &edge) in self.edges().iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            write_record(&mut out, &self[e].data);
+            write_record(&mut out, &self[edge].data);
         }
         out.push_str("],\"assets\":{");
         write_assets(&mut out, self.assets());

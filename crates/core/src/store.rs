@@ -161,10 +161,10 @@ impl Store {
     }
 
     fn after(&mut self) -> Event {
-        let d = &self.shown;
-        self.selected.retain(|&n| d.contains(n));
+        let diagram = &self.shown;
+        self.selected.retain(|&box_id| diagram.contains(box_id));
         self.edge = self.edge.take().and_then(|SelectedEdge { id, .. }| {
-            let number = d.find_edge(&id)?;
+            let number = diagram.find_edge(&id)?;
             Some(SelectedEdge { number, id })
         });
         self.dirty = true;
@@ -243,14 +243,14 @@ impl Store {
         if self.truth.is_some() {
             return None;
         }
-        let d = &self.shown;
+        let diagram = &self.shown;
         self.selected = boxes
             .iter()
             .copied()
-            .filter(|&n| d.up(n).is_some())
+            .filter(|&box_id| diagram.up(box_id).is_some())
             .collect();
         self.edge = edge.and_then(|number| {
-            let id = d.edge(number)?.id.clone();
+            let id = diagram.edge(number)?.id.clone();
             Some(SelectedEdge { number, id })
         });
         Some(Event::Select)
@@ -274,16 +274,16 @@ impl Store {
     }
 
     /// `Diagram::set_geometry_direct`, for dragging. Ignored when nothing can be edited.
-    pub fn set_geometry_direct(&mut self, n: BoxId, x: f64, y: f64, w: f64, h: f64) {
+    pub fn set_geometry_direct(&mut self, box_id: BoxId, x: f64, y: f64, w: f64, h: f64) {
         if self.editable() {
-            self.shown.set_geometry_direct(n, x, y, w, h);
+            self.shown.set_geometry_direct(box_id, x, y, w, h);
         }
     }
 
     /// `Diagram::set_font_size_direct`, for dragging.
-    pub fn set_font_size_direct(&mut self, n: BoxId, fs: Option<f64>) {
+    pub fn set_font_size_direct(&mut self, box_id: BoxId, font_size: Option<f64>) {
         if self.editable() {
-            self.shown.set_font_size_direct(n, fs);
+            self.shown.set_font_size_direct(box_id, font_size);
         }
     }
 

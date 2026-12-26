@@ -16,22 +16,22 @@ impl Numbers {
     ) -> Vec<Tree> {
         (0..n)
             .map(|j| {
-                let g = 20.0;
-                let w = (UNIT - g * (cols as f64 + 1.0)) / cols as f64;
+                let gap = 20.0;
+                let w = (UNIT - gap * (cols as f64 + 1.0)) / cols as f64;
                 let rows = n.div_ceil(cols) as f64;
-                let h = (720.0 - g * rows) / rows;
+                let h = (720.0 - gap * rows) / rows;
                 self.0 += 1;
-                let mut t = Tree::new(
+                let mut tree = Tree::new(
                     format!("b{}", self.0),
                     kind,
-                    g + (j % cols) as f64 * (w + g),
-                    85.0 + (j / cols) as f64 * (h + g),
+                    gap + (j % cols) as f64 * (w + gap),
+                    85.0 + (j / cols) as f64 * (h + gap),
                     w,
                     h.min(w * 0.8),
                 );
-                t.name = format!("{name} {}", j + 1);
-                t.kids = below(self);
-                t.kids_last()
+                tree.name = format!("{name} {}", j + 1);
+                tree.kids = below(self);
+                tree.kids_last()
             })
             .collect()
     }

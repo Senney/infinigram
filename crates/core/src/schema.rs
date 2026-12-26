@@ -32,7 +32,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
     }
     let foreign: HashSet<(&str, &str)> = keys
         .iter()
-        .map(|k| (k.from.as_str(), k.column.as_str()))
+        .map(|key| (key.from.as_str(), key.column.as_str()))
         .collect();
     let mut boxes: Vec<Tree> = Vec::with_capacity(tables.len());
     // By name, the place of each table's box.
@@ -41,47 +41,47 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
     let mut columns = HashMap::new();
     // By table and column.
     let mut key_columns = HashMap::new();
-    for t in tables {
-        let inner = HEAD + t.columns.len().max(1) as f64 * ROW_H + 24.0;
+    for table_in in tables {
+        let inner = HEAD + table_in.columns.len().max(1) as f64 * ROW_H + 24.0;
         let h = f64::max((200.0 * inner) / UNIT, 50.0);
         let mut table = tree(json!({
-            "id": model::uid(), "kind": "table", "name": t.name, "desc": "", "code": "", "kids": [],
+            "id": model::uid(), "kind": "table", "name": table_in.name, "desc": "", "code": "", "kids": [],
             "x": 0, "y": 0, "w": 200, "h": h,
         }));
         let height = table.interior_h();
         let top = f64::min(70.0, height * 0.2) + 14.0;
-        let row = (height - top - 20.0) / t.columns.len().max(1) as f64;
-        let pks = t.columns.iter().filter(|c| c.pk).count();
-        for (i, c) in t.columns.iter().enumerate() {
-            let is_foreign = foreign.contains(&(t.name.as_str(), c.name.as_str()));
-            let flags: Vec<&str> = [c.pk.then_some("PK"), is_foreign.then_some("FK")]
+        let row = (height - top - 20.0) / table_in.columns.len().max(1) as f64;
+        let pks = table_in.columns.iter().filter(|column| column.pk).count();
+        for (i, column) in table_in.columns.iter().enumerate() {
+            let is_foreign = foreign.contains(&(table_in.name.as_str(), column.name.as_str()));
+            let flags: Vec<&str> = [column.pk.then_some("PK"), is_foreign.then_some("FK")]
                 .into_iter()
                 .flatten()
                 .collect();
             let flags = flags.join(", ");
-            let desc: Vec<&str> = [c.kind.as_str(), flags.as_str()]
+            let desc: Vec<&str> = [column.kind.as_str(), flags.as_str()]
                 .into_iter()
                 .filter(|s| !s.is_empty())
                 .collect();
-            let mut col = tree(json!({
-                "id": model::uid(), "kind": "column", "name": c.name, "desc": desc.join(", "), "code": "", "kids": [],
+            let mut column_box = tree(json!({
+                "id": model::uid(), "kind": "column", "name": column.name, "desc": desc.join(", "), "code": "", "kids": [],
                 "x": 40, "y": top + i as f64 * row, "w": 920, "h": row - 8.0,
             }));
-            if !c.values.is_empty() {
+            if !column.values.is_empty() {
                 // Zooming into a column shows the values it can take.
-                let ch = col.interior_h();
-                let n = c.values.len();
-                let across = f64::max(1.0, f64::floor(if ch > 200.0 { 4.0 } else { 8.0 }));
+                let inside_h = column_box.interior_h();
+                let n = column.values.len();
+                let across = f64::max(1.0, f64::floor(if inside_h > 200.0 { 4.0 } else { 8.0 }));
                 let cols = (across as usize).min(n);
                 let rows = n.div_ceil(cols);
-                let hd = f64::min(70.0, ch * 0.2) + 4.0;
+                let header = f64::min(70.0, inside_h * 0.2) + 4.0;
                 let w = (UNIT - 20.0 * (cols + 1) as f64) / cols as f64;
                 let h = util::clamp(
-                    (ch - hd - 4.0 * (rows + 1) as f64) / rows as f64,
+                    (inside_h - header - 4.0 * (rows + 1) as f64) / rows as f64,
                     1.0,
                     f64::MAX,
                 );
-                col.kids = c
+                column_box.kids = column
                     .values
                     .iter()
                     .enumerate()
@@ -90,33 +90,33 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                             "id": model::uid(), "kind": "state", "name": v, "desc": "", "code": "", "kids": [],
                             "shape": "pill",
                             "x": 20.0 + (j % cols) as f64 * (w + 20.0),
-                            "y": hd + 4.0 + (j / cols) as f64 * (h + 4.0),
+                            "y": header + 4.0 + (j / cols) as f64 * (h + 4.0),
                             "w": w, "h": h,
                         }))
                     })
                     .collect();
             }
-            let key = format!("{}.{}", t.name, c.name);
-            columns.insert(key.clone(), col.id.clone());
+            let key = format!("{}.{}", table_in.name, column.name);
+            columns.insert(key.clone(), column_box.id.clone());
             key_columns
-                .entry((t.name.as_str(), c.name.as_str()))
+                .entry((table_in.name.as_str(), column.name.as_str()))
                 .or_insert(KeyColumn {
-                    unique: c.unique || (c.pk && pks == 1),
-                    required: c.required,
+                    unique: column.unique || (column.pk && pks == 1),
+                    required: column.required,
                 });
-            table.kids.push(col);
+            table.kids.push(column_box);
         }
-        table_at.insert(&t.name, boxes.len());
+        table_at.insert(&table_in.name, boxes.len());
         boxes.push(table);
     }
 
     let sizes: Vec<(f64, f64)> = boxes.iter().map(|b| (b.w, b.h)).collect();
     let links: Vec<(usize, usize)> = keys
         .iter()
-        .filter_map(|k| {
+        .filter_map(|key| {
             Some((
-                *table_at.get(k.from.as_str())?,
-                *table_at.get(k.to.as_str())?,
+                *table_at.get(key.from.as_str())?,
+                *table_at.get(key.to.as_str())?,
             ))
         })
         .collect();
@@ -124,7 +124,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
     let fit = (UNIT - 80.0) / plan.w;
     let height = f64::max(plan.h * fit + 134.0, 420.0);
     let pad = (height - 94.0 - plan.h * fit) / 2.0;
-    let mut db = tree(json!({
+    let mut database = tree(json!({
         "id": model::uid(), "kind": "database", "name": name, "desc": format!("{} tables", tables.len()), "code": "",
         "kids": [], "shape": "cylinder", "x": 0, "y": 0, "w": UNIT, "h": height,
     }));
@@ -134,25 +134,25 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
         b.data.y = 94.0 + pad / 2.0 + at.y * fit;
         b.data.w *= fit;
         b.data.h *= fit;
-        db.kids.push(b);
+        database.kids.push(b);
     }
 
     let edges = keys
         .iter()
-        .filter(|k| k.from != k.to)
-        .filter_map(|k| {
-            let from = columns.get(&format!("{}.{}", k.from, k.column))?;
-            let to = match columns.get(&format!("{}.{}", k.to, k.target)) {
+        .filter(|key| key.from != key.to)
+        .filter_map(|key| {
+            let from = columns.get(&format!("{}.{}", key.from, key.column))?;
+            let to = match columns.get(&format!("{}.{}", key.to, key.target)) {
                 Some(id) => id,
-                None => &ids[*table_at.get(k.to.as_str())?],
+                None => &ids[*table_at.get(key.to.as_str())?],
             };
             let &KeyColumn { unique, required } =
-                key_columns.get(&(k.from.as_str(), k.column.as_str()))?;
-            let mut e = EdgeData::new(model::uid(), from.clone(), to.clone()).with_label("");
-            e.tail = Some(if unique { End::ZeroOne } else { End::ZeroMany });
-            e.head = Some(if required { End::One } else { End::ZeroOne });
-            Some(e)
+                key_columns.get(&(key.from.as_str(), key.column.as_str()))?;
+            let mut edge = EdgeData::new(model::uid(), from.clone(), to.clone()).with_label("");
+            edge.tail = Some(if unique { End::ZeroOne } else { End::ZeroMany });
+            edge.head = Some(if required { End::One } else { End::ZeroOne });
+            Some(edge)
         })
         .collect();
-    Ok((db, edges))
+    Ok((database, edges))
 }

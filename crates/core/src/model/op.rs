@@ -74,9 +74,9 @@ pub enum Op {
 
 impl Op {
     /// Adds `tree` at the end of box `p`.
-    pub fn add(p: impl Into<Id>, tree: Tree) -> Op {
+    pub fn add(parent: impl Into<Id>, tree: Tree) -> Op {
         Op::Add {
-            p: p.into(),
+            p: parent.into(),
             i: None,
             n: Box::new(tree),
         }
@@ -93,19 +93,19 @@ impl Op {
     }
 
     /// Moves a box.
-    pub fn mv(id: impl Into<Id>, p: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Op {
+    pub fn mv(id: impl Into<Id>, parent: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Op {
         Op::Mv {
             id: id.into(),
-            p: p.into(),
+            p: parent.into(),
             i,
             v,
         }
     }
 
     /// Adds an arrow at the end of the list.
-    pub fn eadd(e: EdgeData) -> Op {
+    pub fn eadd(edge: EdgeData) -> Op {
         Op::Eadd {
-            e: Box::new(e),
+            e: Box::new(edge),
             i: None,
         }
     }

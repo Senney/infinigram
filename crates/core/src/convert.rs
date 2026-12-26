@@ -455,7 +455,7 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-fn esc(v: Option<&Value>) -> String {
+fn escaped(v: Option<&Value>) -> String {
     use std::fmt::Write as _;
 
     let mut out = String::new();
@@ -475,7 +475,7 @@ fn round(v: f64) -> f64 {
 }
 
 /// Rounded, and written as JavaScript writes it.
-fn n(v: f64) -> String {
+fn rounded_text(v: f64) -> String {
     js_number(round(v))
 }
 
@@ -496,18 +496,18 @@ fn max(a: f64, b: f64) -> f64 {
 }
 
 /// Draws the elements of one item. `None` when there is nothing to draw.
-fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
+fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
     use std::fmt::Write as _;
 
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
     let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut out = String::new();
-    for e in els {
-        if e.is_null() {
+    for element in elements {
+        if element.is_null() {
             return Err(not_a_library());
         }
-        let get = |key: &str| e.get(key);
-        let num = |key: &str| number(e.get(key));
+        let get = |key: &str| element.get(key);
+        let num = |key: &str| number(element.get(key));
         if truthy(get("isDeleted")) {
             continue;
         }
@@ -550,7 +550,7 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
             if !truthy(v) || v.and_then(Value::as_str) == Some("transparent") {
                 "none".to_owned()
             } else {
-                esc(v)
+                escaped(v)
             }
         };
         let opacity = match get("opacity") {
@@ -565,16 +565,16 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
         let turn = if truthy(get("angle")) {
             format!(
                 " transform=\"rotate({} {} {})\"",
-                n((num("angle") * 180.0) / PI),
-                n(num("x") + num("width") / 2.0),
-                n(num("y") + num("height") / 2.0)
+                rounded_text((num("angle") * 180.0) / PI),
+                rounded_text(num("x") + num("width") / 2.0),
+                rounded_text(num("y") + num("height") / 2.0)
             )
         } else {
             String::new()
         };
         let stroke = colour("strokeColor");
-        let width = n(stroke_width);
-        let opacity = n(opacity / 100.0);
+        let width = rounded_text(stroke_width);
+        let opacity = rounded_text(opacity / 100.0);
         // The look of the element, with this as its fill.
         let style = |fill: &str| {
             format!(
@@ -590,7 +590,7 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
         match kind {
             Some("rectangle") => {
                 let rx = if truthy(get("roundness")) {
-                    n(min(w, h) * 0.12)
+                    rounded_text(min(w, h) * 0.12)
                 } else {
                     "0".to_owned()
                 };
@@ -608,21 +608,21 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
                 let _ = write!(
                     out,
                     "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" {}/>",
-                    n(x + w / 2.0),
-                    n(y + h / 2.0),
-                    n(w / 2.0),
-                    n(h / 2.0),
+                    rounded_text(x + w / 2.0),
+                    rounded_text(y + h / 2.0),
+                    rounded_text(w / 2.0),
+                    rounded_text(h / 2.0),
                     style(&colour("backgroundColor"))
                 );
             }
             Some("diamond") => {
-                let (mx, my) = (n(x + w / 2.0), n(y + h / 2.0));
+                let (mx, my) = (rounded_text(x + w / 2.0), rounded_text(y + h / 2.0));
                 let _ = write!(
                     out,
                     "<path d=\"M{mx} {}L{} {my}L{mx} {}L{} {my}z\" {}/>",
                     js_number(y),
-                    n(x + w),
-                    n(y + h),
+                    rounded_text(x + w),
+                    rounded_text(y + h),
                     js_number(x),
                     style(&colour("backgroundColor"))
                 );
@@ -633,7 +633,7 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
                     points.len() > 2 && js_hypot(first[0] - last[0], first[1] - last[1]) < 3.0;
                 let path: Vec<String> = points
                     .iter()
-                    .map(|p| format!("{} {}", n(p[0]), n(p[1])))
+                    .map(|p| format!("{} {}", rounded_text(p[0]), rounded_text(p[1])))
                     .collect();
                 let fill = if closed {
                     colour("backgroundColor")
@@ -653,16 +653,16 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
                     let q = |s: f64| {
                         format!(
                             "{} {}",
-                            n(b[0] - 12.0 * (t + s).cos()),
-                            n(b[1] - 12.0 * (t + s).sin())
+                            rounded_text(b[0] - 12.0 * (t + s).cos()),
+                            rounded_text(b[1] - 12.0 * (t + s).sin())
                         )
                     };
                     let _ = write!(
                         out,
                         "<path d=\"M{}L{} {}L{}\" {}/>",
                         q(0.45),
-                        n(b[0]),
-                        n(b[1]),
+                        rounded_text(b[0]),
+                        rounded_text(b[1]),
                         q(-0.45),
                         style("none")
                     );
@@ -679,10 +679,10 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
                     None | Some(Value::Null) => 20.0,
                     v => number(v),
                 };
-                let left = n(x + if centre { w / 2.0 } else { 0.0 });
-                let font = n(num("fontSize"));
+                let left = rounded_text(x + if centre { w / 2.0 } else { 0.0 });
+                let font = rounded_text(num("fontSize"));
                 let anchor = if centre { "middle" } else { "start" };
-                let fill = esc(get("strokeColor"));
+                let fill = escaped(get("strokeColor"));
                 for (i, line) in text.split('\n').enumerate() {
                     if out.len() > MAX_DRAWING {
                         return Err("That library is too large.".to_owned());
@@ -691,8 +691,8 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
                         out,
                         "<text x=\"{left}\" y=\"{}\" font-size=\"{font}\" font-family=\"sans-serif\" \
                          text-anchor=\"{anchor}\" fill=\"{fill}\">{}</text>",
-                        n(y + (i as f64 + 0.8) * size * 1.25),
-                        esc(Some(&Value::String(line.to_owned())))
+                        rounded_text(y + (i as f64 + 0.8) * size * 1.25),
+                        escaped(Some(&Value::String(line.to_owned())))
                     );
                 }
             }
@@ -706,12 +706,12 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<CleanSvg>, String> {
     let k = 256.0 / max(w, h);
     let svg = format!(
         "<svg xmlns=\"{SVG}\" viewBox=\"{} {} {} {}\" width=\"{}\" height=\"{}\">{out}</svg>",
-        n(x0),
-        n(y0),
-        n(w),
-        n(h),
-        n(w * k),
-        n(h * k)
+        rounded_text(x0),
+        rounded_text(y0),
+        rounded_text(w),
+        rounded_text(h),
+        rounded_text(w * k),
+        rounded_text(h * k)
     );
     Ok(Some(CleanSvg {
         src: data_svg(&svg),
@@ -734,8 +734,8 @@ struct Item<'library> {
 
 /// The items of an Excalidraw library, each as a picture. Items with nothing to draw are left out.
 pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
-    let d = json_value(text).ok_or_else(not_a_library)?;
-    let list = |key: &str| match d.get(key) {
+    let library = json_value(text).ok_or_else(not_a_library)?;
+    let list = |key: &str| match library.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(list)) => Ok(Some(list)),
         Some(_) => Err(not_a_library()),
@@ -759,13 +759,13 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
     };
     let mut out = Vec::new();
     for (i, Item { name, elements }) in items.into_iter().enumerate() {
-        let els = elements
+        let elements = elements
             .and_then(Value::as_array)
             .ok_or_else(not_a_library)?;
         let name = match name.filter(|v| truthy(Some(v))) {
             Some(name) => string(Some(name)),
             None => {
-                let words = els
+                let words = elements
                     .iter()
                     .find(|e| e.get("type").and_then(Value::as_str) == Some("text"))
                     .and_then(|e| e.get("text"))
@@ -786,7 +786,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
                 }
             }
         };
-        if let Some(CleanSvg { src, ratio }) = excalidraw_svg(els)? {
+        if let Some(CleanSvg { src, ratio }) = excalidraw_svg(elements)? {
             out.push(Asset::new(name, src, Some(ratio)));
         }
     }

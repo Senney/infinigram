@@ -37,8 +37,8 @@ macro_rules! names {
             pub const ALL: &'static [$name] = &[$($name::$variant),+];
 
             /// Reads the name used in files. Unknown names give `Other`.
-            pub fn parse(s: &str) -> Self {
-                match s {
+            pub fn parse(word: &str) -> Self {
+                match word {
                     $($text => $name::$variant,)+
                     _ => $name::Other,
                 }
@@ -302,13 +302,13 @@ pub struct EdgeData {
 impl EdgeData {
     /// A plain arrow from one box to another.
     pub fn new(id: impl Into<Id>, from: impl Into<Id>, to: impl Into<Id>) -> Self {
-        let mut e = EdgeData::blank(id.into());
-        e.from = from.into();
-        e.to = to.into();
+        let mut edge = EdgeData::blank(id.into());
+        edge.from = from.into();
+        edge.to = to.into();
         for code in [EdgeCode::Id, EdgeCode::From, EdgeCode::To] {
-            e.order.push(code);
+            edge.order.push(code);
         }
-        e
+        edge
     }
 
     pub(crate) fn blank(empty: Id) -> Self {
@@ -352,16 +352,16 @@ pub struct Asset {
 impl Asset {
     /// A picture.
     pub fn new(name: impl Into<String>, src: impl Into<Arc<str>>, ratio: Option<f64>) -> Self {
-        let mut a = Asset::blank();
-        a.name = name.into();
-        a.src = src.into();
-        a.ratio = ratio;
-        a.order.push(AssetCode::Name);
-        a.order.push(AssetCode::Src);
+        let mut picture = Asset::blank();
+        picture.name = name.into();
+        picture.src = src.into();
+        picture.ratio = ratio;
+        picture.order.push(AssetCode::Name);
+        picture.order.push(AssetCode::Src);
         if ratio.is_some() {
-            a.order.push(AssetCode::Ratio);
+            picture.order.push(AssetCode::Ratio);
         }
-        a
+        picture
     }
 
     pub(crate) fn blank() -> Self {
