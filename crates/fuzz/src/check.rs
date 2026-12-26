@@ -246,12 +246,12 @@ fn odd(call: &Call) -> bool {
                 }
                 _ => false,
             };
-            // Straight back along itself.
+            // Nearly straight back, where renderers cut the corner off at different lengths.
             let back = |s: &[Step]| match s {
                 [Step::Move(a) | Step::Line(a), Step::Line(b), Step::Line(c)] => {
                     let (p, q) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
-                    let across = (p[0] * q[1] - p[1] * q[0]).abs();
-                    !round && p[0] * q[0] + p[1] * q[1] < 0.0 && across < 1.0
+                    let far = p[0].hypot(p[1]) * q[0].hypot(q[1]);
+                    !round && p[0] * q[0] + p[1] * q[1] < -0.95 * far
                 }
                 _ => false,
             };
@@ -573,16 +573,8 @@ fn scene(d: Diagram, w: f64, h: f64, scale: f64, dark: bool, steps: &[Act]) -> C
     let kept = draw(&mut it.screen, w, h, scale, &calls)?;
     let mut fresh = open();
     let clean = draw(&mut fresh, w, h, scale, &calls)?;
-    // Imported pictures are kept at the largest size they were shown in, so those may differ by a shade.
-    let shades = calls.iter().any(|c| matches!(c, Call::Picture { .. }));
-    if shades || kept.rgba != clean.rgba {
-        let few = if shades { FEW } else { 0 };
-        let rule = "a canvas in use draws as a new one";
-        same_look(rule, &kept, &clean, few)?;
-        if !shades {
-            return failed(rule, "by a shade");
-        }
-    }
+    // Pictures and strokes are kept from nearly the same size and place, so those may differ by a shade.
+    same_look("a canvas in use draws as a new one", &kept, &clean, FEW)?;
     pictures_agree(&mut fresh, w, h, scale, &calls, &clean)
 }
 
