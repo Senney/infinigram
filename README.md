@@ -123,6 +123,8 @@ Much of what is checked is compared with what was recorded before, in [recording
 
 ## Pull requests
 
+Rust code follows [STYLE.md](STYLE.md).
+
 A pull request that changes how something looks must include one or more screenshots in its description that show the change working. Put the pictures in `docs/screenshots/` and link them from the description.
 
 `cargo run -p infinigram-app --example shots -- <folder>` draws every panel and window, light and dark.
