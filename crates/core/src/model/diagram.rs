@@ -110,17 +110,18 @@ type EdgeIndex = HashMap<BoxId, Vec<EdgeId>>;
 #[derive(Clone, Debug)]
 pub struct Diagram {
     boxes: Arena<Node>,
-    ids: HashMap<Id, BoxId>,
+    /// Shared by copies until one of them adds or removes something, as the arrows' ids and `index` are.
+    ids: Arc<HashMap<Id, BoxId>>,
     root: BoxId,
     edges: Arena<Edge>,
     edge_order: Vec<EdgeId>,
-    edge_ids: HashMap<Id, EdgeId>,
+    edge_ids: Arc<HashMap<Id, EdgeId>>,
     assets: Assets,
     rev: u64,
     age: u64,
     /// Arrows with an end that is not there, which can happen between a deletion and the removal of its arrows.
     dangling: usize,
-    index: OnceLock<EdgeIndex>,
+    index: OnceLock<Arc<EdgeIndex>>,
 }
 
 /// Goes from a box to the outermost one.
@@ -278,11 +279,11 @@ impl Builder {
         }
         let mut d = Diagram {
             boxes,
-            ids,
+            ids: Arc::new(ids),
             root,
             edges: Arena::default(),
             edge_order: Vec::with_capacity(edges.len()),
-            edge_ids: HashMap::with_capacity(edges.len()),
+            edge_ids: Arc::new(HashMap::with_capacity(edges.len())),
             assets,
             rev: 0,
             age,
@@ -305,7 +306,7 @@ impl Builder {
             let (index, generation) = d.edges.push(Edge { data, a, b, rank });
             let e = EdgeId { index, generation };
             d.edge_order.push(e);
-            d.edge_ids.insert(id, e);
+            Arc::make_mut(&mut d.edge_ids).insert(id, e);
         }
         Ok(d)
     }
@@ -505,7 +506,7 @@ impl Diagram {
     /// In list order.
     pub fn edges_in(&self, n: BoxId) -> &[EdgeId] {
         self.index
-            .get_or_init(|| self.build_index())
+            .get_or_init(|| Arc::new(self.build_index()))
             .get(&n)
             .map_or(&[], Vec::as_slice)
     }
@@ -515,8 +516,9 @@ impl Diagram {
             return;
         };
         let rank = self[id].rank;
+        let held = Arc::make_mut(&mut index);
         self.drawn_in(&self[id], |n| {
-            let list = index.entry(n).or_default();
+            let list = held.entry(n).or_default();
             let at = list.partition_point(|&e| self[e].rank < rank);
             list.insert(at, id);
         });
@@ -527,11 +529,12 @@ impl Diagram {
         let Some(mut index) = self.index.take() else {
             return;
         };
+        let held = Arc::make_mut(&mut index);
         self.drawn_in(&self[id], |n| {
-            if let Some(list) = index.get_mut(&n) {
+            if let Some(list) = held.get_mut(&n) {
                 list.retain(|&e| e != id);
                 if list.is_empty() {
-                    index.remove(&n);
+                    held.remove(&n);
                 }
             }
         });
@@ -793,7 +796,7 @@ impl Diagram {
                 );
                 let e = EdgeId { index, generation };
                 self.edge_order.insert(i, e);
-                self.edge_ids.insert(id.clone(), e);
+                Arc::make_mut(&mut self.edge_ids).insert(id.clone(), e);
                 self.index_add(e);
                 Op::Edel { id }
             }
@@ -803,7 +806,7 @@ impl Diagram {
                 let rank = self[e].rank;
                 let i = self.edge_order.partition_point(|&o| self[o].rank < rank);
                 self.edge_order.remove(i);
-                self.edge_ids.remove(&id);
+                Arc::make_mut(&mut self.edge_ids).remove(&id);
                 let edge = self
                     .edges
                     .remove(e.key(), Some(id))
@@ -890,7 +893,7 @@ impl Diagram {
                 },
             ));
             self.age += 1;
-            self.ids.insert(id, n);
+            Arc::make_mut(&mut self.ids).insert(id, n);
             match top {
                 None => top = Some(n),
                 Some(_) => self.node_mut(parent).kids.push(n),
@@ -905,7 +908,7 @@ impl Diagram {
         let all: Vec<BoxId> = self.walk(n).collect();
         gather(all, |n| {
             let id = self[n].data.id.clone();
-            self.ids.remove(&id);
+            Arc::make_mut(&mut self.ids).remove(&id);
             let node = self
                 .boxes
                 .remove(n.key(), Some(id))

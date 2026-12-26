@@ -1,4 +1,6 @@
-//! A list with stable numbers: each new thing in a slot gets a generation that no other has had there.
+//! A list with stable numbers: each new thing in a slot gets a generation that no other has had there. The slots are
+//! kept in chunks that a copy of the list shares until one of the two changes them, so that copying a large diagram,
+//! as for its recovery file, takes well under a frame.
 
 use foldhash::HashMap;
 use std::sync::Arc;
@@ -14,72 +16,88 @@ struct Slot<T> {
     value: Option<T>,
 }
 
+const CHUNK: usize = 256;
+
 #[derive(Clone, Debug)]
 pub(crate) struct Arena<T> {
-    slots: Vec<Slot<T>>,
+    /// Each of [`CHUNK`] slots, those from `used` on still empty.
+    chunks: Vec<Arc<[Slot<T>]>>,
+    used: u32,
     free: Vec<u32>,
     /// What was removed, by text id, so that undoing gives it the same number again.
-    gone: HashMap<Arc<str>, (u32, u32)>,
+    gone: Arc<HashMap<Arc<str>, (u32, u32)>>,
 }
 
 impl<T> Default for Arena<T> {
     fn default() -> Self {
         Arena {
-            slots: Vec::new(),
+            chunks: Vec::new(),
+            used: 0,
             free: Vec::new(),
-            gone: HashMap::default(),
+            gone: Arc::default(),
         }
     }
 }
 
-impl<T> Arena<T> {
+impl<T: Clone> Arena<T> {
     pub fn with_capacity(n: usize) -> Self {
         let mut a = Arena::default();
-        a.slots.reserve(n);
+        a.chunks.reserve(n.div_ceil(CHUNK));
         a
     }
 
     pub fn len(&self) -> usize {
-        self.slots.len() - self.free.len()
+        self.slot_count() as usize - self.free.len()
+    }
+
+    fn slot(&self, index: u32) -> Option<&Slot<T>> {
+        let index = index as usize;
+        let slot = self.chunks.get(index / CHUNK)?.get(index % CHUNK)?;
+        (index < self.used as usize).then_some(slot)
+    }
+
+    /// A slot to change. Its chunk is copied first if a copy of the list still shares it.
+    fn slot_mut(&mut self, index: u32) -> &mut Slot<T> {
+        let index = index as usize;
+        &mut Arc::make_mut(&mut self.chunks[index / CHUNK])[index % CHUNK]
     }
 
     pub fn get(&self, (index, generation): (u32, u32)) -> Option<&T> {
-        let slot = self.slots.get(index as usize)?;
+        let slot = self.slot(index)?;
         (slot.generation == generation).then_some(slot.value.as_ref()?)
     }
 
     pub fn get_mut(&mut self, (index, generation): (u32, u32)) -> Option<&mut T> {
-        let slot = self.slots.get_mut(index as usize)?;
-        if slot.generation != generation {
+        if self.slot(index)?.generation != generation {
             return None;
         }
-        slot.value.as_mut()
+        self.slot_mut(index).value.as_mut()
     }
 
     /// The value in a slot, whatever its generation.
     pub fn at(&self, index: u32) -> Option<((u32, u32), &T)> {
-        let slot = self.slots.get(index as usize)?;
+        let slot = self.slot(index)?;
         Some(((index, slot.generation), slot.value.as_ref()?))
     }
 
     pub fn slot_count(&self) -> u32 {
-        self.slots.len() as u32
+        self.used
     }
 
     pub fn insert(&mut self, id: &str, value: T) -> (u32, u32) {
         // Something that was removed gets its old number back, when its slot is free. Undoing goes backwards,
         // so whatever took the slot in between has been removed again by then.
-        if !self.gone.is_empty()
-            && let Some((index, generation)) = self.gone.remove(id)
+        if self.gone.contains_key(id)
+            && let Some((index, generation)) = Arc::make_mut(&mut self.gone).remove(id)
         {
-            let slot = &mut self.slots[index as usize];
+            let slot = self.slot_mut(index);
             if slot.value.is_none() {
                 let at = slot.free_at as usize;
                 slot.generation = generation;
                 slot.value = Some(value);
                 self.free.swap_remove(at);
                 if let Some(&moved) = self.free.get(at) {
-                    self.slots[moved as usize].free_at = at as u32;
+                    self.slot_mut(moved).free_at = at as u32;
                 }
                 return (index, generation);
             }
@@ -90,33 +108,67 @@ impl<T> Arena<T> {
     /// Adds without looking for an old number.
     pub fn push(&mut self, value: T) -> (u32, u32) {
         if let Some(index) = self.free.pop() {
-            let slot = &mut self.slots[index as usize];
+            let slot = self.slot_mut(index);
             slot.generation = slot.fresh;
             slot.fresh += 1;
             slot.value = Some(value);
             (index, slot.generation)
         } else {
-            self.slots.push(Slot {
-                generation: 0,
-                fresh: 1,
-                free_at: 0,
-                value: Some(value),
-            });
-            (self.slots.len() as u32 - 1, 0)
+            let index = self.slot_count();
+            if (index as usize).is_multiple_of(CHUNK) {
+                let empty = || Slot {
+                    generation: 0,
+                    fresh: 1,
+                    free_at: 0,
+                    value: None,
+                };
+                self.chunks
+                    .push(std::iter::repeat_with(empty).take(CHUNK).collect());
+            }
+            self.used += 1;
+            self.slot_mut(index).value = Some(value);
+            (index, 0)
         }
     }
 
     pub fn remove(&mut self, (index, generation): (u32, u32), id: Option<Arc<str>>) -> Option<T> {
-        let slot = self.slots.get_mut(index as usize)?;
-        if slot.generation != generation {
+        if self.slot(index)?.generation != generation {
             return None;
         }
+        let free_at = self.free.len() as u32;
+        let slot = self.slot_mut(index);
         let value = slot.value.take()?;
-        slot.free_at = self.free.len() as u32;
+        slot.free_at = free_at;
         self.free.push(index);
         if let Some(id) = id {
-            self.gone.insert(id, (index, generation));
+            Arc::make_mut(&mut self.gone).insert(id, (index, generation));
         }
         Some(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_shares_its_chunks_until_one_of_them_changes() {
+        let mut a = Arena::default();
+        let all: Vec<_> = (0..3 * CHUNK).map(|i| a.push(i)).collect();
+        a.remove(all[10], Some("ten".into()));
+        let copy = a.clone();
+        let shared = |a: &Arena<usize>, c: usize| Arc::ptr_eq(&a.chunks[c], &copy.chunks[c]);
+        assert!((0..3).all(|c| shared(&a, c)));
+
+        *a.get_mut(all[CHUNK + 1]).expect("there") = 7;
+        assert!(shared(&a, 0) && !shared(&a, 1) && shared(&a, 2));
+        assert_eq!(copy.get(all[CHUNK + 1]), Some(&(CHUNK + 1)));
+
+        // The old number comes back, and the next one starts a chunk.
+        assert_eq!(a.insert("ten", 100), all[10]);
+        assert_eq!(a.push(5), (3 * CHUNK as u32, 0));
+        assert_eq!((a.len(), copy.len()), (3 * CHUNK + 1, 3 * CHUNK - 1));
+        assert_eq!(copy.get(all[10]), None);
+        assert_eq!(a.get(all[10]), Some(&100));
     }
 }
