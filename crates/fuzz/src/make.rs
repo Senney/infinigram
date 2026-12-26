@@ -344,8 +344,8 @@ fn drawing(dice: &mut Dice) -> Case {
 
 // ---------- diagrams ----------
 
-struct Maker<'a> {
-    dice: &'a mut Dice,
+struct Maker<'dice> {
+    dice: &'dice mut Dice,
     ids: Vec<String>,
     /// Sizes and places as nobody would draw them, but a file or an AI app could hold.
     wild: bool,

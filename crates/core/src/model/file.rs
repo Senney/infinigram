@@ -250,15 +250,15 @@ fn write_field(out: &mut String, value: FieldRef<'_>) {
 }
 
 /// Writes a box and all in it, without recursion. `kid` gives the box at a place in another.
-fn write_boxes<'a, K: Copy>(
+fn write_boxes<'diagram, K: Copy>(
     out: &mut String,
     root: K,
-    data: impl Fn(K) -> &'a BoxData,
+    data: impl Fn(K) -> &'diagram BoxData,
     kid: impl Fn(K, usize) -> Option<K>,
 ) {
-    struct Writing<'a, K> {
+    struct Writing<'diagram, K> {
         of: K,
-        fields: Fields<'a, BoxData>,
+        fields: Fields<'diagram, BoxData>,
         /// Next box to write, while writing them.
         next: Option<usize>,
         first: bool,

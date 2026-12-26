@@ -14,12 +14,12 @@ use crate::json;
 
 /// One field's value, borrowed for writing.
 #[derive(Clone, Copy)]
-pub(crate) enum FieldRef<'a> {
-    Str(&'a str),
+pub(crate) enum FieldRef<'record> {
+    Str(&'record str),
     Num(f64),
-    Nums(&'a [f64]),
-    Points(&'a [Pt]),
-    Json(&'a Value),
+    Nums(&'record [f64]),
+    Points(&'record [Pt]),
+    Json(&'record Value),
     /// The boxes inside come here.
     Kids,
 }
@@ -136,8 +136,8 @@ impl Record for Asset {
 }
 
 /// The fields to write, in order.
-pub(crate) struct Fields<'a, R> {
-    of: &'a R,
+pub(crate) struct Fields<'record, R> {
+    of: &'record R,
     order: u128,
     /// Fields given a value since the file was read, one bit per code.
     added: u32,
@@ -145,8 +145,8 @@ pub(crate) struct Fields<'a, R> {
     extra: usize,
 }
 
-impl<'a, R: Record> Fields<'a, R> {
-    pub(super) fn new(of: &'a R) -> Self {
+impl<'record, R: Record> Fields<'record, R> {
+    pub(super) fn new(of: &'record R) -> Self {
         let order = of.order();
         let mut present = 0u32;
         for c in order.codes() {
@@ -167,7 +167,7 @@ impl<'a, R: Record> Fields<'a, R> {
         }
     }
 
-    fn known(&self, number: u8) -> Option<(&'a str, FieldRef<'a>)> {
+    fn known(&self, number: u8) -> Option<(&'record str, FieldRef<'record>)> {
         let code = R::Code::from_number(number)?;
         let key = code.name();
         match data::raw(self.of.extras(), key) {
@@ -176,7 +176,7 @@ impl<'a, R: Record> Fields<'a, R> {
         }
     }
 
-    fn unknown(&mut self) -> Option<(&'a str, FieldRef<'a>)> {
+    fn unknown(&mut self) -> Option<(&'record str, FieldRef<'record>)> {
         let list = self.of.extras().as_ref()?;
         while let Some((k, value)) = list.get(self.extra) {
             self.extra += 1;
@@ -188,8 +188,8 @@ impl<'a, R: Record> Fields<'a, R> {
     }
 }
 
-impl<'a, R: Record> Iterator for Fields<'a, R> {
-    type Item = (&'a str, FieldRef<'a>);
+impl<'record, R: Record> Iterator for Fields<'record, R> {
+    type Item = (&'record str, FieldRef<'record>);
 
     fn next(&mut self) -> Option<Self::Item> {
         while self.order != 0 {

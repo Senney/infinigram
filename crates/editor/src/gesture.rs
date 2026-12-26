@@ -16,10 +16,10 @@ use crate::{Cursor, Editor, Effect, Tool, make};
 
 /// Where the pointer is now.
 #[derive(Clone, Copy)]
-pub(crate) struct To<'a> {
+pub(crate) struct To<'trail> {
     pub at: Pt,
     /// The places since the last move.
-    pub trail: &'a [Pt],
+    pub trail: &'trail [Pt],
     pub shift: bool,
     pub alt: bool,
 }

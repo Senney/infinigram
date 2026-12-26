@@ -282,9 +282,9 @@ pub(crate) fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
 }
 
 /// A surface that writes down what is drawn on it, and leaves measuring to another.
-pub(crate) struct Notes<'a, S: Surface> {
+pub(crate) struct Notes<'surface, S: Surface> {
     pub(crate) calls: Vec<Call>,
-    pub(crate) measure: &'a mut S,
+    pub(crate) measure: &'surface mut S,
 }
 
 impl<S: Surface> Ruler for Notes<'_, S> {

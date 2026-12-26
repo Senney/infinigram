@@ -27,11 +27,11 @@ pub(crate) enum Lines {
 }
 
 /// Which text area, and how it is written in.
-pub(crate) struct Area<'a> {
+pub(crate) struct Area<'label> {
     pub id: Id,
-    pub hint: &'a str,
+    pub hint: &'label str,
     /// The name for screen readers.
-    pub name: &'a str,
+    pub name: &'label str,
     pub font: Type,
     pub lines: Lines,
 }

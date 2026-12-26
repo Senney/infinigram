@@ -24,28 +24,28 @@ pub(crate) enum Look {
 
 /// A button to draw.
 #[derive(Default)]
-pub(crate) struct Button<'a> {
-    pub text: &'a str,
+pub(crate) struct Button<'label> {
+    pub text: &'label str,
     pub look: Look,
     pub pressed: Option<bool>,
     pub expanded: Option<bool>,
     pub disabled: bool,
     pub radius: Option<u8>,
     /// The name for screen readers, when the text is not it.
-    pub name: Option<&'a str>,
+    pub name: Option<&'label str>,
     /// Shown when the pointer rests on it.
-    pub tip: Option<&'a str>,
+    pub tip: Option<&'label str>,
     /// Text at the left, with this padding.
     pub left: Option<f32>,
     /// A built-in icon before the text, or alone when the text is empty.
-    pub icon: Option<&'a str>,
+    pub icon: Option<&'label str>,
     pub color: Option<Color32>,
     pub font: Option<Type>,
     pub role: Option<Role>,
 }
 
-impl<'a> Button<'a> {
-    pub(crate) fn new(text: &'a str) -> Self {
+impl<'label> Button<'label> {
+    pub(crate) fn new(text: &'label str) -> Self {
         Button {
             text,
             ..Button::default()
@@ -56,11 +56,11 @@ impl<'a> Button<'a> {
         self.look = look;
         self
     }
-    pub(crate) fn tip(mut self, tip: &'a str) -> Self {
+    pub(crate) fn tip(mut self, tip: &'label str) -> Self {
         self.tip = Some(tip);
         self
     }
-    pub(crate) fn name(mut self, name: &'a str) -> Self {
+    pub(crate) fn name(mut self, name: &'label str) -> Self {
         self.name = Some(name);
         self
     }

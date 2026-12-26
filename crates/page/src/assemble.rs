@@ -11,19 +11,19 @@ use std::fmt;
 
 /// The page, ready to have a diagram put in it. `build.mjs` writes one file for each field.
 #[derive(Clone, Copy, Debug)]
-pub struct PageParts<'a> {
+pub struct PageParts<'built> {
     /// `viewer.js`.
-    pub script: &'a str,
+    pub script: &'built str,
     /// `viewer.wasm.gz`: the WebAssembly, gzipped.
-    pub wasm_gz: &'a [u8],
+    pub wasm_gz: &'built [u8],
     /// `style.css`.
-    pub style: &'a str,
+    pub style: &'built str,
     /// `fonts.css`: the five fonts, inline.
-    pub fonts: &'a str,
+    pub fonts: &'built str,
     /// `body.html`.
-    pub body: &'a str,
+    pub body: &'built str,
     /// `licenses.txt`: notices for what every file contains.
-    pub licenses: &'a str,
+    pub licenses: &'built str,
 }
 
 /// Why a file made of the parts would not work.

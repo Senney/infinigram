@@ -26,7 +26,7 @@ impl Serialize for Num {
     }
 }
 
-struct Nums<'a>(&'a [f64]);
+struct Nums<'diagram>(&'diagram [f64]);
 
 impl Serialize for Nums<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -34,7 +34,7 @@ impl Serialize for Nums<'_> {
     }
 }
 
-struct Points<'a>(&'a [Pt]);
+struct Points<'diagram>(&'diagram [Pt]);
 
 impl Serialize for Points<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -51,7 +51,7 @@ impl Serialize for Point {
     }
 }
 
-struct Field<'a>(FieldRef<'a>, &'a [Tree]);
+struct Field<'diagram>(FieldRef<'diagram>, &'diagram [Tree]);
 
 impl Serialize for Field<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

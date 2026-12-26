@@ -413,11 +413,17 @@ impl Canvas {
             points
                 .windows(2)
                 .filter(|w| w[0] != w[1])
-                .map(|w| Piece::Line(w[0], w[1])),
+                .map(|w| Piece::Line {
+                    from: w[0],
+                    to: w[1],
+                }),
         );
         let closed = closure == Closure::Closed;
         if closed && points.len() > 2 {
-            pieces.push(Piece::Line(points[points.len() - 1], points[0]));
+            pieces.push(Piece::Line {
+                from: points[points.len() - 1],
+                to: points[0],
+            });
         }
         self.recorder.stroke(&pieces, closed, pen);
         self.pieces = pieces;
@@ -557,7 +563,10 @@ impl Canvas {
         let f = |p: [f64; 2]| [p[0] as f32, p[1] as f32];
         let line = |pieces: &mut Vec<Piece>, from: &mut [f64; 2], to: [f64; 2]| {
             if (to[0] - from[0]).abs() + (to[1] - from[1]).abs() > 1e-2 {
-                pieces.push(Piece::Line(f(*from), f(to)));
+                pieces.push(Piece::Line {
+                    from: f(*from),
+                    to: f(to),
+                });
                 *from = to;
             }
         };

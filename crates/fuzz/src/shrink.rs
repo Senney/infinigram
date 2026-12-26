@@ -53,10 +53,10 @@ fn all(v: &Value, wanted: impl Fn(&Value) -> bool) -> Vec<Way> {
     out
 }
 
-struct Shrinker<'a> {
+struct Shrinker<'test> {
     best: Value,
     left: usize,
-    fails: &'a mut dyn FnMut(&Case) -> bool,
+    fails: &'test mut dyn FnMut(&Case) -> bool,
 }
 
 impl Shrinker<'_> {

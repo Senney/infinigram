@@ -77,7 +77,10 @@ struct Directions {
 /// One part of a stroked line.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Piece {
-    Line(Vec2, Vec2),
+    Line {
+        from: Vec2,
+        to: Vec2,
+    },
     /// A quarter circle, or less, from one point to another around a centre.
     Arc {
         from: Vec2,
@@ -89,7 +92,7 @@ pub(crate) enum Piece {
 impl Piece {
     fn length(&self) -> f32 {
         match *self {
-            Self::Line(a, b) => path::len(path::sub(b, a)),
+            Self::Line { from: a, to: b } => path::len(path::sub(b, a)),
             Self::Arc { from, to, center } => {
                 let (a, b) = (path::sub(from, center), path::sub(to, center));
                 let (along, across) = (path::dot(a, b), path::cross(a, b).abs());
@@ -105,7 +108,7 @@ impl Piece {
 
     fn directions(&self) -> Directions {
         match *self {
-            Self::Line(a, b) => {
+            Self::Line { from: a, to: b } => {
                 let d = path::unit(path::sub(b, a));
                 Directions { start: d, end: d }
             }
@@ -384,7 +387,7 @@ impl Recorder {
             before = after;
             current = next.unwrap_or(current);
             match *piece {
-                Piece::Line(p, q) => {
+                Piece::Line { from: p, to: q } => {
                     if self.shows(
                         [p[0].min(q[0]) - pad, p[1].min(q[1]) - pad],
                         [p[0].max(q[0]) + pad, p[1].max(q[1]) + pad],

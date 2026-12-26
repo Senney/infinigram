@@ -25,13 +25,13 @@ impl Error for Syntax {}
 
 pub(crate) type Read<T> = Result<T, Syntax>;
 
-pub(crate) struct Parser<'a> {
-    text: &'a str,
+pub(crate) struct Parser<'text> {
+    text: &'text str,
     at: usize,
 }
 
-impl<'a> Parser<'a> {
-    pub(crate) fn new(text: &'a str) -> Self {
+impl<'text> Parser<'text> {
+    pub(crate) fn new(text: &'text str) -> Self {
         Parser { text, at: 0 }
     }
 
@@ -74,7 +74,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The next key of an open object, or `None` when the object ends.
-    pub(crate) fn key(&mut self, first: bool) -> Read<Option<Cow<'a, str>>> {
+    pub(crate) fn key(&mut self, first: bool) -> Read<Option<Cow<'text, str>>> {
         if self.take(b'}') {
             return Ok(None);
         }
@@ -99,7 +99,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The next value when it is a string, which `peek` says.
-    pub(crate) fn string(&mut self) -> Read<Cow<'a, str>> {
+    pub(crate) fn string(&mut self) -> Read<Cow<'text, str>> {
         self.at += 1;
         self.string_body()
     }
@@ -206,7 +206,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The rest of a string, after its opening quote.
-    fn string_body(&mut self) -> Read<Cow<'a, str>> {
+    fn string_body(&mut self) -> Read<Cow<'text, str>> {
         let bytes = self.text.as_bytes();
         let start = self.at;
         let mut i = start;

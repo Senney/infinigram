@@ -274,10 +274,10 @@ pub fn split_numbers(s: &str) -> (String, Vec<f64>) {
 }
 
 /// One line of SVG: its tag, its attributes and what is between the tags.
-struct Element<'a> {
-    tag: &'a str,
-    attrs: Vec<(&'a str, &'a str)>,
-    body: &'a str,
+struct Element<'svg> {
+    tag: &'svg str,
+    attrs: Vec<(&'svg str, &'svg str)>,
+    body: &'svg str,
 }
 
 fn element(line: &str) -> Element<'_> {
