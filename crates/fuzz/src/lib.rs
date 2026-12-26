@@ -14,10 +14,4 @@ mod shrink;
 pub use case::Case;
 pub use check::{Failure, check, picture};
 pub use make::case as make;
-
-/// The smallest case found that breaks the same rule.
-pub fn shrink(case: &Case, failure: &Failure) -> Case {
-    shrink::shrink(case, &mut |c| {
-        check(c).is_err_and(|f| f.rule == failure.rule)
-    })
-}
+pub use shrink::shrink;

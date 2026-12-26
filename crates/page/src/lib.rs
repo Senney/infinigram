@@ -7,12 +7,12 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod assemble;
+mod canvas_surface;
 #[cfg(target_arch = "wasm32")]
 mod ffi;
 mod page;
-mod surface;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use assemble::{PageParts, PartsError, assemble};
+pub use canvas_surface::{CanvasSurface, Host, op};
 pub use page::Page;
-pub use surface::{CanvasSurface, Host, op};

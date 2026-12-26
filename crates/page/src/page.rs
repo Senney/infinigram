@@ -9,7 +9,7 @@ use infinigram_core::{kinds, library};
 use infinigram_scene::{Flight, Overlay, Painter, Style, Theme, View, Wheel};
 use serde_json::{Value, json};
 
-use crate::surface::{CanvasSurface, Host};
+use crate::canvas_surface::{CanvasSurface, Host};
 
 /// Most boxes listed inside one box in the outline, and most arrows of one direction below it.
 const MOST_ROWS: usize = 400;

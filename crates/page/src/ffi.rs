@@ -8,8 +8,8 @@ use infinigram_core::model::Diagram;
 use infinigram_draw::Face;
 use infinigram_scene::Wheel;
 
+use crate::canvas_surface::{self, Host};
 use crate::page::Page;
-use crate::surface::{self, Host};
 
 mod js {
     #[link(wasm_import_module = "env")]
@@ -30,7 +30,7 @@ struct Browser {
 
 impl Host for Browser {
     fn measure(&mut self, text: &str, face: Face) -> f64 {
-        let face = surface::face_number(face);
+        let face = canvas_surface::face_number(face);
         // SAFETY: the string is alive for the call, and JavaScript only reads it.
         unsafe { js::measure(text.as_ptr(), text.len(), face) }
     }

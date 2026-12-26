@@ -11,11 +11,11 @@ use rustc_hash::{FxHashMap, FxHasher};
 use zeno::{Command, Vector};
 
 use crate::atlas::{Atlas, Bitmap, Entry};
+use crate::fonts::{Fonts, Glyph};
 use crate::path::{self, Contour, P, Triangle};
 use crate::pictures::{Notify, Pictures};
-use crate::record::{self, Pen, Piece, Recorder, flag, kind};
+use crate::recorder::{self, Pen, Piece, Recorder, flag, kind};
 use crate::renderer::Renderer;
-use crate::text::{Fonts, Glyph};
 
 /// Text taller than this, in physical pixels, is drawn as outlines.
 const OUTLINE_TEXT: f32 = 100.0;
@@ -294,9 +294,9 @@ impl Canvas {
     // ---------- shapes ----------
 
     fn pen(&self, s: Stroke) -> Option<Pen> {
-        let color = record::rgba(s.color.0, s.color.1, s.color.2, s.alpha);
+        let color = recorder::rgba(s.color.0, s.color.1, s.color.2, s.alpha);
         let half = (s.width * f64::from(self.scale) / 2.0) as f32;
-        (half > 0.0 && record::alpha_of(color) > 0).then(|| Pen {
+        (half > 0.0 && recorder::alpha_of(color) > 0).then(|| Pen {
             color,
             half,
             round: s.ends == Ends::Round,
@@ -723,7 +723,7 @@ impl Canvas {
         }
         // Drawn in pieces, a see-through line is darker where it crosses itself or turns sharply. As one mask it is
         // not: made smaller and scaled up if it has to be, with room for the step sizes to round up.
-        let see_through = fill == 0 && pen.is_some_and(|p| record::alpha_of(p.color) < 255);
+        let see_through = fill == 0 && pen.is_some_and(|p| recorder::alpha_of(p.color) < 255);
         if let Some(pen) = pen.filter(|_| see_through) {
             let room = self.masks.max_entry() as f32 * 0.88;
             let shrink = (room / (extent + 2.0 * pad)).min(1.0);
@@ -1028,9 +1028,9 @@ impl Canvas {
     }
 
     fn draw_text(&mut self, t: Text) {
-        let color = record::rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
+        let color = recorder::rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
         let px = (t.px * f64::from(self.scale)) as f32;
-        if record::alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
+        if recorder::alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
             return;
         }
         let drop = (self.fonts.middle(t.face, t.px) * f64::from(self.scale)) as f32;
@@ -1132,7 +1132,7 @@ impl Canvas {
 
     fn draw_icon(&mut self, data: &'static str, at: P, size: f32, color: u32) {
         if size <= 0.5
-            || record::alpha_of(color) == 0
+            || recorder::alpha_of(color) == 0
             || !self.rec.shows(
                 [at[0] - size * 0.1, at[1] - size * 0.1],
                 [at[0] + size * 1.1, at[1] + size * 1.1],
@@ -1337,8 +1337,8 @@ impl Ruler for Canvas {
 impl Surface for Canvas {
     fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
         let fill = fill.map_or(0, |f| {
-            let c = record::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
-            if record::alpha_of(c) == 0 { 0 } else { c }
+            let c = recorder::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
+            if recorder::alpha_of(c) == 0 { 0 } else { c }
         });
         let pen = stroke.and_then(|s| self.pen(s));
         if fill == 0 && pen.is_none() {
@@ -1359,7 +1359,7 @@ impl Surface for Canvas {
 
     fn icon(&mut self, path: &'static str, at: Pt, size: f64, color: Color, alpha: f64) {
         let s = f64::from(self.scale);
-        let color = record::rgba(color.0, color.1, color.2, alpha);
+        let color = recorder::rgba(color.0, color.1, color.2, alpha);
         self.draw_icon(path, p32(at, s), (size * s) as f32, color);
     }
 
@@ -1389,7 +1389,7 @@ impl Surface for Canvas {
             kind::IMAGE,
             [min[0], min[1], max[0], max[1]],
             [0.0, 0.0, 1.0, 1.0],
-            record::rgba(255, 255, 255, alpha),
+            recorder::rgba(255, 255, 255, alpha),
             0,
         );
     }

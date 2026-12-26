@@ -1,7 +1,7 @@
 //! The one pipeline everything is drawn with, and its buffers.
 
 use crate::pictures::Pictures;
-use crate::record::{Batch, Instance, NO_PICTURE};
+use crate::recorder::{Batch, Instance, NO_PICTURE};
 
 pub(crate) struct Renderer {
     pipeline: wgpu::RenderPipeline,
