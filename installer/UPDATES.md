@@ -52,19 +52,19 @@ A personal Mac may be stricter than GitHub's about an app without a paid certifi
 
 ## How it is tested
 
-`.github/workflows/build.yml` runs these on every push to `main`, on pull requests to it, and when it is run by hand.
+`.github/workflows/build.yml` runs these on every push to `main` and when it is run by hand, always with the release build. On a pull request it only runs the tests of the code, and the first row.
 
 | Script in `installer/test/` | What it does |
 | --- | --- |
 | `unit.test.mjs`, `version.test.mjs` | Names, licences, `Info.plist`, zip, version numbers. Run anywhere |
-| `windows.mjs` | Installs, upgrades and removes both kinds, with the app open and with MCP servers running, also over a made-up Electron folder. On a CI Windows machine, or on Linux under Wine (`xvfb-run`; NSIS installers need `wine32`) |
-| `mac.mjs` | Checks both disk images and starts the apps in them |
+| `windows.mjs` | Installs, upgrades and removes the app, with it open and with MCP servers running. Takes a release or a preview installer. On a CI Windows machine, or on Linux under Wine (`xvfb-run`; NSIS installers need `wine32`) |
+| `mac.mjs` | Checks the disk image and starts the app in it |
 | `update.mjs` | A release updates itself to a newer one, from a pretend release page: when the app closes, and with "Restart now". The app's update code is run by `crates/desk/examples/update.rs`. On CI, or under Wine |
-| `move.mjs` | Installs the last Electron release, by its tag, and lets it update itself to the Rust release. CI only |
+| `last-release.sh` | Runs `update.mjs` from the newest published version of the same kind to the new build. CI only |
 
 For tests, `--hidden` starts the app without ever showing its window, and `--shot=<file>` then writes a picture of it.
 
-Under Wine, the released 0.4.4 has updated itself to a Rust release build with its own updater. Real Windows and Mac are only covered by the workflow.
+The move from the Electron version was tested on Windows and Mac before the first Rust release: the last Electron version updated itself with its own updater and kept recent files and unsaved work. It is no longer tested. Once nobody has an Electron version installed, `electron-files.nsh` and the old test for a running app can go.
 
 ## Differences from the Electron version
 

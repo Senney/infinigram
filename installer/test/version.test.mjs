@@ -3,6 +3,7 @@
 import assert from 'node:assert';
 import { test } from 'node:test';
 import { nextVersion } from '../next-version.mjs';
+import { previous } from '../previous.mjs';
 
 const T = 1798192800000,
   tags = ['v0.4.9', 'v0.4.10', 'v0.4.0', 'v0.4.11-dev.1798100000000', 'notes'];
@@ -29,4 +30,21 @@ test('the versions after the last of the Electron app are higher than all of its
   const later = 1798228431000 + 60_000;
   assert.equal(nextVersion('patch', later, released), '0.4.5');
   assert.equal(nextVersion('dev', later, released), `0.4.5-dev.${later}`);
+});
+
+test('an update is tried from the newest older release of the same kind that has a file for the system', () => {
+  const at = (n) => `0.4.5-dev.${1798300000000 + n}`;
+  const line = (v, ...ends) => [`v${v}`, ...ends.map((e) => `Infinigram-${v}${e}`)].join(' ');
+  const lines = [
+    line(at(3), '.exe'),
+    line(at(1), '.dmg', '.exe'),
+    line(at(2), '.exe'),
+    line('0.4.5-dev.1798228431000', '.exe', '.dmg'),
+    line('0.4.4', '.exe'),
+  ];
+  assert.equal(previous(at(3), '.exe', lines).version, at(2));
+  assert.equal(previous(at(9), '.dmg', lines).version, at(1));
+  assert.equal(previous(at(1), '.exe', lines), null);
+  assert.equal(previous('0.4.5', '.exe', lines), null);
+  assert.equal(previous('0.5.0', '.exe', [...lines, line('0.4.10', '.exe'), line('0.4.9', '.exe')]).version, '0.4.10');
 });
