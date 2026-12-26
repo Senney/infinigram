@@ -34,11 +34,11 @@ impl Fit {
             .y(self.y(data.y))
             .w(data.w * self.scale)
             .h(data.h * self.scale);
-        if let Some(fs) = data.fs.filter(|&fs| fs != 0.0) {
-            patch = patch.fs(Some(fs * self.scale));
+        if let Some(fs) = data.font_size.filter(|&fs| fs != 0.0) {
+            patch = patch.font_size(Some(fs * self.scale));
         }
-        if let Some(sw) = data.sw.filter(|&sw| sw != 0.0) {
-            patch = patch.sw(Some(sw * self.scale));
+        if let Some(sw) = data.stroke_width.filter(|&sw| sw != 0.0) {
+            patch = patch.stroke_width(Some(sw * self.scale));
         }
         patch
     }
@@ -293,7 +293,7 @@ impl Editor {
             h * scale,
         );
         new.name.clone_from(&diagram[root].name);
-        new.desc.clone_from(&diagram[root].desc);
+        new.description.clone_from(&diagram[root].description);
         let id = Arc::clone(&new.id);
         let (middle_x, middle_y) = (new.x + new.w / 2.0, new.y + new.h / 2.0);
         let (new_w, new_h) = (new.w, new.h);
@@ -308,7 +308,7 @@ impl Editor {
         }));
         ops.push(Op::set(
             Arc::clone(&diagram[root].id),
-            BoxPatch::new().name("Landscape").desc(""),
+            BoxPatch::new().name("Landscape").description(""),
         ));
         self.change(ops, None);
         let diagram = self.store.diagram();

@@ -12,14 +12,14 @@ use super::patch::{BoxPatch, EdgePatch};
 /// A field that is taken away is written as null.
 #[derive(Clone, Debug)]
 pub enum Op {
-    /// Puts a box, with all that is in it, into the box `p`, at place `i` among its boxes or at the end.
+    /// Puts a box, with all that is in it, into the box `parent`, at place `index` among its boxes or at the end.
     Add {
         /// Id of the box it goes into.
-        p: Id,
+        parent: Id,
         /// Place among its boxes.
-        i: Option<usize>,
+        index: Option<usize>,
         /// What is added.
-        n: Box<Tree>,
+        tree: Box<Tree>,
     },
     /// Takes a box out, with all that is in it. Arrows to it stay, so remove those first.
     Del {
@@ -31,25 +31,25 @@ pub enum Op {
         /// Id of the box.
         id: Id,
         /// New values.
-        v: BoxPatch,
+        patch: BoxPatch,
     },
-    /// Moves a box into the box `p`, which can be the one it is in, to change its order.
+    /// Moves a box into the box `parent`, which can be the one it is in, to change its order.
     Mv {
         /// Id of the box.
         id: Id,
         /// Id of the box it goes into.
-        p: Id,
+        parent: Id,
         /// Place among its boxes, counted without the moved one.
-        i: Option<usize>,
+        index: Option<usize>,
         /// New values, usually its place and size.
-        v: BoxPatch,
+        patch: BoxPatch,
     },
     /// Adds an arrow.
     Eadd {
         /// The arrow.
-        e: Box<EdgeData>,
+        edge: Box<EdgeData>,
         /// Place in the list of arrows.
-        i: Option<usize>,
+        index: Option<usize>,
     },
     /// Takes an arrow out.
     Edel {
@@ -61,14 +61,14 @@ pub enum Op {
         /// Id of the arrow.
         id: Id,
         /// New values.
-        v: EdgePatch,
+        patch: EdgePatch,
     },
-    /// Adds or replaces a picture, or removes it when there is no `v`.
+    /// Adds or replaces a picture, or removes it when there is no `asset`.
     Asset {
         /// Id of the picture.
         id: Id,
         /// The picture.
-        v: Option<Box<Asset>>,
+        asset: Option<Box<Asset>>,
     },
 }
 
@@ -76,9 +76,9 @@ impl Op {
     /// Adds `tree` at the end of box `p`.
     pub fn add(parent: impl Into<Id>, tree: Tree) -> Self {
         Self::Add {
-            p: parent.into(),
-            i: None,
-            n: Box::new(tree),
+            parent: parent.into(),
+            index: None,
+            tree: Box::new(tree),
         }
     }
 
@@ -88,17 +88,25 @@ impl Op {
     }
 
     /// Changes fields of a box.
-    pub fn set(id: impl Into<Id>, v: BoxPatch) -> Self {
-        Self::Set { id: id.into(), v }
+    pub fn set(id: impl Into<Id>, patch: BoxPatch) -> Self {
+        Self::Set {
+            id: id.into(),
+            patch,
+        }
     }
 
     /// Moves a box.
-    pub fn mv(id: impl Into<Id>, parent: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Self {
+    pub fn mv(
+        id: impl Into<Id>,
+        parent: impl Into<Id>,
+        index: Option<usize>,
+        patch: BoxPatch,
+    ) -> Self {
         Self::Mv {
             id: id.into(),
-            p: parent.into(),
-            i,
-            v,
+            parent: parent.into(),
+            index,
+            patch,
         }
     }
 
@@ -106,8 +114,8 @@ impl Op {
     #[must_use]
     pub fn eadd(edge: EdgeData) -> Self {
         Self::Eadd {
-            e: Box::new(edge),
-            i: None,
+            edge: Box::new(edge),
+            index: None,
         }
     }
 
@@ -117,15 +125,18 @@ impl Op {
     }
 
     /// Changes fields of an arrow.
-    pub fn eset(id: impl Into<Id>, v: EdgePatch) -> Self {
-        Self::Eset { id: id.into(), v }
+    pub fn eset(id: impl Into<Id>, patch: EdgePatch) -> Self {
+        Self::Eset {
+            id: id.into(),
+            patch,
+        }
     }
 
     /// Adds, replaces or removes a picture.
-    pub fn asset(id: impl Into<Id>, v: Option<Asset>) -> Self {
+    pub fn asset(id: impl Into<Id>, asset: Option<Asset>) -> Self {
         Self::Asset {
             id: id.into(),
-            v: v.map(Box::new),
+            asset: asset.map(Box::new),
         }
     }
 }

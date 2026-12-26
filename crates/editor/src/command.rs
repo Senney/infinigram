@@ -533,7 +533,7 @@ impl Editor {
             }
             Command::SetName(name) => self.set_selected("name", BoxPatch::new().name(name)),
             Command::SetDescription(words) => {
-                self.set_selected("desc", BoxPatch::new().desc(words));
+                self.set_selected("desc", BoxPatch::new().description(words));
             }
             Command::SetCode(code) => self.set_selected("code", BoxPatch::new().code(code)),
             Command::SetLabel(label) => {

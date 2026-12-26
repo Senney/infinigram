@@ -247,7 +247,7 @@ fn png_and_pictures_of_a_box() {
     diagram
         .apply(vec![
             Op::asset("used", Some(dot())),
-            Op::set("stripe", BoxPatch::default().img(Some("used".to_owned()))),
+            Op::set("stripe", BoxPatch::default().image(Some("used".to_owned()))),
         ])
         .expect("the change is made");
     let out = open(

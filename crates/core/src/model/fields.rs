@@ -49,7 +49,7 @@ impl Record for BoxData {
             BoxCode::Id => Some(Str(&self.id)),
             BoxCode::Kind => Some(Str(self.kind.as_str())),
             BoxCode::Name => Some(Str(&self.name)),
-            BoxCode::Desc => Some(Str(&self.desc)),
+            BoxCode::Description => Some(Str(&self.description)),
             BoxCode::Code => Some(Str(&self.code)),
             BoxCode::X => Some(Num(self.x)),
             BoxCode::Y => Some(Num(self.y)),
@@ -58,11 +58,11 @@ impl Record for BoxData {
             BoxCode::Kids => Some(FieldRef::Kids),
             BoxCode::Shape => self.shape.map(|value| Str(value.as_str())),
             BoxCode::Icon => self.icon.as_deref().map(Str),
-            BoxCode::Img => self.img.as_deref().map(Str),
+            BoxCode::Image => self.image.as_deref().map(Str),
             BoxCode::Color => self.color.map(|value| Str(value.as_str())),
-            BoxCode::Fs => self.fs.map(Num),
-            BoxCode::Sw => self.sw.map(Num),
-            BoxCode::Pts => self.pts.as_deref().map(FieldRef::Nums),
+            BoxCode::FontSize => self.font_size.map(Num),
+            BoxCode::StrokeWidth => self.stroke_width.map(Num),
+            BoxCode::Points => self.points.as_deref().map(FieldRef::Nums),
         }
     }
     fn set_since(&self, code: BoxCode) -> bool {
@@ -70,7 +70,7 @@ impl Record for BoxData {
             BoxCode::Id => !self.id.is_empty(),
             BoxCode::Kind => self.kind != Kind::Other,
             BoxCode::Name => !self.name.is_empty(),
-            BoxCode::Desc => !self.desc.is_empty(),
+            BoxCode::Description => !self.description.is_empty(),
             BoxCode::Code => !self.code.is_empty(),
             BoxCode::X => self.x != 0.0,
             BoxCode::Y => self.y != 0.0,
@@ -322,7 +322,7 @@ impl BoxData {
         match code {
             BoxCode::Id => self.id = Arc::from(&*value),
             BoxCode::Name => self.name = value.into_owned(),
-            BoxCode::Desc => self.desc = value.into_owned(),
+            BoxCode::Description => self.description = value.into_owned(),
             BoxCode::Code => self.code = value.into_owned(),
             BoxCode::Kind if Kind::parse(&value) != Kind::Other => self.kind = Kind::parse(&value),
             _ => return self.read(key, Value::String(value.into_owned())),
@@ -365,7 +365,7 @@ impl BoxData {
                     keep = Some(value);
                 }
             }
-            BoxCode::Name | BoxCode::Desc | BoxCode::Code => {
+            BoxCode::Name | BoxCode::Description | BoxCode::Code => {
                 let s = match text(value) {
                     Ok(s) => s,
                     Err(Value::Null) => String::new(),
@@ -377,7 +377,7 @@ impl BoxData {
                 };
                 match code {
                     BoxCode::Name => self.name = s,
-                    BoxCode::Desc => self.desc = s,
+                    BoxCode::Description => self.description = s,
                     _ => self.code = s,
                 }
             }
@@ -406,28 +406,28 @@ impl BoxData {
                     keep = Some(value);
                 }
             }
-            BoxCode::Icon | BoxCode::Img => {
+            BoxCode::Icon | BoxCode::Image => {
                 let s = text(value).map_err(|value| keep = Some(value)).ok();
                 if code == BoxCode::Icon {
                     self.icon = s;
                 } else {
-                    self.img = s;
+                    self.image = s;
                 }
             }
-            BoxCode::Fs | BoxCode::Sw => {
+            BoxCode::FontSize | BoxCode::StrokeWidth => {
                 let n = value.as_f64();
                 if n.is_none() {
                     keep = Some(value);
                 }
-                if code == BoxCode::Fs {
-                    self.fs = n;
+                if code == BoxCode::FontSize {
+                    self.font_size = n;
                 } else {
-                    self.sw = n;
+                    self.stroke_width = n;
                 }
             }
-            BoxCode::Pts => {
-                self.pts = numbers(&value);
-                if self.pts.is_none() {
+            BoxCode::Points => {
+                self.points = numbers(&value);
+                if self.points.is_none() {
                     keep = Some(value);
                 }
             }
@@ -440,7 +440,12 @@ impl BoxData {
 
     /// Adds what every box has, when a file left it out.
     pub(crate) fn defaults(&mut self) {
-        for code in [BoxCode::Kids, BoxCode::Name, BoxCode::Desc, BoxCode::Code] {
+        for code in [
+            BoxCode::Kids,
+            BoxCode::Name,
+            BoxCode::Description,
+            BoxCode::Code,
+        ] {
             self.order.push(code);
         }
     }

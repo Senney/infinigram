@@ -281,11 +281,11 @@ fn spot(
                 .y(util::clamp(y, y0, y1))
                 .w(w)
                 .h(h);
-            if let Some(fs) = node.fs.filter(|&patch| patch != 0.0) {
-                patch = patch.fs(Some(fs * scale));
+            if let Some(fs) = node.font_size.filter(|&size| size != 0.0) {
+                patch = patch.font_size(Some(fs * scale));
             }
-            if let Some(sw) = node.sw.filter(|&patch| patch != 0.0) {
-                patch = patch.sw(Some(sw * scale));
+            if let Some(sw) = node.stroke_width.filter(|&width| width != 0.0) {
+                patch = patch.stroke_width(Some(sw * scale));
             }
             return Some(patch);
         }

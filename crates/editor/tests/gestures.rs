@@ -67,10 +67,10 @@ fn things(
             b.name,
             r.join(",")
         );
-        if let Some(fs) = b.fs.filter(|&v| v != 0.0) {
+        if let Some(fs) = b.font_size.filter(|&v| v != 0.0) {
             write!(line, " size {fs:.1}").expect("writing to a string cannot fail");
         }
-        if let Some(pts) = &b.pts {
+        if let Some(pts) = &b.points {
             let many = if pts.len() > 8 {
                 "many".into()
             } else {

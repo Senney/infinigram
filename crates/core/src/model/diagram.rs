@@ -691,7 +691,7 @@ impl Diagram {
             let via: Arc<[Pt]> = via.iter().map(|&p| self.convert(p, was, now)).collect();
             let op = Op::Eset {
                 id: Arc::clone(&edge.id),
-                v: EdgePatch(vec![EdgeField::Via(Some(via))]),
+                patch: EdgePatch(vec![EdgeField::Via(Some(via))]),
             };
             back.push(self.one(op)?);
         }
@@ -722,13 +722,17 @@ impl Diagram {
     /// One change, which either happens completely or not at all.
     fn one(&mut self, op: Op) -> Result<Op, OpError> {
         Ok(match op {
-            Op::Add { p, i, n: tree } => {
-                let parent = self.need(&p)?;
+            Op::Add {
+                parent: into,
+                index,
+                tree,
+            } => {
+                let parent = self.need(&into)?;
                 self.check_new(&tree).map_err(OpError::Box)?;
                 let id = Arc::clone(&tree.id);
                 let child = self.insert(*tree, parent);
                 let kids = &mut self.node_mut(parent).kids;
-                kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), child);
+                kids.insert(index.map_or(kids.len(), |i| i.min(kids.len())), child);
                 if self.dangling > 0 {
                     self.reconnect();
                 }
@@ -744,20 +748,25 @@ impl Diagram {
                 let i = kids.iter().position(|&k| k == box_id).unwrap_or(kids.len());
                 kids.remove(i);
                 Op::Add {
-                    p: Arc::clone(&self[parent].id),
-                    i: Some(i),
-                    n: Box::new(self.take(box_id)),
+                    parent: Arc::clone(&self[parent].id),
+                    index: Some(i),
+                    tree: Box::new(self.take(box_id)),
                 }
             }
-            Op::Set { id, v } => {
+            Op::Set { id, patch } => {
                 let box_id = self.need(&id)?;
-                let v = self.node_mut(box_id).data.swap(v);
-                Op::Set { id, v }
+                let patch = self.node_mut(box_id).data.swap(patch);
+                Op::Set { id, patch }
             }
-            Op::Mv { id, p, i, v } => {
+            Op::Mv {
+                id,
+                parent,
+                index,
+                patch,
+            } => {
                 let box_id = self.need(&id)?;
                 let from = self.up(box_id);
-                let to = self.need(&p)?;
+                let to = self.need(&parent)?;
                 let Some(from) = from.filter(|_| !self.inside(to, box_id)) else {
                     return Err(OpError::IntoItself);
                 };
@@ -773,27 +782,27 @@ impl Diagram {
                 let was = kids.iter().position(|&k| k == box_id).unwrap_or(0);
                 kids.remove(was);
                 let kids = &mut self.node_mut(to).kids;
-                kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), box_id);
+                kids.insert(index.map_or(kids.len(), |i| i.min(kids.len())), box_id);
                 self.node_mut(box_id).parent = Some(to);
                 for &edge_id in &moved {
                     self.index_add(edge_id);
                 }
-                let v: BoxPatch = self.node_mut(box_id).data.swap(v);
+                let patch: BoxPatch = self.node_mut(box_id).data.swap(patch);
                 Op::Mv {
                     id,
-                    p: Arc::clone(&self[from].id),
-                    i: Some(was),
-                    v,
+                    parent: Arc::clone(&self[from].id),
+                    index: Some(was),
+                    patch,
                 }
             }
-            Op::Eadd { e: data, i } => {
+            Op::Eadd { edge: data, index } => {
                 let a = self.need(&data.from)?;
                 let b = self.need(&data.to)?;
                 if self.edge_ids.contains_key(&data.id) {
                     return Err(OpError::SharedArrow(Arc::clone(&data.id)));
                 }
                 let id = Arc::clone(&data.id);
-                let i = i.map_or(self.edge_order.len(), |i| i.min(self.edge_order.len()));
+                let i = index.map_or(self.edge_order.len(), |i| i.min(self.edge_order.len()));
                 let rank = self.rank_at(i);
                 let edge = Edge {
                     data: *data,
@@ -820,31 +829,31 @@ impl Diagram {
                     .expect("an arrow that is in the diagram");
                 self.dangling -= usize::from(edge.dangling());
                 Op::Eadd {
-                    e: Box::new(edge.data),
-                    i: Some(i),
+                    edge: Box::new(edge.data),
+                    index: Some(i),
                 }
             }
-            Op::Eset { id, v } => {
+            Op::Eset { id, patch } => {
                 let edge_id = self.need_edge(&id)?;
-                let rejoins = v.0.iter().any(|f| matches!(f.key(), "from" | "to"));
+                let rejoins = patch.0.iter().any(|f| matches!(f.key(), "from" | "to"));
                 if rejoins {
                     self.index_remove(edge_id);
                 }
-                let v = self.edge_mut(edge_id).data.swap(v);
+                let patch = self.edge_mut(edge_id).data.swap(patch);
                 if rejoins {
                     self.resolve(edge_id);
                     self.index_add(edge_id);
                 }
-                Op::Eset { id, v }
+                Op::Eset { id, patch }
             }
-            Op::Asset { id, v } => {
-                let was = match v {
-                    Some(v) => self.assets.insert(&*id, *v),
+            Op::Asset { id, asset } => {
+                let was = match asset {
+                    Some(asset) => self.assets.insert(&*id, *asset),
                     None => self.assets.remove(&id),
                 };
                 Op::Asset {
                     id,
-                    v: was.map(Box::new),
+                    asset: was.map(Box::new),
                 }
             }
         })
@@ -992,9 +1001,9 @@ impl Diagram {
     }
 
     /// Changes a text size without an undo step.
-    pub fn set_font_size_direct(&mut self, box_id: BoxId, fs: Option<f64>) {
+    pub fn set_font_size_direct(&mut self, box_id: BoxId, font_size: Option<f64>) {
         if let Some(node) = self.boxes.get_mut(box_id.0) {
-            node.data.swap(BoxPatch::new().fs(fs));
+            node.data.swap(BoxPatch::new().font_size(font_size));
             self.rev += 1;
         }
     }

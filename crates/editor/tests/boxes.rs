@@ -85,7 +85,7 @@ fn state(app: &App) -> Value {
             if let Some(icon) = &b.icon {
                 v["icon"] = icon.as_str().into();
             }
-            if let Some(fs) = b.fs.filter(|&v| v != 0.0) {
+            if let Some(fs) = b.font_size.filter(|&v| v != 0.0) {
                 v["fs"] = rounded(fs).into();
             }
             v["size"] = json!([rounded(b.w), rounded(b.h)]);

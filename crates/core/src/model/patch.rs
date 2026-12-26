@@ -17,7 +17,7 @@ pub enum BoxField {
     /// `name`
     Name(Option<String>),
     /// `desc`
-    Desc(Option<String>),
+    Description(Option<String>),
     /// `code`
     Code(Option<String>),
     /// `x`
@@ -33,15 +33,15 @@ pub enum BoxField {
     /// `icon`
     Icon(Option<String>),
     /// `img`
-    Img(Option<String>),
+    Image(Option<String>),
     /// `color`
     Color(Option<Color>),
     /// `fs`
-    Fs(Option<f64>),
+    FontSize(Option<f64>),
     /// `sw`
-    Sw(Option<f64>),
+    StrokeWidth(Option<f64>),
     /// `pts`
-    Pts(Option<Arc<[f64]>>),
+    Points(Option<Arc<[f64]>>),
     /// A field this version does not know, or a value it cannot read.
     Other(String, Option<Value>),
 }
@@ -128,13 +128,13 @@ builders!(BoxPatch, BoxField,
     /// Sets or removes the icon.
     icon(Option<String>) = Icon;
     /// Sets or removes the picture.
-    img(Option<String>) = Img;
+    image(Option<String>) = Image;
     /// Sets or removes the colour.
     color(Option<Color>) = Color;
     /// Sets or removes the text size.
-    fs(Option<f64>) = Fs;
+    font_size(Option<f64>) = FontSize;
     /// Sets or removes the pen width.
-    sw(Option<f64>) = Sw;
+    stroke_width(Option<f64>) = StrokeWidth;
 );
 
 builders!(EdgePatch, EdgeField,
@@ -167,8 +167,8 @@ impl BoxPatch {
 
     /// Sets the description.
     #[must_use]
-    pub fn desc(self, value: impl Into<String>) -> Self {
-        self.with(BoxField::Desc(Some(value.into())))
+    pub fn description(self, value: impl Into<String>) -> Self {
+        self.with(BoxField::Description(Some(value.into())))
     }
 
     /// Sets the code.
@@ -185,7 +185,7 @@ impl BoxField {
         let code = match self {
             Self::Kind(_) => BoxCode::Kind,
             Self::Name(_) => BoxCode::Name,
-            Self::Desc(_) => BoxCode::Desc,
+            Self::Description(_) => BoxCode::Description,
             Self::Code(_) => BoxCode::Code,
             Self::X(_) => BoxCode::X,
             Self::Y(_) => BoxCode::Y,
@@ -193,11 +193,11 @@ impl BoxField {
             Self::H(_) => BoxCode::H,
             Self::Shape(_) => BoxCode::Shape,
             Self::Icon(_) => BoxCode::Icon,
-            Self::Img(_) => BoxCode::Img,
+            Self::Image(_) => BoxCode::Image,
             Self::Color(_) => BoxCode::Color,
-            Self::Fs(_) => BoxCode::Fs,
-            Self::Sw(_) => BoxCode::Sw,
-            Self::Pts(_) => BoxCode::Pts,
+            Self::FontSize(_) => BoxCode::FontSize,
+            Self::StrokeWidth(_) => BoxCode::StrokeWidth,
+            Self::Points(_) => BoxCode::Points,
             Self::Other(key, _) => return key,
         };
         code.name()
@@ -271,7 +271,7 @@ impl BoxData {
         match BoxCode::of(key) {
             Some(BoxCode::Kind) => BoxField::Kind(present.then_some(self.kind)),
             Some(BoxCode::Name) => BoxField::Name(some(&self.name)),
-            Some(BoxCode::Desc) => BoxField::Desc(some(&self.desc)),
+            Some(BoxCode::Description) => BoxField::Description(some(&self.description)),
             Some(BoxCode::Code) => BoxField::Code(some(&self.code)),
             Some(BoxCode::X) => BoxField::X(n(self.x)),
             Some(BoxCode::Y) => BoxField::Y(n(self.y)),
@@ -279,11 +279,13 @@ impl BoxData {
             Some(BoxCode::H) => BoxField::H(n(self.h)),
             Some(BoxCode::Shape) => BoxField::Shape(self.shape.filter(|_| present)),
             Some(BoxCode::Icon) => BoxField::Icon(self.icon.clone().filter(|_| present)),
-            Some(BoxCode::Img) => BoxField::Img(self.img.clone().filter(|_| present)),
+            Some(BoxCode::Image) => BoxField::Image(self.image.clone().filter(|_| present)),
             Some(BoxCode::Color) => BoxField::Color(self.color.filter(|_| present)),
-            Some(BoxCode::Fs) => BoxField::Fs(self.fs.filter(|_| present)),
-            Some(BoxCode::Sw) => BoxField::Sw(self.sw.filter(|_| present)),
-            Some(BoxCode::Pts) => BoxField::Pts(self.pts.clone().filter(|_| present)),
+            Some(BoxCode::FontSize) => BoxField::FontSize(self.font_size.filter(|_| present)),
+            Some(BoxCode::StrokeWidth) => {
+                BoxField::StrokeWidth(self.stroke_width.filter(|_| present))
+            }
+            Some(BoxCode::Points) => BoxField::Points(self.points.clone().filter(|_| present)),
             _ => BoxField::Other(key.into(), None),
         }
     }
@@ -301,17 +303,17 @@ impl BoxData {
         let code = BoxCode::of(field.key());
         let gone = match &field {
             BoxField::Kind(value) => value.is_none(),
-            BoxField::Name(value) | BoxField::Desc(value) | BoxField::Code(value) => {
+            BoxField::Name(value) | BoxField::Description(value) | BoxField::Code(value) => {
                 value.is_none()
             }
-            BoxField::Icon(value) | BoxField::Img(value) => value.is_none(),
+            BoxField::Icon(value) | BoxField::Image(value) => value.is_none(),
             BoxField::X(value) | BoxField::Y(value) | BoxField::W(value) | BoxField::H(value) => {
                 value.is_none()
             }
-            BoxField::Fs(value) | BoxField::Sw(value) => value.is_none(),
+            BoxField::FontSize(value) | BoxField::StrokeWidth(value) => value.is_none(),
             BoxField::Shape(value) => value.is_none(),
             BoxField::Color(value) => value.is_none(),
-            BoxField::Pts(value) => value.is_none(),
+            BoxField::Points(value) => value.is_none(),
             BoxField::Other(_, value) => value.is_none(),
         };
         if let BoxField::Other(key, value) = field {
@@ -328,7 +330,7 @@ impl BoxData {
         match field {
             BoxField::Kind(value) => self.kind = value.unwrap_or(Kind::Other),
             BoxField::Name(value) => self.name = value.unwrap_or_default(),
-            BoxField::Desc(value) => self.desc = value.unwrap_or_default(),
+            BoxField::Description(value) => self.description = value.unwrap_or_default(),
             BoxField::Code(value) => self.code = value.unwrap_or_default(),
             BoxField::X(value) => self.x = value.unwrap_or_default(),
             BoxField::Y(value) => self.y = value.unwrap_or_default(),
@@ -336,11 +338,11 @@ impl BoxData {
             BoxField::H(value) => self.h = value.unwrap_or_default(),
             BoxField::Shape(value) => self.shape = value,
             BoxField::Icon(value) => self.icon = value,
-            BoxField::Img(value) => self.img = value,
+            BoxField::Image(value) => self.image = value,
             BoxField::Color(value) => self.color = value,
-            BoxField::Fs(value) => self.fs = value,
-            BoxField::Sw(value) => self.sw = value,
-            BoxField::Pts(value) => self.pts = value,
+            BoxField::FontSize(value) => self.font_size = value,
+            BoxField::StrokeWidth(value) => self.stroke_width = value,
+            BoxField::Points(value) => self.points = value,
             BoxField::Other(..) => {}
         }
         if let Some(code) = code.filter(|&c| c != BoxCode::Kids) {

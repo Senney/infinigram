@@ -69,9 +69,9 @@ impl Maker {
         let at = (self.random.below(4) > 0).then_some(at);
         match self.random.below(12) {
             0 | 1 => vec![Op::Add {
-                p: id(any),
-                i: at,
-                n: Box::new(self.tree(2)),
+                parent: id(any),
+                index: at,
+                tree: Box::new(self.tree(2)),
             }],
             2 if !others.is_empty() => {
                 let n = self.random.pick(others);
@@ -111,7 +111,10 @@ impl Maker {
                 let e = EdgeData::new(self.id("e"), id(a), id(b));
                 let i = self.random.below(edges.len() + 1);
                 let i = (self.random.below(2) > 0).then_some(i);
-                vec![Op::Eadd { e: Box::new(e), i }]
+                vec![Op::Eadd {
+                    edge: Box::new(e),
+                    index: i,
+                }]
             }
             8 if !edges.is_empty() => {
                 vec![Op::edel(Arc::clone(&d[self.random.pick(edges)].id))]
@@ -229,8 +232,8 @@ fn many_arrows_put_between_two_others_stay_in_order() {
     for i in 0..100 {
         let e = EdgeData::new(format!("e{i}"), "a", "b");
         let op = Op::Eadd {
-            e: Box::new(e),
-            i: Some(1),
+            edge: Box::new(e),
+            index: Some(1),
         };
         d.apply(vec![op]).expect("the changes fit the diagram");
     }

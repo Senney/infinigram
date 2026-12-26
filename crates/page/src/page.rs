@@ -290,7 +290,7 @@ impl<H: Host> Page<H> {
             let b = &self.diagram[node];
             let links = links::links_of(&self.diagram, node);
             return json!({
-                "kind": self.label(node), "name": b.name, "desc": b.desc, "code": b.code,
+                "kind": self.label(node), "name": b.name, "desc": b.description, "code": b.code,
                 "links": count_links(&links), "fly": !kinds::is_leaf(b.kind),
             });
         }

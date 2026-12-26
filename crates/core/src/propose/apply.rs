@@ -48,7 +48,7 @@ impl Work<'_> {
                 let id = self.id();
                 let mut tree = Tree::new(id.as_str(), kind, x, y, w, h).kids_last();
                 tree.data.name = name;
-                tree.data.desc = ask::clip(description.as_deref().unwrap_or(""), 4000);
+                tree.data.description = ask::clip(description.as_deref().unwrap_or(""), 4000);
                 tree.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
@@ -118,7 +118,7 @@ impl Work<'_> {
                     patch = patch.name(name);
                 }
                 if let Some(desc) = description {
-                    patch = patch.desc(ask::clip(desc, 4000));
+                    patch = patch.description(ask::clip(desc, 4000));
                 }
                 if let Some(value) = code {
                     patch = patch.code(ask::clip(value, 40000));
@@ -191,8 +191,8 @@ impl Work<'_> {
                 let data = &self.diagram[node];
                 let scale = w / data.w;
                 let mut place = [w, data.h * scale];
-                let fs = data.fs.filter(|&v| v != 0.0).map(|v| v * scale);
-                let sw = data.sw.filter(|&v| v != 0.0).map(|v| v * scale);
+                let font_size = data.font_size.filter(|&v| v != 0.0).map(|v| v * scale);
+                let stroke_width = data.stroke_width.filter(|&v| v != 0.0).map(|v| v * scale);
                 let mut at = None;
                 let near = near.as_deref();
                 if kinds::is_row(kind) {
@@ -210,11 +210,11 @@ impl Work<'_> {
                     self.mark(id, Mark::Move);
                 } else {
                     let mut patch = BoxPatch::new().w(place[0]).h(place[1]);
-                    if fs.is_some() {
-                        patch = patch.fs(fs);
+                    if font_size.is_some() {
+                        patch = patch.font_size(font_size);
                     }
-                    if sw.is_some() {
-                        patch = patch.sw(sw);
+                    if stroke_width.is_some() {
+                        patch = patch.stroke_width(stroke_width);
                     }
                     if let Some([x, y]) = at {
                         patch = patch.x(x).y(y);

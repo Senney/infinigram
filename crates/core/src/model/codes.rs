@@ -51,9 +51,9 @@ macro_rules! codes {
     };
 }
 
-codes!(BoxCode: Id = 1 "id", Kind = 2 "kind", Name = 3 "name", Desc = 4 "desc", Code = 5 "code", X = 6 "x",
-    Y = 7 "y", W = 8 "w", H = 9 "h", Kids = 10 "kids", Shape = 11 "shape", Icon = 12 "icon", Img = 13 "img",
-    Color = 14 "color", Fs = 15 "fs", Sw = 16 "sw", Pts = 17 "pts");
+codes!(BoxCode: Id = 1 "id", Kind = 2 "kind", Name = 3 "name", Description = 4 "desc", Code = 5 "code", X = 6 "x",
+    Y = 7 "y", W = 8 "w", H = 9 "h", Kids = 10 "kids", Shape = 11 "shape", Icon = 12 "icon", Image = 13 "img",
+    Color = 14 "color", FontSize = 15 "fs", StrokeWidth = 16 "sw", Points = 17 "pts");
 codes!(EdgeCode: Id = 1 "id", From = 2 "from", To = 3 "to", Label = 4 "label", Dash = 5 "dash", Color = 6 "color",
     Tail = 7 "tail", Head = 8 "head", Via = 9 "via", Heads = 10 "heads");
 codes!(AssetCode: Name = 1 "name", Src = 2 "src", Ratio = 3 "ratio");

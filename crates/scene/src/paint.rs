@@ -328,7 +328,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
 
     /// The icon or picture of a box, in a rectangle.
     fn mark(&mut self, node: &Node, bounds: Rect, color: Color, alpha: f64) {
-        if let Some(image) = node.img.as_deref().filter(|i| !i.is_empty()) {
+        if let Some(image) = node.image.as_deref().filter(|i| !i.is_empty()) {
             return self.picture(image, bounds, alpha);
         }
         let Some(icon) = node.icon.as_deref().and_then(icons::get) else {
@@ -564,7 +564,11 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             return;
         }
         let words = Words::new(Face::MonoSemi, px, look.ink, alpha);
-        let part = if node.desc.is_empty() { 0.94 } else { 0.58 };
+        let part = if node.description.is_empty() {
+            0.94
+        } else {
+            0.58
+        };
         self.put_cut(
             words,
             &node.name,
@@ -572,13 +576,13 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             bounds.x + bounds.w * 0.025,
             y,
         );
-        if node.desc.is_empty() {
+        if node.description.is_empty() {
             return;
         }
         let words = Words::new(Face::Mono, px * 0.9, look.dim, alpha).align(Align::Right);
         self.put_cut(
             words,
-            &node.desc,
+            &node.description,
             bounds.w * 0.36,
             bounds.x + bounds.w * 0.975,
             y,
@@ -599,7 +603,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let (bare, center, name_at) = (shape.bare, shape.center, shape.name);
         let room = shape.room.unwrap_or([0.88, 0.86]);
         let kind = kinds::kind_of(node.kind);
-        let pictured = node.img.as_deref().is_some_and(|index| !index.is_empty())
+        let pictured = node.image.as_deref().is_some_and(|index| !index.is_empty())
             || node.icon.as_deref().is_some_and(|index| !index.is_empty());
         let (ink, dim) = if bare && open < 0.5 {
             (host.ink, host.dim)
@@ -642,7 +646,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             0.36
         } else if pictured {
             name_at[0]
-        } else if !node.desc.is_empty() {
+        } else if !node.description.is_empty() {
             name_at[1]
         } else {
             name_at[2]
@@ -690,10 +694,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                 } else {
                     3
                 };
-                if !node.desc.is_empty() {
+                if !node.description.is_empty() {
                     let lines = self.texts.wrap(
                         self.surface,
-                        &node.desc,
+                        &node.description,
                         words.font(),
                         bounds.w * room[1],
                         most,
@@ -720,13 +724,13 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                 }
             }
         }
-        if open > 0.02 && !node.desc.is_empty() {
+        if open > 0.02 && !node.description.is_empty() {
             let words = Words::new(Face::Sans, open_px * 0.66, look.dim, alpha * open);
             let spare = bounds.w * 0.94 - title_width - open_px * 1.2;
             if spare > 70.0 {
                 self.put_cut(
                     words,
-                    &node.desc,
+                    &node.description,
                     spare,
                     x + title_width + open_px * 0.8,
                     y + open_px * 0.08,
@@ -743,7 +747,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         if bounds.w > 4e6 {
             return;
         }
-        let Some(places) = node.pts.as_deref().filter(|places| places.len() >= 2) else {
+        let Some(places) = node.points.as_deref().filter(|places| places.len() >= 2) else {
             return;
         };
         let scale = bounds.w / node.w;
@@ -773,7 +777,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             Some(Stroke {
                 color,
                 alpha,
-                width: f64::max(0.6, node.sw.unwrap_or(0.0) * scale),
+                width: f64::max(0.6, node.stroke_width.unwrap_or(0.0) * scale),
                 ends: Ends::Round,
                 dash: None,
             }),
@@ -789,7 +793,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         }
         let typed = self.style.typing.n == Some(id);
         if kinds::is_words(node.kind) {
-            let px = node.fs.unwrap_or(0.0) * scale;
+            let px = node.font_size.unwrap_or(0.0) * scale;
             if !(2.5..=4000.0).contains(&px) || typed {
                 return;
             }

@@ -129,7 +129,7 @@ fn contents(diagram: &Diagram) -> (String, String) {
         if let Some(icon) = &diagram[node].icon {
             names.insert(icon.as_str());
         }
-        if let Some(img) = &diagram[node].img {
+        if let Some(img) = &diagram[node].image {
             shown.insert(img.as_str());
         }
     }

@@ -440,7 +440,7 @@ fn a_box_is_changed_in_the_properties_panel() {
     assert_eq!(s.get("yellow").on, Some(true));
     s.click("Description");
     s.type_text(" and more");
-    assert!(s.ed.diagram()[n].desc.contains("and more"));
+    assert!(s.ed.diagram()[n].description.contains("and more"));
     let before = count(&s);
     s.click("Duplicate");
     assert!(count(&s) > before);

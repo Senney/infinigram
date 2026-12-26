@@ -266,9 +266,9 @@ fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
 
     let data = &diagram[id];
     let mut out = format!("{} ({})", tag(diagram, id), type_label(data).to_lowercase());
-    if !data.desc.is_empty() {
+    if !data.description.is_empty() {
         out.push_str(": ");
-        out.push_str(&flat(&data.desc));
+        out.push_str(&flat(&data.description));
     }
     if !data.code.is_empty() {
         out.push_str(" [has code]");
@@ -393,8 +393,8 @@ pub fn read(diagram: &Diagram, id: BoxId) -> String {
     if let Some(color) = color.filter(|c| !c.is_empty()) {
         lines.push(format!("Colour: {color}"));
     }
-    if !data.desc.is_empty() {
-        lines.push(format!("Description: {}", data.desc));
+    if !data.description.is_empty() {
+        lines.push(format!("Description: {}", data.description));
     }
     if !data.code.is_empty() {
         lines.push("Code or notes:".to_owned());
@@ -455,7 +455,7 @@ pub fn find(diagram: &Diagram, text: &str, kind: &str) -> String {
             3
         };
         if score < 3
-            || data.desc.to_lowercase().contains(&want)
+            || data.description.to_lowercase().contains(&want)
             || data.code.to_lowercase().contains(&want)
         {
             hits.push((score, id));
@@ -476,9 +476,9 @@ pub fn find(diagram: &Diagram, text: &str, kind: &str) -> String {
                 data.id,
                 type_label(data).to_lowercase()
             );
-            if !data.desc.is_empty() && !kinds::is_leaf(data.kind) {
+            if !data.description.is_empty() && !kinds::is_leaf(data.kind) {
                 line.push_str(": ");
-                line.push_str(&flat(&data.desc));
+                line.push_str(&flat(&data.description));
             }
             line
         })

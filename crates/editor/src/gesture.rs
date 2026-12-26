@@ -176,7 +176,7 @@ impl Gesture {
             node,
             w: data.w,
             h: data.h,
-            font_size: data.fs.filter(|&fs| fs != 0.0),
+            font_size: data.font_size.filter(|&fs| fs != 0.0),
             scale: view.space(diagram, diagram.up(node).unwrap_or(node)).k,
             need,
             tweaks: Vec::new(),
@@ -472,7 +472,7 @@ impl Editor {
         let patch = if to.shift || kinds::is_words(data.kind) || shapes::shape_of(data.shape).bare {
             let patch = BoxPatch::new().w(wide).h(resizing.h * wide / resizing.w);
             match resizing.font_size {
-                Some(fs) => patch.fs(Some(fs * wide / resizing.w)),
+                Some(fs) => patch.font_size(Some(fs * wide / resizing.w)),
                 None => patch,
             }
         } else {
@@ -611,13 +611,13 @@ impl Editor {
             w / space.k,
             h / space.k,
         );
-        node.sw = Some(2.5 / space.k);
+        node.stroke_width = Some(2.5 / space.k);
         let flat: Vec<f64> = points
             .iter()
             .flat_map(|q| point(pt((q.x - x0) / w * UNIT, (q.y - y0) / w * UNIT)))
             .map(hundredths)
             .collect();
-        node.pts = Some(flat.into());
+        node.points = Some(flat.into());
         let op = Op::add(Arc::clone(&diagram[parent].id), node);
         self.change(vec![op], None);
     }
@@ -656,7 +656,7 @@ impl Editor {
         node.shape = first.shape;
         if shapes::shape_of(first.shape).bare {
             node.icon.clone_from(&first.icon);
-            node.img.clone_from(&first.img);
+            node.image.clone_from(&first.image);
         }
         if parent != diagram.root() {
             node.x = util::clamp(node.x, 0.0, (UNIT - node.w).max(0.0));

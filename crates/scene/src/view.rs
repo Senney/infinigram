@@ -61,13 +61,13 @@ fn to_segment(x: f64, y: f64, a: Pt, b: Pt) -> f64 {
 
 fn near_ink(diagram: &Diagram, id: BoxId, bounds: Rect, x: f64, y: f64) -> bool {
     let node = &diagram[id];
-    let Some(places) = node.pts.as_deref() else {
+    let Some(places) = node.points.as_deref() else {
         return false;
     };
     let unit = bounds.w / UNIT;
     let near = f64::max(
         8.0,
-        (node.sw.unwrap_or(0.0) * bounds.w) / node.w / 2.0 + 4.0,
+        (node.stroke_width.unwrap_or(0.0) * bounds.w) / node.w / 2.0 + 4.0,
     );
     let at = |i: usize| pt(bounds.x + places[i] * unit, bounds.y + places[i + 1] * unit);
     (2..places.len().saturating_sub(1))

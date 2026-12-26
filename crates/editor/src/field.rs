@@ -127,7 +127,7 @@ impl Editor {
         let data = &diagram[node];
         let name = data.name.clone();
         if kinds::is_words(data.kind) {
-            let px = util::clamp(data.fs.unwrap_or(18.0) * area.w / data.w, 14.0, 60.0);
+            let px = util::clamp(data.font_size.unwrap_or(18.0) * area.w / data.w, 14.0, 60.0);
             let y = util::clamp(area.y, 64.0, view_h - 140.0) - 4.0;
             let w = (area.w + px * 2.0).max(160.0);
             self.open_edit(Target::Rename(node), x - 8.0, y, w, px, name);
@@ -177,7 +177,7 @@ impl Editor {
         let TextSize { w, h } = self.size_text(text, font_size);
         let mut node = make::tree(Kind::Text, x, y, w, h);
         text.clone_into(&mut node.name);
-        node.fs = Some(font_size);
+        node.font_size = Some(font_size);
         node
     }
 
@@ -199,7 +199,7 @@ impl Editor {
                 }
                 let (words, font_size, id) = (
                     kinds::is_words(diagram[node].kind),
-                    diagram[node].fs,
+                    diagram[node].font_size,
                     Arc::clone(&diagram[node].id),
                 );
                 if typed_text.is_empty() && words {
@@ -211,7 +211,7 @@ impl Editor {
                 if words {
                     let font_size = font_size.unwrap_or(18.0);
                     let TextSize { w, h } = self.size_text(typed_text, font_size);
-                    patch = patch.fs(Some(font_size)).w(w).h(h);
+                    patch = patch.font_size(Some(font_size)).w(w).h(h);
                 }
                 self.change(vec![Op::set(id, patch)], None);
             }

@@ -41,9 +41,9 @@ fn every_kind_of_change_can_be_undone_exactly() {
             Op::add("b1", boxed("n", vec![])),
             Op::Mv {
                 id: "a2".into(),
-                p: "b".into(),
-                i: Some(0),
-                v: BoxPatch::new().x(5.0),
+                parent: "b".into(),
+                index: Some(0),
+                patch: BoxPatch::new().x(5.0),
             },
             Op::eadd(EdgeData::new("g", "n", "a")),
             Op::eset("e", EdgePatch::new().label(Some("hi".into()))),

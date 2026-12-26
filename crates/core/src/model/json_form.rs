@@ -169,23 +169,23 @@ impl Serialize for BoxPatch {
                     map.serialize_entry(key, &value.map(super::data::Kind::as_str))?;
                 }
                 BoxField::Name(value)
-                | BoxField::Desc(value)
+                | BoxField::Description(value)
                 | BoxField::Code(value)
                 | BoxField::Icon(value)
-                | BoxField::Img(value) => map.serialize_entry(key, value)?,
+                | BoxField::Image(value) => map.serialize_entry(key, value)?,
                 BoxField::X(value)
                 | BoxField::Y(value)
                 | BoxField::W(value)
                 | BoxField::H(value)
-                | BoxField::Fs(value)
-                | BoxField::Sw(value) => map.serialize_entry(key, &value.map(Num))?,
+                | BoxField::FontSize(value)
+                | BoxField::StrokeWidth(value) => map.serialize_entry(key, &value.map(Num))?,
                 BoxField::Shape(value) => {
                     map.serialize_entry(key, &value.map(super::data::Shape::as_str))?;
                 }
                 BoxField::Color(value) => {
                     map.serialize_entry(key, &value.map(super::data::Color::as_str))?;
                 }
-                BoxField::Pts(value) => map.serialize_entry(key, &value.as_deref().map(Nums))?,
+                BoxField::Points(value) => map.serialize_entry(key, &value.as_deref().map(Nums))?,
                 BoxField::Other(_, value) => map.serialize_entry(key, value)?,
             }
         }
@@ -225,53 +225,62 @@ impl Serialize for Op {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         match self {
-            Self::Add { p, i, n } => {
+            Self::Add {
+                parent,
+                index,
+                tree,
+            } => {
                 map.serialize_entry("t", "add")?;
-                map.serialize_entry("p", &**p)?;
-                if let Some(i) = i {
-                    map.serialize_entry("i", i)?;
+                map.serialize_entry("p", &**parent)?;
+                if let Some(index) = index {
+                    map.serialize_entry("i", index)?;
                 }
-                map.serialize_entry("n", n)?;
+                map.serialize_entry("n", tree)?;
             }
             Self::Del { id } => {
                 map.serialize_entry("t", "del")?;
                 map.serialize_entry("id", &**id)?;
             }
-            Self::Set { id, v: value } => {
+            Self::Set { id, patch } => {
                 map.serialize_entry("t", "set")?;
                 map.serialize_entry("id", &**id)?;
-                map.serialize_entry("v", value)?;
+                map.serialize_entry("v", patch)?;
             }
-            Self::Mv { id, p, i, v: value } => {
+            Self::Mv {
+                id,
+                parent,
+                index,
+                patch,
+            } => {
                 map.serialize_entry("t", "mv")?;
                 map.serialize_entry("id", &**id)?;
-                map.serialize_entry("p", &**p)?;
-                if let Some(i) = i {
-                    map.serialize_entry("i", i)?;
+                map.serialize_entry("p", &**parent)?;
+                if let Some(index) = index {
+                    map.serialize_entry("i", index)?;
                 }
-                map.serialize_entry("v", value)?;
+                map.serialize_entry("v", patch)?;
             }
-            Self::Eadd { e: edge, i } => {
+            Self::Eadd { edge, index } => {
                 map.serialize_entry("t", "eadd")?;
                 map.serialize_entry("e", edge)?;
-                if let Some(i) = i {
-                    map.serialize_entry("i", i)?;
+                if let Some(index) = index {
+                    map.serialize_entry("i", index)?;
                 }
             }
             Self::Edel { id } => {
                 map.serialize_entry("t", "edel")?;
                 map.serialize_entry("id", &**id)?;
             }
-            Self::Eset { id, v: value } => {
+            Self::Eset { id, patch } => {
                 map.serialize_entry("t", "eset")?;
                 map.serialize_entry("id", &**id)?;
-                map.serialize_entry("v", value)?;
+                map.serialize_entry("v", patch)?;
             }
-            Self::Asset { id, v: value } => {
+            Self::Asset { id, asset } => {
                 map.serialize_entry("t", "asset")?;
                 map.serialize_entry("id", &**id)?;
-                if let Some(value) = value {
-                    map.serialize_entry("v", value)?;
+                if let Some(asset) = asset {
+                    map.serialize_entry("v", asset)?;
                 }
             }
         }
@@ -292,37 +301,37 @@ fn op(value: Value) -> Result<Op, String> {
     let place = |value: Value| value.as_u64().map(|i| i as usize);
     Ok(match kind.as_str().unwrap_or_default() {
         "add" => Op::Add {
-            p: text(take("p"))?,
-            i: place(take("i")),
-            n: Box::new(tree(take("n"), &Arc::from(""))?),
+            parent: text(take("p"))?,
+            index: place(take("i")),
+            tree: Box::new(tree(take("n"), &Arc::from(""))?),
         },
         "del" => Op::Del {
             id: text(take("id"))?,
         },
         "set" => Op::Set {
             id: text(take("id"))?,
-            v: box_patch(take("v"))?,
+            patch: box_patch(take("v"))?,
         },
         "mv" => Op::Mv {
             id: text(take("id"))?,
-            p: text(take("p"))?,
-            i: place(take("i")),
-            v: box_patch(take("v"))?,
+            parent: text(take("p"))?,
+            index: place(take("i")),
+            patch: box_patch(take("v"))?,
         },
         "eadd" => Op::Eadd {
-            e: Box::new(edge(take("e"))?),
-            i: place(take("i")),
+            edge: Box::new(edge(take("e"))?),
+            index: place(take("i")),
         },
         "edel" => Op::Edel {
             id: text(take("id"))?,
         },
         "eset" => Op::Eset {
             id: text(take("id"))?,
-            v: edge_patch(take("v"))?,
+            patch: edge_patch(take("v"))?,
         },
         "asset" => Op::Asset {
             id: text(take("id"))?,
-            v: match take("v") {
+            asset: match take("v") {
                 Value::Null => None,
                 value => Some(Box::new(Asset::from_json(value))),
             },

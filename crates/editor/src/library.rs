@@ -190,7 +190,7 @@ impl Editor {
     fn give_icon(&mut self, node: BoxId, icon: Option<String>, img: Option<String>) {
         self.set_icon_for(None);
         if self.store.diagram().contains(node) {
-            self.set_box(node, BoxPatch::new().icon(icon).img(img), None);
+            self.set_box(node, BoxPatch::new().icon(icon).image(img), None);
         }
     }
 
@@ -250,7 +250,7 @@ impl Editor {
         if !item.plain {
             node.icon.clone_from(&item.icon);
         }
-        node.img.clone_from(&item.img);
+        node.image.clone_from(&item.img);
         node.color = item.color;
         if parent != diagram.root() {
             node.x = util::clamp(node.x, 0.0, (UNIT - w).max(0.0));

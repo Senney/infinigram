@@ -318,7 +318,7 @@ impl Editor {
                     n: node,
                     name: data.name.clone(),
                     kind: data.kind,
-                    description: data.desc.clone(),
+                    description: data.description.clone(),
                     code: data.code.clone(),
                 }
             }),

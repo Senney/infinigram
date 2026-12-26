@@ -234,7 +234,7 @@ fn a_suggestion_is_worked_out_again_after_the_person_edits() {
     app.run(Command::Accept);
     let stripe = &app.editor.diagram()[app.box_of("stripe")];
     assert_eq!(
-        (stripe.name.as_str(), stripe.desc.as_str()),
+        (stripe.name.as_str(), stripe.description.as_str()),
         ("Cards", "Mine")
     );
 

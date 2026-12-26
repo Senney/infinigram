@@ -95,13 +95,15 @@ impl Editor {
             let scale = self.view.space(diagram, diagram.up(node)?).k;
             (tree.x, tree.y) = (area.x - middle_x, area.y - middle_y);
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
-            tree.fs = tree.fs.map(|v| if v == 0.0 { v } else { v * scale });
-            tree.sw = tree.sw.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.font_size = tree.font_size.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.stroke_width = tree
+                .stroke_width
+                .map(|v| if v == 0.0 { v } else { v * scale });
         }
         let mut assets = Assets::default();
         let mut left: Vec<&Tree> = boxes.iter().rev().collect();
         while let Some(tree) = left.pop() {
-            if let Some(img) = &tree.img
+            if let Some(img) = &tree.image
                 && let Some(asset) = diagram.assets().get(img)
             {
                 assets.insert(img.clone(), asset.clone());
@@ -173,8 +175,10 @@ impl Editor {
                 (at.y + tree.y - space.y) / space.k,
             );
             (tree.w, tree.h) = (tree.w * scale, tree.h * scale);
-            tree.fs = tree.fs.map(|v| if v == 0.0 { v } else { v * scale });
-            tree.sw = tree.sw.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.font_size = tree.font_size.map(|v| if v == 0.0 { v } else { v * scale });
+            tree.stroke_width = tree
+                .stroke_width
+                .map(|v| if v == 0.0 { v } else { v * scale });
         }
         let mut ops: Vec<Op> = clip
             .assets

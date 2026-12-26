@@ -138,7 +138,7 @@ pub struct BoxData {
     /// The name on the box, or the words of a text.
     pub name: String,
     /// A longer description.
-    pub desc: String,
+    pub description: String,
     /// Code shown inside the box.
     pub code: String,
     /// Left edge, in the units of the box that holds this one.
@@ -154,15 +154,15 @@ pub struct BoxData {
     /// Name of a built-in icon.
     pub icon: Option<String>,
     /// Id of an imported picture in the diagram's assets.
-    pub img: Option<String>,
+    pub image: Option<String>,
     /// Picked colour.
     pub color: Option<Color>,
     /// Text size, for text only.
-    pub fs: Option<f64>,
+    pub font_size: Option<f64>,
     /// Pen width, for ink only.
-    pub sw: Option<f64>,
+    pub stroke_width: Option<f64>,
     /// Points from 0 to 1000 across the drawing, `x, y, x, y`, for ink only.
-    pub pts: Option<Arc<[f64]>>,
+    pub points: Option<Arc<[f64]>>,
     pub(crate) order: Order,
     pub(crate) extra: Extras,
 }
@@ -177,7 +177,7 @@ impl BoxData {
             BoxCode::Id,
             BoxCode::Kind,
             BoxCode::Name,
-            BoxCode::Desc,
+            BoxCode::Description,
             BoxCode::Code,
             BoxCode::Kids,
             BoxCode::X,
@@ -196,7 +196,7 @@ impl BoxData {
             id,
             kind: Kind::Other,
             name: String::new(),
-            desc: String::new(),
+            description: String::new(),
             code: String::new(),
             x: 0.0,
             y: 0.0,
@@ -204,11 +204,11 @@ impl BoxData {
             h: 0.0,
             shape: None,
             icon: None,
-            img: None,
+            image: None,
             color: None,
-            fs: None,
-            sw: None,
-            pts: None,
+            font_size: None,
+            stroke_width: None,
+            points: None,
             order: Order::default(),
             extra: None,
         }
