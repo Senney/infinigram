@@ -54,7 +54,7 @@ impl Marks {
     /// Gives a mark, in place of any there is.
     pub fn set(&mut self, id: Id, mark: Mark) {
         if let Some(&i) = self.at.get(&id) {
-            self.list[i].mark = mark
+            self.list[i].mark = mark;
         } else {
             self.at.insert(Arc::clone(&id), self.list.len());
             self.list.push(Entry { id, mark });

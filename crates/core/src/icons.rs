@@ -53,6 +53,7 @@ pub fn all() -> &'static [Icon] {
 
 /// The icon with this name.
 #[cfg(feature = "given-icons")]
+#[must_use]
 pub fn get(name: &str) -> Option<&'static Icon> {
     let all = all();
     all.binary_search_by(|i| i.name.cmp(name))
