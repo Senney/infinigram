@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use foldhash::{HashMap, HashMapExt};
 
 use super::UNIT;
-use super::arena::Arena;
+use super::arena::{Arena, Handle};
 use super::data::{Assets, BoxData, EdgeData, Id, Kind, Pt, Tree};
 use super::fields::{BoxPatch, EdgeField, EdgePatch, box_code, edge_code};
 use super::op::{LoadError, Op, OpError};
@@ -15,38 +15,18 @@ use super::op::{LoadError, Op, OpError};
 /// The number of a box. It stays the same through undo and redo, and a number kept after its box was deleted
 /// finds nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct BoxId {
-    index: u32,
-    generation: u32,
-}
+pub struct BoxId(Handle);
 
 /// The number of an arrow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct EdgeId {
-    index: u32,
-    generation: u32,
-}
+pub struct EdgeId(Handle);
 
 impl BoxId {
     /// The end of an arrow whose box is not there.
-    const NONE: BoxId = BoxId {
+    const NONE: BoxId = BoxId(Handle {
         index: u32::MAX,
         generation: 0,
-    };
-
-    fn key(self) -> (u32, u32) {
-        (self.index, self.generation)
-    }
-
-    fn from((index, generation): (u32, u32)) -> Self {
-        BoxId { index, generation }
-    }
-}
-
-impl EdgeId {
-    fn key(self) -> (u32, u32) {
-        (self.index, self.generation)
-    }
+    });
 }
 
 /// A box in a diagram. Its fields can be read straight from it.
@@ -209,7 +189,7 @@ impl Builder {
     }
 
     pub fn add(&mut self, data: BoxData, parent: Option<BoxId>) -> BoxId {
-        let id = BoxId::from(self.boxes.push(Node {
+        let id = BoxId(self.boxes.push(Node {
             data,
             parent,
             kids: Vec::new(),
@@ -222,7 +202,7 @@ impl Builder {
     }
 
     pub fn node(&mut self, n: BoxId) -> &mut Node {
-        self.boxes.get_mut(n.key()).expect("a box being built")
+        self.boxes.get_mut(n.0).expect("a box being built")
     }
 
     /// Puts a box that has no parent into another.
@@ -255,7 +235,7 @@ impl Builder {
         let mut age = 0;
         let mut stack = vec![root];
         while let Some(n) = stack.pop() {
-            let node = boxes.get_mut(n.key()).expect("a box being built");
+            let node = boxes.get_mut(n.0).expect("a box being built");
             node.data.defaults();
             node.age = age;
             age += 1;
@@ -272,7 +252,7 @@ impl Builder {
             let kept: HashSet<BoxId> = ids.values().copied().collect();
             for index in 0..boxes.slot_count() {
                 let key = boxes.at(index).map(|(key, _)| key);
-                if let Some(key) = key.filter(|&k| !kept.contains(&BoxId::from(k))) {
+                if let Some(key) = key.filter(|&k| !kept.contains(&BoxId(k))) {
                     boxes.remove(key, None);
                 }
             }
@@ -303,8 +283,7 @@ impl Builder {
             data.to = d[b].data.id.clone();
             let rank = (d.edge_order.len() as u64 + 1) * GAP;
             let id = data.id.clone();
-            let (index, generation) = d.edges.push(Edge { data, a, b, rank });
-            let e = EdgeId { index, generation };
+            let e = EdgeId(d.edges.push(Edge { data, a, b, rank }));
             d.edge_order.push(e);
             Arc::make_mut(&mut d.edge_ids).insert(id, e);
         }
@@ -372,7 +351,7 @@ impl Diagram {
 
     /// The box with this number, if it is still there.
     pub fn get(&self, n: BoxId) -> Option<&Node> {
-        self.boxes.get(n.key())
+        self.boxes.get(n.0)
     }
 
     /// Whether the box is still there.
@@ -392,7 +371,7 @@ impl Diagram {
 
     /// The arrow with this number, if it is still there.
     pub fn edge(&self, e: EdgeId) -> Option<&Edge> {
-        self.edges.get(e.key())
+        self.edges.get(e.0)
     }
 
     /// The arrow with this text id.
@@ -600,7 +579,7 @@ impl Diagram {
     pub fn by_age(&self) -> Vec<BoxId> {
         let mut all: Vec<(u64, BoxId)> = (0..self.boxes.slot_count())
             .filter_map(|i| self.boxes.at(i))
-            .map(|(key, n)| (n.age, BoxId::from(key)))
+            .map(|(key, n)| (n.age, BoxId(key)))
             .collect();
         all.sort_unstable();
         all.into_iter().map(|(_, n)| n).collect()
@@ -699,13 +678,13 @@ impl Diagram {
 
     fn node_mut(&mut self, n: BoxId) -> &mut Node {
         self.boxes
-            .get_mut(n.key())
+            .get_mut(n.0)
             .expect("a box that is in the diagram")
     }
 
     fn edge_mut(&mut self, e: EdgeId) -> &mut Edge {
         self.edges
-            .get_mut(e.key())
+            .get_mut(e.0)
             .expect("an arrow that is in the diagram")
     }
 
@@ -785,16 +764,13 @@ impl Diagram {
                 let id = data.id.clone();
                 let i = i.map_or(self.edge_order.len(), |i| i.min(self.edge_order.len()));
                 let rank = self.rank_at(i);
-                let (index, generation) = self.edges.insert(
-                    &id,
-                    Edge {
-                        data: *data,
-                        a,
-                        b,
-                        rank,
-                    },
-                );
-                let e = EdgeId { index, generation };
+                let edge = Edge {
+                    data: *data,
+                    a,
+                    b,
+                    rank,
+                };
+                let e = EdgeId(self.edges.insert(&id, edge));
                 self.edge_order.insert(i, e);
                 Arc::make_mut(&mut self.edge_ids).insert(id.clone(), e);
                 self.index_add(e);
@@ -809,7 +785,7 @@ impl Diagram {
                 Arc::make_mut(&mut self.edge_ids).remove(&id);
                 let edge = self
                     .edges
-                    .remove(e.key(), Some(id))
+                    .remove(e.0, Some(id))
                     .expect("an arrow that is in the diagram");
                 self.dangling -= usize::from(edge.dangling());
                 Op::Eadd {
@@ -883,7 +859,7 @@ impl Diagram {
         while let Some((mut tree, parent)) = stack.pop() {
             tree.data.defaults();
             let id = tree.data.id.clone();
-            let n = BoxId::from(self.boxes.insert(
+            let n = BoxId(self.boxes.insert(
                 &id,
                 Node {
                     data: tree.data,
@@ -911,7 +887,7 @@ impl Diagram {
             Arc::make_mut(&mut self.ids).remove(&id);
             let node = self
                 .boxes
-                .remove(n.key(), Some(id))
+                .remove(n.0, Some(id))
                 .expect("a box that is in the diagram");
             (node.data, node.kids.len())
         })
@@ -965,7 +941,7 @@ impl Diagram {
     /// Puts a box somewhere else without an undo step, as happens all through a drag.
     /// Make the change again with `apply` when the drag ends.
     pub fn set_geometry_direct(&mut self, n: BoxId, x: f64, y: f64, w: f64, h: f64) {
-        let Some(node) = self.boxes.get_mut(n.key()) else {
+        let Some(node) = self.boxes.get_mut(n.0) else {
             return;
         };
         let data = &mut node.data;
@@ -983,7 +959,7 @@ impl Diagram {
 
     /// Changes a text size without an undo step.
     pub fn set_font_size_direct(&mut self, n: BoxId, fs: Option<f64>) {
-        if let Some(node) = self.boxes.get_mut(n.key()) {
+        if let Some(node) = self.boxes.get_mut(n.0) {
             node.data.swap(BoxPatch::new().fs(fs));
             self.rev += 1;
         }
@@ -991,7 +967,7 @@ impl Diagram {
 
     /// Changes the points of an arrow without an undo step.
     pub fn set_via_direct(&mut self, e: EdgeId, via: Option<Arc<[Pt]>>) {
-        if let Some(edge) = self.edges.get_mut(e.key()) {
+        if let Some(edge) = self.edges.get_mut(e.0) {
             edge.data.swap(EdgePatch::new().via(via));
             self.rev += 1;
         }
