@@ -2,14 +2,14 @@
 //! plain data, in window units, so that the app's gestures can fill it in. Ported from `marks` and `ring` in
 //! `src/main.ts` and `src/stage.ts`, and the drawing in `src/gestures.ts`.
 
-use infinigram_core::kinds::{Tone, is_ink};
+use infinigram_core::kinds::{self, Tone};
 use infinigram_core::model::{BoxId, Diagram, EdgeId};
 use infinigram_draw::{Color, Ends, Fill, Pt, Rect, Seg, Shape, Stroke, Surface, pt, rect};
 
-use crate::bend::{Dot, Guide, dots};
+use crate::bend::{self, Dot, Guide};
 use crate::camera::View;
 use crate::layout::Layout;
-use crate::paint::cut_rect;
+use crate::paint;
 use crate::theme::Theme;
 
 /// An arrow being pulled out of a box.
@@ -85,7 +85,7 @@ impl View {
         if let [one] = selected
             && self.movable(d, *one)
         {
-            if !is_ink(d[*one].kind) {
+            if !kinds::is_ink(d[*one].kind) {
                 let r = self.rect(d, *one);
                 over.corner = (r.w > 24.0).then_some(r);
             }
@@ -96,7 +96,7 @@ impl View {
         if let Some(e) = edge
             && drag.is_none_or(|g| !g.moved || g.keeps_dots)
         {
-            over.dots = dots(self, d, layout, e);
+            over.dots = bend::dots(self, d, layout, e);
         }
         over
     }
@@ -122,7 +122,7 @@ pub fn paint_overlay<S: Surface + ?Sized>(g: &mut S, o: &Overlay, theme: Theme, 
     let white = theme.tone(Tone::White);
     // An outline just outside a box.
     let ring = |g: &mut S, r: Rect, m: f64, width: f64| {
-        let around = cut_rect(rect(r.x - m, r.y - m, r.w + 2.0 * m, r.h + 2.0 * m), w, h);
+        let around = paint::cut_rect(rect(r.x - m, r.y - m, r.w + 2.0 * m, r.h + 2.0 * m), w, h);
         g.shape(
             Shape::Round(around, 12f64.min(r.w * 0.2 + m)),
             None,

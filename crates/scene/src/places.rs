@@ -1,11 +1,9 @@
 //! Where the boxes of a diagram are when it is looked at from somewhere. Nothing here knows about a window or about
 //! what is open in the app, so it works for a picture of another diagram, and in a test, just the same.
 
-use infinigram_core::kinds::{is_leaf, is_row, kind_of};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::routes::Anchor;
-use infinigram_core::shapes::shape_of;
-use infinigram_core::util::{clamp, lerp, smooth};
+use infinigram_core::{kinds, shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 
 use crate::slots::Slots;
@@ -147,12 +145,12 @@ impl Where {
 
     /// An arrow end glides from a closed box to the part inside it as the box opens. `top` has to be around `n`.
     pub fn anchor(&mut self, d: &Diagram, n: BoxId, top: BoxId) -> Anchor {
-        let flat = is_row(d[n].kind);
+        let flat = kinds::is_row(d[n].kind);
         // Most ends are directly in the box that holds both, and need no list.
         if d.up(n) == Some(top) {
             let r = self.rect(d, n);
             let shape = d[n].shape;
-            let mid = shape_of(shape).mid && openness(d, n, r) < 1.0;
+            let mid = shapes::shape_of(shape).mid && openness(d, n, r) < 1.0;
             return Anchor {
                 rect: r,
                 mid,
@@ -165,7 +163,7 @@ impl Where {
         path.reverse();
         let mut i = 0;
         let mut r = self.rect(d, path[0]);
-        let mut mid = shape_of(d[path[0]].shape).mid;
+        let mut mid = shapes::shape_of(d[path[0]].shape).mid;
         while i + 1 < path.len() {
             let at = self.rect(d, path[i]);
             let o = openness(d, path[i], at);
@@ -174,13 +172,13 @@ impl Where {
             }
             let q = self.rect(d, path[i + 1]);
             r = rect(
-                lerp(r.x, q.x, o),
-                lerp(r.y, q.y, o),
-                lerp(r.w, q.w, o),
-                lerp(r.h, q.h, o),
+                util::lerp(r.x, q.x, o),
+                util::lerp(r.y, q.y, o),
+                util::lerp(r.w, q.w, o),
+                util::lerp(r.h, q.h, o),
             );
             if o == 1.0 {
-                mid = shape_of(d[path[i + 1]].shape).mid;
+                mid = shapes::shape_of(d[path[i + 1]].shape).mid;
             }
             i += 1;
         }
@@ -210,7 +208,7 @@ pub(crate) fn openness(d: &Diagram, n: BoxId, r: Rect) -> f64 {
     if n == d.root() {
         return 1.0;
     }
-    let kind = kind_of(d[n].kind);
+    let kind = kinds::kind_of(d[n].kind);
     if kind.leaf.is_some() {
         return 0.0;
     }
@@ -222,7 +220,7 @@ pub(crate) fn openness(d: &Diagram, n: BoxId, r: Rect) -> f64 {
     } else {
         r.w.min(r.h * 1.5)
     };
-    smooth((size - from) / over)
+    util::smooth((size - from) / over)
 }
 
 // ---------- cameras ----------
@@ -268,7 +266,7 @@ pub fn settle(d: &Diagram, mut c: Camera, w: f64, h: f64) -> Camera {
         let (hw, hh) = (w / 2.0 / c.k, h / 2.0 / c.k);
         let found = d.kids(c.f).iter().copied().find(|&q| {
             let q = &d[q];
-            !is_leaf(q.kind)
+            !kinds::is_leaf(q.kind)
                 && c.x - hw >= q.x
                 && c.y - hh >= q.y
                 && c.x + hw <= q.x + q.w
@@ -280,8 +278,8 @@ pub fn settle(d: &Diagram, mut c: Camera, w: f64, h: f64) -> Camera {
     if c.f == d.root() {
         let b = extent(d, c.f);
         c.k = c.k.max((w / b.w).min(h / b.h) * 0.3);
-        c.x = clamp(c.x, b.x - b.w * 0.6, b.x + b.w * 1.6);
-        c.y = clamp(c.y, b.y - b.h * 0.6, b.y + b.h * 1.6);
+        c.x = util::clamp(c.x, b.x - b.w * 0.6, b.x + b.w * 1.6);
+        c.y = util::clamp(c.y, b.y - b.h * 0.6, b.y + b.h * 1.6);
     }
     c
 }
@@ -307,7 +305,7 @@ pub fn extent(d: &Diagram, n: BoxId) -> Rect {
 /// The camera that fits a box in a window.
 pub fn fit(d: &Diagram, mut n: BoxId, frame: Frame) -> Camera {
     let Frame { w, h, inset, foot } = frame;
-    if is_leaf(d[n].kind) {
+    if kinds::is_leaf(d[n].kind) {
         n = d.up(n).unwrap_or(n);
     }
     let top = 64.0;

@@ -10,7 +10,6 @@ mod common;
 
 use std::collections::HashMap;
 
-use common::*;
 use infinigram_core::model::{Diagram, EdgeId};
 use infinigram_draw::Pt;
 use infinigram_scene::{Layout, Layouter, View};
@@ -64,10 +63,13 @@ fn kept_paths_are_as_fresh_ones() {
     let mut diagrams: Vec<(String, Diagram)> =
         ["sample", "arrows", "labels", "steered", "kinds", "contents"]
             .iter()
-            .map(|n| (n.to_string(), scene_diagram(n)))
+            .map(|n| (n.to_string(), common::scene_diagram(n)))
             .collect();
     for n in ["busy-arrows", "system-overview", "database", "deep-nesting"] {
-        diagrams.push((n.into(), diagram(&format!("recordings/corpus/{n}.izd"))));
+        diagrams.push((
+            n.into(),
+            common::diagram(&format!("recordings/corpus/{n}.izd")),
+        ));
     }
     let mut random = Random(7);
     let mut failed = Vec::new();
@@ -98,8 +100,8 @@ fn kept_paths_are_as_fresh_ones() {
                 }
                 let scene = view.scene(d, &[], None, None);
                 let mut fresh = Layouter::default();
-                let a = kept.layout(&scene, &mut measured());
-                let b = fresh.layout(&scene, &mut measured());
+                let a = kept.layout(&scene, &mut common::measured());
+                let b = fresh.layout(&scene, &mut common::measured());
                 frames += 1;
                 let now = origin(&view, d);
                 for arrow in &a.arrows {

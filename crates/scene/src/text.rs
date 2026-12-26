@@ -2,6 +2,7 @@
 //! alike, so an answer holds for a whole range of room per pixel of text size.
 
 use std::collections::HashMap;
+use std::mem;
 use std::sync::Arc;
 
 use infinigram_draw::{Face, Ruler};
@@ -97,7 +98,7 @@ fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, m: &mut Fits<R>) -> Vec<Box<s
             }
             next.push_str(w);
             if m.fits(&next) {
-                std::mem::swap(&mut line, &mut next);
+                mem::swap(&mut line, &mut next);
             } else {
                 if !line.is_empty() {
                     out.push(line.as_str().into());

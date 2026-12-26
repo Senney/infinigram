@@ -9,10 +9,12 @@
 //! case that has a target in `ARCHITECTURE.md`, and a failing exit code when one is missed. `memory` draws the sample once
 //! into memory and says what the program then holds, and `memory driver` the same for the graphics driver alone.
 
-use std::time::Instant;
+use std::error::Error;
+use std::time::{Duration, Instant};
+use std::{env, fs, process, thread};
 
 use infinigram_core::model::Diagram;
-use infinigram_core::stress::stress;
+use infinigram_core::stress;
 use infinigram_draw::{Face, Ruler};
 use infinigram_gpu::{Canvas, Offscreen};
 use infinigram_scene::{Flight, Layouter, Painter, Style, Theme, View};
@@ -139,7 +141,7 @@ fn fly(gpu: &Gpu, d: &Diagram, w: f64, h: f64) -> Vec<Times> {
 
 fn flights(gpu: &Gpu) {
     let start = Instant::now();
-    let d = stress();
+    let d = stress::stress();
     println!(
         "\nspeed test: {} boxes, made in {:.0} ms; flights of test/ui.mjs at 60 frames a second",
         d.len(),
@@ -231,7 +233,7 @@ fn lines(gpu: &Gpu) -> bool {
             if over { "  OVER" } else { "" }
         );
     };
-    let d = stress();
+    let d = stress::stress();
     for (w, h) in [(1280.0, 800.0), (1920.0, 1200.0)] {
         let all = fly(gpu, &d, w, h);
         line(format!("flights {w} x {h}"), &all, Some((1.0, 2.0)));
@@ -249,7 +251,7 @@ fn lines(gpu: &Gpu) -> bool {
 
 /// The memory this program holds now and the most it has held, in MB. Only Linux says.
 fn held(when: &str) {
-    let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let text = fs::read_to_string("/proc/self/status").unwrap_or_default();
     let mb = |key: &str| {
         let line = text.lines().find_map(|l| l.strip_prefix(key));
         let kb = line.and_then(|l| l.split_whitespace().next()?.parse::<f64>().ok());
@@ -263,7 +265,7 @@ fn held(when: &str) {
 }
 
 /// What the graphics driver takes by itself: a device, one pipeline as plain as can be, one frame and its read back.
-fn driver_alone() -> Result<(), Box<dyn std::error::Error>> {
+fn driver_alone() -> Result<(), Box<dyn Error>> {
     held("start");
     let gpu = open()?.0;
     held("device");
@@ -359,7 +361,7 @@ fn driver_alone() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The sample, loaded and painted once without a window.
-fn sample_once() -> Result<(), Box<dyn std::error::Error>> {
+fn sample_once() -> Result<(), Box<dyn Error>> {
     held("start");
     let mut off = Offscreen::new()?;
     held("device, canvas and bundled fonts");
@@ -398,7 +400,7 @@ fn sample_once() -> Result<(), Box<dyn std::error::Error>> {
             "a frame that first meets {text}: {:.2} ms",
             start.elapsed().as_secs_f64() * 1000.0
         );
-        std::thread::sleep(std::time::Duration::from_secs(3));
+        thread::sleep(Duration::from_secs(3));
     }
     off.canvas.begin(100.0, 100.0, SCALE, false);
     off.canvas.width("日本語", Face::Sans, 14.0);
@@ -406,7 +408,7 @@ fn sample_once() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn open() -> Result<(Gpu, String), Box<dyn std::error::Error>> {
+fn open() -> Result<(Gpu, String), Box<dyn Error>> {
     let instance = infinigram_gpu::instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     // Ask for as little as `Offscreen` does.
@@ -444,8 +446,8 @@ fn grids(gpu: &Gpu) {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1);
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = env::args().skip(1);
     let only = args.next();
     if only.as_deref() == Some("memory") {
         return match args.next().as_deref() {
@@ -460,7 +462,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gpu = Gpu { device, queue };
     if only.as_deref() == Some("lines") {
         if !lines(&gpu) {
-            std::process::exit(1);
+            process::exit(1);
         }
         return Ok(());
     }

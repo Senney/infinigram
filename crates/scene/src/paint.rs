@@ -1,23 +1,22 @@
 //! Draws what the layout worked out: the boxes on screen, their arrows and the labels.
 
 use std::collections::HashMap;
+use std::f64::consts::PI;
 
-use infinigram_core::icons;
-use infinigram_core::kinds::{is_frame, is_ink, is_leaf, is_row, is_words, kind_of};
-use infinigram_core::library::plural;
-use infinigram_core::links::{Way, ends_of};
+use infinigram_core::kinds::Tone;
+use infinigram_core::links::Way;
 use infinigram_core::model::{BoxId, Diagram, End, Kind, Node, UNIT};
 use infinigram_core::propose::Mark;
-use infinigram_core::shapes::{Outline, shape_of};
-use infinigram_core::util::{clamp, lerp, smooth};
+use infinigram_core::shapes::Outline;
+use infinigram_core::{icons, kinds, library, links, shapes, util};
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Pt, Rect, Seg, Shape, Stroke, Surface, Text, pt, rect,
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
 };
 
 use crate::layout::{Arrow, Label, Layout, Layouter, Scene};
-use crate::text::{TextCache, round1};
-use crate::theme::{Look, Theme, look};
-use infinigram_core::kinds::Tone;
+use crate::text::TextCache;
+use crate::theme::{Look, Theme};
+use crate::{text, theme};
 
 /// The box whose text is being typed over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -114,7 +113,7 @@ impl Words {
     fn new(face: Face, px: f64, color: Color, alpha: f64) -> Words {
         Words {
             face,
-            px: round1(px),
+            px: text::round1(px),
             align: Align::Left,
             color,
             alpha,
@@ -170,7 +169,7 @@ fn contents(d: &Diagram, n: &Node) -> Option<String> {
     let mut used = 0;
     for &q in n.kids() {
         let q = &d[q];
-        if is_leaf(q.kind) {
+        if kinds::is_leaf(q.kind) {
             continue;
         }
         // A type from a later version goes by what the file calls it.
@@ -202,11 +201,11 @@ fn contents(d: &Diagram, n: &Node) -> Option<String> {
     let label = if kind == Kind::Other {
         other
     } else {
-        kind_of(kind).label
+        kinds::kind_of(kind).label
     };
     Some(format!(
         "{many} {} inside",
-        plural(&label.to_lowercase(), many)
+        library::plural(&label.to_lowercase(), many)
     ))
 }
 
@@ -292,15 +291,15 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
         let seen = &layout.seen[i];
         let (id, r, alpha, o, a) = (seen.n, seen.r, seen.alpha, seen.open, seen.inner);
         let n = &d[id];
-        if is_leaf(n.kind) {
+        if kinds::is_leaf(n.kind) {
             return self.leaf(id, r, host, alpha);
         }
         let root = id == d.root();
-        let s = look(theme, d, id);
-        let shape = shape_of(n.shape);
+        let s = theme::look(theme, d, id);
+        let shape = shapes::shape_of(n.shape);
         let head = (70f64.min(n.interior_h() * 0.2) * r.w) / UNIT;
         if !root {
-            let thin = if is_row(n.kind) { 0.5 } else { 1.25 };
+            let thin = if kinds::is_row(n.kind) { 0.5 } else { 1.25 };
             if o > 0.0 {
                 let mut ga = alpha * 1f64.min(if n.shape.is_some() { 2.0 * o } else { 1.0 });
                 let to = Shape::Round(self.cut(r), 10f64.min(r.w * 0.03));
@@ -345,7 +344,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
                 }
             }
             if r.w > 30.0 {
-                if is_row(n.kind) {
+                if kinds::is_row(n.kind) {
                     self.row_label(n, r, s, 1f64.min(o * 2.0), head, alpha);
                 } else {
                     self.label(n, r, s, 1f64.min(o * 2.0), head, alpha, host);
@@ -377,7 +376,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             let ga = a * if root {
                 1.0
             } else {
-                smooth((r.w - 300.0) / 200.0)
+                util::smooth((r.w - 300.0) / 200.0)
             };
             let hint = if self.style.read_only {
                 "Nothing in here."
@@ -386,7 +385,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             } else {
                 "Empty so far. Draw in here, or drag a shape in."
             };
-            Words::new(Face::Sans, clamp(r.w * 0.022, 13.0, 18.0), s.dim, ga)
+            Words::new(Face::Sans, util::clamp(r.w * 0.022, 13.0, 18.0), s.dim, ga)
                 .align(Align::Center)
                 .put(self.g, hint, r.x + r.w / 2.0, r.y + r.h * 0.55);
         }
@@ -441,13 +440,13 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
 
     /// One line: name on the left, type on the right.
     fn row_label(&mut self, n: &Node, r: Rect, s: Look, o: f64, head: f64, alpha: f64) {
-        let px = lerp(
+        let px = util::lerp(
             (r.h * 0.42).min(r.w * 0.045),
-            clamp(head * 0.55, 12.0, 26.0),
+            util::clamp(head * 0.55, 12.0, 26.0),
             o,
         )
         .min(26.0);
-        let y = lerp(r.y + r.h / 2.0, r.y + head * 0.62, o);
+        let y = util::lerp(r.y + r.h / 2.0, r.y + head * 0.62, o);
         if px < 3.5 {
             return;
         }
@@ -466,10 +465,10 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
     #[allow(clippy::too_many_arguments)]
     fn label(&mut self, n: &Node, r: Rect, s: Look, o: f64, head: f64, alpha: f64, host: Look) {
         let c = 1.0 - o;
-        let shape = shape_of(n.shape);
+        let shape = shapes::shape_of(n.shape);
         let (bare, center, name) = (shape.bare, shape.center, shape.name);
         let room = shape.room.unwrap_or([0.88, 0.86]);
-        let kind = kind_of(n.kind);
+        let kind = kinds::kind_of(n.kind);
         let pic = n.img.as_deref().is_some_and(|i| !i.is_empty())
             || n.icon.as_deref().is_some_and(|i| !i.is_empty());
         let (ink, dim) = if bare && o < 0.5 {
@@ -477,18 +476,18 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
         } else {
             (s.ink, s.dim)
         };
-        let px0 = clamp((r.w * 0.095).min(r.h * 0.15), 0.0, 26.0);
+        let px0 = util::clamp((r.w * 0.095).min(r.h * 0.15), 0.0, 26.0);
         let px1 = if kind.list {
-            clamp(head * 0.6, 10.0, 30.0)
+            util::clamp(head * 0.6, 10.0, 30.0)
         } else {
-            clamp(head * 0.42, 13.0, 30.0)
+            util::clamp(head * 0.42, 13.0, 30.0)
         };
         let small = if bare {
-            clamp((r.w * 0.13).min(r.h * 0.14), 0.0, 20.0)
+            util::clamp((r.w * 0.13).min(r.h * 0.14), 0.0, 20.0)
         } else {
             px0
         };
-        let mut px = lerp(small, px1, o);
+        let mut px = util::lerp(small, px1, o);
         if px <= 3.0 {
             if bare && c > 0.0 && r.w > 6.0 {
                 let to = rect(r.x + r.w * 0.2, r.y + r.h * 0.1, r.w * 0.6, r.h * 0.6);
@@ -514,7 +513,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             name[2]
         };
         let y0 = r.y + r.h * at;
-        let x = lerp(
+        let x = util::lerp(
             if center {
                 r.x + (r.w - tw) / 2.0
             } else {
@@ -523,7 +522,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             r.x + r.w * 0.028,
             o,
         );
-        let y = lerp(y0, r.y + head * 0.6, o);
+        let y = util::lerp(y0, r.y + head * 0.6, o);
         words.put(self.g, &n.name, x, y);
         if c > 0.02 {
             let ga = alpha * c;
@@ -619,11 +618,11 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
         let (d, theme) = (self.scene.d, self.style.theme);
         let n = &d[id];
         let k = r.w / n.w;
-        if is_ink(n.kind) {
+        if kinds::is_ink(n.kind) {
             return self.ink(n, r, host, alpha);
         }
         let typed = self.style.typing.n == Some(id);
-        if is_words(n.kind) {
+        if kinds::is_words(n.kind) {
             let px = n.fs.unwrap_or(0.0) * k;
             if !(2.5..=4000.0).contains(&px) || typed {
                 return;
@@ -635,7 +634,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             }
             return;
         }
-        let s = look(theme, d, id);
+        let s = theme::look(theme, d, id);
         let shadow = self.cut(rect(r.x + 2.0, r.y + 3.0, r.w, r.h));
         self.g.shape(
             Shape::Round(shadow, 3.0),
@@ -725,7 +724,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             dash: dashed.then_some([7.0 * size, 5.0 * size]),
         };
         self.g.shape(Shape::Path(segs), None, Some(pen));
-        let (tail, head) = ends_of(e);
+        let (tail, head) = links::ends_of(e);
         let pen = Stroke { dash: None, ..pen };
         let (last, before) = (pts[pts.len() - 1], pts[pts.len() - 2]);
         tip(self.g, head, last, before, size, pen, s.fill);
@@ -874,7 +873,7 @@ fn tip<S: Surface + ?Sized>(
                     center: at(15.0, 0.0),
                     radii: pt(3.8 * size, 3.8 * size),
                     from: 0.0,
-                    to: 2.0 * std::f64::consts::PI,
+                    to: 2.0 * PI,
                 };
                 g.shape(Shape::Path(&[circle, Seg::Close]), hollow, Some(pen));
             } else {
@@ -903,11 +902,7 @@ impl Painter {
     }
 
     /// Works out a scene without drawing it, for clicks on what has not been drawn yet.
-    pub fn arrange<R: infinigram_draw::Ruler + ?Sized>(
-        &mut self,
-        scene: &Scene,
-        ruler: &mut R,
-    ) -> &Layout {
+    pub fn arrange<R: Ruler + ?Sized>(&mut self, scene: &Scene, ruler: &mut R) -> &Layout {
         self.layouter.layout(scene, ruler)
     }
 
@@ -943,15 +938,15 @@ impl Painter {
         );
         if let Some(top) = layout.start() {
             let mut base = top;
-            while is_frame(d[base].kind) {
+            while kinds::is_frame(d[base].kind) {
                 let Some(p) = d.up(base) else { break };
                 base = p;
             }
             if base != d.root() {
-                let ground = look(style.theme, d, base).fill;
+                let ground = theme::look(style.theme, d, base).fill;
                 draw.g.shape(Shape::Rect(window), solid(ground, 1.0), None);
             }
-            draw.paint(0, look(style.theme, d, top));
+            draw.paint(0, theme::look(style.theme, d, top));
             if scene.marks.is_some() {
                 for seen in &layout.seen {
                     if let Some(note) = seen.note {

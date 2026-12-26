@@ -4,39 +4,44 @@
 pub mod view;
 
 use std::collections::HashMap;
+use std::fmt::Debug;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::{env, fs};
 
 use infinigram_core::model::Diagram;
 use infinigram_draw::{Face, Ruler};
 use infinigram_gpu::Offscreen;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::ser::PrettyFormatter;
+use serde_json::{Serializer, Value};
 
 pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 pub fn text(path: &str) -> String {
-    std::fs::read_to_string(repo().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+    fs::read_to_string(repo().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 /// Whether `UPDATE=1` asks for what no longer matches to be saved, instead of failing. See `recordings/README.md`.
 pub fn updating() -> bool {
-    std::env::var_os("UPDATE").is_some_and(|v| v == "1")
+    env::var_os("UPDATE").is_some_and(|v| v == "1")
 }
 
 pub fn save(path: &str, text: &str) {
-    std::fs::write(repo().join(path), text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    fs::write(repo().join(path), text).unwrap_or_else(|e| panic!("{path}: {e}"));
     println!("saved {path}");
 }
 
 /// Indented by one space, as the files that are read by eye are.
 pub fn pretty(v: &Value) -> String {
+    use serde::Serialize as _;
+
     let mut out = Vec::new();
-    let format = serde_json::ser::PrettyFormatter::with_indent(b" ");
-    let mut to = serde_json::Serializer::with_formatter(&mut out, format);
-    serde::Serialize::serialize(v, &mut to).expect("JSON can be written");
+    let format = PrettyFormatter::with_indent(b" ");
+    let mut to = Serializer::with_formatter(&mut out, format);
+    v.serialize(&mut to).expect("JSON can be written");
     out.push(b'\n');
     String::from_utf8(out).expect("JSON is text")
 }
@@ -111,7 +116,7 @@ fn recorded() -> &'static Widths {
             }
         }
         // Left out while the list of what is missing is being made.
-        if std::env::var_os("WIDTH_MISSES").is_none() {
+        if env::var_os("WIDTH_MISSES").is_none() {
             for c in list(&json("crates/scene/tests/data/widths.json")) {
                 let face = FACES[num(&c[0]) as usize];
                 out.insert(
@@ -140,7 +145,7 @@ impl Ruler for TestRuler {
             if let Some(&w) = recorded().get(&(text.to_owned(), face, px.to_bits())) {
                 return w;
             }
-            if std::env::var_os("WIDTH_MISSES").is_some() {
+            if env::var_os("WIDTH_MISSES").is_some() {
                 let face = FACES.iter().position(|f| *f == face).unwrap();
                 println!(
                     "miss\t{face}\t{px}\t{}",
@@ -185,12 +190,7 @@ impl Report {
         }
     }
 
-    pub fn same<T: PartialEq + std::fmt::Debug>(
-        &mut self,
-        what: impl Fn() -> String,
-        ours: T,
-        theirs: T,
-    ) {
+    pub fn same<T: PartialEq + Debug>(&mut self, what: impl Fn() -> String, ours: T, theirs: T) {
         if ours != theirs {
             self.fail(format!("{}: {ours:?} is not {theirs:?}", what()));
         }

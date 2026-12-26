@@ -1,7 +1,7 @@
 //! The light and dark colours, and how a box looks in them.
 
-use infinigram_core::kinds::{Leaf, Tone, kind_of};
-use infinigram_core::library::shades;
+use infinigram_core::kinds::{self, Leaf, Tone};
+use infinigram_core::library;
 use infinigram_core::model::{BoxId, Color as Pick, Diagram};
 use infinigram_draw::Color;
 
@@ -49,12 +49,12 @@ impl Theme {
 
     /// The fill of a box of a picked colour. `None` for a colour this version does not know.
     pub fn fill(self, c: Pick) -> Option<Color> {
-        shades(c).map(|s| Color::hex(s[usize::from(self == Theme::Dark)]))
+        library::shades(c).map(|s| Color::hex(s[usize::from(self == Theme::Dark)]))
     }
 
     /// The line and words of a picked colour.
     pub fn pen(self, c: Pick) -> Option<Color> {
-        shades(c).map(|s| Color::hex(s[2 + usize::from(self == Theme::Dark)]))
+        library::shades(c).map(|s| Color::hex(s[2 + usize::from(self == Theme::Dark)]))
     }
 }
 
@@ -78,12 +78,12 @@ pub struct Look {
 /// How a box of a diagram looks.
 pub fn look(theme: Theme, d: &Diagram, n: BoxId) -> Look {
     let b = &d[n];
-    let kind = kind_of(b.kind);
+    let kind = kinds::kind_of(b.kind);
     let on_dark = b.color == Some(Pick::Dark);
     if kind.frame {
         // The colour of what is behind it.
         let mut q = d.up(n).unwrap_or(n);
-        while q != n && kind_of(d[q].kind).frame {
+        while q != n && kinds::kind_of(d[q].kind).frame {
             let Some(p) = d.up(q) else { break };
             q = p;
         }

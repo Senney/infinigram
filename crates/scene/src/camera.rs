@@ -3,14 +3,13 @@
 
 use std::cell::RefCell;
 
-use infinigram_core::kinds::{is_ink, is_leaf};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::propose::Marks;
-use infinigram_core::util::clamp;
+use infinigram_core::{kinds, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 
 use crate::layout::{Layout, Scene};
-use crate::places::{self, Camera, Frame, Space, Where, openness};
+use crate::places::{self, Camera, Frame, Space, Where};
 
 /// A turn of the wheel or a trackpad pinch, with the fields a browser gives it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -52,7 +51,7 @@ fn over(r: Rect, x: f64, y: f64) -> bool {
 pub(crate) fn to_segment(x: f64, y: f64, a: Pt, b: Pt) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let long = dx * dx + dy * dy;
-    let t = clamp(
+    let t = util::clamp(
         ((x - a.x) * dx + (y - a.y) * dy) / if long == 0.0 { 1.0 } else { long },
         0.0,
         1.0,
@@ -205,7 +204,7 @@ impl View {
             } else {
                 0.0022
             };
-            let z = (-clamp(e.delta_y * u, -160.0, 160.0) * rate).exp();
+            let z = (-util::clamp(e.delta_y * u, -160.0, 160.0) * rate).exp();
             return self.zoom_at(d, x, y, z);
         }
         let sideways = e.shift && e.delta_x == 0.0;
@@ -236,7 +235,7 @@ impl View {
 
     /// 0 when a box is closed, 1 when its contents are fully shown.
     pub fn openness(&self, d: &Diagram, n: BoxId) -> f64 {
-        openness(d, n, self.rect(d, n))
+        places::openness(d, n, self.rect(d, n))
     }
 
     /// Whether a box fills the window.
@@ -266,13 +265,13 @@ impl View {
             let mut n = self.cam.f;
             loop {
                 let found = d.kids(n).iter().copied().find(|&k| {
-                    if is_leaf(d[k].kind) {
+                    if kinds::is_leaf(d[k].kind) {
                         return false;
                     }
                     let r = at.rect(d, k);
                     over(r, (self.w + self.inset) / 2.0, self.h / 2.0)
                         && (r.w > (self.w - self.inset) * 0.55 || r.h > self.h * 0.6)
-                        && openness(d, k, r) > 0.5
+                        && places::openness(d, k, r) > 0.5
                 });
                 let Some(q) = found else { return n };
                 n = q;
@@ -292,7 +291,7 @@ impl View {
             }
             loop {
                 let r = at.rect(d, n);
-                if openness(d, n, r) < 0.5 {
+                if places::openness(d, n, r) < 0.5 {
                     return n;
                 }
                 let found = d.kids(n).iter().rev().copied().find(|&k| {
@@ -300,7 +299,7 @@ impl View {
                         return false;
                     }
                     let r = at.rect(d, k);
-                    if is_ink(d[k].kind) {
+                    if kinds::is_ink(d[k].kind) {
                         near_ink(d, k, r, x, y)
                     } else {
                         r.w > 6.0 && over(r, x, y)
@@ -319,7 +318,7 @@ impl View {
 
     /// The open box under a point: where something dropped there would go.
     pub fn room(&self, d: &Diagram, x: f64, y: f64, skip: impl Fn(BoxId) -> bool) -> BoxId {
-        let n = self.hit_skipping(d, x, y, |k| is_leaf(d[k].kind) || skip(k));
+        let n = self.hit_skipping(d, x, y, |k| kinds::is_leaf(d[k].kind) || skip(k));
         match d.up(n) {
             Some(p) if self.openness(d, n) < 0.5 => p,
             _ => n,
@@ -368,7 +367,7 @@ impl View {
     /// Whether a selected box shows those four places.
     pub fn shows_handles(&self, d: &Diagram, n: BoxId) -> bool {
         let r = self.rect(d, n);
-        !is_leaf(d[n].kind) && self.movable(d, n) && r.w > 50.0 && r.h > 24.0
+        !kinds::is_leaf(d[n].kind) && self.movable(d, n) && r.w > 50.0 && r.h > 24.0
     }
 }
 
@@ -441,7 +440,7 @@ impl Hop {
             dy,
             curve,
             len,
-            time: clamp(len.abs() * 420.0, 300.0, 2600.0),
+            time: util::clamp(len.abs() * 420.0, 300.0, 2600.0),
             started: None,
         }
     }
@@ -478,7 +477,7 @@ impl Flight {
     /// Sets off from where the view is. With `calm`, as a person who asked for reduced motion has it, the view is
     /// there at once and the flight is over.
     pub fn new(d: &Diagram, view: &mut View, mut n: BoxId, calm: bool) -> Flight {
-        if is_leaf(d[n].kind) {
+        if kinds::is_leaf(d[n].kind) {
             n = d.up(n).unwrap_or(n);
         }
         const MAX: usize = 5;
@@ -527,7 +526,7 @@ impl Flight {
             return true;
         };
         let start = *hop.started.get_or_insert(t);
-        let u = clamp((t - start) / hop.time, 0.0, 1.0);
+        let u = util::clamp((t - start) / hop.time, 0.0, 1.0);
         let hop = *hop;
         if !d.contains(hop.from.f) || !d.contains(hop.to.f) {
             self.hop = None;

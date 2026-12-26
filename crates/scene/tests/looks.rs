@@ -3,37 +3,38 @@
 
 mod common;
 
-use common::view::id;
-use common::*;
+use std::fs;
+
+use common::{Report, view};
 use infinigram_core::model::Diagram;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_scene::{Camera, Layouter, Mark, Marks, Painter, Style, Theme, View, dots};
+use infinigram_scene::{Camera, Layouter, Mark, Marks, Painter, Style, Theme, View};
 use serde_json::Value;
 
 fn case_diagram(path: &str) -> Diagram {
-    diagram(&format!("recordings/{path}"))
+    common::diagram(&format!("recordings/{path}"))
 }
 
 fn setup(c: &Value) -> (Diagram, View, Option<Marks>, Style) {
-    let d = case_diagram(str(&c["diagram"]));
+    let d = case_diagram(common::str(&c["diagram"]));
     let cam = Camera {
-        f: id(&d, &c["camera"]["box"]),
-        x: num(&c["camera"]["x"]),
-        y: num(&c["camera"]["y"]),
-        k: num(&c["camera"]["k"]),
+        f: view::id(&d, &c["camera"]["box"]),
+        x: common::num(&c["camera"]["x"]),
+        y: common::num(&c["camera"]["y"]),
+        k: common::num(&c["camera"]["k"]),
     };
-    let mut view = View::at(num(&c["W"]), num(&c["H"]), cam);
-    view.inset = num(&c["inset"]);
+    let mut view = View::at(common::num(&c["W"]), common::num(&c["H"]), cam);
+    view.inset = common::num(&c["inset"]);
     let marks = c["marks"].as_array().map(|all| {
         let mut marks = Marks::default();
         for m in all {
-            let mark = match str(&m[1]) {
+            let mark = match common::str(&m[1]) {
                 "add" => Mark::Add,
                 "change" => Mark::Change,
                 "move" => Mark::Move,
                 _ => Mark::Delete,
             };
-            marks.set(str(&m[0]).into(), mark);
+            marks.set(common::str(&m[0]).into(), mark);
         }
         marks
     });
@@ -76,7 +77,7 @@ fn shortened(svg: &str) -> Vec<String> {
                 line.replace_range(..5, "<icon");
             }
             // Every number with a decimal point to one decimal.
-            let (skeleton, numbers) = split_numbers(&line);
+            let (skeleton, numbers) = common::split_numbers(&line);
             let mut parts = skeleton.split('\u{1}');
             let mut out = parts.next().unwrap_or_default().to_owned();
             let originals = originals(&line);
@@ -130,7 +131,7 @@ fn compare_lines(r: &mut Report, name: &str, ours: &[String], theirs: &[&str]) {
         let at = ours
             .iter()
             .zip(theirs)
-            .position(|(a, b)| split_numbers(a).0 != split_numbers(b).0)
+            .position(|(a, b)| common::split_numbers(a).0 != common::split_numbers(b).0)
             .unwrap_or(ours.len().min(theirs.len()));
         r.fail(format!(
             "{name}: {} lines, not {}; first other line {at}\n    ours   {:.200}\n    theirs {:.200}",
@@ -147,7 +148,7 @@ fn compare_lines(r: &mut Report, name: &str, ours: &[String], theirs: &[&str]) {
             r.close += 1;
             continue;
         }
-        let ((s, m), (t, n)) = (split_numbers(a), split_numbers(b));
+        let ((s, m), (t, n)) = (common::split_numbers(a), common::split_numbers(b));
         if s != t || m.iter().zip(&n).any(|(m, n)| (m - n).abs() > 0.6) {
             r.fail(format!(
                 "{name} line {i}:\n    ours   {a:.200}\n    theirs {b:.200}"
@@ -159,20 +160,20 @@ fn compare_lines(r: &mut Report, name: &str, ours: &[String], theirs: &[&str]) {
 fn drawn(name: &str, c: &Value, r: &mut Report) {
     let (d, view, marks, style) = setup(c);
     let scene = view.scene(&d, &[], None, marks.as_ref());
-    let mut surface = SvgSurface::new(view.w.round(), view.h.round(), measured());
+    let mut surface = SvgSurface::new(view.w.round(), view.h.round(), common::measured());
     Painter::default().paint(&mut surface, &scene, &style);
     let ours = shortened(&surface.into_svg(""));
     let path = format!("recordings/looks/{name}.svg.txt");
     // A new case has no file until it is saved.
-    let theirs = if updating() {
-        std::fs::read_to_string(repo().join(&path)).unwrap_or_default()
+    let theirs = if common::updating() {
+        fs::read_to_string(common::repo().join(&path)).unwrap_or_default()
     } else {
-        text(&path)
+        common::text(&path)
     };
     let mut one = Report::default();
     compare_lines(&mut one, name, &ours, &theirs.lines().collect::<Vec<_>>());
-    if updating() && !one.failed.is_empty() {
-        return save(&path, &format!("{}\n", ours.join("\n")));
+    if common::updating() && !one.failed.is_empty() {
+        return common::save(&path, &format!("{}\n", ours.join("\n")));
     }
     r.add(one);
 }
@@ -180,15 +181,15 @@ fn drawn(name: &str, c: &Value, r: &mut Report) {
 /// Compares `recordings/looks/<name>-<what>.txt`, a row to a line.
 fn compare_rows(r: &mut Report, name: &str, what: &str, rows: &[String]) {
     let path = format!("recordings/looks/{name}-{what}.txt");
-    let theirs = if updating() {
-        std::fs::read_to_string(repo().join(&path)).unwrap_or_default()
+    let theirs = if common::updating() {
+        fs::read_to_string(common::repo().join(&path)).unwrap_or_default()
     } else {
-        text(&path)
+        common::text(&path)
     };
     let theirs: Vec<&str> = theirs.lines().map(str::trim_end).collect();
     let ours: Vec<&str> = rows.iter().map(|l| l.trim_end()).collect();
-    if updating() && ours != theirs {
-        return save(&path, &format!("{}\n", rows.join("\n")));
+    if common::updating() && ours != theirs {
+        return common::save(&path, &format!("{}\n", rows.join("\n")));
     }
     r.same(|| format!("{name} {what} rows"), ours.len(), theirs.len());
     for (i, (a, b)) in ours.iter().zip(&theirs).enumerate() {
@@ -202,9 +203,9 @@ fn compare_rows(r: &mut Report, name: &str, what: &str, rows: &[String]) {
 fn drawings_look_as_recorded() {
     let mut r = Report::default();
     for file in ["looks", "arrows"] {
-        let all = json(&format!("recordings/tests/{file}.json"));
-        for c in list(&all["cases"]) {
-            drawn(str(&c["name"]), c, &mut r);
+        let all = common::json(&format!("recordings/tests/{file}.json"));
+        for c in common::list(&all["cases"]) {
+            drawn(common::str(&c["name"]), c, &mut r);
         }
     }
     r.finish("drawings");
@@ -212,16 +213,16 @@ fn drawings_look_as_recorded() {
 
 #[test]
 fn clicks_and_dots_are_as_recorded() {
-    let all = json("recordings/tests/arrows.json");
+    let all = common::json("recordings/tests/arrows.json");
     let mut r = Report::default();
-    for c in list(&all["cases"]) {
-        let name = str(&c["name"]);
+    for c in common::list(&all["cases"]) {
+        let name = common::str(&c["name"]);
         if !name.starts_with("arrows-") {
             continue;
         }
         let (d, view, marks, _) = setup(c);
         let mut layouter = Layouter::default();
-        let mut ruler = measured();
+        let mut ruler = common::measured();
 
         let scene = view.scene(&d, &[], None, marks.as_ref());
         let layout = layouter.layout(&scene, &mut ruler);
@@ -250,7 +251,7 @@ fn clicks_and_dots_are_as_recorded() {
                 let layout = layouter.layout(&scene, &mut ruler);
                 // `Math.round` takes halves upwards.
                 let round = |v: f64| (v + 0.5).floor();
-                let written: Vec<String> = dots(&view, &d, layout, e)
+                let written: Vec<String> = infinigram_scene::dots(&view, &d, layout, e)
                     .iter()
                     .map(|o| {
                         let what = if o.solid { "point" } else { "pull" };

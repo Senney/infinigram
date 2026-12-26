@@ -7,11 +7,11 @@
 
 mod common;
 
-use common::*;
+use common::Report;
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_draw::svg::SvgSurface;
 use infinigram_draw::{Pt, Rect, pt, rect};
-use infinigram_scene::{Camera, Drag, Layouter, Pull, Stroking, Theme, View, look, paint_overlay};
+use infinigram_scene::{Camera, Drag, Layouter, Pull, Stroking, Theme, View};
 use serde_json::{Value, json};
 
 /// Takes the box with an id out of the tree.
@@ -147,7 +147,7 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
     let mut out = Vec::new();
     let mut now = Pointer::default();
     let (mut tool, mut shift, mut space, mut picked, mut fingers) = ('v', false, false, false, 0);
-    let place = |x: &Value, y: &Value| pt(num(x), num(y));
+    let place = |x: &Value, y: &Value| pt(common::num(x), common::num(y));
     let press = |at: Pt, tool: char, shift: bool, pans: bool, steers: bool| Press {
         at,
         now: at,
@@ -184,8 +184,8 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
             }
             continue;
         }
-        let a = list(step);
-        match str(&a[0]) {
+        let a = common::list(step);
+        match common::str(&a[0]) {
             "down" => {
                 let at = place(&a[1], &a[2]);
                 let button = a.get(3).and_then(Value::as_str).unwrap_or("left");
@@ -243,7 +243,7 @@ fn guides(svg: &str) -> Vec<[f64; 4]> {
     svg.lines()
         .filter(|l| attr(l, "stroke-width") == Some("1"))
         .map(|l| {
-            let (_, n) = split_numbers(attr(l, "d").unwrap());
+            let (_, n) = common::split_numbers(attr(l, "d").unwrap());
             n.try_into().unwrap()
         })
         .collect()
@@ -252,7 +252,7 @@ fn guides(svg: &str) -> Vec<[f64; 4]> {
 /// The box that a recorded overlay marks as the one to drop into.
 fn drop_target(svg: &str, view: &View, d: &Diagram) -> Option<Rect> {
     let line = svg.lines().find(|l| attr(l, "stroke-width") == Some("3"))?;
-    let (_, n) = split_numbers(attr(line, "d").unwrap());
+    let (_, n) = common::split_numbers(attr(line, "d").unwrap());
     let (x, y) = (n[0], n[1]);
     let mut all = vec![d.root()];
     let mut i = 0;
@@ -271,26 +271,26 @@ fn drop_target(svg: &str, view: &View, d: &Diagram) -> Option<Rect> {
 
 #[test]
 fn overlays_are_as_recorded() {
-    let all = json("recordings/tests/gestures.json");
-    let lines = json("recordings/looks/gestures.json");
-    let (w, h) = (num(&all["W"]), num(&all["H"]));
+    let all = common::json("recordings/tests/gestures.json");
+    let lines = common::json("recordings/looks/gestures.json");
+    let (w, h) = (common::num(&all["W"]), common::num(&all["H"]));
     let mut r = Report::default();
     let mut moments_checked = 0;
-    for case in list(&all["cases"]) {
-        let name = str(&case["name"]);
-        let recorded = list(&case["overlays"]);
-        let states: Vec<&str> = list(&lines[name])
+    for case in common::list(&all["cases"]) {
+        let name = common::str(&case["name"]);
+        let recorded = common::list(&case["overlays"]);
+        let states: Vec<&str> = common::list(&lines[name])
             .iter()
-            .map(str)
+            .map(common::str)
             .filter(|l| l.starts_with("then: ") || l.starts_with("in the end: "))
             .collect();
-        let pointers = moments(list(&case["steps"]));
+        let pointers = moments(common::list(&case["steps"]));
         r.same(|| format!("{name} lines"), states.len(), recorded.len());
         r.same(|| format!("{name} moments"), pointers.len(), recorded.len());
         for (i, ((line, overlay), pointer)) in states.iter().zip(recorded).zip(pointers).enumerate()
         {
             moments_checked += 1;
-            let overlay = str(overlay);
+            let overlay = common::str(overlay);
             let s = state(&all["diagram"], line);
             let d = Diagram::from_json(&s.diagram.to_string()).unwrap();
             let [x, y, wide] = s.root;
@@ -307,7 +307,7 @@ fn overlays_are_as_recorded() {
             let edge = s.edge.as_deref().map(|e| d.find_edge(e).unwrap());
             let mut layouter = Layouter::default();
             let scene = view.scene(&d, &boxes, edge, None);
-            let layout = layouter.layout(&scene, &mut measured());
+            let layout = layouter.layout(&scene, &mut common::measured());
             let drag = pointer.press.map(|p| Drag {
                 moved: p.moved,
                 keeps_dots: p.steers || p.pans,
@@ -348,13 +348,13 @@ fn overlays_are_as_recorded() {
                     let inside = view.room(&d, p.at.x, p.at.y, |_| false);
                     over.ink = Some(Stroking {
                         pts: pointer.line.clone(),
-                        color: look(Theme::Light, &d, inside).ink,
+                        color: infinigram_scene::look(Theme::Light, &d, inside).ink,
                     });
                 }
             }
-            let mut surface = SvgSurface::new(w, h, measured());
-            paint_overlay(&mut surface, &over, Theme::Light, w, h);
-            compare_svg(
+            let mut surface = SvgSurface::new(w, h, common::measured());
+            infinigram_scene::paint_overlay(&mut surface, &over, Theme::Light, w, h);
+            common::compare_svg(
                 &mut r,
                 &format!("{name} #{i}"),
                 &surface.into_svg(""),

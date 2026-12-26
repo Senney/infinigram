@@ -4,22 +4,21 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::mem;
 use std::ops::Range;
 
-use infinigram_core::kinds::is_solid;
-use infinigram_core::lanes::{Strand, separate};
-use infinigram_core::links::{Way, way_of};
-use infinigram_core::model::{BoxId, Diagram, EdgeId};
+use infinigram_core::lanes::Strand;
+use infinigram_core::links::Way;
+use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::propose::{Mark, Marks};
-use infinigram_core::routes::{Anchor, Path as Route, Walls, route};
-use infinigram_core::steer::steer;
-use infinigram_core::util::clamp;
+use infinigram_core::routes::{Anchor, Path as Route, Walls};
+use infinigram_core::{kinds, lanes, links, routes, steer, util};
 use infinigram_draw::{Face, Pt, Rect, Ruler, pt, rect};
 
 use crate::grid::Grid;
-use crate::places::{Camera, Where, openness};
+use crate::places::{Camera, Where};
 use crate::slots::Slots;
-use crate::text::round1;
+use crate::{places, text};
 
 /// All that decides what a picture looks like.
 #[derive(Clone, Copy)]
@@ -305,7 +304,8 @@ impl Layouter {
         let mut start = scene.cam.f;
         while let Some(p) = d.up(start) {
             let r = self.at.rect(d, start);
-            if self.at.covers(r) && openness(d, start, r) == 1.0 && !self.is_under(d, start) {
+            if self.at.covers(r) && places::openness(d, start, r) == 1.0 && !self.is_under(d, start)
+            {
                 break;
             }
             start = p;
@@ -396,7 +396,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         if note == Some(Mark::Delete) {
             alpha *= 0.4;
         }
-        let open = openness(d, n, r);
+        let open = places::openness(d, n, r);
         let inner = if open > 0.5 {
             alpha * (2.0 * open - 1.0)
         } else {
@@ -476,7 +476,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             route_level(d, &mut self.l.at, top, level);
         }
         let out = &mut self.l.out;
-        let wide = infinigram_core::model::UNIT * origin.k;
+        let wide = UNIT * origin.k;
         // Exactly zero for paths just found, which are then used to the last bit.
         let (dx, dy) = (origin.x - level.at.x, origin.y - level.at.y);
         for &(e, start, len) in &level.edges {
@@ -484,8 +484,8 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             let pts = &level.pts[start as usize..(start + len) as usize];
             out.points.extend(pts.iter().map(|p| {
                 pt(
-                    clamp(p.x + dx, -FAR, w + FAR),
-                    clamp(p.y + dy, -FAR, h + FAR),
+                    util::clamp(p.x + dx, -FAR, w + FAR),
+                    util::clamp(p.y + dy, -FAR, h + FAR),
                 )
             }));
             out.found.set(
@@ -521,7 +521,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             if x1 < 0.0 || x0 > w || y1 < 0.0 || y0 > h {
                 continue;
             }
-            let way = way_of(d, e, &self.l.tmp.chosen);
+            let way = links::way_of(d, e, &self.l.tmp.chosen);
             let top = f.top == Some(n);
             let note = self.note_on_edge(e);
             let out = &mut self.l.out;
@@ -530,7 +530,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             out.arrows.push(Arrow {
                 e,
                 points: (f.start, f.len),
-                size: clamp((if top { r.w } else { f.wide }) / 900.0, 0.25, 1.0),
+                size: util::clamp((if top { r.w } else { f.wide }) / 900.0, 0.25, 1.0),
                 way,
                 on: scene.edge == Some(e) || way.is_some(),
                 note,
@@ -577,7 +577,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         tmp.near.clear();
         tmp.near_grid.clear(w, h);
         for &k in d.kids(n) {
-            if !is_solid(d[k].kind) {
+            if !kinds::is_solid(d[k].kind) {
                 continue;
             }
             let b = self.l.at.rect(d, k);
@@ -587,7 +587,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             }
         }
         // What is selected gets the first pick.
-        let mut waiting = std::mem::take(&mut tmp.waiting);
+        let mut waiting = mem::take(&mut tmp.waiting);
         let arrows = &self.l.out.arrows;
         waiting.sort_by_key(|q| (!q.must, !arrows[q.arrow as usize].on));
         for q in &waiting {
@@ -595,13 +595,13 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             let Some(f) = self.l.out.found.get(arrow.e) else {
                 continue;
             };
-            let px = clamp(f.wide * 0.0135, 0.0, 14.0);
+            let px = util::clamp(f.wide * 0.0135, 0.0, 14.0);
             if px <= 6.0 || f.spot.is_some() {
                 continue;
             }
             let label = d[arrow.e].label.as_deref().unwrap_or_default();
             // The font is set with one decimal, so it is measured that way too.
-            let wide = self.ruler.width(label, Face::SansMedium, round1(px)) + px * 0.9;
+            let wide = self.ruler.width(label, Face::SansMedium, text::round1(px)) + px * 0.9;
             let clip = if arrow.clipped { clip } else { None };
             let Some(spot) = place(scene, &mut self.l.tmp, arrow.e, q, wide, px, clip) else {
                 continue;
@@ -633,12 +633,12 @@ const MOST_NEIGHBOURS: usize = 80;
 
 /// Finds the paths of the arrows on a level and keeps them in `level`.
 fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
-    let wide = infinigram_core::model::UNIT * at.space(d, top).k;
+    let wide = UNIT * at.space(d, top).k;
     let mut solid: Vec<BoxId> = d
         .kids(top)
         .iter()
         .copied()
-        .filter(|&k| is_solid(d[k].kind))
+        .filter(|&k| kinds::is_solid(d[k].kind))
         .collect();
     if solid.len() > MOST_WALLS {
         solid.clear();
@@ -662,7 +662,7 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
     let none = Walls::default();
     let steered = |e: EdgeId, a: &Anchor, b: &Anchor, walls: &Walls, skip| {
         d[e].via.as_ref()?;
-        steer(a, b, &via_of(e), walls, skip, wide * 0.026)
+        steer::steer(a, b, &via_of(e), walls, skip, wide * 0.026)
     };
 
     // The plain paths of the arrows, for detours to keep clear of. Worked out only when a detour is made.
@@ -674,7 +674,7 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
                 let Some((a, b, ..)) = own(e) else { continue };
                 let (a, b) = anchors(a, b);
                 let path = steered(e, &a, &b, &none, [None, None])
-                    .or_else(|| route(&a, &b, &none, [None, None], GAP, None));
+                    .or_else(|| routes::route(&a, &b, &none, [None, None], GAP, None));
                 if let Some(path) = path {
                     list.push((e, path));
                 }
@@ -705,7 +705,8 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
                 .map(|(_, p)| p.clone())
                 .collect()
         };
-        let pts = given.or_else(|| route(&a, &b, &walls, skip, wide * 0.026, Some(&others)));
+        let pts =
+            given.or_else(|| routes::route(&a, &b, &walls, skip, wide * 0.026, Some(&others)));
         match pts {
             Some(pts) => {
                 edges.push(e);
@@ -722,7 +723,7 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
     if strands.is_empty() {
         return;
     }
-    let apart = separate(strands, &walls, (wide * 0.011).min(LANE), wide * 1e-5);
+    let apart = lanes::separate(strands, &walls, (wide * 0.011).min(LANE), wide * 1e-5);
     for (e, pts) in edges.into_iter().zip(apart) {
         let start = level.pts.len() as u32;
         level.pts.extend_from_slice(&pts);
@@ -763,10 +764,10 @@ fn place(
     tmp.mine.clear();
     for &(_, p, q) in &tmp.pieces[of.pieces.start as usize..of.pieces.end as usize] {
         let (far_x, far_y) = (left.max(right), top.max(bottom));
-        let x0 = clamp(p.x.min(q.x), left, far_x);
-        let x1 = clamp(p.x.max(q.x), left, far_x);
-        let y0 = clamp(p.y.min(q.y), top, far_y);
-        let y1 = clamp(p.y.max(q.y), top, far_y);
+        let x0 = util::clamp(p.x.min(q.x), left, far_x);
+        let x1 = util::clamp(p.x.max(q.x), left, far_x);
+        let y0 = util::clamp(p.y.min(q.y), top, far_y);
+        let y1 = util::clamp(p.y.max(q.y), top, far_y);
         let flat = (p.x - q.x).abs() > (p.y - q.y).abs();
         tmp.mine.push(Room {
             x: (x0 + x1) / 2.0,
