@@ -83,7 +83,7 @@ impl Host for Pretend {
         self.quit += 1;
     }
     fn offscreen(&mut self) -> Result<Offscreen, String> {
-        Offscreen::new().map_err(|e| e.to_string())
+        Offscreen::shared().map_err(|e| e.to_string())
     }
 }
 

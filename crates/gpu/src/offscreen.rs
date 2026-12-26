@@ -1,6 +1,6 @@
 //! Drawing without a window, for picture export, pictures for AI apps, and tests.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::{Canvas, Error};
 
@@ -35,7 +35,7 @@ pub fn instance() -> &'static wgpu::Instance {
     })
 }
 
-/// A device of its own and a canvas that draws into memory.
+/// A device and a canvas that draws into memory.
 pub struct Offscreen {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -45,30 +45,53 @@ pub struct Offscreen {
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+/// Any adapter there is, a software one if need be, asking for as little of it as will do.
+fn open() -> Result<(wgpu::Device, wgpu::Queue, String), Error> {
+    let instance = instance();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
+        .or_else(|_| {
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                force_fallback_adapter: true,
+                ..Default::default()
+            }))
+        })
+        .map_err(|e| Error::NoAdapter(e.to_string()))?;
+    let info = adapter.get_info();
+    // What GL from 2015 can do, but textures as large as the adapter has.
+    let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("offscreen"),
+        required_limits: limits,
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))
+    .map_err(|e| Error::Device(e.to_string()))?;
+    let adapter = format!("{} ({:?})", info.name, info.backend);
+    Ok((device, queue, adapter))
+}
+
 impl Offscreen {
-    /// Opens any adapter there is, a software one if need be, asking for as little of it as will do.
+    /// Opens a device of its own.
     pub fn new() -> Result<Self, Error> {
-        let instance = instance();
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
-            .or_else(|_| {
-                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    force_fallback_adapter: true,
-                    ..Default::default()
-                }))
-            })
-            .map_err(|e| Error::NoAdapter(e.to_string()))?;
-        let info = adapter.get_info();
-        // What GL from 2015 can do, but textures as large as the adapter has.
-        let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("offscreen"),
-            required_limits: limits,
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            ..Default::default()
-        }))
-        .map_err(|e| Error::Device(e.to_string()))?;
-        let adapter = format!("{} ({:?})", info.name, info.backend);
+        let (device, queue, adapter) = open()?;
         Ok(Self::on(device, queue, adapter))
+    }
+
+    /// Draws with one device that is opened once and kept, for tests, which draw many pictures at a time. The software
+    /// renderer of Windows crashes when two devices prepare their first drawing at once. The app only ever has one.
+    pub fn shared() -> Result<Self, Error> {
+        static OPEN: Mutex<Option<(wgpu::Device, wgpu::Queue, String)>> = Mutex::new(None);
+        let mut kept = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.is_none() {
+            *kept = Some(open()?);
+        }
+        let (device, queue, adapter) = kept.clone().ok_or(Error::NoAdapter(String::new()))?;
+        Ok(Self::on(device, queue, adapter))
+    }
+
+    /// What it draws with.
+    pub fn device(&self) -> (&wgpu::Device, &wgpu::Queue) {
+        (&self.device, &self.queue)
     }
 
     /// Draws with a device that is already open, such as the window's. `adapter` names it, for [`Offscreen::adapter`].

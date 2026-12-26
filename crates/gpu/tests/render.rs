@@ -10,7 +10,7 @@ const WHITE: Color = Color(255, 255, 255);
 const RED: Color = Color(255, 0, 0);
 
 fn open() -> Offscreen {
-    Offscreen::new().expect("an adapter, if only a software one")
+    Offscreen::shared().expect("an adapter, if only a software one")
 }
 
 fn draw(w: f64, h: f64, f: impl FnOnce(&mut Canvas)) -> Image {
@@ -477,10 +477,9 @@ fn pictures_show_their_pixels() {
 }
 
 fn device() -> (wgpu::Device, wgpu::Queue) {
-    let instance = infinigram_gpu::instance();
-    let adapter =
-        pollster::block_on(instance.request_adapter(&Default::default())).expect("an adapter");
-    pollster::block_on(adapter.request_device(&Default::default())).expect("a device")
+    let off = open();
+    let (device, queue) = off.device();
+    (device.clone(), queue.clone())
 }
 
 #[test]

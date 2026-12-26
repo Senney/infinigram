@@ -563,28 +563,14 @@ pub struct Painter {
 }
 
 impl Painter {
-    /// Opens any adapter there is, a software one if need be. `None` when there is none.
+    /// On the device that all tests share. `None` when there is no adapter, not even a software one.
     pub fn new() -> Option<Painter> {
-        let instance = infinigram_gpu::instance();
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
-            .or_else(|_| {
-                pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    force_fallback_adapter: true,
-                    ..Default::default()
-                }))
-            })
-            .ok()?;
-        let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("panels offscreen"),
-            required_limits: limits,
-            ..Default::default()
-        }))
-        .ok()?;
+        let canvas = Offscreen::shared().ok()?;
+        let (device, queue) = canvas.device();
+        let (device, queue) = (device.clone(), queue.clone());
         let egui = egui_wgpu::Renderer::new(&device, FORMAT, Default::default());
-        let name = adapter.get_info().name;
         Some(Painter {
-            canvas: Offscreen::on(device.clone(), queue.clone(), name),
+            canvas,
             device,
             queue,
             egui,

@@ -8,25 +8,23 @@ permissions:
 jobs:
   look:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - run: cargo test -p infinigram-gpu --test render --no-run
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci && rustup target add wasm32-unknown-unknown && node crates/page/build.mjs
+      - run: cargo test -p infinigram-gpu -p infinigram-app --no-run
       - run: |
           set +e
-          T=$(cargo test -p infinigram-gpu --test render --no-run 2>&1 | grep -oE 'target.debug[^)]*' | tr '\\' '/')
-          cd crates/gpu; T=../../$T
-          many() { bad=0; for i in $(seq 1 "$1"); do "$T" "${@:2}" >/tmp/o 2>&1 || { bad=$((bad+1)); tail -4 /tmp/o; }; done; echo "RESULT ${*:2}: $bad of $1 failed"; }
-          many 40
-          many 15 --test-threads=1
-          WGPU_BACKEND=vulkan "$T" fill_and 2>&1 | grep -E 'panicked|adapter|ok' | head -3
-          CDB=$(ls "/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe" || true)
-          echo "cdb: $CDB"
-          export _NT_SYMBOL_PATH='srv*C:\symbols*https://msdl.microsoft.com/download/symbols'
-          if [ -n "$CDB" ]; then for i in $(seq 1 40); do
-            "$CDB" -g -G -c '.ecxr;k 40;~*k 25;q' "$(cygpath -w "$T")" > /tmp/c 2>&1 || true
-            if grep -q 'c0000005' /tmp/c; then tail -c 60000 /tmp/c; break; fi
-          done; fi
+          cargo test -p infinigram-gpu -p infinigram-app --no-run 2>&1 | grep -oE 'target.debug[^)]*' | tr '\\' '/' > /tmp/list
+          for T in $(cat /tmp/list); do
+            case $T in *infinigram-gpu*) N=60; D=gpu;; *) N=15; D=app;; esac
+            bad=0
+            for i in $(seq 1 $N); do (cd crates/$D; timeout 120 ../../$T >/tmp/o 2>&1) || { bad=$((bad+1)); tail -5 /tmp/o; }; done
+            echo "RESULT $T: $bad of $N failed"
+          done
