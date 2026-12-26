@@ -1,3 +1,5 @@
+//! Why the graphics card cannot draw.
+
 use std::fmt;
 
 /// Why nothing can be drawn.
