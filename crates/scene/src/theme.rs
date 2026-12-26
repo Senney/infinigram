@@ -51,13 +51,23 @@ impl Theme {
     /// The fill of a box of a picked colour. `None` for a colour this version does not know.
     #[must_use]
     pub fn fill(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| Color::hex(s[usize::from(self == Self::Dark)]))
+        library::shades(picked).map(|s| {
+            Color::hex(match self {
+                Self::Light => s.fill_light,
+                Self::Dark => s.fill_dark,
+            })
+        })
     }
 
     /// The line and words of a picked colour.
     #[must_use]
     pub fn pen(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| Color::hex(s[2 + usize::from(self == Self::Dark)]))
+        library::shades(picked).map(|s| {
+            Color::hex(match self {
+                Self::Light => s.line_light,
+                Self::Dark => s.line_dark,
+            })
+        })
     }
 }
 

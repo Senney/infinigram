@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use infinigram_core::library::{LIBRARY, LibraryItem};
+use infinigram_core::library::{Category, LIBRARY, LibraryItem};
 use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
+use infinigram_core::schema::SchemaBox;
 use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
 
@@ -111,7 +112,11 @@ impl Editor {
             .collect();
         section(&mut shelf.sections, "Your icons", yours);
         if picking.is_none() {
-            for &(title, rows) in LIBRARY {
+            for &Category {
+                heading: title,
+                rows,
+            } in LIBRARY
+            {
                 let items = rows
                     .iter()
                     .filter(|r| query.is_empty() || r.label.to_lowercase().contains(&query))
@@ -405,7 +410,7 @@ impl Editor {
             "" => "Database",
             name => name,
         };
-        let (mut tree, edges) = schema::schema_to_box(&sql::parse_sql(sql), name)?;
+        let SchemaBox { mut tree, edges } = schema::schema_to_box(&sql::parse_sql(sql), name)?;
         let diagram = self.store.diagram();
         let parent = self.here();
         let root = parent == diagram.root();

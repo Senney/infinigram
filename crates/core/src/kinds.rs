@@ -55,6 +55,17 @@ pub enum Tone {
     Queue,
 }
 
+/// When a box opens, as it gets bigger on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Opening {
+    /// How many pixels big it is when it starts to open.
+    pub from: f64,
+    /// How many pixels more it grows until it is fully open.
+    pub over: f64,
+    /// Only its width counts.
+    pub by_width: bool,
+}
+
 /// All that depends on the type of a box.
 #[derive(Debug)]
 pub struct KindDef {
@@ -78,9 +89,8 @@ pub struct KindDef {
     pub brief: bool,
     /// On the outermost canvas, a box drawn beside one of these is one too.
     pub spreads: bool,
-    /// It starts to open when it is this many pixels big, is fully open that much later, and whether only the width
-    /// counts.
-    pub opens: (f64, f64, bool),
+    /// When it opens.
+    pub opens: Opening,
     /// Its width in pixels when it is placed by hand.
     pub placed: Option<f64>,
     /// For boxes placed by an AI app: its width next to that of others.
@@ -111,7 +121,11 @@ const PLAIN: KindDef = KindDef {
     across: false,
     brief: false,
     spreads: false,
-    opens: (250.0, 170.0, false),
+    opens: Opening {
+        from: 250.0,
+        over: 170.0,
+        by_width: false,
+    },
     placed: None,
     scale: None,
     ratio: None,
@@ -160,7 +174,11 @@ pub(crate) const fn def(kind: Kind) -> &'static KindDef {
             next: Some(Kind::Method),
             list: true,
             first: Some(Kind::Field),
-            opens: (165.0, 45.0, true),
+            opens: Opening {
+                from: 165.0,
+                over: 45.0,
+                by_width: true,
+            },
             ..PLAIN
         },
         Kind::Field => &KindDef {
@@ -200,7 +218,11 @@ pub(crate) const fn def(kind: Kind) -> &'static KindDef {
             next: Some(Kind::Column),
             list: true,
             across: true,
-            opens: (130.0, 50.0, true),
+            opens: Opening {
+                from: 130.0,
+                over: 50.0,
+                by_width: true,
+            },
             ..PLAIN
         },
         Kind::Column => &KindDef {
@@ -228,7 +250,11 @@ pub(crate) const fn def(kind: Kind) -> &'static KindDef {
             label: "Boundary",
             next: Some(Kind::Service),
             frame: true,
-            opens: (70.0, 50.0, false),
+            opens: Opening {
+                from: 70.0,
+                over: 50.0,
+                by_width: false,
+            },
             placed: Some(320.0),
             scale: Some(1.6),
             ..PLAIN

@@ -11,11 +11,11 @@ use infinigram_draw::Pt;
 /// An arrow's path, and the boxes it joins.
 pub struct Strand {
     /// The path.
-    pub pts: Path,
+    pub points: Path,
     /// The box it starts at.
-    pub a: Anchor,
+    pub start: Anchor,
     /// The box it ends at.
-    pub b: Anchor,
+    pub end: Anchor,
     /// The points it was given to pass, if any. The pieces through them keep their place, and others make room.
     pub via: Vec<Pt>,
 }
@@ -23,14 +23,14 @@ pub struct Strand {
 /// The same paths, with pieces that ran along each other moved apart. `gap` is the distance to aim for; it gets
 /// smaller where there is no room. `eps` is the distance under which two lines count as the same line.
 pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> Vec<Path> {
-    let count: usize = strands.iter().map(|s| s.pts.len()).sum();
+    let count: usize = strands.iter().map(|s| s.points.len()).sum();
     let mut level: Vec<Piece> = Vec::with_capacity(count / 2);
     let mut upright: Vec<Piece> = Vec::with_capacity(count / 2);
     let flats: Vec<bool> = strands
         .iter()
         .enumerate()
         .map(|(s, strand)| {
-            let pts = &strand.pts;
+            let pts = &strand.points;
             let first = piece::starts_flat(pts);
             for i in 1..pts.len() {
                 let flat = first == (i % 2 == 1);
@@ -75,7 +75,7 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
     for (pieces, flat) in [(&level, true), (&upright, false)] {
         for p in pieces {
             if p.moved != p.across {
-                let pts = &mut strands[p.strand as usize].pts;
+                let pts = &mut strands[p.strand as usize].points;
                 for k in [p.index as usize - 1, p.index as usize] {
                     if flat {
                         pts[k].y = p.moved;
@@ -91,7 +91,12 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
         .into_iter()
         .zip(flats)
         .map(|(strand, first)| {
-            let Strand { mut pts, a, b, .. } = strand;
+            let Strand {
+                points: mut pts,
+                start: a,
+                end: b,
+                ..
+            } = strand;
             if pts.len() < 2 {
                 return pts;
             }

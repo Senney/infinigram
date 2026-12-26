@@ -371,13 +371,13 @@ fn swatches(ui: &mut Ui, layer: &Egui, editor: &mut Editor, properties: &Propert
     let palette = ui.kit.palette;
     let dark = palette.dark;
     let step = (r.width() - 28.0) / COLORS.len() as f32;
-    let all = iter::once(None).chain(COLORS.iter().map(|c| Some(c.0)));
+    let all = iter::once(None).chain(COLORS.iter().map(|swatch| Some(swatch.color)));
     for (i, c) in all.enumerate() {
         let at = Rect::from_min_size(pos2(r.left() + step * i as f32, r.top()), vec2(28.0, 28.0));
         let key = kit::id("swatch").with(i);
         let response = ui.kit.control(layer, at, key, Reach::Press);
         let fill = match c.and_then(library::shades) {
-            Some(s) => colour(Color::hex(s[usize::from(dark)])),
+            Some(s) => colour(Color::hex(if dark { s.fill_dark } else { s.fill_light })),
             None => palette.white,
         };
         let border = if response.hovered() {

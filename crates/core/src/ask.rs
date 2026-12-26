@@ -434,16 +434,22 @@ pub fn read(diagram: &Diagram, id: BoxId) -> String {
 }
 
 /// Boxes whose name, description or code has the text in it. Names come first. An empty type means any type.
-pub fn find(diagram: &Diagram, text: &str, kind: &str) -> String {
+pub fn find(diagram: &Diagram, text: &str, kind: Option<&str>) -> String {
     let want = js_trim(text).to_lowercase();
-    let kind = js_trim(kind).to_lowercase();
+    // A type of only spaces asks for any, as none does.
+    let kind = kind
+        .map(|kind| js_trim(kind).to_lowercase())
+        .filter(|kind| !kind.is_empty());
     let mut hits = Vec::new();
     for id in diagram.by_age() {
         let data = &diagram[id];
         if id == diagram.root() || data.kind == Kind::Ink {
             continue;
         }
-        if !kind.is_empty() && kind_text(data) != kind && type_label(data).to_lowercase() != kind {
+        if let Some(kind) = &kind
+            && kind_text(data) != kind.as_str()
+            && type_label(data).to_lowercase() != *kind
+        {
             continue;
         }
         let name = data.name.to_lowercase();

@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::layout::Link;
 use crate::model::{EdgeData, End, Tree, UNIT};
 use crate::sql::Schema;
 use crate::{layout, model, util};
+use infinigram_draw::Size;
 
 const ROW_H: f64 = 72.0;
 const HEAD: f64 = 84.0;
@@ -25,12 +27,21 @@ fn tree(fields: Value) -> Tree {
     serde_json::from_value(fields).expect("a box made here is valid")
 }
 
+/// A database box, and the arrows inside it.
+#[derive(Clone, Debug)]
+pub struct SchemaBox {
+    /// The box, with its tables and their columns.
+    pub tree: Tree,
+    /// An arrow for each foreign key.
+    pub edges: Vec<EdgeData>,
+}
+
 /// Makes a database box of tables, columns and allowed values, with an arrow for each foreign key.
 ///
 /// # Errors
 ///
 /// A message for the person when the schema has no tables.
-pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>), String> {
+pub fn schema_to_box(schema: &Schema, name: &str) -> Result<SchemaBox, String> {
     let Schema { tables, keys } = schema;
     if tables.is_empty() {
         return Err("No CREATE TABLE statements were found in that.".into());
@@ -115,14 +126,14 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
         boxes.push(table);
     }
 
-    let sizes: Vec<(f64, f64)> = boxes.iter().map(|b| (b.w, b.h)).collect();
-    let links: Vec<(usize, usize)> = keys
+    let sizes: Vec<Size> = boxes.iter().map(|b| Size { w: b.w, h: b.h }).collect();
+    let links: Vec<Link> = keys
         .iter()
         .filter_map(|key| {
-            Some((
-                *table_at.get(key.from.as_str())?,
-                *table_at.get(key.to.as_str())?,
-            ))
+            Some(Link {
+                from: *table_at.get(key.from.as_str())?,
+                to: *table_at.get(key.to.as_str())?,
+            })
         })
         .collect();
     let plan = layout::arrange(&sizes, &links, 1.5, true);
@@ -160,5 +171,8 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
             Some(edge)
         })
         .collect();
-    Ok((database, edges))
+    Ok(SchemaBox {
+        tree: database,
+        edges,
+    })
 }

@@ -178,9 +178,9 @@ fn recorded_lanes() {
         let strands: Vec<Strand> = list(&case["strands"])
             .iter()
             .map(|s| Strand {
-                pts: Path::from_vec(points(&s["pts"])),
-                a: anchor(&s["a"]),
-                b: anchor(&s["b"]),
+                points: Path::from_vec(points(&s["pts"])),
+                start: anchor(&s["a"]),
+                end: anchor(&s["b"]),
                 via: s["via"]
                     .as_array()
                     .map_or_else(Vec::new, |_| points(&s["via"])),
@@ -275,9 +275,9 @@ fn strands(pairs: &[(Anchor, Anchor)]) -> Vec<Strand> {
     pairs
         .iter()
         .map(|&(a, b)| Strand {
-            pts: plain(&a, &b, &[]).expect("a path between the boxes"),
-            a,
-            b,
+            points: plain(&a, &b, &[]).expect("a path between the boxes"),
+            start: a,
+            end: b,
             via: Vec::new(),
         })
         .collect()
@@ -490,9 +490,9 @@ fn a_steered_arrow_keeps_its_place() {
     let (a, b) = (square_box(0.0, 0.0), square_box(600.0, 0.0));
     let line = path(&[(100.0, 50.0), (600.0, 50.0)]);
     let strand = |pts: &Path, via: Vec<Pt>| Strand {
-        pts: pts.clone(),
-        a,
-        b,
+        points: pts.clone(),
+        start: a,
+        end: b,
         via,
     };
     let all = apart(
@@ -513,9 +513,9 @@ fn two_steered_along_the_same_line_still_come_apart() {
     let via = vec![pt(350.0, 200.0)];
     let pts = turns(&a, &b, &via, &wall, 26.0).expect("a path through the points");
     let strand = || Strand {
-        pts: pts.clone(),
-        a,
-        b,
+        points: pts.clone(),
+        start: a,
+        end: b,
         via: via.clone(),
     };
     let all = lanes::separate(vec![strand(), strand()], &Walls::new(&wall), 10.0, 0.01);
@@ -703,9 +703,9 @@ fn time(name: &str, boxes: &[Rect], pairs: &[(usize, usize)], walled: bool) -> f
                 let skip = if walled { [Some(i), Some(j)] } else { NONE };
                 let pts = routes::route(&a, &b, &walls, skip, 26.0, None)?;
                 Some(Strand {
-                    pts,
-                    a,
-                    b,
+                    points: pts,
+                    start: a,
+                    end: b,
                     via: Vec::new(),
                 })
             })

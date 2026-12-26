@@ -4,8 +4,10 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::layout::Link;
 use crate::model::{BoxId, BoxPatch, Diagram, EdgePatch, Op, UNIT};
 use crate::{kinds, layout, util};
+use infinigram_draw::Size;
 
 /// The new place of a box, and its new size if that is set too.
 #[derive(Clone, Copy)]
@@ -90,10 +92,15 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
             .enumerate()
             .map(|(i, &box_id)| (box_id, i))
             .collect();
-        let links: Vec<(usize, usize)> = diagram
+        let links: Vec<Link> = diagram
             .links_between_kids(parent)
             .iter()
-            .filter_map(|(a, b)| Some((*place.get(a)?, *place.get(b)?)))
+            .filter_map(|(a, b)| {
+                Some(Link {
+                    from: *place.get(a)?,
+                    to: *place.get(b)?,
+                })
+            })
             .collect();
         let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
         let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -114,9 +121,12 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
                 f64::max(height - head - 64.0, 40.0),
             )
         };
-        let sizes: Vec<(f64, f64)> = boxes
+        let sizes: Vec<Size> = boxes
             .iter()
-            .map(|&box_id| (diagram[box_id].w, diagram[box_id].h))
+            .map(|&box_id| Size {
+                w: diagram[box_id].w,
+                h: diagram[box_id].h,
+            })
             .collect();
         let numbers: Vec<Option<u32>> = boxes
             .iter()
@@ -138,7 +148,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
         let cy = if open { (y0 + y1) / 2.0 } else { ay + ah / 2.0 };
         for (i, &box_id) in boxes.iter().enumerate() {
             let at = plan.at[i];
-            let (w, h) = sizes[i];
+            let Size { w, h } = sizes[i];
             let to = Move {
                 x: cx + (at.x - plan.w / 2.0) * scale,
                 y: cy + (at.y - plan.h / 2.0) * scale,

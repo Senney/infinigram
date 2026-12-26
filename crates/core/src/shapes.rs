@@ -22,12 +22,42 @@ pub enum RectSide {
 /// The outline of a shape, in the simplest form a surface can draw it in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
-    /// A rectangle with rounded corners of this radius.
-    Round(Rect, f64),
-    /// Middle and radii.
-    Ellipse(Pt, Pt),
+    /// A rectangle with round corners.
+    Round {
+        /// Where it is.
+        rect: Rect,
+        /// How round the corners are.
+        radius: f64,
+    },
+    /// An upright ellipse.
+    Ellipse {
+        /// The middle of the ellipse.
+        center: Pt,
+        /// Half its width and half its height.
+        radii: Pt,
+    },
     /// Any other outline.
     Path(Vec<Seg>),
+}
+
+/// How far down the name of a box is, as a part of its height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NameAt {
+    /// When the box has an icon or a picture.
+    pub pictured: f64,
+    /// When it has only a description.
+    pub described: f64,
+    /// When the name is all there is.
+    pub alone: f64,
+}
+
+/// The widest that the text of a box can be, as a part of its width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    /// For the name.
+    pub name: f64,
+    /// For the description.
+    pub description: f64,
 }
 
 /// All that depends on the shape of a box.
@@ -46,12 +76,12 @@ pub struct ShapeDef {
     pub inset: Option<fn(Rect, RectSide, f64) -> f64>,
     /// The name and description are centred.
     pub center: bool,
-    /// How far down the name is, as a part of the height: with an icon, with only a description, and alone.
-    pub name: [f64; 3],
+    /// How far down the name is.
+    pub name: NameAt,
     /// The top left corner of its icon, of the size given.
     pub icon: fn(Rect, f64) -> Pt,
-    /// The widest that the name and the description can be, as a part of the width.
-    pub room: Option<[f64; 2]>,
+    /// How wide the text can be, when it is not as wide as usual.
+    pub room: Option<Room>,
     /// Its width in pixels when it is placed by hand.
     pub placed: Option<f64>,
     /// Its width next to that of others when an AI app places it.
@@ -91,7 +121,10 @@ fn rim(r: Rect) -> f64 {
 }
 
 fn rounded(r: Rect) -> Outline {
-    Outline::Round(r, 10f64.min(r.w * 0.03))
+    Outline::Round {
+        rect: r,
+        radius: 10f64.min(r.w * 0.03),
+    }
 }
 
 /// A box without a shape: a rectangle.
@@ -102,7 +135,11 @@ pub static PLAIN: ShapeDef = ShapeDef {
     mid: false,
     inset: None,
     center: false,
-    name: [0.45, 0.3, 0.3],
+    name: NameAt {
+        pictured: 0.45,
+        described: 0.3,
+        alone: 0.3,
+    },
     icon: |r, _| pt(r.x + r.w * 0.07, r.y + r.h * 0.11),
     room: None,
     placed: None,
@@ -116,7 +153,11 @@ const CENTERED: ShapeDef = ShapeDef {
     mid: true,
     inset: None,
     center: true,
-    name: [0.56, 0.42, 0.5],
+    name: NameAt {
+        pictured: 0.56,
+        described: 0.42,
+        alone: 0.5,
+    },
     icon: |r, m| pt(r.x + (r.w - m) / 2.0, r.y + r.h * 0.2),
     room: None,
     placed: None,
@@ -124,7 +165,10 @@ const CENTERED: ShapeDef = ShapeDef {
 };
 
 static PILL: ShapeDef = ShapeDef {
-    outline: |r| Outline::Round(r, r.w.min(r.h) / 2.0),
+    outline: |r| Outline::Round {
+        rect: r,
+        radius: r.w.min(r.h) / 2.0,
+    },
     inset: Some(|r, side, at| {
         let round = r.w.min(r.h) / 2.0;
         let half = (if sideways(side) { r.h } else { r.w }) / 2.0;
@@ -135,7 +179,10 @@ static PILL: ShapeDef = ShapeDef {
 };
 
 static ELLIPSE: ShapeDef = ShapeDef {
-    outline: |r| Outline::Ellipse(r.center(), pt(r.w / 2.0, r.h / 2.0)),
+    outline: |r| Outline::Ellipse {
+        center: r.center(),
+        radii: pt(r.w / 2.0, r.h / 2.0),
+    },
     inset: Some(|r, side, at| deep(r, side) * (1.0 - (1.0 - at * at).sqrt())),
     ..CENTERED
 };
@@ -150,7 +197,10 @@ static DIAMOND: ShapeDef = ShapeDef {
         ])
     },
     inset: Some(|r, side, at| deep(r, side) * at.abs()),
-    room: Some([0.66, 0.5]),
+    room: Some(Room {
+        name: 0.66,
+        description: 0.5,
+    }),
     ..CENTERED
 };
 
@@ -239,7 +289,11 @@ static CYLINDER: ShapeDef = ShapeDef {
     mid: false,
     inset: None,
     center: false,
-    name: [0.45, 0.36, 0.36],
+    name: NameAt {
+        pictured: 0.45,
+        described: 0.36,
+        alone: 0.36,
+    },
     icon: |r, m| pt(r.x + r.w * 0.93 - m, r.y + r.h * 0.24),
     room: None,
     placed: None,
@@ -248,7 +302,11 @@ static CYLINDER: ShapeDef = ShapeDef {
 
 static ICON: ShapeDef = ShapeDef {
     bare: true,
-    name: [0.86, 0.86, 0.86],
+    name: NameAt {
+        pictured: 0.86,
+        described: 0.86,
+        alone: 0.86,
+    },
     placed: Some(96.0),
     scale: Some(0.5),
     ..CENTERED

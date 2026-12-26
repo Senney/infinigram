@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use compare_json::Rng;
+use infinigram_core::schema::SchemaBox;
 use infinigram_core::sql::Schema;
 use infinigram_core::{schema, sql};
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ fn rename(n: &mut Value, ids: &mut HashMap<String, String>) {
 }
 
 fn boxes(schema: &Schema, name: &str) -> Result<(Value, Value), String> {
-    let (db, edges) = schema::schema_to_box(schema, name)?;
+    let SchemaBox { tree: db, edges } = schema::schema_to_box(schema, name)?;
     let mut db = serde_json::to_value(&db).expect("it can be written as JSON");
     let mut ids = HashMap::new();
     rename(&mut db, &mut ids);

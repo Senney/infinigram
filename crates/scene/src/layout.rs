@@ -780,9 +780,9 @@ fn route_level(diagram: &Diagram, positions: &mut Where, top: BoxId, level: &mut
             Some(pts) => {
                 edges.push(edge);
                 strands.push(Strand {
-                    pts,
-                    a,
-                    b,
+                    points: pts,
+                    start: a,
+                    end: b,
                     via: if is_given { via_of(edge) } else { Vec::new() },
                 });
             }

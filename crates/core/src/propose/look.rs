@@ -1,7 +1,7 @@
 //! What the words of a model mean: types of box, colours, icons and arrow ends.
 
 use super::refusal::Refusal;
-use crate::library::{COLORS, KINDS, LIBRARY};
+use crate::library::{COLORS, Category, KINDS, LIBRARY};
 use crate::model::{Color, End, Kind, Shape};
 use crate::{ask, icons};
 
@@ -20,7 +20,7 @@ pub(super) fn suggestable(kind: Kind) -> bool {
 
 pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
     let wanted = ask::js_trim(text).to_lowercase();
-    for (group, (_, rows)) in LIBRARY.iter().enumerate() {
+    for (group, Category { rows, .. }) in LIBRARY.iter().enumerate() {
         for row in *rows {
             if row.label.to_lowercase() == wanted {
                 return Ok(Look {
@@ -36,8 +36,8 @@ pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
     }
     KINDS
         .iter()
-        .find(|(k, name)| k.as_str() == wanted || name.to_lowercase() == wanted)
-        .map(|&(k, _)| k)
+        .find(|listed| listed.kind.as_str() == wanted || listed.label.to_lowercase() == wanted)
+        .map(|listed| listed.kind)
         .filter(|&k| suggestable(k))
         .map(|k| Look {
             kind: Some(k),
@@ -52,7 +52,7 @@ pub(super) fn colour(text: &str) -> Result<Option<Color>, Refusal> {
     }
     match Color::parse(text) {
         Color::Other => {
-            let all: Vec<&str> = COLORS.iter().map(|(text, _)| text.as_str()).collect();
+            let all: Vec<&str> = COLORS.iter().map(|swatch| swatch.color.as_str()).collect();
             Err(Refusal::UnknownColour {
                 given: text.to_owned(),
                 known: all.join(", "),

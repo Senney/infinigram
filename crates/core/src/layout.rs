@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use foldhash::fast::FixedState;
+use infinigram_draw::Size;
 
 use crate::dagre::{self, Dir};
 
@@ -14,6 +15,15 @@ pub struct Placed {
     pub x: f64,
     /// Top edge.
     pub y: f64,
+}
+
+/// Two items that an arrow joins, by their places in the list of sizes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// The one it starts at.
+    pub from: usize,
+    /// The one it ends at.
+    pub to: usize,
 }
 
 /// Where everything goes. The top left corner of the whole is at 0, 0.
@@ -44,10 +54,9 @@ struct Try {
 
 /// Places linked items in the direction of their arrows, and the rest in rows underneath.
 ///
-/// `sizes` are widths and heights, and `links` join them by their place in that list; a link to a place that
-/// is not there is ignored. `aspect` is width over height, usually 1.4. `across` keeps the flow left to right.
+/// `links` join the items of `sizes` by their place in that list; a link to a place that is not there is ignored. `aspect` is width over height, usually 1.4. `across` keeps the flow left to right.
 #[must_use]
-pub fn arrange(sizes: &[(f64, f64)], links: &[(usize, usize)], aspect: f64, across: bool) -> Plan {
+pub fn arrange(sizes: &[Size], links: &[Link], aspect: f64, across: bool) -> Plan {
     arrange_numbered(sizes, links, aspect, across, &[])
 }
 
@@ -55,8 +64,8 @@ pub fn arrange(sizes: &[(f64, f64)], links: &[(usize, usize)], aspect: f64, acro
 /// TypeScript app hands those to dagre in the order of their numbers, ahead of the others, which can change
 /// the result. An empty list means no item has one.
 pub(crate) fn arrange_numbered(
-    sizes: &[(f64, f64)],
-    links: &[(usize, usize)],
+    sizes: &[Size],
+    links: &[Link],
     aspect: f64,
     across: bool,
     numbers: &[Option<u32>],
@@ -69,14 +78,14 @@ pub(crate) fn arrange_numbered(
             h: 0.0,
         };
     }
-    let gap = sizes.iter().fold(0.0, |s, &(w, h)| s + w.min(h)) / n as f64 * 0.45;
-    let real: Vec<(usize, usize)> = links
+    let gap = sizes.iter().fold(0.0, |s, &Size { w, h }| s + w.min(h)) / n as f64 * 0.45;
+    let real: Vec<Link> = links
         .iter()
         .copied()
-        .filter(|&(a, b)| a != b && a < n && b < n)
+        .filter(|&Link { from: a, to: b }| a != b && a < n && b < n)
         .collect();
     let mut linked = vec![false; n];
-    for &(a, b) in &real {
+    for &Link { from: a, to: b } in &real {
         linked[a] = true;
         linked[b] = true;
     }
@@ -112,7 +121,7 @@ pub(crate) fn arrange_numbered(
 
     let area = sizes
         .iter()
-        .fold(0.0, |s, &(w, h)| s + (w + gap) * (h + gap));
+        .fold(0.0, |s, &Size { w, h }| s + (w + gap) * (h + gap));
     let mut tries = Vec::new();
     for (flow, top) in flows.iter().enumerate() {
         if loose.is_empty() {
@@ -177,12 +186,7 @@ struct Flow {
 }
 
 impl Flow {
-    fn new(
-        items: usize,
-        joined: &[usize],
-        links: &[(usize, usize)],
-        numbers: &[Option<u32>],
-    ) -> Self {
+    fn new(items: usize, joined: &[usize], links: &[Link], numbers: &[Option<u32>]) -> Self {
         // Nodes are added in the order of the items, except that numbered ones come first.
         let number = |i: usize| numbers.get(i).copied().flatten();
         let mut order: Vec<usize> = (0..joined.len()).collect();
@@ -200,7 +204,7 @@ impl Flow {
         let mut seen = HashSet::with_capacity_and_hasher(links.len(), FixedState::default());
         let edges: Vec<(u32, u32)> = links
             .iter()
-            .map(|&(a, b)| (of_item[a], of_item[b]))
+            .map(|&Link { from, to }| (of_item[from], of_item[to]))
             .filter(|&(a, b)| seen.insert((a.min(b), a.max(b))))
             .collect();
         Self {
@@ -209,10 +213,10 @@ impl Flow {
         }
     }
 
-    fn place(&self, sizes: &[(f64, f64)], dir: Dir, gap: f64) -> Part {
+    fn place(&self, sizes: &[Size], dir: Dir, gap: f64) -> Part {
         let mut by_node = vec![(0.0, 0.0); sizes.len()];
         for (&size, &node) in sizes.iter().zip(&self.node) {
-            by_node[node] = size;
+            by_node[node] = (size.w, size.h);
         }
         let placed = self.graph.place(&by_node, dir, gap * 0.7, gap * 1.2);
         let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
@@ -220,7 +224,7 @@ impl Flow {
         let mut at: Vec<Placed> = sizes
             .iter()
             .zip(&self.node)
-            .map(|(&(w, h), &node)| {
+            .map(|(&Size { w, h }, &node)| {
                 let (cx, cy) = placed.at[node];
                 let p = Placed {
                     x: cx - w / 2.0,
@@ -247,8 +251,8 @@ impl Flow {
 
 /// Folds a long left-to-right layout into bands that run back and forth, so it fills the space instead of a
 /// thin strip.
-fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Part> {
-    let middle = |i: usize| flat.at[i].x + sizes[i].0 / 2.0;
+fn fold(sizes: &[Size], flat: &Part, bands: usize, gap: f64) -> Option<Part> {
+    let middle = |i: usize| flat.at[i].x + sizes[i].w / 2.0;
     let mut sorted: Vec<usize> = (0..sizes.len()).collect();
     sorted.sort_by(|&a, &b| middle(a).partial_cmp(&middle(b)).unwrap_or(Ordering::Equal));
     // Where each column begins in `sorted`, and the end.
@@ -267,7 +271,7 @@ fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Par
     }
     columns.push(sorted.len());
     let per = count.div_ceil(bands);
-    let wide = sizes.iter().fold(f64::NEG_INFINITY, |m, s| m.max(s.0)) + gap * 1.2;
+    let wide = sizes.iter().fold(f64::NEG_INFINITY, |m, s| m.max(s.w)) + gap * 1.2;
     let mut at = vec![Placed { x: 0.0, y: 0.0 }; sizes.len()];
     let mut y = 0.0;
     for b in 0..bands {
@@ -280,12 +284,12 @@ fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Par
         let top = band.iter().fold(f64::INFINITY, |m, &i| m.min(flat.at[i].y));
         let bottom = band
             .iter()
-            .fold(f64::NEG_INFINITY, |m, &i| m.max(flat.at[i].y + sizes[i].1));
+            .fold(f64::NEG_INFINITY, |m, &i| m.max(flat.at[i].y + sizes[i].h));
         for c in 0..last - first {
             let slot = if b % 2 == 1 { per - 1 - c } else { c };
             for &i in &sorted[columns[first + c]..columns[first + c + 1]] {
                 at[i] = Placed {
-                    x: slot as f64 * wide + (wide - gap * 1.2 - sizes[i].0) / 2.0,
+                    x: slot as f64 * wide + (wide - gap * 1.2 - sizes[i].w) / 2.0,
                     y: y + flat.at[i].y - top,
                 };
             }
@@ -299,7 +303,7 @@ fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Par
     let w = at
         .iter()
         .zip(sizes)
-        .fold(f64::NEG_INFINITY, |m, (p, s)| m.max(p.x + s.0));
+        .fold(f64::NEG_INFINITY, |m, (p, s)| m.max(p.x + s.w));
     Some(Part {
         at,
         w,
@@ -308,11 +312,11 @@ fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Par
 }
 
 /// Rows of items, filled left to right up to a width.
-fn rows(sizes: &[(f64, f64)], width: f64, gap: f64) -> Part {
+fn rows(sizes: &[Size], width: f64, gap: f64) -> Part {
     let (mut x, mut y, mut tall, mut wide) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let at = sizes
         .iter()
-        .map(|&(w, h)| {
+        .map(|&Size { w, h }| {
             if x > 0.0 && x + w > width {
                 x = 0.0;
                 y += tall + gap;

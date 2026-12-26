@@ -17,7 +17,7 @@ fn run(d: &Diagram, f: &str, args: &[Value]) -> Result<String, String> {
                 .and_then(Value::as_u64)
                 .map_or(2, |v| v as usize),
         ),
-        "find" => ask::find(d, text(0), text(1)),
+        "find" => ask::find(d, text(0), Some(text(1))),
         "locate" => d[ask::locate(d, text(0))?].id.to_string(),
         "locateArrow" => d[ask::locate_arrow(d, text(0))?].id.to_string(),
         "read" => ask::read(d, at()),

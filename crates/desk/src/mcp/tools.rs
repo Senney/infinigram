@@ -43,11 +43,11 @@ pub(super) fn list() -> Value {
     let mut types: Vec<&str> = Vec::new();
     let shapes = LIBRARY
         .iter()
-        .flat_map(|(_, rows)| rows.iter().map(|row| row.label));
+        .flat_map(|group| group.rows.iter().map(|row| row.label));
     let kinds = KINDS
         .iter()
-        .filter(|(kind, _)| kinds::is_suggestable(*kind))
-        .map(|(_, label)| *label);
+        .filter(|listed| kinds::is_suggestable(listed.kind))
+        .map(|listed| listed.label);
     let names = shapes.chain(kinds);
     for name in names {
         if !types.contains(&name) {
@@ -56,7 +56,7 @@ pub(super) fn list() -> Value {
     }
     let mut colors: Vec<Value> = COLORS
         .iter()
-        .map(|(color, _)| json!(color.as_str()))
+        .map(|swatch| json!(swatch.color.as_str()))
         .collect();
     colors.push(json!("none"));
 

@@ -3,31 +3,32 @@
 use crate::kinds;
 use crate::model::{Color, Kind, Shape};
 
+/// A kind and the name people see for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KindName {
+    /// The kind.
+    pub kind: Kind,
+    /// What people call it.
+    pub label: &'static str,
+}
+
 /// Every kind with the name people see, in the order they are listed.
-pub const KINDS: [(Kind, &str); 19] = {
-    let mut all = [(Kind::Other, ""); 19];
+pub const KINDS: [KindName; 19] = {
+    let mut all = [KindName {
+        kind: Kind::Other,
+        label: "",
+    }; 19];
     let mut i = 0;
     while i < all.len() {
         let kind = Kind::ALL[i];
-        all[i] = (kind, kinds::def(kind).label);
+        all[i] = KindName {
+            kind,
+            label: kinds::def(kind).label,
+        };
         i += 1;
     }
     all
 };
-
-/// The name people see for a kind. "Box" for one this version does not know.
-#[must_use]
-pub fn kind_name(kind: Kind) -> &'static str {
-    kinds::label_of(kind)
-}
-
-/// What a box drawn inside each kind starts out as.
-#[must_use]
-pub fn next_kind(kind: Kind) -> Option<Kind> {
-    kinds::kind_of(kind).next
-}
-
-pub use crate::kinds::{is_leaf, is_row};
 
 /// The word for `n` of something.
 #[must_use]
@@ -127,8 +128,17 @@ impl Row {
     }
 }
 
+/// The built-in shapes under one heading.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Category {
+    /// What they are listed under.
+    pub heading: &'static str,
+    /// The shapes.
+    pub rows: &'static [Row],
+}
+
 /// The built-in shapes, by heading. The first group is placed without icons.
-pub const LIBRARY: &[(&str, &[Row])] = {
+pub const LIBRARY: &[Category] = {
     use Kind::{
         Actor, App, Class, Column, Component, Database, External, Field, Group, Method, Note,
         Queue, Service, State, Step, Table,
@@ -137,9 +147,9 @@ pub const LIBRARY: &[(&str, &[Row])] = {
     const DIAMOND: Shape = Shape::Diamond;
     const ICON: Shape = Shape::Icon;
     &[
-        (
-            "Basics",
-            &[
+        Category {
+            heading: "Basics",
+            rows: &[
                 row("Box", "square", Component),
                 row("Rounded", "circle-dot", State).shape(Pill),
                 row("Circle", "circle", Component).shape(Ellipse).ratio(1.0),
@@ -149,10 +159,10 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Boundary", "square-dashed", Group).ratio(0.7),
                 row("Sticky note", "sticky-note", Note).ratio(0.9),
             ],
-        ),
-        (
-            "People and apps",
-            &[
+        },
+        Category {
+            heading: "People and apps",
+            rows: &[
                 row("User", "user", Actor).shape(ICON).ratio(1.0),
                 row("Team", "users", Actor).shape(ICON).ratio(1.0),
                 row("Browser", "app-window", App),
@@ -161,10 +171,10 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Terminal", "terminal", App),
                 row("Device", "cpu", App),
             ],
-        ),
-        (
-            "Compute",
-            &[
+        },
+        Category {
+            heading: "Compute",
+            rows: &[
                 row("Service", "server", Service),
                 row("Container", "container", Service),
                 row("Function", "zap", Component),
@@ -174,10 +184,10 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Virtual machine", "box", Service),
                 row("AI model", "brain", Service),
             ],
-        ),
-        (
-            "Data",
-            &[
+        },
+        Category {
+            heading: "Data",
+            rows: &[
                 row("Database", "database", Database).shape(Cylinder),
                 row("Cache", "memory-stick", Database)
                     .shape(Cylinder)
@@ -189,10 +199,10 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Table", "table-2", Table),
                 row("Column", "columns-3", Column).ratio(0.12),
             ],
-        ),
-        (
-            "Messaging",
-            &[
+        },
+        Category {
+            heading: "Messaging",
+            rows: &[
                 row("Queue", "list-ordered", Queue).shape(Slant),
                 row("Topic", "radio", Queue).shape(Slant),
                 row("Stream", "waypoints", Queue).shape(Slant),
@@ -200,10 +210,10 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Email", "mail", Component),
                 row("Notification", "bell", Component),
             ],
-        ),
-        (
-            "Network",
-            &[
+        },
+        Category {
+            heading: "Network",
+            rows: &[
                 row("API gateway", "door-open", Service),
                 row("Load balancer", "split", Service),
                 row("CDN", "globe", Service),
@@ -213,20 +223,20 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                 row("Network", "network", Group).ratio(0.7),
                 row("External", "plug", External),
             ],
-        ),
-        (
-            "Security and operations",
-            &[
+        },
+        Category {
+            heading: "Security and operations",
+            rows: &[
                 row("Identity", "id-card", Service),
                 row("Secrets", "key-round", Service),
                 row("Monitoring", "activity", Service),
                 row("Logs", "scroll-text", Service),
                 row("Dashboard", "chart-line", App),
             ],
-        ),
-        (
-            "Code and logic",
-            &[
+        },
+        Category {
+            heading: "Code and logic",
+            rows: &[
                 row("Component", "component", Component),
                 row("Class", "braces", Class).ratio(1.0),
                 row("Method", "code", Method).ratio(0.22),
@@ -242,27 +252,66 @@ pub const LIBRARY: &[(&str, &[Row])] = {
                     .color(Color::Red)
                     .ratio(0.45),
             ],
-        ),
+        },
     ]
 };
 
-/// Colours a person can pick, as `0xRRGGBB`: fill in the light theme, fill in the dark theme,
-/// line in the light theme, line in the dark theme.
-pub const COLORS: [(Color, [u32; 4]); 7] = [
-    (Color::Yellow, [0xffe08a, 0x5c4710, 0x94680a, 0xf0c04a]),
-    (Color::Red, [0xffd0c4, 0x5e2618, 0xc8371e, 0xff7a5e]),
-    (Color::Plum, [0xead3ee, 0x4d2a55, 0x8a3a9c, 0xdc9bea]),
-    (Color::Blue, [0xcfe0fb, 0x1f3a66, 0x2257c4, 0x8db4ff]),
-    (Color::Teal, [0xbfe0e2, 0x164a50, 0x0f6b76, 0x67c5cf]),
-    (Color::Green, [0xcfe8c4, 0x2a4a22, 0x2f7a1f, 0x8bd177]),
-    (Color::Dark, [0x2b2825, 0x0b0a09, 0x171513, 0xf1eeea]),
+/// The shades of a colour, each as `0xRRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shades {
+    /// Fill in the light theme.
+    pub fill_light: u32,
+    /// Fill in the dark theme.
+    pub fill_dark: u32,
+    /// Line in the light theme.
+    pub line_light: u32,
+    /// Line in the dark theme.
+    pub line_dark: u32,
+}
+
+/// A colour a person can pick, and its shades.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Swatch {
+    /// The colour.
+    pub color: Color,
+    /// How it looks.
+    pub shades: Shades,
+}
+
+const fn swatch(
+    color: Color,
+    fill_light: u32,
+    fill_dark: u32,
+    line_light: u32,
+    line_dark: u32,
+) -> Swatch {
+    Swatch {
+        color,
+        shades: Shades {
+            fill_light,
+            fill_dark,
+            line_light,
+            line_dark,
+        },
+    }
+}
+
+/// Colours a person can pick. The numbers are the fill in the light theme and in the dark, then the line in each.
+pub const COLORS: [Swatch; 7] = [
+    swatch(Color::Yellow, 0xffe08a, 0x5c4710, 0x94680a, 0xf0c04a),
+    swatch(Color::Red, 0xffd0c4, 0x5e2618, 0xc8371e, 0xff7a5e),
+    swatch(Color::Plum, 0xead3ee, 0x4d2a55, 0x8a3a9c, 0xdc9bea),
+    swatch(Color::Blue, 0xcfe0fb, 0x1f3a66, 0x2257c4, 0x8db4ff),
+    swatch(Color::Teal, 0xbfe0e2, 0x164a50, 0x0f6b76, 0x67c5cf),
+    swatch(Color::Green, 0xcfe8c4, 0x2a4a22, 0x2f7a1f, 0x8bd177),
+    swatch(Color::Dark, 0x2b2825, 0x0b0a09, 0x171513, 0xf1eeea),
 ];
 
-/// The four shades of a colour, in the order `COLORS` gives them. `None` for one this version does not know.
+/// The shades of a colour. `None` for one this version does not know.
 #[must_use]
-pub fn shades(color: Color) -> Option<[u32; 4]> {
+pub fn shades(color: Color) -> Option<Shades> {
     COLORS
         .iter()
-        .find(|(c, _)| *c == color)
-        .map(|(_, shades)| *shades)
+        .find(|swatch| swatch.color == color)
+        .map(|swatch| swatch.shades)
 }

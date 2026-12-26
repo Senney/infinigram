@@ -1,6 +1,7 @@
 //! Where the boxes of a diagram are when it is looked at from somewhere. Nothing here knows about a window or about
 //! what is open in the app, so it works for a picture of another diagram, and in a test, just the same.
 
+use infinigram_core::kinds::Opening;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, UNIT};
 use infinigram_core::routes::Anchor;
 use infinigram_core::{kinds, shapes, util};
@@ -229,7 +230,11 @@ pub(crate) fn openness(diagram: &Diagram, id: BoxId, bounds: Rect) -> f64 {
     if kind.leaf.is_some() {
         return 0.0;
     }
-    let (from, over, by_width) = kind.opens;
+    let Opening {
+        from,
+        over,
+        by_width,
+    } = kind.opens;
     let size = if by_width {
         bounds.w
     } else if kind.row {

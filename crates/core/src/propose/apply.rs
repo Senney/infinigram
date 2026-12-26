@@ -7,7 +7,7 @@ use super::refusal::Refusal;
 use super::work::{PendingPath, Work};
 use super::{Edit, Mark};
 use crate::model::{BoxField, BoxPatch, EdgeData, EdgePatch, Heads, Id, Kind, Op, Tree, UNIT};
-use crate::{ask, kinds, library, shapes};
+use crate::{ask, kinds, shapes};
 
 impl Work<'_> {
     pub(super) fn one(&mut self, edit: &Edit) -> Result<(), Refusal> {
@@ -27,9 +27,7 @@ impl Work<'_> {
                 let look = match kind.as_deref().filter(|text| !text.is_empty()) {
                     Some(text) => look::look_of(text)?,
                     None => Look {
-                        kind: Some(
-                            library::next_kind(self.diagram[home].kind).unwrap_or(Kind::Component),
-                        ),
+                        kind: Some(kinds::next_in(self.diagram[home].kind)),
                         ..Look::default()
                     },
                 };

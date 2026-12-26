@@ -1,8 +1,8 @@
 //! The built-in shapes, icons and the speed test.
 
-use infinigram_core::library::{self, LIBRARY};
+use infinigram_core::library::{self, Category, LIBRARY};
 use infinigram_core::model::{Diagram, Kind};
-use infinigram_core::{icons, stress};
+use infinigram_core::{icons, kinds, stress};
 
 #[test]
 fn icons_are_found_by_name() {
@@ -16,7 +16,7 @@ fn icons_are_found_by_name() {
 
 #[test]
 fn shapes_use_icons_that_exist() {
-    for (_, rows) in LIBRARY {
+    for Category { rows, .. } in LIBRARY {
         for row in *rows {
             assert!(icons::get(row.icon).is_some(), "{}", row.icon);
         }
@@ -36,9 +36,9 @@ fn words() {
         assert_eq!(library::plural(one, 2), many);
         assert_eq!(library::plural(one, 1), one);
     }
-    assert_eq!(library::kind_name(Kind::Actor), "Person");
-    assert_eq!(library::next_kind(Kind::Service), Some(Kind::Component));
-    assert!(library::is_leaf(Kind::Ink));
+    assert_eq!(kinds::label_of(Kind::Actor), "Person");
+    assert_eq!(kinds::kind_of(Kind::Service).next, Some(Kind::Component));
+    assert!(kinds::is_leaf(Kind::Ink));
     for &k in Kind::ALL {
         assert_eq!(Kind::parse(k.as_str()), k);
     }

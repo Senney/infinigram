@@ -73,8 +73,8 @@ pub(super) fn order(strands: &[Strand], p: &Piece, q: &Piece, flat: bool, eps: f
     if p.strand > q.strand {
         return -order(strands, q, p, flat, eps);
     }
-    let a = &strands[p.strand as usize].pts;
-    let b = &strands[q.strand as usize].pts;
+    let a = &strands[p.strand as usize].points;
+    let b = &strands[q.strand as usize].points;
     let dir = piece::sign(p.to - p.from);
     let same = dir == piece::sign(q.to - q.from);
     let (pi, qi) = (p.index as usize, q.index as usize);

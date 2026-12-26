@@ -499,7 +499,10 @@ impl Editor {
         let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let (was_tail, was_head) = links::ends_of(&self.store.diagram()[edge]);
+        let links::Ends {
+            tail: was_tail,
+            head: was_head,
+        } = links::ends_of(&self.store.diagram()[edge]);
         self.set_arrow(
             None,
             EdgePatch::new()
@@ -514,7 +517,7 @@ impl Editor {
             return;
         };
         let data: &EdgeData = &self.store.diagram()[edge];
-        let (tail, head) = links::ends_of(data);
+        let links::Ends { tail, head } = links::ends_of(data);
         let via = data
             .via
             .as_deref()

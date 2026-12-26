@@ -7,7 +7,7 @@ use infinigram_core::kinds::Tone;
 use infinigram_core::links::Way;
 use infinigram_core::model::{BoxId, Color as Pick, Diagram, End, Kind, Node, UNIT};
 use infinigram_core::propose::Mark;
-use infinigram_core::shapes::Outline;
+use infinigram_core::shapes::{Outline, Room};
 use infinigram_core::{icons, kinds, library, links, shapes, util};
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt,
@@ -104,11 +104,14 @@ fn draw_outline<S: Surface + ?Sized>(
     stroke: Option<Stroke>,
 ) {
     let shape = match outline {
-        Outline::Round(r, radius) => Shape::Round {
+        Outline::Round { rect: r, radius } => Shape::Round {
             rect: *r,
             radius: *radius,
         },
-        Outline::Ellipse(c, r) => Shape::Ellipse {
+        Outline::Ellipse {
+            center: c,
+            radii: r,
+        } => Shape::Ellipse {
             center: *c,
             radii: *r,
         },
@@ -601,7 +604,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let closed = 1.0 - open;
         let shape = shapes::shape_of(node.shape);
         let (bare, center, name_at) = (shape.bare, shape.center, shape.name);
-        let room = shape.room.unwrap_or([0.88, 0.86]);
+        let room = shape.room.unwrap_or(Room {
+            name: 0.88,
+            description: 0.86,
+        });
         let kind = kinds::kind_of(node.kind);
         let pictured = node.image.as_deref().is_some_and(|index| !index.is_empty())
             || node.icon.as_deref().is_some_and(|index| !index.is_empty());
@@ -635,7 +641,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             return;
         }
         let mut words = Words::new(Face::SansBold, px, ink, alpha);
-        let max = bounds.w * room[0];
+        let max = bounds.w * room.name;
         let mut title_width = words.width(self.surface, &node.name);
         if title_width > max {
             px *= max / title_width;
@@ -645,11 +651,11 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let down = if kind.brief && !center {
             0.36
         } else if pictured {
-            name_at[0]
+            name_at.pictured
         } else if !node.description.is_empty() {
-            name_at[1]
+            name_at.described
         } else {
-            name_at[2]
+            name_at.alone
         };
         let closed_y = bounds.y + bounds.h * down;
         let x = util::lerp(
@@ -699,7 +705,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                         self.surface,
                         &node.description,
                         words.font(),
-                        bounds.w * room[1],
+                        bounds.w * room.description,
                         most,
                     );
                     for (index, text_line) in lines.iter().enumerate() {
@@ -912,7 +918,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             dash: dashed.then_some([7.0 * size, 5.0 * size]),
         };
         self.surface.shape(Shape::Path(path), None, Some(pen));
-        let (tail, head) = links::ends_of(edge);
+        let links::Ends { tail, head } = links::ends_of(edge);
         let pen = Stroke { dash: None, ..pen };
         let (last, before) = (pts[pts.len() - 1], pts[pts.len() - 2]);
         tip(self.surface, head, last, before, size, pen, look.fill);

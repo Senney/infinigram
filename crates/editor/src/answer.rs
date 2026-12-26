@@ -239,7 +239,11 @@ impl Editor {
                 let depth = depth.clamp(1.0, 6.0).ceil() as usize;
                 said(ask::outline(diagram, at(diagram, &args["box"])?, depth))
             }
-            "find" => said(ask::find(diagram, text(&args["text"]), text(&args["type"]))),
+            "find" => said(ask::find(
+                diagram,
+                text(&args["text"]),
+                args["type"].as_str(),
+            )),
             "read" => said(ask::read(diagram, at(diagram, &args["box"])?)),
             "picture" => {
                 let plan = self.review.waiting().map(|suggestion| &suggestion.plan);

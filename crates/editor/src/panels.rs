@@ -30,8 +30,8 @@ pub const END_NAMES: [(End, &str); 9] = [
 pub fn kind_options() -> impl Iterator<Item = (Kind, &'static str)> {
     KINDS
         .iter()
-        .filter(|(k, _)| !kinds::is_leaf(*k))
-        .map(|&(k, _)| (k, kinds::label_of(k)))
+        .filter(|listed| !kinds::is_leaf(listed.kind))
+        .map(|listed| (listed.kind, listed.label))
 }
 
 /// One step of the way down to where the view is.
@@ -324,7 +324,7 @@ impl Editor {
             }),
             arrow: edge.and_then(|e| {
                 let data: &EdgeData = &diagram[e];
-                let (tail, head) = links::ends_of(data);
+                let links::Ends { tail, head } = links::ends_of(data);
                 let (start, end) = diagram.ends(e)?;
                 let at = |node: BoxId, or: &str| {
                     let name = &diagram[node].name;

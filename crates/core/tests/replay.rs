@@ -177,7 +177,7 @@ fn questions() {
             .edges()
             .iter()
             .map(|&e| {
-                let (tail, head) = links::ends_of(&d[e]);
+                let links::Ends { tail, head } = links::ends_of(&d[e]);
                 json!([edge(e), tail.as_str(), head.as_str()])
             })
             .collect();

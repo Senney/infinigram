@@ -12,7 +12,7 @@ use infinigram_draw::Rect;
 fn limits(p: &Piece, strand: &Strand, flat: bool, walls: &Walls) -> Span {
     let (mut min, mut max) = (f64::NEG_INFINITY, f64::INFINITY);
     let first = p.index == 1;
-    let last = p.index as usize == strand.pts.len() - 1;
+    let last = p.index as usize == strand.points.len() - 1;
     let (lo, hi) = (p.lo(), p.hi());
     let parts = |r: &Rect| {
         if flat {
@@ -34,7 +34,7 @@ fn limits(p: &Piece, strand: &Strand, flat: bool, walls: &Walls) -> Span {
         Span { min, max }
     };
     walls.nearest(flat, Span { min: lo, max: hi }, p.across, &mut wall);
-    let (a, b) = (&strand.a, &strand.b);
+    let (a, b) = (&strand.start, &strand.end);
     if !first {
         wall(&a.rect);
     }

@@ -7,8 +7,10 @@ use std::collections::HashMap;
 use std::time::Instant;
 use std::{fs, hint, thread};
 
+use infinigram_core::layout::Link;
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_core::{layout, tidy};
+use infinigram_draw::Size;
 use serde_json::Value;
 
 fn read(file: &str) -> Value {
@@ -60,17 +62,23 @@ fn layouts() {
             .enumerate()
             .map(|(i, v)| (v["id"].as_str().expect("a string"), i))
             .collect();
-        let sizes: Vec<(f64, f64)> = items.iter().map(|v| (num(&v["w"]), num(&v["h"]))).collect();
+        let sizes: Vec<Size> = items
+            .iter()
+            .map(|v| Size {
+                w: num(&v["w"]),
+                h: num(&v["h"]),
+            })
+            .collect();
         // A link to something that is not there is left out, as the app does.
-        let links: Vec<(usize, usize)> = case["links"]
+        let links: Vec<Link> = case["links"]
             .as_array()
             .expect("a list")
             .iter()
             .filter_map(|l| {
-                Some((
-                    *place.get(l[0].as_str().expect("a string"))?,
-                    *place.get(l[1].as_str().expect("a string"))?,
-                ))
+                Some(Link {
+                    from: *place.get(l[0].as_str().expect("a string"))?,
+                    to: *place.get(l[1].as_str().expect("a string"))?,
+                })
             })
             .collect();
         let aspect = case["aspect"].as_f64().unwrap_or(1.4);
@@ -157,12 +165,15 @@ impl Random {
     }
 }
 
-type Case = (Vec<(f64, f64)>, Vec<(usize, usize)>);
+type Case = (Vec<Size>, Vec<Link>);
 
 fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
     let mut r = Random(seed * 0x9e37_79b9 + 1);
     let sizes = (0..items)
-        .map(|_| (100.0 + 200.0 * r.next(), 40.0 + 150.0 * r.next()))
+        .map(|_| Size {
+            w: 100.0 + 200.0 * r.next(),
+            h: 40.0 + 150.0 * r.next(),
+        })
         .collect();
     let links = (0..links)
         .map(|_| {
@@ -171,7 +182,7 @@ fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
                 Some(near) => (a + 1 + r.below(near)) % items,
                 None => r.below(items),
             };
-            (a, b)
+            Link { from: a, to: b }
         })
         .collect();
     (sizes, links)
@@ -179,8 +190,10 @@ fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
 
 #[test]
 fn a_long_chain_does_not_run_out_of_stack() {
-    let sizes = vec![(100.0, 50.0); 3_000];
-    let links: Vec<(usize, usize)> = (1..sizes.len()).map(|i| (i - 1, i)).collect();
+    let sizes = vec![Size { w: 100.0, h: 50.0 }; 3_000];
+    let links: Vec<Link> = (1..sizes.len())
+        .map(|i| Link { from: i - 1, to: i })
+        .collect();
     let small = thread::Builder::new().stack_size(96 * 1024);
     let plan = small
         .spawn(move || layout::arrange(&sizes, &links, 1.4, false))
@@ -206,7 +219,7 @@ fn speed() {
         for seed in 0..15 {
             let (sizes, mut links) = made(seed, items, links, near);
             if links.is_empty() {
-                links = (1..items).map(|i| (i - 1, i)).collect();
+                links = (1..items).map(|i| Link { from: i - 1, to: i }).collect();
             }
             let start = Instant::now();
             hint::black_box(layout::arrange(&sizes, &links, 1.4, false));

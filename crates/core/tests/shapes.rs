@@ -1,14 +1,21 @@
 //! What each type and shape is.
 
-use infinigram_core::kinds::{self, Tone};
-use infinigram_core::library::{KINDS, LIBRARY};
+use infinigram_core::kinds::{self, Opening, Tone};
+use infinigram_core::library::{Category, KINDS, KindName, LIBRARY};
 use infinigram_core::model::{Kind, Shape};
-use infinigram_core::shapes::{self, Outline, RectSide};
+use infinigram_core::shapes::{self, NameAt, Outline, RectSide};
 use infinigram_draw::{Pt, Rect, Seg, pt, rect};
 
 #[test]
 fn every_kind_has_its_entry() {
-    for (&k, (listed, label)) in Kind::ALL.iter().zip(KINDS) {
+    for (
+        &k,
+        KindName {
+            kind: listed,
+            label,
+        },
+    ) in Kind::ALL.iter().zip(KINDS)
+    {
         assert_eq!((k, kinds::label_of(k)), (listed, label));
         assert_ne!(label, "Box");
     }
@@ -27,8 +34,22 @@ fn every_kind_has_its_entry() {
     assert!(kinds::is_suggestable(Kind::Note) && !kinds::is_suggestable(Kind::Ink));
     assert_eq!(kinds::kind_of(Kind::Field).fill, Some(Tone::Row));
     assert_eq!(kinds::kind_of(Kind::Method).next, Some(Kind::Step));
-    assert_eq!(kinds::kind_of(Kind::Class).opens, (165.0, 45.0, true));
-    assert_eq!(kinds::kind_of(Kind::Service).opens, (250.0, 170.0, false));
+    assert_eq!(
+        kinds::kind_of(Kind::Class).opens,
+        Opening {
+            from: 165.0,
+            over: 45.0,
+            by_width: true
+        }
+    );
+    assert_eq!(
+        kinds::kind_of(Kind::Service).opens,
+        Opening {
+            from: 250.0,
+            over: 170.0,
+            by_width: false
+        }
+    );
 }
 
 const R: Rect = rect(10.0, 20.0, 300.0, 100.0);
@@ -106,17 +127,30 @@ fn what_is_not_known_is_a_rectangle() {
     for s in [None, Some(Shape::Other)] {
         let plain = shapes::shape_of(s);
         assert!(!plain.mid && plain.inset.is_none() && !plain.center);
-        assert_eq!((plain.outline)(R), Outline::Round(R, 9.0));
+        assert_eq!(
+            (plain.outline)(R),
+            Outline::Round {
+                rect: R,
+                radius: 9.0
+            }
+        );
         let icon = (plain.icon)(R, 20.0);
         assert!((icon.x - 31.0).abs() < 1e-9 && (icon.y - 31.0).abs() < 1e-9);
     }
     assert!(shapes::shape_of(Some(Shape::Icon)).bare);
     assert_eq!(shapes::shape_of(Some(Shape::Icon)).placed, Some(96.0));
     assert!(shapes::shape_of(Some(Shape::Cylinder)).detail.is_some());
-    for (_, rows) in LIBRARY {
+    for Category { rows, .. } in LIBRARY {
         for row in *rows {
             let shape = shapes::shape_of(row.shape);
-            assert_eq!(shape.name.len(), 3);
+            let NameAt {
+                pictured,
+                described,
+                alone,
+            } = shape.name;
+            for down in [pictured, described, alone] {
+                assert!((0.0..1.0).contains(&down), "{}: {down}", row.label);
+            }
         }
     }
 }
