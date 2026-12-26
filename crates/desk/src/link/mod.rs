@@ -15,6 +15,8 @@ mod settings_dir;
 #[cfg_attr(unix, path = "socket.rs")]
 #[cfg_attr(windows, path = "pipe.rs")]
 mod sys;
+#[cfg(windows)]
+mod win32;
 
 pub use answer::{Answer, CLOSED, LATE, NO_DIAGRAM, UNKNOWN_REQUEST};
 pub use client::ask;

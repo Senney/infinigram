@@ -9,3 +9,5 @@ pub mod mcp;
 pub mod running;
 pub mod single;
 pub mod update;
+#[cfg(windows)]
+mod win32_text;

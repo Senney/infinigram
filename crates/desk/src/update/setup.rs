@@ -1,10 +1,9 @@
 //! What the updater knows about this copy of the app.
 
-#[cfg(not(unix))]
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::Platform;
+use super::writable::writable;
 
 /// What the updater has to know about this copy of the app.
 #[derive(Clone, Debug)]
@@ -86,19 +85,4 @@ impl Setup {
             Platform::Linux => false,
         }
     }
-}
-
-#[cfg(unix)]
-fn writable(path: &Path) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    // SAFETY: the pointer is to a string that ends in a zero and lives through the call.
-    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
-}
-
-#[cfg(not(unix))]
-fn writable(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|m| !m.permissions().readonly())
 }

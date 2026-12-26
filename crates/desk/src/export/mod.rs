@@ -4,6 +4,8 @@
 //! Each gives the contents of the file; [`crate::files::Files::export_to`] writes it where the person chose.
 
 mod downloads;
+#[cfg(windows)]
+mod known_folder;
 mod names;
 mod place;
 mod png;

@@ -38,23 +38,7 @@ fn user_dir(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
 /// The person's Downloads folder, wherever Windows has it.
 #[cfg(windows)]
 pub fn downloads() -> Option<PathBuf> {
-    use std::os::windows::ffi::OsStringExt as _;
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath};
-
-    let mut wide: *mut u16 = std::ptr::null_mut();
-    // SAFETY: the call fills `wide` with a string that ends in zero, which is read and then freed once.
-    unsafe {
-        let ok = SHGetKnownFolderPath(&FOLDERID_Downloads, 0, std::ptr::null_mut(), &mut wide) >= 0;
-        let path = (ok && !wide.is_null()).then(|| {
-            let len = (0..).take_while(|&i| *wide.add(i) != 0).count();
-            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(
-                wide, len,
-            )))
-        });
-        CoTaskMemFree(wide.cast());
-        path
-    }
+    super::known_folder::downloads_folder()
 }
 
 #[cfg(all(test, not(windows)))]

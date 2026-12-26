@@ -16,6 +16,7 @@ mod status;
 mod system;
 mod update_error;
 mod updater;
+mod writable;
 
 pub use install::SWAP;
 pub use net::{Http, Net, allowed, mac_proxy};

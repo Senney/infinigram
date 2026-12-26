@@ -4,9 +4,11 @@
 
 mod mutex;
 mod program;
-#[cfg_attr(windows, path = "win32.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "elsewhere.rs")]
 mod sys;
+#[cfg(windows)]
+mod win32;
 
 pub use mutex::{APP_MUTEX, Held, MCP_MUTEX, hold_app, hold_mcp};
 pub use program::{ASIDE, clear_old, is_the_program, stop_mcp};
