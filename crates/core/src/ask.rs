@@ -256,6 +256,8 @@ fn path_line(diagram: &Diagram, edge: EdgeId) -> String {
 }
 
 fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
+    use std::fmt::Write as _;
+
     let data = &diagram[id];
     let mut out = format!("{} ({})", tag(diagram, id), type_label(data).to_lowercase());
     if !data.desc.is_empty() {
@@ -266,7 +268,8 @@ fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
         out.push_str(" [has code]");
     }
     if !open && !data.kids().is_empty() {
-        out.push_str(&format!(" [{} inside]", data.kids().len()));
+        // Writing into a `String` cannot fail.
+        let _ = write!(out, " [{} inside]", data.kids().len());
     }
     out
 }

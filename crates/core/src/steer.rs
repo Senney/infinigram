@@ -85,10 +85,10 @@ struct Node {
 }
 
 /// What all ways share.
-struct Walk<'a> {
+struct Walk<'walls> {
     /// The points of all ways.
     points: SmallVec<[Node; 64]>,
-    walls: &'a Walls,
+    walls: &'walls Walls,
     skip: [Option<usize>; 2],
     ends: [Rect; 2],
     tiny: f64,

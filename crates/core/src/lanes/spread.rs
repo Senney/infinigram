@@ -112,23 +112,23 @@ fn chain(next: &[u32], first: u32) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// What all sets of one direction are spread with.
-pub(super) struct Ctx<'a> {
-    pub(super) strands: &'a [Strand],
-    pub(super) walls: &'a Walls,
+pub(super) struct Direction<'strands> {
+    pub(super) strands: &'strands [Strand],
+    pub(super) walls: &'strands Walls,
     pub(super) flat: bool,
     pub(super) gap: f64,
     pub(super) eps: f64,
 }
 
 /// Spreads one set of pieces that touch each other, moving them as little as possible.
-pub(super) fn spread(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
-    let &Ctx {
+pub(super) fn spread(pieces: &mut [Piece], room: &mut Room, direction: &Direction) {
+    let &Direction {
         strands,
         walls,
         flat,
         gap,
         eps,
-    } = ctx;
+    } = direction;
     let Room {
         set,
         run,

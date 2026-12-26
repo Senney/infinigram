@@ -525,17 +525,17 @@ fn meets(a: &[Pt], b: &[Pt]) -> usize {
 }
 
 /// Picks the path through the fewest boxes, and of those the shortest. Earlier ones win ties.
-struct Pick<'a> {
-    walls: &'a Walls,
+struct Pick<'walls> {
+    walls: &'walls Walls,
     skip: [Option<usize>; 2],
-    others: &'a [Path],
+    others: &'walls [Path],
     cost: f64,
     score: f64,
     best: Option<Path>,
 }
 
-impl<'a> Pick<'a> {
-    fn new(walls: &'a Walls, skip: [Option<usize>; 2]) -> Self {
+impl<'walls> Pick<'walls> {
+    fn new(walls: &'walls Walls, skip: [Option<usize>; 2]) -> Self {
         Pick {
             walls,
             skip,

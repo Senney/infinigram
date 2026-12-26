@@ -2,13 +2,13 @@
 
 use super::piece::Piece;
 use super::sets::{Item, Sets};
-use super::spread::{self, Ctx, END, Room};
+use super::spread::{self, Direction, END, Room};
 use super::sweep::{self, Cells, Packed};
 use crate::routes::Span;
 
 /// Moves every piece of one direction that needs it.
-pub(super) fn sort(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
-    let (gap, eps) = (ctx.gap, ctx.eps);
+pub(super) fn sort(pieces: &mut [Piece], room: &mut Room, direction: &Direction) {
+    let (gap, eps) = (direction.gap, direction.eps);
     let n = pieces.len();
     let near = gap * 0.99;
     let mut sets = Sets::new(n);
@@ -88,7 +88,7 @@ pub(super) fn sort(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
             if to as usize > from {
                 room.set.clear();
                 room.set.extend_from_slice(&members[from..to as usize]);
-                spread::spread(pieces, room, ctx);
+                spread::spread(pieces, room, direction);
                 from = to as usize;
             }
         }

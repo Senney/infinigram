@@ -2,7 +2,7 @@
 
 use super::piece::{self, Piece};
 use super::sort;
-use super::spread::{Ctx, Room};
+use super::spread::{Direction, Room};
 use crate::routes::{Anchor, Path, Walls};
 use crate::shapes::{self, RectSide};
 use crate::util;
@@ -63,14 +63,14 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
         .collect();
     let mut room = Room::default();
     for (pieces, flat) in [(&mut level, true), (&mut upright, false)] {
-        let ctx = Ctx {
+        let direction = Direction {
             strands: &strands,
             walls,
             flat,
             gap,
             eps,
         };
-        sort::sort(pieces, &mut room, &ctx);
+        sort::sort(pieces, &mut room, &direction);
     }
     for (pieces, flat) in [(&level, true), (&upright, false)] {
         for p in pieces {
