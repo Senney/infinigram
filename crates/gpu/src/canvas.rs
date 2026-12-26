@@ -10,7 +10,7 @@ use infinigram_draw::{
 use rustc_hash::{FxHashMap, FxHasher};
 use zeno::{Command, Vector};
 
-use crate::atlas::{Atlas, Entry};
+use crate::atlas::{Atlas, Bitmap, Entry};
 use crate::path::{self, Contour, P, Triangle};
 use crate::pictures::{Notify, Pictures};
 use crate::record::{self, Pen, Piece, Recorder, flag, kind};
@@ -45,8 +45,34 @@ pub struct Stats {
     pub atlas_layers: usize,
 }
 
-/// Glyph outlines as triangles, in units of the font size, and the frame they were last used in.
-type Meshes = FxHashMap<(u16, u16, i32), (Arc<[Triangle]>, u64)>;
+/// A glyph's outline is kept for each step of sizes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct MeshKey {
+    font: u16,
+    glyph: u16,
+    step: i32,
+}
+
+/// A glyph outline as triangles, in units of the font size.
+struct Mesh {
+    triangles: Vec<Triangle>,
+    /// The frame it was last used in.
+    used: u64,
+}
+
+/// Where the path data of an icon is, which names it: it lives as long as the program.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct IconData {
+    address: usize,
+    length: usize,
+}
+
+/// Whether a line comes back to where it starts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Closure {
+    Open,
+    Closed,
+}
 
 /// Draws frames for one target format. Between [`Canvas::begin`] and [`Canvas::finish`] it is the [`Surface`] that the
 /// scene calls; then [`Canvas::prepare`] and [`Canvas::paint`] show the frame.
@@ -56,8 +82,8 @@ pub struct Canvas {
     masks: Atlas<Key>,
     colors: Atlas<Key>,
     pictures: Pictures,
-    meshes: Meshes,
-    icons: FxHashMap<(usize, usize), Arc<[Command]>>,
+    meshes: FxHashMap<MeshKey, Mesh>,
+    icons: FxHashMap<IconData, Arc<[Command]>>,
     renderer: Renderer,
     scale: f32,
     moving: bool,
@@ -67,6 +93,16 @@ pub struct Canvas {
     pieces: Vec<Piece>,
     points: Vec<P>,
     commands: Vec<Command>,
+}
+
+impl Closure {
+    fn of(part: &Contour) -> Self {
+        if part.closed {
+            Self::Closed
+        } else {
+            Self::Open
+        }
+    }
 }
 
 fn p32(p: Pt, s: f64) -> P {
@@ -185,7 +221,7 @@ impl Canvas {
         self.pictures.collect();
         if self.frame.is_multiple_of(128) && self.meshes.len() > 500 {
             let old = self.frame.saturating_sub(600);
-            self.meshes.retain(|_, m| m.1 >= old);
+            self.meshes.retain(|_, mesh| mesh.used >= old);
         }
     }
 
@@ -309,7 +345,7 @@ impl Canvas {
                     center[1] + radii[1] * a.sin(),
                 ]
             }));
-            self.polyline(&points, true, p);
+            self.polyline(&points, Closure::Closed, p);
             self.points = points;
             return;
         }
@@ -327,7 +363,7 @@ impl Canvas {
         );
     }
 
-    fn polyline(&mut self, points: &[P], closed: bool, pen: Pen) {
+    fn polyline(&mut self, points: &[P], closure: Closure, pen: Pen) {
         // A line that goes nowhere is a dot, if its ends are round.
         if let Some(&first) = points.first()
             && points.iter().all(|&p| p == first)
@@ -345,6 +381,7 @@ impl Canvas {
                 .filter(|w| w[0] != w[1])
                 .map(|w| Piece::Line(w[0], w[1])),
         );
+        let closed = closure == Closure::Closed;
         if closed && points.len() > 2 {
             pieces.push(Piece::Line(points[points.len() - 1], points[0]));
         }
@@ -364,8 +401,12 @@ impl Canvas {
             return;
         }
         let single = !segs.iter().skip(1).any(|s| matches!(s, Seg::Move(_)));
-        let closed = matches!(segs.last(), Some(Seg::Close));
-        let body = if closed {
+        let closure = if matches!(segs.last(), Some(Seg::Close)) {
+            Closure::Closed
+        } else {
+            Closure::Open
+        };
+        let body = if closure == Closure::Closed {
             &segs[..segs.len() - 1]
         } else {
             segs
@@ -383,7 +424,7 @@ impl Canvas {
                 self.curves(segs, fill, None);
             }
             if let Some(pen) = pen {
-                self.cornered(body, closed, pen);
+                self.cornered(body, closure, pen);
             }
             return;
         }
@@ -404,12 +445,12 @@ impl Canvas {
         if points.len() > 2 && path::len(path::sub(points[0], points[points.len() - 1])) <= 1e-3 {
             points.pop();
         }
-        self.polygon(&points, closed, fill, pen);
+        self.polygon(&points, closure, fill, pen);
         self.points = points;
     }
 
     /// A shape made of straight edges only.
-    fn polygon(&mut self, points: &[P], closed: bool, fill: u32, pen: Option<Pen>) {
+    fn polygon(&mut self, points: &[P], closure: Closure, fill: u32, pen: Option<Pen>) {
         let n = points.len();
         let mut turns = (0..n).map(|i| {
             path::cross(
@@ -430,7 +471,7 @@ impl Canvas {
             && (points[0][1] - points[1][1]).abs() < 1e-2
             && (points[3][1] - points[4][1]).abs() < 1e-2;
         // An outline can go with the fill in one instance if it is a plain closed one.
-        let joined = pen.filter(|p| closed && p.dash.is_none());
+        let joined = pen.filter(|p| closure == Closure::Closed && p.dash.is_none());
         if convex && n <= 4 && (fill != 0 || joined.is_some()) {
             self.rec.polygon(points, 0, fill, joined);
         } else if convex && six && (fill != 0 || joined.is_some()) {
@@ -457,17 +498,17 @@ impl Canvas {
                 self.commands = commands;
             }
             if let Some(pen) = pen {
-                self.polyline(points, closed, pen);
+                self.polyline(points, closure, pen);
             }
             return;
         }
         if let Some(pen) = pen.filter(|_| joined.is_none()) {
-            self.polyline(points, closed, pen);
+            self.polyline(points, closure, pen);
         }
     }
 
     /// Straight lines with rounded right-angle corners: the arrows.
-    fn cornered(&mut self, segs: &[Seg], closed: bool, pen: Pen) {
+    fn cornered(&mut self, segs: &[Seg], closure: Closure, pen: Pen) {
         let s = f64::from(self.scale);
         let tidy = without_jogs(segs, 0.1 / s);
         let segs = tidy.as_deref().unwrap_or(segs);
@@ -527,6 +568,7 @@ impl Canvas {
                 _ => {}
             }
         }
+        let closed = closure == Closure::Closed;
         if closed {
             line(&mut pieces, &mut at, start);
         }
@@ -696,7 +738,7 @@ impl Canvas {
         }
         if let Some(pen) = pen {
             for part in &parts {
-                self.polyline(&part.points, part.closed, pen);
+                self.polyline(&part.points, Closure::of(part), pen);
             }
         }
     }
@@ -772,7 +814,7 @@ impl Canvas {
                     Command::Close => Command::Close,
                 })
                 .collect();
-            let (data, left, top, w, h) = match pen {
+            let bitmap = match pen {
                 None => path::mask(&local, zeno::Fill::NonZero),
                 Some(p) => {
                     let dashes = p.dash.map(|d| [d[0] * scale, d[1] * scale]);
@@ -787,10 +829,10 @@ impl Canvas {
                     if let Some(d) = &dashes {
                         style.dash(d, 0.0);
                     }
-                    path::mask(&path::to_stroke(&local, TOLERANCE, p.round), style)
+                    path::mask(&path::to_stroke(&local, TOLERANCE, cap), style)
                 }
             };
-            self.masks.insert(key, w, h, left, top, &data)
+            self.masks.insert(key, &bitmap)
         });
         if let Some(e) = entry {
             let at = [
@@ -865,7 +907,14 @@ impl Canvas {
             }
             _ => return Some(atlas.insert_empty(key)),
         }
-        atlas.insert(key, p.width, p.height, p.left, -p.top, &image.data)
+        let bitmap = Bitmap {
+            width: p.width,
+            height: p.height,
+            left: p.left,
+            top: -p.top,
+            pixels: image.data,
+        };
+        atlas.insert(key, &bitmap)
     }
 
     /// The size letters are made at, for a size on screen, and how far to scale them.
@@ -936,36 +985,36 @@ impl Canvas {
     /// A glyph drawn from its outline, for large letters.
     fn outlined(&mut self, g: &Glyph, px: f32, origin: P, up: bool, color: u32) {
         let (k, step) = step_of(px);
-        let key = (g.font, g.id, k);
-        let mesh = match self.meshes.get_mut(&key) {
-            Some(m) => {
-                m.1 = self.frame;
-                m.0.clone()
-            }
-            None => {
-                let em = 1000.0;
-                let commands = self.fonts.outline(g, em).unwrap_or_default();
-                let flip = |p: Vector| Vector::new(p.x / em, -p.y / em);
-                let commands: Vec<Command> = commands
-                    .iter()
-                    .map(|c| match *c {
-                        Outline::MoveTo(a) => Command::MoveTo(flip(a)),
-                        Outline::LineTo(a) => Command::LineTo(flip(a)),
-                        Outline::QuadTo(a, b) => Command::QuadTo(flip(a), flip(b)),
-                        Outline::CurveTo(a, b, c) => Command::CurveTo(flip(a), flip(b), flip(c)),
-                        Outline::Close => Command::Close,
-                    })
-                    .collect();
-                let mut parts: Vec<Contour> = path::flatten(&commands, TOLERANCE / step);
-                for part in &mut parts {
-                    part.closed = true;
-                }
-                let mesh: Arc<[Triangle]> = path::fill_triangles(&parts, 1.0 / step).into();
-                self.meshes.insert(key, (mesh.clone(), self.frame));
-                mesh
-            }
+        let key = MeshKey {
+            font: g.font,
+            glyph: g.id,
+            step: k,
         };
-        for t in mesh.iter() {
+        let mesh = self.meshes.entry(key).or_insert_with(|| {
+            let em = 1000.0;
+            let commands = self.fonts.outline(g, em).unwrap_or_default();
+            let flip = |p: Vector| Vector::new(p.x / em, -p.y / em);
+            let commands: Vec<Command> = commands
+                .iter()
+                .map(|c| match *c {
+                    Outline::MoveTo(a) => Command::MoveTo(flip(a)),
+                    Outline::LineTo(a) => Command::LineTo(flip(a)),
+                    Outline::QuadTo(a, b) => Command::QuadTo(flip(a), flip(b)),
+                    Outline::CurveTo(a, b, c) => Command::CurveTo(flip(a), flip(b), flip(c)),
+                    Outline::Close => Command::Close,
+                })
+                .collect();
+            let mut parts: Vec<Contour> = path::flatten(&commands, TOLERANCE / step);
+            for part in &mut parts {
+                part.closed = true;
+            }
+            Mesh {
+                triangles: path::fill_triangles(&parts, 1.0 / step),
+                used: self.frame,
+            }
+        });
+        mesh.used = self.frame;
+        for t in &mesh.triangles {
             let p = t.p.map(|v| {
                 let v = path::mul(v, px);
                 if up {
@@ -985,8 +1034,8 @@ impl Canvas {
             return;
         }
         let drop = (self.fonts.middle(t.face, t.px) * f64::from(self.scale)) as f32;
-        let (glyphs, width) = self.fonts.shaped(t.text, t.face);
-        let width = width * px;
+        let line = self.fonts.shaped(t.text, t.face);
+        let width = line.width * px;
         let at = p32(t.at, f64::from(self.scale));
         let back = if t.up {
             0.5
@@ -1020,7 +1069,7 @@ impl Canvas {
         let plain = self.letter_size(px, false);
         // Most text: level, small, and wholly in view.
         let simple = !t.up && px <= OUTLINE_TEXT && self.rec.contains(min, max);
-        for g in glyphs.iter() {
+        for g in line.glyphs.iter() {
             let (u, v) = (start + g.x * px, base + g.y * px);
             if simple && !g.colored {
                 self.letter(g, plain, u, v, color);
@@ -1093,7 +1142,10 @@ impl Canvas {
         }
         let commands = self
             .icons
-            .entry((data.as_ptr() as usize, data.len()))
+            .entry(IconData {
+                address: data.as_ptr() as usize,
+                length: data.len(),
+            })
             .or_insert_with(|| path::parse_svg(data).into())
             .clone();
         // Icons are lines 1.75 wide on a grid of 24.
@@ -1122,7 +1174,7 @@ impl Canvas {
                 dash: None,
             };
             for part in path::flatten(&moved(k, at), TOLERANCE) {
-                self.polyline(&part.points, part.closed, pen);
+                self.polyline(&part.points, Closure::of(&part), pen);
             }
             return;
         }
@@ -1144,11 +1196,8 @@ impl Canvas {
             let unit = made / 24.0;
             let mut style = zeno::Stroke::new(WIDTH * unit);
             style.join(zeno::Join::Round).cap(zeno::Cap::Round);
-            let (pixels, left, top, w, h) = path::mask(
-                &path::to_stroke(&moved(unit, shift), TOLERANCE, true),
-                style,
-            );
-            self.masks.insert(key, w, h, left, top, &pixels)
+            let outline = path::to_stroke(&moved(unit, shift), TOLERANCE, zeno::Cap::Round);
+            self.masks.insert(key, &path::mask(&outline, style))
         });
         if let Some(e) = entry {
             let corner = [
@@ -1277,7 +1326,7 @@ fn to_commands(segs: &[Seg], s: f64, out: &mut Vec<Command>) {
 
 impl Ruler for Canvas {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
-        f64::from(self.fonts.shaped(text, face).1) * px
+        f64::from(self.fonts.shaped(text, face).width) * px
     }
 
     fn revision(&self) -> u64 {

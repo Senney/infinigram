@@ -14,7 +14,7 @@ use infinigram_gpu::{Canvas, Image, Offscreen};
 use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Style, Theme, View, Where};
 use resvg::{tiny_skia, usvg};
 
-use crate::call::{self, Call, FACES, Form, Notes, Step};
+use crate::call::{self, Call, FACES, Form, Notes, Paint, Step};
 use crate::case::{Act, Case};
 use crate::look;
 
@@ -185,17 +185,15 @@ const OFF: i32 = 70;
 const FEW: usize = 8;
 
 fn same_look(rule: &str, a: &Image, b: &Image, few: usize) -> Checked {
-    let (n, at) = look::strangers(a, b, OFF);
+    let look::Strangers {
+        count: n,
+        middle: at,
+    } = look::strangers(a, b, OFF);
     if n > few {
-        let copy = |p: &Image| Image {
-            width: p.width,
-            height: p.height,
-            rgba: p.rgba.clone(),
-        };
         return Err(Failure {
             rule: rule.into(),
             why: format!("{n} pixels differ, around {at:?}"),
-            pair: Some(Box::new([copy(a), copy(b)])),
+            pair: Some(Box::new([a.clone(), b.clone()])),
         });
     }
     Ok(())
@@ -382,7 +380,12 @@ fn text_agrees(screen: &mut Offscreen, w: f64, h: f64, scale: f64, word: &Call) 
     else {
         return Ok(());
     };
-    *paint = (0, 0, 0, 1.0);
+    *paint = Paint {
+        red: 0,
+        green: 0,
+        blue: 0,
+        alpha: 1.0,
+    };
     // In the middle, so that the edge of the window does not cut it.
     *at = [w / 2.0 + at[0].fract(), h / 2.0 + at[1].fract()];
     let (px, text) = (*px * scale, text.clone());
@@ -398,11 +401,12 @@ fn text_agrees(screen: &mut Offscreen, w: f64, h: f64, scale: f64, word: &Call) 
     {
         let near = 2.0 + px * 0.04;
         let edges = still
-            .1
+            .edges
             .iter()
-            .zip(other.1)
+            .zip(other.edges)
             .all(|(a, b)| (a - b).abs() <= near);
-        let enough = (still.0 - other.0).abs() <= 0.2 * still.0.max(other.0) + px * 4.0;
+        let enough =
+            (still.amount - other.amount).abs() <= 0.2 * still.amount.max(other.amount) + px * 4.0;
         if !edges || !enough {
             return failed(
                 format!("{name} text look alike"),
@@ -413,8 +417,16 @@ fn text_agrees(screen: &mut Offscreen, w: f64, h: f64, scale: f64, word: &Call) 
     Ok(())
 }
 
-/// How much is painted, in whole pixels, and its left, top, right and bottom.
-fn ink(p: &Image) -> (f64, [f64; 4]) {
+/// How much of a picture is painted.
+#[derive(Clone, Copy, Debug)]
+struct Ink {
+    /// In whole pixels.
+    amount: f64,
+    /// Left, top, right and bottom.
+    edges: [f64; 4],
+}
+
+fn ink(p: &Image) -> Ink {
     let (mut sum, mut at) = (0.0, [f64::MAX, f64::MAX, 0.0, 0.0]);
     for (i, c) in p.rgba.as_chunks::<4>().0.iter().enumerate() {
         sum += f64::from(c[3]) / 255.0;
@@ -424,7 +436,10 @@ fn ink(p: &Image) -> (f64, [f64; 4]) {
             at = [at[0].min(x), at[1].min(y), at[2].max(x), at[3].max(y)];
         }
     }
-    (sum, if at[0] > at[2] { [0.0; 4] } else { at })
+    Ink {
+        amount: sum,
+        edges: if at[0] > at[2] { [0.0; 4] } else { at },
+    }
 }
 
 fn svg_of(measure: &mut Canvas, w: f64, h: f64, calls: &[Call]) -> String {

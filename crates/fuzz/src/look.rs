@@ -2,13 +2,22 @@
 
 use infinigram_gpu::Image;
 
-/// Pixels that stand out in one picture and have nothing like them around the same place in the other, and the middle
-/// of them. `by` is how far a channel may be off, of 255.
-pub fn strangers(a: &Image, b: &Image, by: i32) -> (usize, [u32; 2]) {
+/// Pixels that stand out in one picture and have nothing like them around the same place in the other.
+pub struct Strangers {
+    pub count: usize,
+    /// The middle of them.
+    pub middle: [u32; 2],
+}
+
+/// `by` is how far a channel may be off, of 255.
+pub fn strangers(a: &Image, b: &Image, by: i32) -> Strangers {
     let mut found = 0;
     let mut sum = [0u64; 2];
     if (a.width, a.height) != (b.width, b.height) {
-        return (usize::MAX, [0, 0]);
+        return Strangers {
+            count: usize::MAX,
+            middle: [0, 0],
+        };
     }
     let (w, h) = (a.width as usize, a.height as usize);
     let (pa, pb) = (over_grey(a), over_grey(b));
@@ -43,7 +52,10 @@ pub fn strangers(a: &Image, b: &Image, by: i32) -> (usize, [u32; 2]) {
         }
     }
     let n = found.max(1) as u64;
-    (found, [(sum[0] / n) as u32, (sum[1] / n) as u32])
+    Strangers {
+        count: found,
+        middle: [(sum[0] / n) as u32, (sum[1] / n) as u32],
+    }
 }
 
 /// On a grey ground, so that see-through and black differ.

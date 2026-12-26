@@ -62,42 +62,74 @@ pub(crate) struct Glyph {
     pub y: f32,
 }
 
-/// The five bundled faces, as the font database numbers them.
-type Primary = [(fontdb::ID, Weight); 5];
+/// A bundled face, as the font database numbers it.
+#[derive(Clone, Copy)]
+struct BundledFace {
+    id: fontdb::ID,
+    weight: Weight,
+}
+
+/// The five bundled faces, in the order of [`face_index`].
+type Primary = [BundledFace; 5];
+
+/// A font system, and where the bundled faces are in it.
+struct Loaded {
+    system: FontSystem,
+    primary: Primary,
+}
+
+/// A font that glyphs have come from.
+#[derive(Clone, Copy)]
+struct UsedFont {
+    id: fontdb::ID,
+    weight: Weight,
+    /// Whether it draws in colour.
+    colored: bool,
+}
+
+/// A text that waits for the system's fonts.
+struct Wanted {
+    text: Box<str>,
+    face: Face,
+}
 
 /// Where the system's fonts are.
 enum SystemFonts {
     NotAsked,
     /// Being read. What arrives takes the place of the fonts in use.
-    Coming(Mutex<Receiver<(FontSystem, Primary)>>),
+    Coming(Mutex<Receiver<Loaded>>),
     Here,
 }
 
 /// A font system with the bundled fonts only. They are numbered alike every time.
-fn bundled() -> (FontSystem, Primary) {
+fn bundled() -> Loaded {
     let mut db = fontdb::Database::new();
     let primary = FILES.map(|data| {
         let ids = db.load_font_source(fontdb::Source::Binary(Arc::new(data)));
         let id = *ids.first().expect("a bundled font");
-        (id, db.face(id).expect("just loaded").weight)
+        let weight = db.face(id).expect("just loaded").weight;
+        BundledFace { id, weight }
     });
-    (
-        FontSystem::new_with_locale_and_db("en-US".into(), db),
+    Loaded {
+        system: FontSystem::new_with_locale_and_db("en-US".into(), db),
         primary,
-    )
+    }
 }
 
 /// The bundled fonts and the system's. Each text in `wanted` is shaped once, so that the files its characters are
 /// found in have been read before a frame needs them.
-fn with_system_fonts(wanted: &[(Box<str>, usize)]) -> (FontSystem, Primary) {
-    let (mut system, primary) = bundled();
+fn with_system_fonts(wanted: &[Wanted]) -> Loaded {
+    let Loaded {
+        mut system,
+        primary,
+    } = bundled();
     let db = system.db_mut();
     db.load_system_fonts();
     // Installed copies of the bundled families would take their place.
     let doubles: Vec<fontdb::ID> = db
         .faces()
         .filter(|f| {
-            !primary.iter().any(|p| p.0 == f.id)
+            !primary.iter().any(|p| p.id == f.id)
                 && f.families.iter().any(|(n, _)| n == SANS || n == MONO)
         })
         .map(|f| f.id)
@@ -105,28 +137,27 @@ fn with_system_fonts(wanted: &[(Box<str>, usize)]) -> (FontSystem, Primary) {
     for id in doubles {
         db.remove_face(id);
     }
-    for (text, face) in wanted {
+    for Wanted { text, face } in wanted {
         shape_line(&mut system, text, *face);
     }
-    (system, primary)
+    Loaded { system, primary }
 }
 
 /// What a face turns off: the code face shows `!=` and the like as typed.
-fn unwanted(face: usize) -> &'static [&'static [u8; 4]] {
-    if face < 3 {
-        &[]
-    } else {
-        &[b"calt", b"liga", b"clig", b"dlig"]
+fn unwanted(face: Face) -> &'static [&'static [u8; 4]] {
+    match face {
+        Face::Sans | Face::SansMedium | Face::SansBold => &[],
+        Face::Mono | Face::MonoSemi => &[b"calt", b"liga", b"clig", b"dlig"],
     }
 }
 
-fn shape_line(system: &mut FontSystem, text: &str, face: usize) -> ShapeLine {
+fn shape_line(system: &mut FontSystem, text: &str, face: Face) -> ShapeLine {
     let (family, weight) = match face {
-        0 => (SANS, 400),
-        1 => (SANS, 500),
-        2 => (SANS, 700),
-        3 => (MONO, 400),
-        _ => (MONO, 600),
+        Face::Sans => (SANS, 400),
+        Face::SansMedium => (SANS, 500),
+        Face::SansBold => (SANS, 700),
+        Face::Mono => (MONO, 400),
+        Face::MonoSemi => (MONO, 600),
     };
     let mut features = FontFeatures::new();
     for tag in unwanted(face) {
@@ -139,11 +170,31 @@ fn shape_line(system: &mut FontSystem, text: &str, face: usize) -> ShapeLine {
     ShapeLine::new(system, text, &AttrsList::new(&attrs), Shaping::Advanced, 8)
 }
 
+/// The glyphs of a text and its width in units of the font size.
+#[derive(Clone)]
+pub(crate) struct Line {
+    pub glyphs: Arc<[Glyph]>,
+    pub width: f32,
+}
+
+/// A line that is kept, and the frame it was last used in.
 struct Shaped {
-    glyphs: Arc<[Glyph]>,
-    /// In units of the font size.
-    width: f32,
+    line: Line,
     used: u64,
+}
+
+/// A text laid out, before what has no glyph is left out.
+struct Layout {
+    glyphs: Vec<Glyph>,
+    width: f32,
+    /// Whether a character was in none of the fonts.
+    missing: bool,
+}
+
+/// What glyphs call a font.
+struct FontNumber {
+    number: u16,
+    colored: bool,
 }
 
 pub(crate) struct Fonts {
@@ -154,22 +205,22 @@ pub(crate) struct Fonts {
     ascent: [f32; 5],
     system_fonts: SystemFonts,
     /// Texts with a character that no bundled font has, met before the system's fonts were asked for.
-    wanted: Vec<(Box<str>, usize)>,
+    wanted: Vec<Wanted>,
     notify: Notify,
     /// Read the system's fonts on the calling thread, for a picture that is wanted complete at once.
     pub blocking: bool,
     /// Goes up when texts may measure differently than before.
     pub revision: u64,
     cache: [FxHashMap<Box<str>, Shaped>; 5],
-    /// The fonts glyphs have come from, with whether each draws in colour.
-    used: Vec<(fontdb::ID, Weight, bool)>,
+    /// The fonts glyphs have come from.
+    used: Vec<UsedFont>,
     frame: u64,
 }
 
 impl Fonts {
     /// `notify` is called, from another thread, when the system's fonts have arrived.
     pub fn new(notify: Notify) -> Self {
-        let (system, primary) = bundled();
+        let Loaded { system, primary } = bundled();
         let mut fonts = Self {
             system,
             swash: SwashCache::new(),
@@ -191,7 +242,7 @@ impl Fonts {
     }
 
     /// The font size is split between ascent and descent in the proportion of the typographic ascender and descender.
-    fn ascent_of(&mut self, (id, weight): (fontdb::ID, Weight)) -> f32 {
+    fn ascent_of(&mut self, BundledFace { id, weight }: BundledFace) -> f32 {
         use skrifa::raw::TableProvider as _;
 
         let font = self.system.get_font(id, weight).expect("a bundled font");
@@ -233,20 +284,23 @@ impl Fonts {
         }
     }
 
-    /// The glyphs of a text and its width in units of the font size.
-    pub fn shaped(&mut self, text: &str, face: Face) -> (Arc<[Glyph]>, f32) {
+    /// The glyphs of a text and its width, shaped now if it has not been lately.
+    pub fn shaped(&mut self, text: &str, face: Face) -> Line {
         let i = face_index(face);
-        if let Some(s) = self.cache[i].get_mut(text) {
-            s.used = self.frame;
-            return (s.glyphs.clone(), s.width);
+        if let Some(kept) = self.cache[i].get_mut(text) {
+            kept.used = self.frame;
+            return kept.line.clone();
         }
-        let s = self.shape(text, i);
-        let out = (s.glyphs.clone(), s.width);
-        self.cache[i].insert(text.into(), s);
-        out
+        let line = self.shape(text, face);
+        let kept = Shaped {
+            line: line.clone(),
+            used: self.frame,
+        };
+        self.cache[i].insert(text.into(), kept);
+        line
     }
 
-    fn shape(&mut self, text: &str, face: usize) -> Shaped {
+    fn shape(&mut self, text: &str, face: Face) -> Line {
         // A canvas draws line breaks and tabs as spaces.
         let line_break = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
         let cleaned;
@@ -256,33 +310,35 @@ impl Fonts {
         } else {
             text
         };
-        let (mut glyphs, mut width, missing) = self.layout(text, face);
-        if missing {
+        let mut laid = self.layout(text, face);
+        if laid.missing {
             match self.system_fonts {
                 SystemFonts::NotAsked if self.blocking => {
                     self.take(with_system_fonts(&[]));
-                    (glyphs, width, _) = self.layout(text, face);
+                    laid = self.layout(text, face);
                 }
-                SystemFonts::NotAsked => self.wanted.push((text.into(), face)),
+                SystemFonts::NotAsked => self.wanted.push(Wanted {
+                    text: text.into(),
+                    face,
+                }),
                 SystemFonts::Coming(_) | SystemFonts::Here => {}
             }
         }
         // Blank is better than a box that stands for the character only until the fonts are here.
         if !self.has_system_fonts() {
-            glyphs.retain(|g| g.id != 0);
+            laid.glyphs.retain(|g| g.id != 0);
         }
-        Shaped {
-            glyphs: glyphs.into(),
-            width,
-            used: self.frame,
+        Line {
+            glyphs: laid.glyphs.into(),
+            width: laid.width,
         }
     }
 
     /// The glyphs and width of a text that the face has every character of, shaped in one piece as a browser shapes
     /// it. `cosmic-text` shapes each stretch between possible line breaks by itself, which loses the kerning between
     /// them, as in `/o`.
-    fn whole(&mut self, text: &str, face: usize) -> Option<(Vec<Glyph>, f32)> {
-        let (id, weight) = self.primary[face];
+    fn whole(&mut self, text: &str, face: Face) -> Option<Layout> {
+        let BundledFace { id, weight } = self.primary[face_index(face)];
         let font = self.system.get_font(id, weight)?;
         let charmap = font.as_swash().charmap();
         if !text.chars().all(|c| charmap.map(c) != 0) {
@@ -297,7 +353,7 @@ impl Fonts {
             .collect();
         let shaped = font.shaper().shape(buffer, &features);
         let em = font.metrics().units_per_em as f32;
-        let (number, colored) = self.number(id, weight);
+        let FontNumber { number, colored } = self.number(id, weight);
         // Added up in the font's own units, which is exact.
         let mut at = 0i32;
         let glyphs = shaped
@@ -316,18 +372,25 @@ impl Fonts {
                 glyph
             })
             .collect();
-        Some((glyphs, at as f32 / em))
+        Some(Layout {
+            glyphs,
+            width: at as f32 / em,
+            missing: false,
+        })
     }
 
-    /// The glyphs, the width, and whether a character was in none of the fonts.
-    fn layout(&mut self, text: &str, face: usize) -> (Vec<Glyph>, f32, bool) {
-        if let Some((glyphs, width)) = self.whole(text, face) {
-            return (glyphs, width, false);
+    fn layout(&mut self, text: &str, face: Face) -> Layout {
+        if let Some(layout) = self.whole(text, face) {
+            return layout;
         }
         let line = shape_line(&mut self.system, text, face);
         let lines = line.layout(REFERENCE, None, Wrap::None, None, None, Hinting::Disabled);
         let Some(laid) = lines.first() else {
-            return (Vec::new(), 0.0, false);
+            return Layout {
+                glyphs: Vec::new(),
+                width: 0.0,
+                missing: false,
+            };
         };
         let mut missing = false;
         let glyphs = laid
@@ -337,9 +400,9 @@ impl Fonts {
                 if g.glyph_id == 0 && !text[g.start..g.end].chars().all(char::is_whitespace) {
                     missing = true;
                 }
-                let (font, colored) = self.number(g.font_id, g.font_weight);
+                let FontNumber { number, colored } = self.number(g.font_id, g.font_weight);
                 Glyph {
-                    font,
+                    font: number,
                     colored,
                     id: g.glyph_id,
                     x: g.x / REFERENCE + g.x_offset,
@@ -347,7 +410,11 @@ impl Fonts {
                 }
             })
             .collect();
-        (glyphs, laid.w / REFERENCE, missing)
+        Layout {
+            glyphs,
+            width: laid.w / REFERENCE,
+            missing,
+        }
     }
 
     /// Starts reading the system's fonts, if a text is waiting for them.
@@ -386,11 +453,11 @@ impl Fonts {
     }
 
     /// Changes over to a font system that has the system's fonts.
-    fn take(&mut self, (system, primary): (FontSystem, Primary)) {
+    fn take(&mut self, Loaded { system, primary }: Loaded) {
         // Glyphs already drawn are kept by the number of their font, so those numbers have to keep their meaning.
         for used in &mut self.used {
-            if let Some(i) = self.primary.iter().position(|p| p.0 == used.0) {
-                used.0 = primary[i].0;
+            if let Some(i) = self.primary.iter().position(|p| p.id == used.id) {
+                used.id = primary[i].id;
             }
         }
         (self.system, self.primary) = (system, primary);
@@ -403,9 +470,16 @@ impl Fonts {
         }
     }
 
-    fn number(&mut self, id: fontdb::ID, weight: Weight) -> (u16, bool) {
-        if let Some(i) = self.used.iter().position(|u| u.0 == id && u.1 == weight) {
-            return (i as u16, self.used[i].2);
+    fn number(&mut self, id: fontdb::ID, weight: Weight) -> FontNumber {
+        if let Some(i) = self
+            .used
+            .iter()
+            .position(|u| u.id == id && u.weight == weight)
+        {
+            return FontNumber {
+                number: i as u16,
+                colored: self.used[i].colored,
+            };
         }
         let colored = self.system.get_font(id, weight).is_some_and(|f| {
             skrifa::FontRef::new(f.data()).ok().is_some_and(|f| {
@@ -414,14 +488,21 @@ impl Fonts {
                     .any(|t| f.table_data(skrifa::Tag::new(t)).is_some())
             })
         });
-        self.used.push((id, weight, colored));
-        (self.used.len() as u16 - 1, colored)
+        self.used.push(UsedFont {
+            id,
+            weight,
+            colored,
+        });
+        FontNumber {
+            number: self.used.len() as u16 - 1,
+            colored,
+        }
     }
 
     fn key(&self, g: &Glyph, px: f32, bin: u8) -> CacheKey {
-        let (font, weight, _) = self.used[usize::from(g.font)];
+        let UsedFont { id, weight, .. } = self.used[usize::from(g.font)];
         CacheKey::new(
-            font,
+            id,
             g.id,
             px,
             (f32::from(bin) * 0.25, 0.0),
@@ -460,7 +541,7 @@ impl infinigram_draw::Ruler for TextRuler {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
         self.0.ask();
         self.0.collect();
-        f64::from(self.0.shaped(text, face).1) * px
+        f64::from(self.0.shaped(text, face).width) * px
     }
 
     fn revision(&self) -> u64 {

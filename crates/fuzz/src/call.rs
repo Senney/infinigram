@@ -9,8 +9,36 @@ use serde::{Deserialize, Serialize};
 pub type P = [f64; 2];
 /// Left, top, width and height.
 pub type R = [f64; 4];
-/// Red, green, blue, and how strong it shows, from 0 to 1.
-pub type Paint = (u8, u8, u8, f64);
+/// A colour and how strong it shows. Saved as `[red, green, blue, alpha]`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedPaint", into = "SavedPaint")]
+pub struct Paint {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+    /// From 0 to 1.
+    pub alpha: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedPaint(u8, u8, u8, f64);
+
+impl From<SavedPaint> for Paint {
+    fn from(SavedPaint(red, green, blue, alpha): SavedPaint) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+}
+
+impl From<Paint> for SavedPaint {
+    fn from(p: Paint) -> Self {
+        Self(p.red, p.green, p.blue, p.alpha)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Form {
@@ -97,10 +125,15 @@ fn to_rect(v: R) -> Rect {
     rect(v[0], v[1], v[2], v[3])
 }
 fn paint(c: Color, alpha: f64) -> Paint {
-    (c.0, c.1, c.2, alpha)
+    Paint {
+        red: c.0,
+        green: c.1,
+        blue: c.2,
+        alpha,
+    }
 }
 fn color(p: Paint) -> Color {
-    Color(p.0, p.1, p.2)
+    Color(p.red, p.green, p.blue)
 }
 
 /// Makes the calls on a surface.
@@ -110,11 +143,11 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
             Call::Shape { form, fill, pen } => {
                 let fill = fill.map(|f| Fill {
                     color: color(f),
-                    alpha: f.3,
+                    alpha: f.alpha,
                 });
                 let stroke = pen.as_ref().map(|s| Stroke {
                     color: color(s.paint),
-                    alpha: s.paint.3,
+                    alpha: s.paint.alpha,
                     width: s.width,
                     ends: if s.round { Ends::Round } else { Ends::Butt },
                     dash: s.dash,
@@ -167,7 +200,7 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
                 up: *up,
                 fill: Fill {
                     color: color(*paint),
-                    alpha: paint.3,
+                    alpha: paint.alpha,
                 },
             }),
             Call::Icon {
@@ -177,7 +210,7 @@ pub fn replay<S: Surface + ?Sized>(calls: &[Call], g: &mut S) {
                 paint,
             } => {
                 if let Some(icon) = icons::get(name) {
-                    g.icon(icon.path, to_pt(*at), *size, color(*paint), paint.3);
+                    g.icon(icon.path, to_pt(*at), *size, color(*paint), paint.alpha);
                 }
             }
             Call::Picture { id, src, at, alpha } => {
@@ -344,10 +377,10 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
                 }
             }
             if let Some(fill) = fill {
-                f("alpha", fill.3);
+                f("alpha", fill.alpha);
             }
             if let Some(pen) = pen {
-                f("alpha", pen.paint.3);
+                f("alpha", pen.paint.alpha);
                 f("size", pen.width);
                 pen.dash.iter().flatten().for_each(|&v| f("size", v));
             }
@@ -355,14 +388,14 @@ pub fn numbers(call: &Call, mut f: impl FnMut(&'static str, f64)) {
         Call::Text { px, at, paint, .. } => {
             f("size", *px);
             point(&mut f, *at);
-            f("alpha", paint.3);
+            f("alpha", paint.alpha);
         }
         Call::Icon {
             at, size, paint, ..
         } => {
             point(&mut f, *at);
             f("size", *size);
-            f("alpha", paint.3);
+            f("alpha", paint.alpha);
         }
         Call::Picture { at, alpha, .. } => {
             area(&mut f, *at);
@@ -389,16 +422,12 @@ pub fn alike(a: &Call, b: &Call, by: f64) -> bool {
             up,
             paint,
             ..
-        } => format!(
-            "{text} {face} {align} {up} {:?}",
-            (paint.0, paint.1, paint.2)
-        ),
+        } => format!("{text} {face} {align} {up} {:?}", color(*paint)),
         Call::Shape { form, fill, pen } => format!(
             "{:?} {:?} {:?}",
             std::mem::discriminant(form),
-            fill.map(|f| (f.0, f.1, f.2)),
-            pen.as_ref()
-                .map(|p| (p.paint.0, p.paint.1, p.paint.2, p.round))
+            fill.map(color),
+            pen.as_ref().map(|p| (color(p.paint), p.round))
         ),
         Call::Icon { name, .. } => name.clone(),
         Call::Picture { id, .. } => id.clone(),

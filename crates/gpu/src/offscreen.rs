@@ -5,6 +5,7 @@ use std::sync::{Mutex, OnceLock, mpsc};
 use crate::{Canvas, Error};
 
 /// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
+#[derive(Clone, Debug)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
@@ -35,6 +36,15 @@ pub fn instance() -> &'static wgpu::Instance {
     })
 }
 
+/// An adapter's device, ready to use.
+#[derive(Clone)]
+struct Opened {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// The adapter's name and how it is reached.
+    adapter: String,
+}
+
 /// A device and a canvas that draws into memory.
 pub struct Offscreen {
     device: wgpu::Device,
@@ -46,7 +56,7 @@ pub struct Offscreen {
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Any adapter there is, a software one if need be, asking for as little of it as will do.
-fn open() -> Result<(wgpu::Device, wgpu::Queue, String), Error> {
+fn open() -> Result<Opened, Error> {
     let instance = instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
         .or_else(|_| {
@@ -67,29 +77,41 @@ fn open() -> Result<(wgpu::Device, wgpu::Queue, String), Error> {
     }))
     .map_err(|e| Error::Device(e.to_string()))?;
     let adapter = format!("{} ({:?})", info.name, info.backend);
-    Ok((device, queue, adapter))
+    Ok(Opened {
+        device,
+        queue,
+        adapter,
+    })
 }
 
 impl Offscreen {
     /// Opens a device of its own.
     pub fn new() -> Result<Self, Error> {
-        let (device, queue, adapter) = open()?;
-        Ok(Self::on(device, queue, adapter))
+        Ok(Self::from_opened(open()?))
     }
 
     /// Draws with one device that is opened once and kept, for tests, which draw many pictures at a time. The software
     /// renderer of Windows crashes when two devices prepare their first drawing at once. The app only ever has one.
     pub fn shared() -> Result<Self, Error> {
-        static OPEN: Mutex<Option<(wgpu::Device, wgpu::Queue, String)>> = Mutex::new(None);
+        static OPEN: Mutex<Option<Opened>> = Mutex::new(None);
         let mut kept = OPEN
             .lock()
             .map_err(|_| Error::NoAdapter("opening one panicked earlier".into()))?;
-        let (device, queue, adapter) = match &mut *kept {
+        let opened = match &mut *kept {
             Some(opened) => opened,
             empty => empty.insert(open()?),
-        }
-        .clone();
-        Ok(Self::on(device, queue, adapter))
+        };
+        Ok(Self::from_opened(opened.clone()))
+    }
+
+    fn from_opened(
+        Opened {
+            device,
+            queue,
+            adapter,
+        }: Opened,
+    ) -> Self {
+        Self::on(device, queue, adapter)
     }
 
     /// What it draws with.

@@ -368,8 +368,13 @@ impl Task {
     }
 }
 
-/// The type and the bytes of a `data:` address.
-fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
+/// What a `data:` address holds.
+struct DataAddress<'src> {
+    mime: &'src str,
+    bytes: Vec<u8>,
+}
+
+fn data_address(src: &str) -> Option<DataAddress<'_>> {
     use base64::Engine as _;
 
     let rest = src.strip_prefix("data:")?;
@@ -389,7 +394,7 @@ fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
         );
         bytes = engine.decode(&bytes).ok()?;
     }
-    Some((mime, bytes))
+    Some(DataAddress { mime, bytes })
 }
 
 fn percent_decode(b: &[u8]) -> Vec<u8> {
@@ -414,7 +419,7 @@ fn percent_decode(b: &[u8]) -> Vec<u8> {
 fn read(src: &str, max: u32) -> Option<Made> {
     use image::ImageDecoder as _;
 
-    let (mime, bytes) = data_address(src)?;
+    let DataAddress { mime, bytes } = data_address(src)?;
     if mime.eq_ignore_ascii_case("image/svg+xml") {
         return read_svg(&bytes, max);
     }
@@ -562,9 +567,10 @@ mod tests {
 
     #[test]
     fn data_addresses() {
-        let (mime, bytes) = data_address("data:text/plain;base64,aGk=").expect("a data address");
+        let DataAddress { mime, bytes } =
+            data_address("data:text/plain;base64,aGk=").expect("a data address");
         assert_eq!((mime, bytes.as_slice()), ("text/plain", &b"hi"[..]));
-        let (_, bytes) =
+        let DataAddress { bytes, .. } =
             data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").expect("a data address");
         assert_eq!(bytes, b"<svg> 100%");
         assert!(data_address("https://example.com/a.png").is_none());

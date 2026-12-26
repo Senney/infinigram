@@ -65,6 +65,13 @@ pub(crate) struct Pen {
     pub dash: Option<[f32; 2]>,
 }
 
+/// The directions of travel at the two ends of a piece.
+#[derive(Clone, Copy)]
+struct Directions {
+    start: P,
+    end: P,
+}
+
 /// One part of a stroked line.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Piece {
@@ -94,18 +101,20 @@ impl Piece {
         }
     }
 
-    /// The directions of travel at the start and at the end.
-    fn directions(&self) -> (P, P) {
+    fn directions(&self) -> Directions {
         match *self {
             Self::Line(a, b) => {
                 let d = path::unit(path::sub(b, a));
-                (d, d)
+                Directions { start: d, end: d }
             }
             Self::Arc { from, to, center } => {
                 let (a, b) = (path::sub(from, center), path::sub(to, center));
                 let turn = path::cross(a, b).signum();
                 let tangent = |r: P| path::unit([-r[1] * turn, r[0] * turn]);
-                (tangent(a), tangent(b))
+                Directions {
+                    start: tangent(a),
+                    end: tangent(b),
+                }
             }
         }
     }
@@ -330,25 +339,21 @@ impl Recorder {
         if n == 0 || pen.half <= 0.0 || alpha_of(pen.color) == 0 {
             return;
         }
-        // The direction halving a joint, and whether there is a joint.
+        // The direction halving a joint, if there is a joint.
         let joint = |out: P, into: P| {
             if out == into {
-                return (pack_direction(out), true);
+                return Some(pack_direction(out));
             }
             let sum = path::add(out, into);
             // Turning straight back leaves nothing to halve.
-            if path::len(sum) < 0.1 {
-                (0, false)
-            } else {
-                (pack_direction(path::unit(sum)), true)
-            }
+            (path::len(sum) >= 0.1).then(|| pack_direction(path::unit(sum)))
         };
         let first = pieces[0].directions();
         let mut current = first;
         let mut before = if closed {
-            joint(pieces[n - 1].directions().1, first.0)
+            joint(pieces[n - 1].directions().end, first.start)
         } else {
-            (0, false)
+            None
         };
         let dash = pen.dash.unwrap_or([0.0; 2]);
         let pad = pen.half * 10.0 + 1.0;
@@ -358,19 +363,19 @@ impl Recorder {
                 Some(p) => Some(p.directions()),
                 None => closed.then_some(first),
             };
-            let after = next.map_or((0, false), |d| joint(current.1, d.0));
+            let after = next.and_then(|d| joint(current.end, d.start));
             let mut flags = 0;
-            if before.1 {
+            if before.is_some() {
                 flags |= flag::JOINT0;
             }
-            if after.1 {
+            if after.is_some() {
                 flags |= flag::JOINT1;
             }
             if pen.round {
                 flags |= flag::ROUND0 | flag::ROUND1;
             }
             let b = [pen.half, dash[0], dash[1], travelled];
-            let aux = before.0 | (after.0 << 16);
+            let aux = before.unwrap_or(0) | (after.unwrap_or(0) << 16);
             if pen.dash.is_some() {
                 travelled += piece.length();
             }

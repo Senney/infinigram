@@ -57,7 +57,8 @@ pub struct CanvasSurface<H> {
     kept: usize,
 }
 
-fn face_number(face: Face) -> usize {
+/// The number `web/main.js` knows a face by.
+pub(crate) fn face_number(face: Face) -> u32 {
     match face {
         Face::Sans => 0,
         Face::SansMedium => 1,
@@ -146,7 +147,7 @@ impl<H: Host> CanvasSurface<H> {
 
 impl<H: Host> Ruler for CanvasSurface<H> {
     fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
-        let kept = &mut self.widths[face_number(face)];
+        let kept = &mut self.widths[face_number(face) as usize];
         let at_100 = match kept.get(text) {
             Some(&w) => w,
             None => {
@@ -155,7 +156,7 @@ impl<H: Host> Ruler for CanvasSurface<H> {
                     self.forget_widths();
                 }
                 self.kept += 1;
-                self.widths[face_number(face)].insert(text.into(), w);
+                self.widths[face_number(face) as usize].insert(text.into(), w);
                 w
             }
         };
@@ -206,7 +207,7 @@ impl<H: Host> Surface for CanvasSurface<H> {
         self.put(&[
             op::TEXT,
             s,
-            face_number(t.face) as f64,
+            f64::from(face_number(t.face)),
             t.px,
             t.at.x,
             t.at.y,

@@ -58,7 +58,7 @@ pub fn case(seed: u64) -> Case {
 // ---------- drawings ----------
 
 fn paint(d: &mut Dice) -> Paint {
-    let (r, g, b) = d.of(&[
+    let (red, green, blue) = d.of(&[
         (0, 0, 0),
         (255, 255, 255),
         (200, 55, 30),
@@ -71,7 +71,12 @@ fn paint(d: &mut Dice) -> Paint {
     } else {
         1.0
     };
-    (r, g, b, alpha)
+    Paint {
+        red,
+        green,
+        blue,
+        alpha,
+    }
 }
 
 fn pen(d: &mut Dice, dashes: bool) -> Pen {

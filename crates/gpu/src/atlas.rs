@@ -4,6 +4,7 @@
 //! in it has been used in the frame being recorded, so what a frame refers to is always there.
 
 use std::hash::Hash;
+use std::ops::Range;
 
 use rustc_hash::FxHashMap;
 
@@ -35,6 +36,43 @@ impl Entry {
     };
 }
 
+/// Pixels to keep, `width * height` of them row by row.
+pub(crate) struct Bitmap {
+    pub width: u32,
+    pub height: u32,
+    /// Where the top left corner goes, from the pen position.
+    pub left: i32,
+    pub top: i32,
+    pub pixels: Vec<u8>,
+}
+
+/// The texture on the graphics card, and how many layers it has.
+struct Texture {
+    texture: wgpu::Texture,
+    layers: u32,
+}
+
+/// An entry that was looked up lately, by the number that stands for its key. Zero stands for none.
+#[derive(Clone, Copy)]
+struct Recent {
+    short: u64,
+    entry: Entry,
+}
+
+impl Recent {
+    const NONE: Self = Self {
+        short: 0,
+        entry: Entry::EMPTY,
+    };
+}
+
+/// Where there is room: a layer, and a position in it.
+struct Place {
+    layer: usize,
+    x: u32,
+    y: u32,
+}
+
 struct Shelf {
     y: u32,
     h: u32,
@@ -48,7 +86,7 @@ struct Layer<K> {
     used: u64,
     keys: Vec<K>,
     /// Rows that the texture does not have yet.
-    dirty: Option<(u32, u32)>,
+    dirty: Option<Range<u32>>,
 }
 
 /// Places for the last letters looked up, so that most are found without hashing.
@@ -64,9 +102,8 @@ pub(crate) struct Atlas<K> {
     layers: Vec<Layer<K>>,
     entries: FxHashMap<K, Entry>,
     frame: u64,
-    texture: Option<(wgpu::Texture, u32)>,
-    /// By a number that stands for a key. Zero stands for none.
-    recent: Box<[(u64, Entry); RECENT]>,
+    texture: Option<Texture>,
+    recent: Box<[Recent; RECENT]>,
 }
 
 impl<K: Copy + Eq + Hash> Atlas<K> {
@@ -84,7 +121,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             entries: FxHashMap::default(),
             frame: 0,
             texture: None,
-            recent: Box::new([(0, Entry::EMPTY); RECENT]),
+            recent: Box::new([Recent::NONE; RECENT]),
         }
     }
 
@@ -118,7 +155,10 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     #[inline]
     pub fn get_recent(&mut self, short: u64, key: &K) -> Option<Entry> {
         let slot = (short.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - 11)) as usize;
-        let (held, e) = self.recent[slot];
+        let Recent {
+            short: held,
+            entry: e,
+        } = self.recent[slot];
         if held == short {
             if let Some(layer) = self.layers.get_mut(e.layer as usize) {
                 layer.used = self.frame;
@@ -126,7 +166,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             return Some(e);
         }
         let e = self.get(key)?;
-        self.recent[slot] = (short, e);
+        self.recent[slot] = Recent { short, entry: e };
         Some(e)
     }
 
@@ -135,35 +175,28 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         Entry::EMPTY
     }
 
-    /// Stores `pixels` (`w * h` of them, row by row). `None` only if it can never fit.
-    pub fn insert(
-        &mut self,
-        key: K,
-        w: u32,
-        h: u32,
-        left: i32,
-        top: i32,
-        pixels: &[u8],
-    ) -> Option<Entry> {
+    /// Stores a bitmap. `None` only if it can never fit.
+    pub fn insert(&mut self, key: K, bitmap: &Bitmap) -> Option<Entry> {
+        let (w, h) = (bitmap.width, bitmap.height);
         if w == 0 || h == 0 {
             return Some(self.insert_empty(key));
         }
         if w > self.max_entry() || h > self.max_entry() {
             return None;
         }
-        let (layer, x, y) = self.place(w + 2 * PAD, h + 2 * PAD)?;
+        let Place { layer, x, y } = self.place(w + 2 * PAD, h + 2 * PAD)?;
         let (x, y) = (x + PAD, y + PAD);
         let (size, bpp) = (self.size, self.bpp);
         let l = &mut self.layers[layer];
         let row = (w * bpp) as usize;
-        for (i, src) in pixels.chunks_exact(row).take(h as usize).enumerate() {
+        for (i, src) in bitmap.pixels.chunks_exact(row).take(h as usize).enumerate() {
             let at = (((y + i as u32) * size + x) * bpp) as usize;
             l.pixels[at..at + row].copy_from_slice(src);
         }
         let (y0, y1) = (y - PAD, y + h + PAD);
-        l.dirty = Some(match l.dirty {
-            Some((a, b)) => (a.min(y0), b.max(y1)),
-            None => (y0, y1),
+        l.dirty = Some(match &l.dirty {
+            Some(dirty) => dirty.start.min(y0)..dirty.end.max(y1),
+            None => y0..y1,
         });
         l.used = self.frame;
         l.keys.push(key);
@@ -173,20 +206,20 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             y: y as u16,
             w: w as u16,
             h: h as u16,
-            left: left as i16,
-            top: top as i16,
+            left: bitmap.left as i16,
+            top: bitmap.top as i16,
         };
         self.entries.insert(key, e);
         Some(e)
     }
 
-    fn place(&mut self, w: u32, h: u32) -> Option<(usize, u32, u32)> {
+    fn place(&mut self, w: u32, h: u32) -> Option<Place> {
         let size = self.size;
         if let Some(found) = self
             .layers
             .iter_mut()
             .enumerate()
-            .find_map(|(i, l)| place_in(l, size, w, h).map(|(x, y)| (i, x, y)))
+            .find_map(|(layer, l)| place_in(l, size, w, h).map(|(x, y)| Place { layer, x, y }))
         {
             return Some(found);
         }
@@ -213,11 +246,11 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
             Some(i) => self.clear(i),
             None => return None,
         };
-        place_in(&mut self.layers[i], size, w, h).map(|(x, y)| (i, x, y))
+        place_in(&mut self.layers[i], size, w, h).map(|(x, y)| Place { layer: i, x, y })
     }
 
     fn clear(&mut self, i: usize) -> usize {
-        self.recent.fill((0, Entry::EMPTY));
+        self.recent.fill(Recent::NONE);
         let l = &mut self.layers[i];
         for k in l.keys.drain(..) {
             self.entries.remove(&k);
@@ -226,7 +259,7 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         l.shelves.clear();
         l.next_y = 0;
         l.used = self.frame;
-        l.dirty = Some((0, self.size));
+        l.dirty = Some(0..self.size);
         i
     }
 
@@ -234,14 +267,14 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         // Two layers at least: some drivers cannot show a single layer as an array.
         let want = (self.layers.len() as u32).max(2);
-        let fresh = !matches!(&self.texture, Some((_, n)) if *n >= want);
+        let fresh = !matches!(&self.texture, Some(held) if held.layers >= want);
         if fresh {
             self.texture = None;
             for l in &mut self.layers {
-                l.dirty = Some((0, self.size));
+                l.dirty = Some(0..self.size);
             }
         }
-        let (texture, _) = self.texture.get_or_insert_with(|| {
+        let held = self.texture.get_or_insert_with(|| {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("atlas"),
                 size: wgpu::Extent3d {
@@ -256,16 +289,19 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            (texture, want)
+            Texture {
+                texture,
+                layers: want,
+            }
         });
         for (i, l) in self.layers.iter_mut().enumerate() {
-            let Some((y0, y1)) = l.dirty.take() else {
+            let Some(Range { start: y0, end: y1 }) = l.dirty.take() else {
                 continue;
             };
             let stride = self.size * self.bpp;
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
-                    texture,
+                    texture: &held.texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d {
                         x: 0,
@@ -291,8 +327,8 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
     }
 
     pub fn view(&self) -> Option<wgpu::TextureView> {
-        self.texture.as_ref().map(|(t, _)| {
-            t.create_view(&wgpu::TextureViewDescriptor {
+        self.texture.as_ref().map(|held| {
+            held.texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             })
@@ -335,6 +371,20 @@ fn place_in<K>(l: &mut Layer<K>, size: u32, w: u32, h: u32) -> Option<(u32, u32)
 mod tests {
     use super::*;
 
+    fn square(side: u32) -> Bitmap {
+        sized(side, side)
+    }
+
+    fn sized(width: u32, height: u32) -> Bitmap {
+        Bitmap {
+            width,
+            height,
+            left: 0,
+            top: 0,
+            pixels: vec![255; (width * height) as usize],
+        }
+    }
+
     fn atlas() -> Atlas<u32> {
         Atlas::new(64, wgpu::TextureFormat::R8Unorm, 2, 8)
     }
@@ -343,10 +393,10 @@ mod tests {
     fn a_frame_never_loses_what_it_uses() {
         let mut a = atlas();
         a.begin_frame();
-        let px = [255u8; 30 * 30];
+        let px = square(30);
         // Four fit in a layer, so this needs many more layers than the soft limit.
         for k in 0..20 {
-            assert!(a.insert(k, 30, 30, 0, 0, &px).is_some());
+            assert!(a.insert(k, &px).is_some());
         }
         for k in 0..20 {
             assert!(a.get(&k).is_some());
@@ -357,10 +407,10 @@ mod tests {
     #[test]
     fn old_layers_are_reused() {
         let mut a = atlas();
-        let px = [255u8; 30 * 30];
+        let px = square(30);
         for k in 0..100 {
             a.begin_frame();
-            assert!(a.insert(k, 30, 30, 0, 0, &px).is_some());
+            assert!(a.insert(k, &px).is_some());
         }
         assert_eq!(a.layers(), 2);
         assert!(a.len() <= 8);
@@ -371,7 +421,7 @@ mod tests {
     #[test]
     fn too_large_is_refused() {
         let mut a = atlas();
-        assert!(a.insert(1, 63, 2, 0, 0, &[0; 126]).is_none());
-        assert!(a.insert(2, 62, 62, 0, 0, &[0; 62 * 62]).is_some());
+        assert!(a.insert(1, &sized(63, 2)).is_none());
+        assert!(a.insert(2, &square(62)).is_some());
     }
 }

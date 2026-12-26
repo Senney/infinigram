@@ -7,6 +7,8 @@ use lyon::tessellation::{
 };
 use zeno::Command;
 
+use crate::atlas::Bitmap;
+
 pub(crate) type P = [f32; 2];
 
 /// One piece of an outline, as straight lines.
@@ -239,7 +241,7 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
 /// A path to stroke, as straight lines within `tolerance` of it. `zeno` shifts whole curves sideways, which goes far wrong
 /// where a curve turns more sharply than the line is wide, and it leaves out what is shorter than a hundredth of a pixel:
 /// the dots in icons. With `round` ends those are kept.
-pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, round: bool) -> Vec<Command> {
+pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, cap: zeno::Cap) -> Vec<Command> {
     const DOT: f32 = 0.05;
     let mut out = Vec::new();
     let to = |p: P| zeno::Point::new(p[0], p[1]);
@@ -247,7 +249,7 @@ pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, round: bool) -> Ve
         let first = part.points[0];
         let short = part.points.iter().all(|&p| len(sub(p, first)) < DOT);
         if short {
-            if round {
+            if matches!(cap, zeno::Cap::Round) {
                 out.push(Command::MoveTo(to([first[0] - DOT, first[1]])));
                 out.push(Command::LineTo(to([first[0] + DOT, first[1]])));
             }
@@ -263,12 +265,15 @@ pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, round: bool) -> Ve
 }
 
 /// The coverage of a path, with its top left corner from the path's origin.
-pub(crate) fn mask<'a>(
-    commands: &[Command],
-    style: impl Into<zeno::Style<'a>>,
-) -> (Vec<u8>, i32, i32, u32, u32) {
-    let (data, at) = zeno::Mask::new(commands).style(style).render();
-    (data, at.left, at.top, at.width, at.height)
+pub(crate) fn mask<'style>(commands: &[Command], style: impl Into<zeno::Style<'style>>) -> Bitmap {
+    let (pixels, at) = zeno::Mask::new(commands).style(style).render();
+    Bitmap {
+        width: at.width,
+        height: at.height,
+        left: at.left,
+        top: at.top,
+        pixels,
+    }
 }
 
 /// SVG path data, as absolute commands. Stops at the first thing that does not parse, as browsers do.
