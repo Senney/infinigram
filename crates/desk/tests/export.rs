@@ -7,6 +7,7 @@ use std::{env, fs, process};
 use infinigram_core::model::{Asset, BoxPatch, Diagram, Op};
 use infinigram_desk::export::{Existing, PICTURE};
 use infinigram_desk::{export, files};
+use infinigram_draw::Size;
 use infinigram_gpu::Offscreen;
 use infinigram_scene::{Camera, Scene, Style, Theme, View};
 use serde_json::Value;
@@ -223,7 +224,7 @@ fn png_and_pictures_of_a_box() {
             diagram.root(),
             None,
             &dark,
-            (300.0, 200.0),
+            Size { w: 300.0, h: 200.0 },
             &mut on,
         )
         .expect("the picture is drawn"),
@@ -234,7 +235,10 @@ fn png_and_pictures_of_a_box() {
         diagram.root(),
         None,
         &style,
-        (100_000.0, 10.0),
+        Size {
+            w: 100_000.0,
+            h: 10.0,
+        },
         &mut on,
     );
     assert!(

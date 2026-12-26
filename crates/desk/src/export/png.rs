@@ -3,13 +3,17 @@
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageError};
 use infinigram_core::model::{BoxId, Diagram};
+use infinigram_draw::Size;
 use infinigram_gpu::{Image, Offscreen};
 use infinigram_scene::{Marks, Painter, Scene, Style};
 use std::error::Error;
 use std::fmt;
 
 /// The size of [`picture_of`], unless another is wanted.
-pub const PICTURE: (f64, f64) = (1200.0, 800.0);
+pub const PICTURE: Size = Size {
+    w: 1200.0,
+    h: 800.0,
+};
 
 /// How many pixels of an exported PNG a point of the window becomes.
 pub const PNG_SCALE: f64 = 2.0;
@@ -99,7 +103,7 @@ pub fn picture_of(
     id: BoxId,
     marks: Option<&Marks>,
     style: &Style,
-    (w, h): (f64, f64),
+    Size { w, h }: Size,
     on: &mut Offscreen,
 ) -> Result<Vec<u8>, PictureError> {
     let scene = Scene {

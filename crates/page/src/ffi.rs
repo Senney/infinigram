@@ -153,7 +153,7 @@ unsafe extern "C" fn open(
     };
     let start = (!start.is_empty()).then_some(start.as_str());
     Box::into_raw(Box::new(Held {
-        page: Page::new(diagram, (w, h), start, Browser::default()),
+        page: Page::new(diagram, Size { w, h }, start, Browser::default()),
         out: String::new(),
         len: 0,
     }))

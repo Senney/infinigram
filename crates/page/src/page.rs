@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use infinigram_core::library;
 use infinigram_core::links::{self, Link, Way};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Kind, UNIT};
+use infinigram_draw::Size;
 use infinigram_scene::{Flight, Motion, Overlay, Painter, Style, Theme, View, Wheel, Wheeling};
 use serde_json::{Value, json};
 
@@ -48,7 +49,7 @@ pub struct Page<H> {
 
 impl<H: Host> Page<H> {
     /// Opens a diagram in a window of this size, framed on the box with this file id, or on all of it.
-    pub fn new(diagram: Diagram, (w, h): (f64, f64), start: Option<&str>, host: H) -> Self {
+    pub fn new(diagram: Diagram, Size { w, h }: Size, start: Option<&str>, host: H) -> Self {
         let mut view = View::new(&diagram, w, h);
         if let Some(node) = start.and_then(|id| diagram.find(id)) {
             let to = view.frame(&diagram, node);

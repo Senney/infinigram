@@ -19,7 +19,15 @@ impl Host for Fixed {
 
 fn sample() -> Page<Fixed> {
     let d = Diagram::from_json(infinigram_core::sample()).expect("the sample is a diagram");
-    Page::new(d, (1280.0, 800.0), None, Fixed)
+    Page::new(
+        d,
+        Size {
+            w: 1280.0,
+            h: 800.0,
+        },
+        None,
+        Fixed,
+    )
 }
 
 /// The strings sent in a frame.
