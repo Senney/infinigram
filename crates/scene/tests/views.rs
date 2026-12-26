@@ -5,7 +5,8 @@ mod common;
 use common::view::{Setup, setup};
 use common::*;
 use infinigram_core::model::BoxId;
-use infinigram_draw::{Ruler, svg::SvgSurface};
+use infinigram_draw::Ruler;
+use infinigram_draw::svg::SvgSurface;
 use infinigram_scene::{Painter, Scene, dots};
 use serde_json::Value;
 

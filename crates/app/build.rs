@@ -1,10 +1,9 @@
 //! What the build decides: the version, whether it is a release, the parts of the exported page, and on Windows the
 //! icon, version and manifest of the program.
 
-use std::env;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{env, fs};
 
 /// The files `crates/page/build.mjs` makes, in the order of the fields of `PageParts`.
 const PARTS: [(&str, &str); 6] = [

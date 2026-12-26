@@ -1,8 +1,9 @@
 //! The built-in shapes, icons and the speed test.
 
+use infinigram_core::icons;
 use infinigram_core::library::{LIBRARY, is_leaf, kind_name, next_kind, plural};
 use infinigram_core::model::{Diagram, Kind};
-use infinigram_core::{icons, stress::stress};
+use infinigram_core::stress::stress;
 
 #[test]
 fn icons_are_found_by_name() {

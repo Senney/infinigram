@@ -20,8 +20,9 @@ mod library;
 mod panels;
 mod review;
 
-use infinigram_core::model::{Assets, BoxId, BoxPatch, Diagram, EdgeData, EdgeId, Op, Pt as Point};
-use infinigram_core::model::{Kind, Tree, uid};
+use infinigram_core::model::{
+    Assets, BoxId, BoxPatch, Diagram, EdgeData, EdgeId, Kind, Op, Pt as Point, Tree, uid,
+};
 use infinigram_core::store::{EditError, Event, Store};
 use infinigram_draw::{Face, Pt, Ruler, Surface};
 use infinigram_scene::{Drag, Flight, Overlay, Painter, Style, Typing, View, paint_overlay};

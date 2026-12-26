@@ -3,11 +3,10 @@
 
 mod shell_support;
 
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command as Program, Stdio};
-use std::thread;
+use std::{fs, thread};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;

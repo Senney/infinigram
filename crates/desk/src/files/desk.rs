@@ -1,10 +1,9 @@
 //! The session, the document and the writer together: what the window calls.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 use infinigram_core::model::Diagram;
 

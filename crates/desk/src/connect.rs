@@ -2,9 +2,8 @@
 //! start is the app's own program, as `infinigram mcp`.
 
 use std::ffi::OsStr;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use serde_json::{Value, json};
 

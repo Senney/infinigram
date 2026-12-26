@@ -524,7 +524,7 @@ fn run(name: &str, seed: u64, events: usize) -> usize {
         _ => diagram(&format!("recordings/corpus/{name}.izd")),
     };
     let mut app = App::new(start, 1280.0, 800.0);
-    let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut clip = None;
     let first = app.e.to_json();
     for i in 0..events {
