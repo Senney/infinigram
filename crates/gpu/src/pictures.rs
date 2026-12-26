@@ -333,32 +333,33 @@ impl Pictures {
 }
 
 /// Does a job on a thread of its own. A decoder that panics takes that thread with it and nothing else, so only its
-/// picture is lost.
+/// picture is lost. Without room for another thread, the job is done on this one.
 fn work(Job { source, task }: Job) -> Done {
     let max = source.max;
     let result = thread::scope(|scope| {
-        thread::Builder::new()
+        let decoding = thread::Builder::new()
             .name("decode".into())
             .stack_size(DECODE_STACK)
-            .spawn_scoped(scope, move || task.make(max))
-            .ok()?
-            .join()
-            .ok()?
+            .spawn_scoped(scope, || task.make(max));
+        match decoding {
+            Ok(decoding) => decoding.join().ok().flatten(),
+            Err(_) => task.make(max),
+        }
     });
     Done { source, result }
 }
 
 impl Task {
-    fn make(self, max: u32) -> Option<Made> {
+    fn make(&self, max: u32) -> Option<Made> {
         match self {
-            Self::Read(src) => read(&src, max),
+            Self::Read(src) => read(src, max),
             Self::Draw {
                 tree,
                 width,
                 height,
             } => Some(Made {
-                size: size_of(&tree),
-                levels: draw(&tree, width, height, max)?,
+                size: size_of(tree),
+                levels: draw(tree, *width, *height, max)?,
                 tree: None,
             }),
             #[cfg(test)]
