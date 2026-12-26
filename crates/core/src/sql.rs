@@ -5,12 +5,13 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::iter;
 use std::ops::Range;
 use std::sync::Arc;
 
-use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+use unicode_properties::GeneralCategoryGroup;
 
-use crate::ask::{is_js_space, is_line_end};
+use crate::ask;
 
 /// One column of a table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +63,8 @@ pub struct Schema {
 
 /// Whether a character is a letter, `\p{L}`.
 pub(crate) fn is_letter(c: char) -> bool {
+    use unicode_properties::UnicodeGeneralCategory as _;
+
     if c.is_ascii() {
         c.is_ascii_alphabetic()
     } else {
@@ -71,6 +74,8 @@ pub(crate) fn is_letter(c: char) -> bool {
 
 /// Whether a character is a number, `\p{N}`.
 pub(crate) fn is_number(c: char) -> bool {
+    use unicode_properties::UnicodeGeneralCategory as _;
+
     if c.is_ascii() {
         c.is_ascii_digit()
     } else {
@@ -258,7 +263,7 @@ fn tokens(sql: &str) -> Vec<Token<'_>> {
             }
         } else {
             i += c.len_utf8();
-            if !is_js_space(c) {
+            if !ask::is_js_space(c) {
                 out.push(Token {
                     s: Cow::Borrowed(&sql[start..i]),
                     sort: Sort::Mark,
@@ -375,7 +380,7 @@ impl<'a> Text<'a> {
         let (mut from, end) = (part.start, part.end);
         let mut depth = 0i64;
         let mut i = from;
-        std::iter::from_fn(move || {
+        iter::from_fn(move || {
             while i < end {
                 if self.mark(i, end, "(") {
                     depth += 1;
@@ -634,7 +639,7 @@ fn add_column<'a>(
         } else if x.is(i, end, &["NOT"]) && x.is(i + 1, end, &["NULL"]) {
             table.columns[place].required = true;
         } else if x.is(i, end, &["REFERENCES"]) {
-            reference(x, table_name, std::iter::once(name), i, end, keys);
+            reference(x, table_name, iter::once(name), i, end, keys);
         } else if x.is(i, end, &["CHECK"]) {
             let inner = x.brackets(i, end).0;
             if checked != Some(inner.start) {
@@ -781,7 +786,7 @@ pub fn parse_sql(sql: &str) -> Schema {
         for c in &mut t.columns {
             if c.values.is_empty() {
                 // The type without a schema in front, and without quotes.
-                let line = c.kind.find(is_line_end).unwrap_or(c.kind.len());
+                let line = c.kind.find(ask::is_line_end).unwrap_or(c.kind.len());
                 let from = c.kind[..line].rfind('.').map_or(0, |d| d + 1);
                 if let Some(values) = enums.get(&c.kind[from..].replace('"', "")) {
                     c.values = values.clone();

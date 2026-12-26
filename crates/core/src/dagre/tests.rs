@@ -1,15 +1,17 @@
 //! Replays the calls to dagre recorded in `recordings/dagre.json`.
 
 use std::collections::HashMap;
+use std::fs;
 
 use serde_json::Value;
 
-use super::{Dir, order};
+use super::Dir;
+use crate::dagre;
 
 #[test]
 fn recorded_calls() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../recordings/dagre.json");
-    let all: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let all: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     let cases = all["cases"].as_array().unwrap();
     assert!(!cases.is_empty());
     let num = |v: &Value| v.as_f64().unwrap();
@@ -42,7 +44,7 @@ fn recorded_calls() {
         };
         assert_eq!(num(&graph["marginx"]), 0.0);
         assert_eq!(num(&graph["marginy"]), 0.0);
-        let placed = order(sizes.len(), &edges, 0).place(
+        let placed = dagre::order(sizes.len(), &edges, 0).place(
             &sizes,
             dir,
             num(&graph["nodesep"]),

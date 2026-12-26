@@ -4,10 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
-use crate::layout::arrange;
-use crate::model::{EdgeData, End, Tree, UNIT, uid};
+use crate::model::{EdgeData, End, Tree, UNIT};
 use crate::sql::Schema;
-use crate::util::clamp;
+use crate::{layout, model, util};
 
 const ROW_H: f64 = 72.0;
 const HEAD: f64 = 84.0;
@@ -37,7 +36,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
         let inner = HEAD + t.columns.len().max(1) as f64 * ROW_H + 24.0;
         let h = f64::max((200.0 * inner) / UNIT, 50.0);
         let mut table = tree(json!({
-            "id": uid(), "kind": "table", "name": t.name, "desc": "", "code": "", "kids": [],
+            "id": model::uid(), "kind": "table", "name": t.name, "desc": "", "code": "", "kids": [],
             "x": 0, "y": 0, "w": 200, "h": h,
         }));
         let height = table.interior_h();
@@ -56,7 +55,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                 .filter(|s| !s.is_empty())
                 .collect();
             let mut col = tree(json!({
-                "id": uid(), "kind": "column", "name": c.name, "desc": desc.join(", "), "code": "", "kids": [],
+                "id": model::uid(), "kind": "column", "name": c.name, "desc": desc.join(", "), "code": "", "kids": [],
                 "x": 40, "y": top + i as f64 * row, "w": 920, "h": row - 8.0,
             }));
             if !c.values.is_empty() {
@@ -68,7 +67,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                 let rows = n.div_ceil(cols);
                 let hd = f64::min(70.0, ch * 0.2) + 4.0;
                 let w = (UNIT - 20.0 * (cols + 1) as f64) / cols as f64;
-                let h = clamp(
+                let h = util::clamp(
                     (ch - hd - 4.0 * (rows + 1) as f64) / rows as f64,
                     1.0,
                     f64::MAX,
@@ -79,7 +78,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                     .enumerate()
                     .map(|(j, v)| {
                         tree(json!({
-                            "id": uid(), "kind": "state", "name": v, "desc": "", "code": "", "kids": [],
+                            "id": model::uid(), "kind": "state", "name": v, "desc": "", "code": "", "kids": [],
                             "shape": "pill",
                             "x": 20.0 + (j % cols) as f64 * (w + 20.0),
                             "y": hd + 4.0 + (j / cols) as f64 * (h + 4.0),
@@ -109,12 +108,12 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
             ))
         })
         .collect();
-    let plan = arrange(&sizes, &links, 1.5, true);
+    let plan = layout::arrange(&sizes, &links, 1.5, true);
     let fit = (UNIT - 80.0) / plan.w;
     let height = f64::max(plan.h * fit + 134.0, 420.0);
     let pad = (height - 94.0 - plan.h * fit) / 2.0;
     let mut db = tree(json!({
-        "id": uid(), "kind": "database", "name": name, "desc": format!("{} tables", tables.len()), "code": "",
+        "id": model::uid(), "kind": "database", "name": name, "desc": format!("{} tables", tables.len()), "code": "",
         "kids": [], "shape": "cylinder", "x": 0, "y": 0, "w": UNIT, "h": height,
     }));
     let ids: Vec<_> = boxes.iter().map(|b| b.id.clone()).collect();
@@ -136,7 +135,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                 None => &ids[*table_at.get(k.to.as_str())?],
             };
             let &(one, required) = single.get(&(k.from.as_str(), k.column.as_str()))?;
-            let mut e = EdgeData::new(uid(), from.clone(), to.clone()).with_label("");
+            let mut e = EdgeData::new(model::uid(), from.clone(), to.clone()).with_label("");
             e.tail = Some(if one { End::ZeroOne } else { End::ZeroMany });
             e.head = Some(if required { End::One } else { End::ZeroOne });
             Some(e)

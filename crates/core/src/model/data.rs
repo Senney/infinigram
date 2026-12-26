@@ -1,13 +1,14 @@
 //! What a box, an arrow and a picture are made of.
 
 use std::collections::HashMap;
+use std::mem;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use super::UNIT;
-use super::fields::{Order, box_code, edge_code};
+use super::fields::{Order, asset_code, box_code, edge_code};
 
 /// The id of a box, arrow or picture as files, AI apps and undo steps know it.
 pub type Id = Arc<str>;
@@ -169,7 +170,7 @@ impl BoxData {
         let mut data = BoxData::blank(id.into());
         data.kind = kind;
         (data.x, data.y, data.w, data.h) = (x, y, w, h);
-        use box_code::*;
+        use box_code::{CODE, DESC, H, ID, KIDS, KIND, NAME, W, X, Y};
         for code in [ID, KIND, NAME, DESC, CODE, KIDS, X, Y, W, H] {
             data.order.push(code);
         }
@@ -342,10 +343,10 @@ impl Asset {
         a.name = name.into();
         a.src = src.into();
         a.ratio = ratio;
-        a.order.push(super::fields::asset_code::NAME);
-        a.order.push(super::fields::asset_code::SRC);
+        a.order.push(asset_code::NAME);
+        a.order.push(asset_code::SRC);
         if ratio.is_some() {
-            a.order.push(super::fields::asset_code::RATIO);
+            a.order.push(asset_code::RATIO);
         }
         a
     }
@@ -394,7 +395,7 @@ impl Assets {
     pub fn insert(&mut self, id: impl Into<String>, asset: Asset) -> Option<Asset> {
         let id = id.into();
         match self.at.get(&id) {
-            Some(&i) => Some(std::mem::replace(&mut self.list[i].1, asset)),
+            Some(&i) => Some(mem::replace(&mut self.list[i].1, asset)),
             None => {
                 self.at.insert(id.clone(), self.list.len());
                 self.list.push((id, asset));

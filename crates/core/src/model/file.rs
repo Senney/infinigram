@@ -1,10 +1,11 @@
 //! Reading and writing diagram files (`.izd`).
 
+use std::mem;
 use std::sync::Arc;
 
 use super::data::{Asset, Assets, BoxData, EdgeData, Id, Tree};
 use super::diagram::{BoxId, Builder, Diagram};
-use super::fields::{FieldRef, Fields, box_code};
+use super::fields::{FieldRef, Fields, Record, box_code};
 use super::op::LoadError;
 use crate::json::{self, Parser, Read, Syntax};
 
@@ -199,7 +200,7 @@ fn read(text: &str) -> Result<File, Syntax> {
 }
 
 fn write_key(out: &mut String, key: &str, first: &mut bool) {
-    if !std::mem::take(first) {
+    if !mem::take(first) {
         out.push(',');
     }
     json::write_string(out, key);
@@ -288,7 +289,7 @@ fn write_boxes<'a, K: Copy>(
     }
 }
 
-fn write_record<R: super::fields::Record>(out: &mut String, of: &R) {
+fn write_record<R: Record>(out: &mut String, of: &R) {
     out.push('{');
     let mut first = true;
     for (key, value) in Fields::new(of) {

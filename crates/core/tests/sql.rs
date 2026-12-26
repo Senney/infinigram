@@ -5,9 +5,9 @@ mod compare_json;
 use std::collections::HashMap;
 use std::time::Instant;
 
-use compare_json::{Rng, differ, recording, report};
-use infinigram_core::schema::schema_to_box;
-use infinigram_core::sql::{Schema, parse_sql};
+use compare_json::Rng;
+use infinigram_core::sql::Schema;
+use infinigram_core::{schema, sql};
 use serde_json::{Value, json};
 
 fn as_json(s: &Schema) -> Value {
@@ -35,7 +35,7 @@ fn rename(n: &mut Value, ids: &mut HashMap<String, String>) {
 }
 
 fn boxes(schema: &Schema, name: &str) -> Result<(Value, Value), String> {
-    let (db, edges) = schema_to_box(schema, name)?;
+    let (db, edges) = schema::schema_to_box(schema, name)?;
     let mut db = serde_json::to_value(&db).unwrap();
     let mut ids = HashMap::new();
     rename(&mut db, &mut ids);
@@ -51,12 +51,12 @@ fn boxes(schema: &Schema, name: &str) -> Result<(Value, Value), String> {
 
 #[test]
 fn recorded_schemas() {
-    let (_, cases) = recording("sql.json");
+    let (_, cases) = compare_json::recording("sql.json");
     let mut wrong = Vec::new();
     for c in &cases {
         let name = c["name"].as_str().unwrap();
-        let schema = parse_sql(c["sql"].as_str().unwrap());
-        if let Some(d) = differ(&as_json(&schema), &c["schema"], "schema") {
+        let schema = sql::parse_sql(c["sql"].as_str().unwrap());
+        if let Some(d) = compare_json::differ(&as_json(&schema), &c["schema"], "schema") {
             wrong.push(format!("{name}: {d}"));
             continue;
         }
@@ -68,11 +68,11 @@ fn recorded_schemas() {
             Some(e) => json!({"error": e}),
             None => json!({"box": c["box"], "edges": c["edges"]}),
         };
-        if let Some(d) = differ(&got, &want, "") {
+        if let Some(d) = compare_json::differ(&got, &want, "") {
             wrong.push(format!("{name}: {d}"));
         }
     }
-    report(cases.len(), wrong);
+    compare_json::report(cases.len(), wrong);
 }
 
 #[test]
@@ -132,9 +132,9 @@ fn odd_input_does_not_panic() {
     let mut r = Rng(7);
     for _ in 0..20000 {
         let text = r.text(PIECES, 60);
-        let schema = parse_sql(&text);
-        let _ = schema_to_box(&schema, "Database");
-        let _ = parse_sql(&format!("CREATE TABLE a ({text}); ALTER TABLE a {text}"));
+        let schema = sql::parse_sql(&text);
+        let _ = schema::schema_to_box(&schema, "Database");
+        let _ = sql::parse_sql(&format!("CREATE TABLE a ({text}); ALTER TABLE a {text}"));
     }
 }
 
@@ -152,7 +152,7 @@ fn time_grows_with_length() {
         i += 1;
     }
     let start = Instant::now();
-    let read = parse_sql(&schema);
+    let read = sql::parse_sql(&schema);
     assert_eq!((read.tables.len(), read.keys.len()), (i, i));
     println!("5 MB schema of {i} tables: {:?}", start.elapsed());
 
@@ -184,7 +184,7 @@ fn time_grows_with_length() {
     ];
     for text in hard {
         let start = Instant::now();
-        parse_sql(&text);
+        sql::parse_sql(&text);
         let took = start.elapsed();
         assert!(took.as_secs() < 10, "{took:?} for {}…", &text[..40]);
     }

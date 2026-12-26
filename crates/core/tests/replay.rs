@@ -1,14 +1,15 @@
 //! Replays what the TypeScript app did, as recorded in `recordings/`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::fs;
 
-use infinigram_core::links::{ends_of, links_of, way_of};
+use infinigram_core::links;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Op};
 use serde_json::{Value, json};
 
 fn cases(file: &str) -> (Value, Vec<Value>) {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut all: Value = serde_json::from_str(&text).unwrap();
     let cases = serde_json::from_value(all["cases"].take()).unwrap();
     (all, cases)
@@ -107,7 +108,7 @@ fn opening() {
 #[test]
 fn questions() {
     let (head, cases) = cases("queries.json");
-    let mut diagrams = std::collections::HashMap::new();
+    let mut diagrams = HashMap::new();
     for case in cases {
         let name = case["name"].as_str().unwrap().to_owned();
         let d = load(&case["diagram"]).unwrap();
@@ -152,7 +153,7 @@ fn questions() {
         );
         same(
             listed(&|n| {
-                links_of(&d, n)
+                links::links_of(&d, n)
                     .iter()
                     .map(|l| json!([edge(l.edge), l.way.as_str(), id(l.own), id(l.other)]))
                     .collect()
@@ -163,7 +164,7 @@ fn questions() {
             .edges()
             .iter()
             .map(|&e| {
-                let (tail, head) = ends_of(&d[e]);
+                let (tail, head) = links::ends_of(&d[e]);
                 json!([edge(e), tail.as_str(), head.as_str()])
             })
             .collect();
@@ -173,7 +174,7 @@ fn questions() {
             let ways: Vec<Value> = d
                 .edges()
                 .iter()
-                .map(|&e| json!([edge(e), way_of(&d, e, &boxes).map(|w| w.as_str())]))
+                .map(|&e| json!([edge(e), links::way_of(&d, e, &boxes).map(|w| w.as_str())]))
                 .collect();
             assert_eq!(json!(ways), set["ways"], "{name}");
         }

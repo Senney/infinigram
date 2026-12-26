@@ -5,15 +5,15 @@
 
 use std::collections::HashMap;
 use std::time::Instant;
+use std::{fs, hint, thread};
 
-use infinigram_core::layout::arrange;
 use infinigram_core::model::{BoxId, Diagram};
-use infinigram_core::tidy::tidy_ops;
+use infinigram_core::{layout, tidy};
 use serde_json::Value;
 
 fn read(file: &str) -> Value {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     serde_json::from_str(&text).unwrap()
 }
 
@@ -74,7 +74,7 @@ fn layouts() {
             })
             .collect();
         let aspect = case["aspect"].as_f64().unwrap_or(1.4);
-        let plan = arrange(&sizes, &links, aspect, case["across"].as_bool().unwrap());
+        let plan = layout::arrange(&sizes, &links, aspect, case["across"].as_bool().unwrap());
         let close = |got: f64, want: &Value, what: &str| {
             assert!(
                 (got - num(want)).abs() <= 1e-6,
@@ -109,7 +109,7 @@ fn tidying() {
         let d = &diagrams[case["diagram"].as_str().unwrap()];
         let find = |v: &Value| -> BoxId { d.find(v.as_str().unwrap()).unwrap() };
         let ns: Vec<BoxId> = case["ns"].as_array().unwrap().iter().map(find).collect();
-        let ops = tidy_ops(d, find(&case["p"]), &ns, case["partial"].as_bool().unwrap());
+        let ops = tidy::tidy_ops(d, find(&case["p"]), &ns, case["partial"].as_bool().unwrap());
         same(&serde_json::to_value(&ops).unwrap(), &case["ops"], name);
     }
 }
@@ -154,9 +154,9 @@ fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
 fn a_long_chain_does_not_run_out_of_stack() {
     let sizes = vec![(100.0, 50.0); 3_000];
     let links: Vec<(usize, usize)> = (1..sizes.len()).map(|i| (i - 1, i)).collect();
-    let small = std::thread::Builder::new().stack_size(96 * 1024);
+    let small = thread::Builder::new().stack_size(96 * 1024);
     let plan = small
-        .spawn(move || arrange(&sizes, &links, 1.4, false))
+        .spawn(move || layout::arrange(&sizes, &links, 1.4, false))
         .unwrap()
         .join()
         .unwrap();
@@ -182,7 +182,7 @@ fn speed() {
                 links = (1..items).map(|i| (i - 1, i)).collect();
             }
             let start = Instant::now();
-            std::hint::black_box(arrange(&sizes, &links, 1.4, false));
+            hint::black_box(layout::arrange(&sizes, &links, 1.4, false));
             times.push(start.elapsed().as_secs_f64() * 1000.0);
         }
         times.sort_by(f64::total_cmp);

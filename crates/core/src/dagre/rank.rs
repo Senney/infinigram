@@ -1,8 +1,10 @@
 //! Breaking cycles and ranking by network simplex: dagre's `acyclic` and `rank`.
 
+use super::Adjacent;
+
 /// Turns round the edges that close a cycle, found depth first. They move to the end of the list.
 pub(super) fn acyclic(nodes: usize, edges: &[(u32, u32)]) -> Vec<(u32, u32)> {
-    let out = super::Adjacent::new(
+    let out = Adjacent::new(
         nodes,
         edges.iter().enumerate().map(|(i, &(v, _))| (v, i as u32)),
     );
@@ -70,7 +72,7 @@ const NONE: u32 = u32::MAX;
 struct Simplex {
     edges: Vec<Edge>,
     /// The edges at each node, those coming in first.
-    at: super::Adjacent,
+    at: Adjacent,
     numbered: usize,
     rank: Vec<i64>,
 
@@ -115,7 +117,7 @@ pub(super) fn ranks(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Vec<
         .collect();
     let n = nodes + 1;
     let ids = || all.iter().enumerate().map(|(i, e)| (e, i as u32));
-    let at = super::Adjacent::new(
+    let at = Adjacent::new(
         n,
         ids()
             .map(|(e, i)| (e.w, i))

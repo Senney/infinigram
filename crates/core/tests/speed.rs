@@ -1,10 +1,11 @@
 //! Times for the speed test diagram. Run with
 //! `cargo test --release -p infinigram-core --test speed -- --ignored --nocapture`.
 
+use std::hint;
 use std::time::Instant;
 
 use infinigram_core::model::{BoxPatch, Diagram, EdgePatch, Op, Tree};
-use infinigram_core::stress::stress;
+use infinigram_core::stress;
 
 /// The fastest and the middle of several runs, in milliseconds.
 fn time(name: &str, runs: usize, mut f: impl FnMut()) {
@@ -26,20 +27,20 @@ fn time(name: &str, runs: usize, mut f: impl FnMut()) {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn speed() {
-    let mut d = stress();
+    let mut d = stress::stress();
     let text = d.to_json();
     println!("{} boxes, {} bytes", d.len(), text.len());
-    time("build", 5, || drop(std::hint::black_box(stress())));
+    time("build", 5, || drop(hint::black_box(stress::stress())));
     let mut kept = Vec::new();
     time("load", 15, || kept.push(Diagram::from_json(&text).unwrap()));
     kept.clear();
-    time("save", 15, || drop(std::hint::black_box(d.to_json())));
-    time("copy", 5, || drop(std::hint::black_box(d.clone())));
+    time("save", 15, || drop(hint::black_box(d.to_json())));
+    time("copy", 5, || drop(hint::black_box(d.clone())));
     let root = d.root();
     time("first edges_in (builds the index)", 15, || {
         let copy = d.clone();
         let start = Instant::now();
-        std::hint::black_box(copy.edges_in(root));
+        hint::black_box(copy.edges_in(root));
         println!(
             "  index alone {:.4} ms",
             start.elapsed().as_secs_f64() * 1000.0

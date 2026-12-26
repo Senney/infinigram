@@ -1,6 +1,9 @@
 //! Automatic layout.
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
+
+use foldhash::fast::FixedState;
 
 use crate::dagre::{self, Dir};
 
@@ -192,8 +195,7 @@ impl Flow {
             of_item[joined[k]] = at as u32;
         }
         // One edge for each pair, pointing the way the first link between them does.
-        let mut seen =
-            HashSet::with_capacity_and_hasher(links.len(), foldhash::fast::FixedState::default());
+        let mut seen = HashSet::with_capacity_and_hasher(links.len(), FixedState::default());
         let edges: Vec<(u32, u32)> = links
             .iter()
             .map(|&(a, b)| (of_item[a], of_item[b]))
@@ -246,11 +248,7 @@ impl Flow {
 fn fold(sizes: &[(f64, f64)], flat: &Part, bands: usize, gap: f64) -> Option<Part> {
     let middle = |i: usize| flat.at[i].x + sizes[i].0 / 2.0;
     let mut sorted: Vec<usize> = (0..sizes.len()).collect();
-    sorted.sort_by(|&a, &b| {
-        middle(a)
-            .partial_cmp(&middle(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    sorted.sort_by(|&a, &b| middle(a).partial_cmp(&middle(b)).unwrap_or(Ordering::Equal));
     // Where each column begins in `sorted`, and the end.
     let mut columns: Vec<usize> = Vec::new();
     for (k, &i) in sorted.iter().enumerate() {

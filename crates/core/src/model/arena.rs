@@ -3,6 +3,7 @@
 //! as for its recovery file, takes well under a frame.
 
 use foldhash::HashMap;
+use std::iter;
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
@@ -123,7 +124,7 @@ impl<T: Clone> Arena<T> {
                     value: None,
                 };
                 self.chunks
-                    .push(std::iter::repeat_with(empty).take(CHUNK).collect());
+                    .push(iter::repeat_with(empty).take(CHUNK).collect());
             }
             self.used += 1;
             self.slot_mut(index).value = Some(value);

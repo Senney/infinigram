@@ -8,7 +8,7 @@ use foldhash::{HashMap, HashMapExt};
 
 use super::UNIT;
 use super::arena::Arena;
-use super::data::{Assets, BoxData, EdgeData, Id, Pt, Tree};
+use super::data::{Assets, BoxData, EdgeData, Id, Kind, Pt, Tree};
 use super::fields::{BoxPatch, EdgeField, EdgePatch, box_code, edge_code};
 use super::op::{LoadError, Op, OpError};
 
@@ -344,7 +344,7 @@ impl Diagram {
 
     /// A new, empty diagram.
     pub fn blank() -> Diagram {
-        let mut root = Tree::new("root", super::Kind::System, 0.0, 0.0, 1000.0, 640.0);
+        let mut root = Tree::new("root", Kind::System, 0.0, 0.0, 1000.0, 640.0);
         root.name = "Untitled".into();
         Diagram::new(root.kids_last(), Vec::new(), Assets::default())
             .expect("a blank diagram is valid")

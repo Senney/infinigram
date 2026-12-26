@@ -4,8 +4,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::ask::js_trim;
-use crate::sql::{is_letter, is_number};
+use crate::{ask, sql};
 
 /// What marks a page as an earlier export, which may be written over.
 pub const EXPORT_MARK: &str = "<meta name=\"generator\" content=\"Infinigram\">";
@@ -51,9 +50,9 @@ pub fn wanted_path(wanted: &str) -> Result<PathBuf, String> {
 pub fn file_name(diagram: &str) -> String {
     let kept: String = diagram
         .chars()
-        .filter(|&c| is_letter(c) || is_number(c) || matches!(c, '_' | '-' | ' '))
+        .filter(|&c| sql::is_letter(c) || sql::is_number(c) || matches!(c, '_' | '-' | ' '))
         .collect();
-    match js_trim(&kept) {
+    match ask::js_trim(&kept) {
         "" => "Diagram".to_owned(),
         name => name.to_owned(),
     }

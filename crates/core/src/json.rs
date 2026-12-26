@@ -3,7 +3,7 @@
 //! The reader is driven by its caller, so that the tree of boxes is read without recursion and depth has no limit.
 
 use std::borrow::Cow;
-use std::fmt::Write;
+use std::{iter, str};
 
 use serde_json::{Map, Number, Value};
 
@@ -282,6 +282,8 @@ pub(crate) fn whole(v: f64) -> Option<i64> {
 
 /// Writes a number the way JavaScript does.
 pub(crate) fn write_number(out: &mut String, v: f64) {
+    use std::fmt::Write as _;
+
     if let Some(i) = whole(v) {
         let _ = write!(out, "{i}");
         return;
@@ -313,21 +315,21 @@ pub(crate) fn write_number(out: &mut String, v: f64) {
     while len > 1 && digits[len - 1] == b'0' {
         len -= 1;
     }
-    let digits = std::str::from_utf8(&digits[..len]).unwrap_or_default();
+    let digits = str::from_utf8(&digits[..len]).unwrap_or_default();
     let k = len as i32;
     if v < 0.0 {
         out.push('-');
     }
     if k <= n && n <= 21 {
         out.push_str(digits);
-        out.extend(std::iter::repeat_n('0', (n - k) as usize));
+        out.extend(iter::repeat_n('0', (n - k) as usize));
     } else if 0 < n && n <= 21 {
         out.push_str(&digits[..n as usize]);
         out.push('.');
         out.push_str(&digits[n as usize..]);
     } else if -6 < n && n <= 0 {
         out.push_str("0.");
-        out.extend(std::iter::repeat_n('0', (-n) as usize));
+        out.extend(iter::repeat_n('0', (-n) as usize));
         out.push_str(digits);
     } else {
         out.push_str(&digits[..1]);
@@ -341,6 +343,8 @@ pub(crate) fn write_number(out: &mut String, v: f64) {
 
 /// Writes a string with quotes, escaped the way JavaScript does.
 pub(crate) fn write_string(out: &mut String, s: &str) {
+    use std::fmt::Write as _;
+
     out.push('"');
     let mut from = 0;
     for (i, &b) in s.as_bytes().iter().enumerate() {

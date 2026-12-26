@@ -4,10 +4,11 @@
 #![allow(dead_code)]
 
 use serde_json::Value;
+use std::fs;
 
 pub fn recording(file: &str) -> (Value, Vec<Value>) {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut all: Value = serde_json::from_str(&text).unwrap();
     let cases = serde_json::from_value(all["cases"].take()).unwrap();
     (all, cases)

@@ -1,5 +1,6 @@
 //! Changes to a diagram, and why one can fail.
 
+use std::error::Error;
 use std::fmt;
 
 use super::data::{Asset, EdgeData, Id, Tree};
@@ -151,7 +152,7 @@ impl fmt::Display for LoadError {
     }
 }
 
-impl std::error::Error for LoadError {}
+impl Error for LoadError {}
 
 /// Why a change could not be made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -183,4 +184,4 @@ impl fmt::Display for OpError {
     }
 }
 
-impl std::error::Error for OpError {}
+impl Error for OpError {}

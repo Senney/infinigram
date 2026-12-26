@@ -2,38 +2,39 @@
 
 mod compare_json;
 
-use compare_json::{Rng, differ, recording, report};
-use infinigram_core::convert::{clean_svg, excalidraw_icons};
-use serde_json::{Value, json};
+use compare_json::Rng;
+use infinigram_core::convert;
+use serde_json::{Map, Value, json};
+use std::str;
 
 #[test]
 fn recorded_libraries() {
-    let (_, cases) = recording("convert.json");
+    let (_, cases) = compare_json::recording("convert.json");
     let mut wrong = Vec::new();
     for c in &cases {
         let name = c["name"].as_str().unwrap();
-        let got = excalidraw_icons(c["text"].as_str().unwrap()).map(|list| {
+        let got = convert::excalidraw_icons(c["text"].as_str().unwrap()).map(|list| {
             list.iter()
                 .map(|a| json!({"name": a.name, "src": &*a.src, "ratio": a.ratio}))
                 .collect::<Vec<_>>()
         });
         let same = match (&got, c.get("error")) {
-            (Ok(list), None) => differ(&json!(list), &c["assets"], "assets"),
+            (Ok(list), None) => compare_json::differ(&json!(list), &c["assets"], "assets"),
             // The text is not JSON, and the words were the JSON reader's own.
             (Err(_), Some(Value::Null)) => None,
-            (Err(e), Some(want)) => differ(&json!(e), want, "error"),
+            (Err(e), Some(want)) => compare_json::differ(&json!(e), want, "error"),
             _ => Some(format!("{got:?} instead of {:?}", c.get("error"))),
         };
         if let Some(d) = same {
             wrong.push(format!("{name}: {d}"));
         }
     }
-    report(cases.len(), wrong);
+    compare_json::report(cases.len(), wrong);
 }
 
 /// The SVG text in the data URL.
 fn cleaned(svg: &str) -> String {
-    let src = clean_svg(svg).unwrap().src;
+    let src = convert::clean_svg(svg).unwrap().src;
     let coded = src
         .strip_prefix("data:image/svg+xml;charset=utf-8,")
         .unwrap();
@@ -41,7 +42,7 @@ fn cleaned(svg: &str) -> String {
     let mut rest = coded.as_bytes();
     while let Some((&b, after)) = rest.split_first() {
         if b == b'%' {
-            let hex = std::str::from_utf8(&after[..2]).unwrap();
+            let hex = str::from_utf8(&after[..2]).unwrap();
             bytes.push(u8::from_str_radix(hex, 16).unwrap());
             rest = &after[2..];
         } else {
@@ -55,7 +56,8 @@ fn cleaned(svg: &str) -> String {
 #[test]
 fn svg_size() {
     let svg =
-        clean_svg(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"/>"#).unwrap();
+        convert::clean_svg(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"/>"#)
+            .unwrap();
     assert_eq!(svg.ratio, 0.5);
     let out =
         cleaned(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20px" height="40"><g/></svg>"#);
@@ -71,7 +73,7 @@ fn svg_size() {
         "nothing",
     ] {
         assert_eq!(
-            clean_svg(bad),
+            convert::clean_svg(bad),
             Err("That SVG could not be read.".into()),
             "{bad}"
         );
@@ -121,15 +123,15 @@ fn svg_keeps_drawing_and_loses_the_rest() {
 fn svg_that_would_fill_memory_or_the_stack() {
     let long = "a".repeat(1000);
     let entity = format!(r#"<!DOCTYPE svg [<!ENTITY a "{long}">]><svg>&a;&a;</svg>"#);
-    assert!(clean_svg(&entity).is_err());
+    assert!(convert::clean_svg(&entity).is_err());
     let laughs = r#"<!DOCTYPE svg [<!ENTITY a "&a;&a;">]><svg>&a;</svg>"#;
-    assert!(clean_svg(laughs).is_err());
+    assert!(convert::clean_svg(laughs).is_err());
     let deep = format!(
         "<svg>{}{}</svg>",
         "<g>".repeat(100_000),
         "</g>".repeat(100_000)
     );
-    assert!(clean_svg(&deep).is_ok());
+    assert!(convert::clean_svg(&deep).is_ok());
 }
 
 #[test]
@@ -183,9 +185,9 @@ fn odd_svg_does_not_panic() {
     let mut r = Rng(11);
     for _ in 0..30000 {
         let middle = r.text(PIECES, 30);
-        let _ = clean_svg(&middle);
-        let _ = clean_svg(&format!("<svg {middle}>{middle}</svg>"));
-        let _ = clean_svg(&format!("<svg viewBox=\"{middle}\" width=\"{middle}\"/>"));
+        let _ = convert::clean_svg(&middle);
+        let _ = convert::clean_svg(&format!("<svg {middle}>{middle}</svg>"));
+        let _ = convert::clean_svg(&format!("<svg viewBox=\"{middle}\" width=\"{middle}\"/>"));
     }
 }
 
@@ -259,13 +261,14 @@ fn odd_libraries_do_not_panic() {
         "x",
     ];
     for _ in 0..20000 {
-        let _ = excalidraw_icons(&r.text(PIECES, 30));
-        let mut e = serde_json::Map::new();
+        let _ = convert::excalidraw_icons(&r.text(PIECES, 30));
+        let mut e = Map::new();
         e.insert("type".into(), json!(TYPES[r.below(TYPES.len())]));
         for _ in 0..r.below(8) {
             let key = KEYS[r.below(KEYS.len())];
             e.insert(key.into(), value(&mut r));
         }
-        let _ = excalidraw_icons(&json!({"libraryItems": [{"elements": [e]}]}).to_string());
+        let _ =
+            convert::excalidraw_icons(&json!({"libraryItems": [{"elements": [e]}]}).to_string());
     }
 }

@@ -4,7 +4,9 @@
 
 use std::collections::HashSet;
 
-use super::{Adjacent, Layered};
+use foldhash::fast::FixedState;
+
+use super::{Adjacent, Layered, order};
 
 /// The gap beside a stand-in node.
 const EDGE_SEP: f64 = 20.0;
@@ -42,9 +44,9 @@ fn pair(a: u32, b: u32) -> (u32, u32) {
 }
 
 /// The edges that cross an edge between two stand-ins, which is better kept straight.
-fn conflicts(g: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), foldhash::fast::FixedState> {
+fn conflicts(g: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), FixedState> {
     let mut place = vec![0; g.len()];
-    super::order::places(layers, &mut place);
+    order::places(layers, &mut place);
     let mut found = HashSet::default();
     for two in layers.windows(2) {
         let (above, layer) = (&two[0], &two[1]);
@@ -80,14 +82,14 @@ fn align(
     g: &Layered,
     layers: &[Vec<u32>],
     near: &Adjacent,
-    conflicts: &HashSet<(u32, u32), foldhash::fast::FixedState>,
+    conflicts: &HashSet<(u32, u32), FixedState>,
     right_to_left: bool,
 ) -> Alignment {
     let n = g.len();
     let mut root: Vec<u32> = (0..n as u32).collect();
     let mut aligned = root.clone();
     let mut place = vec![0; n];
-    super::order::places(layers, &mut place);
+    order::places(layers, &mut place);
     let mut middle: Vec<(u32, u32)> = Vec::new();
     for layer in layers {
         let mut previous = None;

@@ -5,14 +5,12 @@
 //! are taken out of it.
 
 use std::f64::consts::PI;
-use std::fmt::Write;
 
 use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use serde_json::Value;
 
-use crate::ask::{is_js_space, js_trim};
-use crate::json;
 use crate::model::Asset;
+use crate::{ask, json};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
@@ -85,6 +83,8 @@ pub(crate) fn js_hypot(a: f64, b: f64) -> f64 {
 
 /// Like `encodeURIComponent`, after the start of a data URL.
 fn data_svg(s: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(s.len() * 2 + 40);
     out.push_str("data:image/svg+xml;charset=utf-8,");
     for &b in s.as_bytes() {
@@ -136,7 +136,7 @@ fn css_safe(value: &str) -> bool {
         return false;
     }
     v.split("url(").skip(1).all(|to| {
-        let to = to.trim_start_matches(|c: char| is_js_space(c) || c == '"' || c == '\'');
+        let to = to.trim_start_matches(|c: char| ask::is_js_space(c) || c == '"' || c == '\'');
         link_safe(to)
             || [
                 "data:font/",
@@ -150,7 +150,7 @@ fn css_safe(value: &str) -> bool {
 
 /// A link may only point into the file itself, or hold a pixel picture.
 fn link_safe(to: &str) -> bool {
-    let to = js_trim(to);
+    let to = ask::js_trim(to);
     to.starts_with('#')
         || ["png", "jpeg", "jpg", "gif", "webp", "bmp"]
             .iter()
@@ -178,7 +178,7 @@ fn kept_element(n: Node) -> bool {
                 .attribute("attributeName")
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            let what = js_trim(&what);
+            let what = ask::js_trim(&what);
             !(what.ends_with("href") || what.starts_with("on"))
         }
         "style" => {
@@ -315,7 +315,7 @@ fn length(v: Option<&str>) -> f64 {
 
 /// A string as `Number()` reads it.
 fn string_number(s: &str) -> f64 {
-    let t = js_trim(s);
+    let t = ask::js_trim(s);
     match t {
         "" => return 0.0,
         "Infinity" | "+Infinity" => return f64::INFINITY,
@@ -361,10 +361,10 @@ pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
         return Err(unreadable(()));
     }
     let view: Vec<f64> = {
-        let v = js_trim(root.attribute("viewBox").unwrap_or(""));
+        let v = ask::js_trim(root.attribute("viewBox").unwrap_or(""));
         let mut parts = Vec::new();
         let mut rest = v;
-        let sep = |c: char| is_js_space(c) || c == ',';
+        let sep = |c: char| ask::is_js_space(c) || c == ',';
         loop {
             let end = rest.find(sep).unwrap_or(rest.len());
             parts.push(string_number(&rest[..end]));
@@ -456,6 +456,8 @@ fn truthy(v: Option<&Value>) -> bool {
 }
 
 fn esc(v: Option<&Value>) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::new();
     for c in string(v).chars() {
         if matches!(c, '&' | '<' | '>' | '"' | '\'') {
@@ -494,6 +496,8 @@ fn max(a: f64, b: f64) -> f64 {
 }
 
 fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
+    use std::fmt::Write as _;
+
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
     let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut out = String::new();

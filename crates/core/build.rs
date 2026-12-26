@@ -1,14 +1,16 @@
 //! Turns the app's `icons.json` into Rust tables, so that nothing is parsed when the program starts.
 
-use std::fmt::Write;
 use std::path::PathBuf;
+use std::{env, fs};
 
 fn main() {
-    let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("set by cargo"));
+    use std::fmt::Write as _;
+
+    let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("set by cargo"));
     let source = manifest.join("../../assets/icons.json");
     println!("cargo:rerun-if-changed={}", source.display());
     println!("cargo:rerun-if-changed=build.rs");
-    let text = std::fs::read_to_string(&source).expect("assets/icons.json");
+    let text = fs::read_to_string(&source).expect("assets/icons.json");
     // Name to path and search words, in file order.
     let icons: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&text).expect("assets/icons.json is JSON");
@@ -28,6 +30,6 @@ fn main() {
         let _ = write!(out, "{i},");
     }
     out.push_str("\n];\n");
-    let dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("set by cargo"));
-    std::fs::write(dir.join("icons.rs"), out).expect("writing the icon table");
+    let dir = PathBuf::from(env::var_os("OUT_DIR").expect("set by cargo"));
+    fs::write(dir.join("icons.rs"), out).expect("writing the icon table");
 }

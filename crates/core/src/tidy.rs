@@ -1,11 +1,10 @@
 //! Tidies one level: works out where its boxes go, as changes to apply.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use crate::kinds::kind_of;
-use crate::layout::arrange_numbered;
 use crate::model::{BoxId, BoxPatch, Diagram, EdgePatch, Op, UNIT};
-use crate::util::clamp;
+use crate::{kinds, layout, util};
 
 /// The new place of a box, and its new size if that is set too.
 #[derive(Clone, Copy)]
@@ -48,14 +47,10 @@ pub fn tidy_ops(d: &Diagram, p: BoxId, ns: &[BoxId], partial: bool) -> Vec<Op> {
     let height = d[p].interior_h();
     let head = f64::min(70.0, height * 0.2);
     let mut moved = Moves::default();
-    if !partial && ns.iter().all(|&n| kind_of(d[n].kind).row) {
+    if !partial && ns.iter().all(|&n| kinds::kind_of(d[n].kind).row) {
         // Rows of a class or table: one column, in the order they have now, sharing the height.
         let mut list = ns.to_vec();
-        list.sort_by(|&a, &b| {
-            d[a].y
-                .partial_cmp(&d[b].y)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        list.sort_by(|&a, &b| d[a].y.partial_cmp(&d[b].y).unwrap_or(Ordering::Equal));
         let gap = 10.0;
         let total = list.iter().fold(0.0, |s, &n| s + d[n].h);
         let free = height - head - 34.0 - gap * (list.len() - 1) as f64;
@@ -104,8 +99,9 @@ pub fn tidy_ops(d: &Diagram, p: BoxId, ns: &[BoxId], partial: bool) -> Vec<Op> {
         };
         let sizes: Vec<(f64, f64)> = ns.iter().map(|&n| (d[n].w, d[n].h)).collect();
         let numbers: Vec<Option<u32>> = ns.iter().map(|&n| whole_number(&d[n].id)).collect();
-        let across = ns.iter().all(|&n| kind_of(d[n].kind).across);
-        let plan = arrange_numbered(&sizes, &links, aw / f64::max(ah, 1.0), across, &numbers);
+        let across = ns.iter().all(|&n| kinds::kind_of(d[n].kind).across);
+        let plan =
+            layout::arrange_numbered(&sizes, &links, aw / f64::max(ah, 1.0), across, &numbers);
         // On the open canvas and in a selection, sizes stay as they are. Inside a box, everything has to fit.
         let open = p == d.root() || partial;
         let k = if open {
@@ -130,7 +126,7 @@ pub fn tidy_ops(d: &Diagram, p: BoxId, ns: &[BoxId], partial: bool) -> Vec<Op> {
     if !partial {
         for &id in d.kids(p) {
             let note = &d[id];
-            if kind_of(note.kind).leaf.is_none() {
+            if kinds::kind_of(note.kind).leaf.is_none() {
                 continue;
             }
             let far = |n: BoxId| {
@@ -150,8 +146,8 @@ pub fn tidy_ops(d: &Diagram, p: BoxId, ns: &[BoxId], partial: bool) -> Vec<Op> {
             let mut x = note.x + to.x - d[near].x;
             let mut y = note.y + to.y - d[near].y;
             if p != d.root() {
-                x = clamp(x, 0.0, f64::max(0.0, UNIT - note.w));
-                y = clamp(y, 0.0, f64::max(0.0, height - note.h));
+                x = util::clamp(x, 0.0, f64::max(0.0, UNIT - note.w));
+                y = util::clamp(y, 0.0, f64::max(0.0, height - note.h));
             }
             moved.set(id, Move { x, y, size: None });
         }

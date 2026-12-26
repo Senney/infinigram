@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use serde::de::Error as _;
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -315,6 +314,8 @@ macro_rules! from_value {
         $(
             impl<'de> Deserialize<'de> for $type {
                 fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                    use serde::de::Error as _;
+
                     $read(Value::deserialize(d)?).map_err(D::Error::custom)
                 }
             }

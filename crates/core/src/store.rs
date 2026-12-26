@@ -1,8 +1,9 @@
 //! The open diagram, what is selected, and the undo history.
 
 use std::collections::VecDeque;
-use std::fmt;
+use std::error::Error;
 use std::sync::Arc;
+use std::{fmt, mem};
 
 use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError, Pt};
 
@@ -40,7 +41,7 @@ impl fmt::Display for EditError {
     }
 }
 
-impl std::error::Error for EditError {}
+impl Error for EditError {}
 
 impl From<OpError> for EditError {
     fn from(e: OpError) -> Self {
@@ -247,7 +248,7 @@ impl Store {
 
     /// Puts a diagram with suggested changes on screen. The person's own is kept aside until `hide`.
     pub fn show(&mut self, suggestion: Diagram) -> Event {
-        let was = std::mem::replace(&mut self.shown, suggestion);
+        let was = mem::replace(&mut self.shown, suggestion);
         self.truth.get_or_insert(was);
         self.selected.clear();
         self.edge = None;

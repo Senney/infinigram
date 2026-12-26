@@ -1,6 +1,8 @@
 //! The order of the nodes in each rank, to cross few edges: dagre's `order`.
 
-use super::Layered;
+use std::mem;
+
+use super::{Adjacent, Layered};
 
 /// The nodes of each rank, from the first place to the last.
 pub(super) fn order(g: &Layered) -> Vec<Vec<u32>> {
@@ -64,7 +66,7 @@ fn first_order(g: &Layered, added: &[Vec<u32>]) -> Vec<Vec<u32>> {
     for &start in added.iter().flatten() {
         stack.push(start);
         while let Some(v) = stack.pop() {
-            if std::mem::replace(&mut visited[v as usize], true) {
+            if mem::replace(&mut visited[v as usize], true) {
                 continue;
             }
             layers[g.rank[v as usize] as usize].push(v);
@@ -92,7 +94,7 @@ struct Sweep {
 
 impl Sweep {
     /// Orders one rank by where the neighbours in the rank before are. Nodes with none keep their number.
-    fn sort(&mut self, nodes: &[u32], near: &super::Adjacent, place: &mut [u32], bias_right: bool) {
+    fn sort(&mut self, nodes: &[u32], near: &Adjacent, place: &mut [u32], bias_right: bool) {
         self.placed.clear();
         self.free.clear();
         for (i, &n) in nodes.iter().enumerate() {
