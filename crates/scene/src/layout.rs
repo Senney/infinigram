@@ -43,7 +43,7 @@ pub struct Scene<'diagram> {
 
 impl<'diagram> Scene<'diagram> {
     /// A scene with nothing selected or pointed out.
-    pub fn new(diagram: &'diagram Diagram, cam: Camera, w: f64, h: f64) -> Scene<'diagram> {
+    pub fn new(diagram: &'diagram Diagram, cam: Camera, w: f64, h: f64) -> Self {
         Scene {
             d: diagram,
             cam,
@@ -57,7 +57,8 @@ impl<'diagram> Scene<'diagram> {
     }
 
     /// The same view without selection or panel, as it is exported.
-    pub fn for_export(self) -> Scene<'diagram> {
+    #[must_use]
+    pub fn for_export(self) -> Self {
         Scene {
             inset: 0.0,
             boxes: &[],
@@ -186,11 +187,13 @@ pub struct Layout {
 
 impl Layout {
     /// The box that the drawing begins at.
+    #[must_use]
     pub fn start(&self) -> Option<BoxId> {
         self.seen.first().map(|s| s.n)
     }
 
     /// The path of an arrow that was needed, unless it has none.
+    #[must_use]
     pub fn path(&self, edge: EdgeId) -> Option<Path<'_>> {
         let found = self.found.get(edge).filter(|found| found.points.len > 0)?;
         Some(Path {
@@ -204,6 +207,7 @@ impl Layout {
     /// # Panics
     ///
     /// For an arrow of another layout, when this one has fewer points.
+    #[must_use]
     pub fn points(&self, arrow: &Arrow) -> &[Pt] {
         &self.points[arrow.points.range()]
     }
@@ -291,6 +295,7 @@ impl Layouter {
     }
 
     /// The last layout worked out.
+    #[must_use]
     pub fn last(&self) -> &Layout {
         &self.result
     }
@@ -301,7 +306,7 @@ impl Layouter {
     }
 
     /// Works out what a scene shows.
-    pub fn layout<R: Ruler + ?Sized>(&mut self, scene: &Scene, ruler: &mut R) -> &Layout {
+    pub fn layout<R: Ruler + ?Sized>(&mut self, scene: &Scene<'_>, ruler: &mut R) -> &Layout {
         let diagram = scene.d;
         self.frame += 1;
         self.positions.reset(diagram, scene.cam, scene.w, scene.h);
@@ -465,13 +470,12 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
 
     /// The path of an arrow on screen, finding those of its level when they are not known yet.
     fn path_of(&mut self, edge: EdgeId) -> Option<Found> {
-        let found = match self.layouter.result.found.get(edge) {
-            Some(found) => Some(found),
-            None => {
-                let top = self.scene.d.edge_top(edge)?;
-                self.find(top);
-                self.layouter.result.found.get(edge)
-            }
+        let found = if let Some(found) = self.layouter.result.found.get(edge) {
+            Some(found)
+        } else {
+            let top = self.scene.d.edge_top(edge)?;
+            self.find(top);
+            self.layouter.result.found.get(edge)
         };
         found.filter(|found| found.points.len > 0)
     }
@@ -715,7 +719,7 @@ fn route_level(diagram: &Diagram, positions: &mut Where, top: BoxId, level: &mut
         (holder_a != holder_b).then_some((a, b, holder_a, holder_b))
     };
     let anchors = |a: BoxId, b: BoxId| -> (Anchor, Anchor) {
-        let positions = &mut *positions.borrow_mut();
+        let mut positions = positions.borrow_mut();
         (
             positions.anchor(diagram, a, top),
             positions.anchor(diagram, b, top),
@@ -799,8 +803,12 @@ fn route_level(diagram: &Diagram, positions: &mut Where, top: BoxId, level: &mut
 
 /// Finds a clear place for a label on its own arrow, on the longest piece that has one. Without one the label waits
 /// until you zoom in further, unless it must be shown.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "the recorded numbers are these, to the last bit"
+)]
 fn place(
-    scene: &Scene,
+    scene: &Scene<'_>,
     scratch: &mut Scratch,
     edge: EdgeId,
     label: &Waiting,

@@ -214,7 +214,7 @@ impl PathData {
             'M'
         };
         self.command(letter, &[start.x, start.y]);
-        let arc = |p: &mut PathData, a: f64, b: f64| {
+        let arc = |p: &mut Self, a: f64, b: f64| {
             // A renderer works out the centre from the ends, all rounded. For half an ellipse the last digit of a radius
             // that is too large moves the centre by pixels. One that is too small is made to fit.
             let half = (b - a - PI).abs() < 1e-6;
@@ -238,7 +238,7 @@ impl PathData {
         }
     }
 
-    fn set(&mut self, shape: Shape) {
+    fn set(&mut self, shape: Shape<'_>) {
         self.clear();
         match shape {
             Shape::Rect(r) => {
@@ -301,7 +301,7 @@ pub struct SvgSurface<R: Ruler> {
 impl<R: Ruler> SvgSurface<R> {
     /// An empty picture of this size. The app rounds the window's size to whole numbers.
     pub fn new(w: f64, h: f64, ruler: R) -> Self {
-        SvgSurface {
+        Self {
             w,
             h,
             ruler,
@@ -403,7 +403,7 @@ impl<R: Ruler> Ruler for SvgSurface<R> {
 }
 
 impl<R: Ruler> Surface for SvgSurface<R> {
-    fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
+    fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         if let Shape::Rect(r) = shape
             && let Some(fill) = fill
         {
@@ -429,7 +429,7 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         }
     }
 
-    fn text(&mut self, text: Text) {
+    fn text(&mut self, text: Text<'_>) {
         if text
             .text
             .chars()
@@ -545,6 +545,7 @@ fn base64(out: &mut String, data: &[u8]) {
 
 /// The bundled fonts as a style block for [`SvgSurface::into_svg`], so that an exported picture looks the same
 /// anywhere.
+#[must_use]
 pub fn font_css() -> String {
     macro_rules! font {
         ($file:literal) => {

@@ -48,7 +48,7 @@ pub(crate) struct Slots<V> {
 
 impl<V> Default for Slots<V> {
     fn default() -> Self {
-        Slots {
+        Self {
             list: Vec::new(),
             stamp: 1,
         }
@@ -56,7 +56,7 @@ impl<V> Default for Slots<V> {
 }
 
 impl<V: Copy + Default> Slots<V> {
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.stamp = self.stamp.wrapping_add(1);
         if self.stamp == 0 {
             self.list.clear();
@@ -65,13 +65,13 @@ impl<V: Copy + Default> Slots<V> {
     }
 
     #[inline]
-    pub fn get(&self, id: impl Hash) -> Option<V> {
+    pub(crate) fn get(&self, id: impl Hash) -> Option<V> {
         let key = number(id);
         let slot = self.list.get(place(key))?;
         (slot.stamp == self.stamp && slot.key == key).then_some(slot.value)
     }
 
-    pub fn set(&mut self, id: impl Hash, value: V) {
+    pub(crate) fn set(&mut self, id: impl Hash, value: V) {
         let key = number(id);
         let at = place(key);
         // Numbers are handed out in a row from 0, so this only fails for the number that stands for "no box".

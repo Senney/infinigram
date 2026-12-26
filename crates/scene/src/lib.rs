@@ -4,7 +4,6 @@
 //! A frame is a [`Scene`] (diagram, camera, window, selection) drawn by a [`Painter`], which gives back the [`Layout`]
 //! that clicks and steering read. A [`View`] holds the camera and window of one place that shows a diagram.
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod bend;
 mod flight;

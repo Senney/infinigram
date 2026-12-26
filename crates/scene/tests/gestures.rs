@@ -188,7 +188,7 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
             match key {
                 "see" | "picture" => out.push(now.clone()),
                 "a" | "b" | "p" | "t" | "v" => {
-                    tool = key.chars().next().expect("the key is one letter")
+                    tool = key.chars().next().expect("the key is one letter");
                 }
                 "+Shift" => shift = true,
                 "-Shift" => shift = false,
@@ -372,7 +372,7 @@ fn overlays_are_as_recorded() {
                 } else if p.tool == 'p' {
                     let inside = view.room(&d, p.at.x, p.at.y, |_| false);
                     over.ink = Some(Stroking {
-                        pts: pointer.line.clone(),
+                        pts: pointer.line,
                         color: infinigram_scene::look(Theme::Light, &d, inside).ink,
                     });
                 }

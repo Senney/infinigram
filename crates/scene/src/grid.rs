@@ -32,7 +32,7 @@ pub(crate) struct Grid {
 }
 
 impl Grid {
-    pub fn clear(&mut self, w: f64, h: f64) {
+    pub(crate) fn clear(&mut self, w: f64, h: f64) {
         self.cols = ((w / CELL) as usize).clamp(1, 256);
         self.rows = ((h / CELL) as usize).clamp(1, 256);
         self.heads.clear();
@@ -52,7 +52,7 @@ impl Grid {
         }
     }
 
-    pub fn insert(&mut self, r: Rect, item: u32) {
+    pub(crate) fn insert(&mut self, r: Rect, item: u32) {
         let cells = self.cells(r);
         for y in cells.top..=cells.bottom {
             for x in cells.left..=cells.right {
@@ -67,7 +67,7 @@ impl Grid {
     }
 
     /// Calls `accepts` with the items near a rectangle, some more than once, until it answers true.
-    pub fn any(&self, r: Rect, mut accepts: impl FnMut(u32) -> bool) -> bool {
+    pub(crate) fn any(&self, r: Rect, mut accepts: impl FnMut(u32) -> bool) -> bool {
         let cells = self.cells(r);
         for y in cells.top..=cells.bottom {
             for x in cells.left..=cells.right {

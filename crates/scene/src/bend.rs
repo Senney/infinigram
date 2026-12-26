@@ -43,7 +43,7 @@ pub fn via_of(view: &View, diagram: &Diagram, edge: EdgeId) -> Vec<Pt> {
 
 /// A place on screen, in the units that the arrow's points are in.
 pub fn to_units(view: &View, diagram: &Diagram, edge: EdgeId, at: Pt) -> [f64; 2] {
-    let top = diagram.edge_top(edge).unwrap_or(diagram.root());
+    let top = diagram.edge_top(edge).unwrap_or_else(|| diagram.root());
     let space = view.space(diagram, top);
     [
         tidy_number((at.x - space.x) / space.k),
@@ -93,6 +93,10 @@ fn distance(a: Pt, b: Pt) -> f64 {
 }
 
 /// Every dot of an arrow, as it was last drawn.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "the recorded numbers are these, to the last bit"
+)]
 pub fn dots(view: &View, diagram: &Diagram, layout: &Layout, edge: EdgeId) -> Vec<Dot> {
     let Some(path) = layout.path(edge) else {
         return Vec::new();
@@ -224,9 +228,9 @@ pub fn straighten(
     let before = i
         .checked_sub(1)
         .and_then(|j| via.get(j))
-        .or(pts.first())
+        .or_else(|| pts.first())
         .copied();
-    let after = via.get(i + 1).or(pts.last()).copied();
+    let after = via.get(i + 1).or_else(|| pts.last()).copied();
     for p in [before, after].into_iter().flatten() {
         if (p.x - x).abs() < best_x {
             best_x = (p.x - x).abs();
@@ -250,7 +254,7 @@ pub fn straighten(
 pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<[f64; 2]>) -> Op {
     let via: Option<Arc<[[f64; 2]]>> = (!via.is_empty()).then(|| via.into());
     Op::eset(
-        diagram[edge].id.clone(),
+        Arc::clone(&diagram[edge].id),
         EdgePatch(vec![EdgeField::Via(via)]),
     )
 }
@@ -297,6 +301,7 @@ pub fn carried(view: &View, diagram: &Diagram, ids: &[BoxId]) -> Vec<Carried> {
 }
 
 /// Points moved by a distance on screen.
+#[must_use]
 pub fn shifted(via: &[[f64; 2]], dx: f64, dy: f64, k: f64) -> Vec<[f64; 2]> {
     via.iter().map(|&[x, y]| [x + dx / k, y + dy / k]).collect()
 }

@@ -40,10 +40,11 @@ pub struct Style {
 
 impl Style {
     /// Nothing being typed, in this theme.
-    pub fn new(theme: Theme) -> Style {
-        Style {
+    #[must_use]
+    pub fn new(theme: Theme) -> Self {
+        Self {
             theme,
-            ..Style::default()
+            ..Self::default()
         }
     }
 }
@@ -69,10 +70,18 @@ pub(crate) fn cut_rect(bounds: Rect, w: f64, h: f64) -> Rect {
     rect(x1, y1, (x2 - x1).max(0.0), (y2 - y1).max(0.0))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a surface takes one that may be absent"
+)]
 fn solid(color: Color, alpha: f64) -> Option<Fill> {
     Some(Fill { color, alpha })
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a surface takes one that may be absent"
+)]
 fn line(color: Color, width: f64, alpha: f64, dash: Option<[f64; 2]>) -> Option<Stroke> {
     Some(Stroke {
         color,
@@ -111,8 +120,8 @@ struct Words {
 }
 
 impl Words {
-    fn new(face: Face, px: f64, color: Color, alpha: f64) -> Words {
-        Words {
+    fn new(face: Face, px: f64, color: Color, alpha: f64) -> Self {
+        Self {
             face,
             px: text::round1(px),
             align: Align::Left,
@@ -121,8 +130,8 @@ impl Words {
         }
     }
 
-    fn align(self, align: Align) -> Words {
-        Words { align, ..self }
+    fn align(self, align: Align) -> Self {
+        Self { align, ..self }
     }
 
     fn put<S: Surface + ?Sized>(self, surface: &mut S, text: &str, x: f64, y: f64) {
@@ -218,7 +227,7 @@ fn contents(diagram: &Diagram, node: &Node) -> Option<String> {
         }
     }
     // The most, and of equals the one that came first.
-    let mut top: Option<Tally> = None;
+    let mut top: Option<Tally<'_>> = None;
     for &tally in &count[..used] {
         if top.is_none_or(|t| tally.many > t.many) {
             top = Some(tally);
@@ -263,7 +272,7 @@ struct Draw<'diagram, 'frame, S: Surface + ?Sized> {
     picture_sizes: HashMap<&'diagram str, Option<(f64, f64)>>,
 }
 
-impl<'diagram, S: Surface + ?Sized> Draw<'diagram, '_, S> {
+impl<S: Surface + ?Sized> Draw<'_, '_, S> {
     fn tone(&self, tone: Tone) -> Color {
         self.style.theme.tone(tone)
     }
@@ -711,6 +720,10 @@ impl<'diagram, S: Surface + ?Sized> Draw<'diagram, '_, S> {
         }
     }
 
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "the recorded numbers are these, to the last bit"
+    )]
     fn ink(&mut self, node: &Node, bounds: Rect, host: Look, alpha: f64) {
         if bounds.w > 4e6 {
             return;
@@ -1051,16 +1064,17 @@ impl Painter {
 
     /// Throws away everything, the measured text too, as after the fonts changed.
     pub fn reset(&mut self) {
-        *self = Painter::default();
+        *self = Self::default();
     }
 
     /// What the last frame was made of, for clicks and steering.
+    #[must_use]
     pub fn layout(&self) -> &Layout {
         self.layouter.last()
     }
 
     /// Works out a scene without drawing it, for clicks on what has not been drawn yet.
-    pub fn arrange<R: Ruler + ?Sized>(&mut self, scene: &Scene, ruler: &mut R) -> &Layout {
+    pub fn arrange<R: Ruler + ?Sized>(&mut self, scene: &Scene<'_>, ruler: &mut R) -> &Layout {
         self.layouter.layout(scene, ruler)
     }
 
@@ -1068,7 +1082,7 @@ impl Painter {
     pub fn paint<S: Surface + ?Sized>(
         &mut self,
         g: &mut S,
-        scene: &Scene,
+        scene: &Scene<'_>,
         style: &Style,
     ) -> &Layout {
         if g.revision() != self.measured {

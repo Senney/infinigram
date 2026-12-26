@@ -37,7 +37,7 @@ struct Hop {
 }
 
 impl Hop {
-    fn new(diagram: &Diagram, view: &View, id: BoxId) -> Hop {
+    fn new(diagram: &Diagram, view: &View, id: BoxId) -> Self {
         let to = view.frame(diagram, id);
         let shared = diagram.shared(view.cam.f, id);
         let bring = |mut camera: Camera| {
@@ -67,7 +67,7 @@ impl Hop {
             };
             (curve, (r1 - r0) / RHO)
         };
-        Hop {
+        Self {
             to,
             from: p,
             dx,
@@ -116,11 +116,12 @@ pub struct Flight {
 impl Flight {
     /// Sets off from where the view is. With `calm`, as a person who asked for reduced motion has it, the view is
     /// there at once and the flight is over.
-    pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, calm: bool) -> Flight {
+    pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, calm: bool) -> Self {
+        /// How many levels one stage goes down or up.
+        const MAX: usize = 5;
         if kinds::is_leaf(diagram[id].kind) {
             id = diagram.up(id).unwrap_or(id);
         }
-        const MAX: usize = 5;
         let from_path = diagram.path(view.cam.f);
         let to_path = diagram.path(id);
         let top = diagram.shared(view.cam.f, id);
@@ -144,17 +145,18 @@ impl Flight {
             for &stop in &stops {
                 view.look(diagram, view.frame(diagram, stop));
             }
-            return Flight {
+            return Self {
                 stops: Vec::new(),
                 hop: None,
             };
         }
         stops.reverse();
         let hop = stops.pop().map(|stop| Hop::new(diagram, view, stop));
-        Flight { stops, hop }
+        Self { stops, hop }
     }
 
     /// Whether it has arrived.
+    #[must_use]
     pub fn done(&self) -> bool {
         self.hop.is_none()
     }

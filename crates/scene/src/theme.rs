@@ -39,22 +39,25 @@ const BASE: [(Tone, u32, u32); 18] = [
 
 impl Theme {
     /// The colour of a tone.
+    #[must_use]
     pub fn tone(self, tone: Tone) -> Color {
         let (_, light, dark) = BASE[tone as usize];
         Color::hex(match self {
-            Theme::Light => light,
-            Theme::Dark => dark,
+            Self::Light => light,
+            Self::Dark => dark,
         })
     }
 
     /// The fill of a box of a picked colour. `None` for a colour this version does not know.
+    #[must_use]
     pub fn fill(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| Color::hex(s[usize::from(self == Theme::Dark)]))
+        library::shades(picked).map(|s| Color::hex(s[usize::from(self == Self::Dark)]))
     }
 
     /// The line and words of a picked colour.
+    #[must_use]
     pub fn pen(self, picked: Pick) -> Option<Color> {
-        library::shades(picked).map(|s| Color::hex(s[2 + usize::from(self == Theme::Dark)]))
+        library::shades(picked).map(|s| Color::hex(s[2 + usize::from(self == Self::Dark)]))
     }
 }
 

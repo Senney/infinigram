@@ -102,6 +102,10 @@ impl View {
     }
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a surface takes one that may be absent"
+)]
 fn stroke(color: Color, width: f64, dash: Option<[f64; 2]>, ends: Ends) -> Option<Stroke> {
     Some(Stroke {
         color,
@@ -112,6 +116,10 @@ fn stroke(color: Color, width: f64, dash: Option<[f64; 2]>, ends: Ends) -> Optio
     })
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a surface takes one that may be absent"
+)]
 fn fill(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 1.0 })
 }

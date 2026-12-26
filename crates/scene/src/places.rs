@@ -36,8 +36,9 @@ pub struct Frame {
 
 impl Frame {
     /// A window with nothing on top of it.
-    pub fn plain(w: f64, h: f64) -> Frame {
-        Frame {
+    #[must_use]
+    pub fn plain(w: f64, h: f64) -> Self {
+        Self {
             w,
             h,
             inset: 0.0,
@@ -144,6 +145,7 @@ impl Where {
     }
 
     /// Whether a rectangle fills the window.
+    #[must_use]
     pub fn covers(&self, bounds: Rect) -> bool {
         bounds.x <= 0.0
             && bounds.y <= 0.0

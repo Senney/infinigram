@@ -10,7 +10,7 @@ pub enum Face {
     SansMedium,
     /// The sans at 700.
     SansBold,
-    /// JetBrains Mono at 400 or 600, without joined-up code symbols.
+    /// `JetBrains` Mono at 400 or 600, without joined-up code symbols.
     /// The monospace at 400.
     Mono,
     /// The monospace at 600.

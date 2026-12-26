@@ -77,8 +77,8 @@ fn near_ink(diagram: &Diagram, id: BoxId, bounds: Rect, x: f64, y: f64) -> bool 
 
 impl View {
     /// A window of this size, with the whole diagram in it.
-    pub fn new(diagram: &Diagram, w: f64, h: f64) -> View {
-        let mut view = View::at(
+    pub fn new(diagram: &Diagram, w: f64, h: f64) -> Self {
+        let mut view = Self::at(
             w,
             h,
             Camera {
@@ -93,8 +93,9 @@ impl View {
     }
 
     /// A window with a camera that is taken as it is.
-    pub fn at(w: f64, h: f64, cam: Camera) -> View {
-        View {
+    #[must_use]
+    pub fn at(w: f64, h: f64, cam: Camera) -> Self {
+        Self {
             w,
             h,
             cam,
@@ -267,6 +268,10 @@ impl View {
     }
 
     /// The deepest box that fills most of the window: "where you are".
+    #[expect(
+        clippy::manual_midpoint,
+        reason = "the recorded numbers are these, to the last bit"
+    )]
     pub fn here(&self, diagram: &Diagram) -> BoxId {
         self.with(diagram, |positions| {
             let mut id = self.cam.f;

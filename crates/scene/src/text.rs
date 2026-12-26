@@ -29,7 +29,7 @@ struct Span {
 }
 
 impl Span {
-    const ALL: Span = Span {
+    const ALL: Self = Self {
         lo: f64::NEG_INFINITY,
         hi: f64::INFINITY,
     };
@@ -62,7 +62,7 @@ impl<R: Ruler + ?Sized> Fits<'_, R> {
 }
 
 /// Where to break a word that is wider than the room by itself: after as many characters as fit, but one at least.
-fn longest<R: Ruler + ?Sized>(word: &str, fits: &mut Fits<R>) -> usize {
+fn longest<R: Ruler + ?Sized>(word: &str, fits: &mut Fits<'_, R>) -> usize {
     let ends: Vec<usize> = word.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
     let (mut low, mut high) = (0, ends.len().saturating_sub(1));
     while low < high {
@@ -79,7 +79,7 @@ fn longest<R: Ruler + ?Sized>(word: &str, fits: &mut Fits<R>) -> usize {
 /// The lines of a wrapped text.
 pub(crate) type Lines = Arc<[Box<str>]>;
 
-fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, fits: &mut Fits<R>) -> Vec<Box<str>> {
+fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, fits: &mut Fits<'_, R>) -> Vec<Box<str>> {
     let mut lines: Vec<Box<str>> = Vec::new();
     let mut line = String::new();
     let mut next = String::new();
@@ -117,7 +117,7 @@ fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, fits: &mut Fits<R>) -> Vec<Bo
             }
             pending = loop {
                 match rest.next() {
-                    Some("") if rest.peek().is_some() => continue,
+                    Some("") if rest.peek().is_some() => {}
                     other => break other,
                 }
             };
@@ -132,7 +132,7 @@ fn wrap<R: Ruler + ?Sized>(text: &str, max: usize, fits: &mut Fits<R>) -> Vec<Bo
 }
 
 /// The longest start of a text that fits with `…` after it, or all of it.
-fn cut<R: Ruler + ?Sized>(text: &str, fits: &mut Fits<R>) -> Option<String> {
+fn cut<R: Ruler + ?Sized>(text: &str, fits: &mut Fits<'_, R>) -> Option<String> {
     if fits.fits(text) {
         return None;
     }
@@ -213,8 +213,8 @@ fn face_index(face: Face) -> usize {
 }
 
 impl TextCache {
-    pub fn clear(&mut self) {
-        *self = TextCache::default();
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
     }
 
     fn room(&mut self) {
@@ -226,7 +226,7 @@ impl TextCache {
 
     /// `text` in lines no wider than `width`, `max` at most. A word wider than that, such as an address, goes on in the next
     /// line.
-    pub fn wrap<R: Ruler + ?Sized>(
+    pub(crate) fn wrap<R: Ruler + ?Sized>(
         &mut self,
         ruler: &mut R,
         text: &str,
@@ -265,7 +265,7 @@ impl TextCache {
     }
 
     /// `text` cut short to fit in `width`, or `None` when all of it fits.
-    pub fn cut<R: Ruler + ?Sized>(
+    pub(crate) fn cut<R: Ruler + ?Sized>(
         &mut self,
         ruler: &mut R,
         text: &str,

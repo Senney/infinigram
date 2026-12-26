@@ -1,5 +1,9 @@
 //! What the replays of the recordings share: reading them, measuring text as the recorder did, and comparing SVG.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test uses only some of this")]
+#![allow(
+    unreachable_pub,
+    reason = "the editor's tests include this file and pass its items on"
+)]
 
 pub mod view;
 
@@ -199,6 +203,10 @@ impl Report {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "what is compared is made where it is passed"
+    )]
     pub fn same<T: PartialEq + Debug>(&mut self, what: impl Fn() -> String, ours: T, theirs: T) {
         if ours != theirs {
             self.fail(format!("{}: {ours:?} is not {theirs:?}", what()));
@@ -206,7 +214,7 @@ impl Report {
     }
 
     /// Takes in what another one counted.
-    pub fn add(&mut self, other: Report) {
+    pub fn add(&mut self, other: Self) {
         self.checked += other.checked;
         self.close += other.close;
         for f in other.failed {
@@ -312,7 +320,7 @@ pub fn compare_svg(report: &mut Report, name: &str, ours: &str, theirs: &str) {
             .iter()
             .zip(&b)
             .position(|(x, y)| split_numbers(x).0 != split_numbers(y).0)
-            .unwrap_or(a.len().min(b.len()));
+            .unwrap_or_else(|| a.len().min(b.len()));
         report.fail(format!(
             "{name}: {} lines, not {}; first other line {at}\n    ours   {:.300}\n    theirs {:.300}",
             a.len(),

@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (mut free, mut out, mut from_case) = (Vec::new(), "view.png".to_owned(), None);
     let (mut theme, mut scale, mut size) = (Theme::Light, 1.0, (1280.0, 800.0));
     while let Some(a) = args.next() {
-        let mut value = || args.next().ok_or(format!("{a} needs a value"));
+        let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
         match a.as_str() {
             "--dark" => theme = Theme::Dark,
             "--scale" => scale = value()?.parse()?,
@@ -85,25 +85,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => free.push(a),
         }
     }
-    let shot = match from_case {
-        Some(name) => case(&name)?,
-        None => {
-            let path = free.first().ok_or("which diagram?")?;
-            let d = Diagram::from_json(&fs::read_to_string(path)?)?;
-            let n = match free.get(1) {
-                Some(id) => d.find(id).ok_or("no such box")?,
-                None => d.root(),
-            };
-            let (w, h) = size;
-            let view = View::at(w, h, infinigram_scene::picture_camera(&d, n, w, h));
-            Shot {
-                d,
-                view,
-                theme,
-                scale,
-                selected: Vec::new(),
-                edge: None,
-            }
+    let shot = if let Some(name) = from_case {
+        case(&name)?
+    } else {
+        let path = free.first().ok_or("which diagram?")?;
+        let d = Diagram::from_json(&fs::read_to_string(path)?)?;
+        let n = match free.get(1) {
+            Some(id) => d.find(id).ok_or("no such box")?,
+            None => d.root(),
+        };
+        let (w, h) = size;
+        let view = View::at(w, h, infinigram_scene::picture_camera(&d, n, w, h));
+        Shot {
+            d,
+            view,
+            theme,
+            scale,
+            selected: Vec::new(),
+            edge: None,
         }
     };
     let Shot {

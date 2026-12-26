@@ -137,7 +137,7 @@ fn compare_lines(r: &mut Report, name: &str, ours: &[String], theirs: &[&str]) {
             .iter()
             .zip(theirs)
             .position(|(a, b)| common::split_numbers(a).0 != common::split_numbers(b).0)
-            .unwrap_or(ours.len().min(theirs.len()));
+            .unwrap_or_else(|| ours.len().min(theirs.len()));
         r.fail(format!(
             "{name}: {} lines, not {}; first other line {at}\n    ours   {:.200}\n    theirs {:.200}",
             ours.len(),

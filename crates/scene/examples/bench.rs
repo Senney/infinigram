@@ -44,8 +44,8 @@ struct Screen {
 }
 
 impl Screen {
-    fn new(gpu: &Gpu) -> Screen {
-        Screen {
+    fn new(gpu: &Gpu) -> Self {
+        Self {
             canvas: Canvas::new(&gpu.device, wgpu::TextureFormat::Bgra8Unorm, 1, || {}),
             painter: Painter::default(),
             alone: Layouter::default(),
@@ -73,7 +73,9 @@ impl Screen {
         let record = ms(start);
 
         let start = Instant::now();
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.canvas.prepare(&gpu.device, &gpu.queue, &mut encoder);
         let prepare = ms(start);
         gpu.queue.submit([encoder.finish()]);
@@ -302,16 +304,16 @@ fn driver_alone() -> Result<(), Box<dyn Error>> {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: None,
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
-            primitive: Default::default(),
+            primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
-            multisample: Default::default(),
+            multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: None,
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(format.into())],
             }),
             multiview_mask: None,
@@ -338,15 +340,17 @@ fn driver_alone() -> Result<(), Box<dyn Error>> {
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     {
-        let view = target.create_view(&Default::default());
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: Default::default(),
+                ops: wgpu::Operations::default(),
             })],
             ..Default::default()
         });
@@ -422,7 +426,8 @@ fn sample_once() -> Result<(), Box<dyn Error>> {
 
 fn open() -> Result<Gpu, Box<dyn Error>> {
     let instance = infinigram_gpu::instance();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     // Ask for as little as `Offscreen` does.
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -472,8 +477,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         };
     }
     let instance = infinigram_gpu::instance();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
     println!("{}, times in ms", adapter.get_info().name);
     let gpu = Gpu { device, queue };
     if only.as_deref() == Some("lines") {
