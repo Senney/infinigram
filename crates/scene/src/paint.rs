@@ -55,7 +55,7 @@ impl Style {
 pub struct Painter {
     layouter: Layouter,
     texts: TextCache,
-    /// [`Ruler::revision`](infinigram_draw::Ruler::revision) of what `texts` was measured with.
+    /// [`Ruler::revision`] of what `texts` was measured with.
     measured: u64,
     /// Kept for the next path that is put together.
     path: Vec<Seg>,

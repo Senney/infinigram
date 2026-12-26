@@ -9,7 +9,7 @@ use infinigram_desk::update::Updater;
 use crate::shell::VERSION;
 use crate::shell::page::{self, PageParts};
 
-/// What an [`App`] is started with.
+/// What an [`App`](super::App) is started with.
 pub struct Config {
     /// The folder for the session, preferences and the private line.
     pub settings: Settings,
@@ -17,7 +17,7 @@ pub struct Config {
     pub open: Option<PathBuf>,
     /// Behave as on a Mac: the app stays when its window is closed, and keys are named its way.
     pub mac: bool,
-    /// Updating, if this copy looks for updates. Its listener posts [`Event::Update`].
+    /// Updating, if this copy looks for updates. Its listener posts [`Event::Update`](crate::shell::Event::Update).
     pub updater: Option<Updater>,
     /// Where exports for AI apps go when they name no place.
     pub downloads: Option<PathBuf>,

@@ -393,7 +393,7 @@ impl Ui {
         self.open(Dialog::Sql);
     }
 
-    /// Asks what to do with unsaved changes. The answer comes as [`Ask::Unsaved`].
+    /// Asks what to do with unsaved changes. The answer comes as [`Ask::Unsaved`](super::Ask::Unsaved).
     pub fn ask_unsaved(&mut self) {
         self.open(Dialog::Unsaved);
     }

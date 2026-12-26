@@ -23,11 +23,11 @@ pub enum Ask {
     Save(SaveKind),
     /// Export the diagram or the view.
     Export(ExportKind),
-    /// Choose a `.sql` file. The answer comes back through [`Ui::open_sql`].
+    /// Choose a `.sql` file. The answer comes back through [`Ui::open_sql`](super::Ui::open_sql).
     ChooseSql,
     /// Choose icon files to add.
     ChooseIcons,
-    /// An answer to [`Ui::ask_unsaved`].
+    /// An answer to [`Ui::ask_unsaved`](super::Ui::ask_unsaved).
     Unsaved(Unsaved),
     /// Use these colours.
     Theme(ThemeChoice),
@@ -68,6 +68,6 @@ pub enum Unsaved {
 pub struct Shown {
     /// Things for the shell to do, in order.
     pub asks: Vec<Ask>,
-    /// Where the canvas is not covered, for [`Editor::resize`]: the bars and side panels are outside it.
+    /// Where the canvas is not covered, for [`Editor::resize`](infinigram_editor::Editor::resize): the bars and side panels are outside it.
     pub free: Option<Rect>,
 }

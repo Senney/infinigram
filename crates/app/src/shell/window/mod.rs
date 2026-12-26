@@ -1,4 +1,4 @@
-//! The real window: winit's events become the app's [`Event`]s, and frames are drawn with `wgpu`, only when
+//! The real window: winit's events become the app's [`Event`](super::Event)s, and frames are drawn with `wgpu`, only when
 //! something has changed.
 
 mod crash_guard;

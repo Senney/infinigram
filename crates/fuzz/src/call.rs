@@ -106,7 +106,7 @@ pub enum Call {
     Text {
         /// What it says.
         text: String,
-        /// The place of the font among [`FACES`].
+        /// The place of the font among `FACES`.
         face: usize,
         /// The font size in points.
         px: f64,

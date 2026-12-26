@@ -63,7 +63,7 @@ impl Setup {
         self.test_feed.as_deref().filter(|_| self.hidden)
     }
 
-    /// The origin of the test feed, with its "/". [`Http::new`] takes it.
+    /// The origin of the test feed, with its "/". [`Http::new`](super::Http::new) takes it.
     #[must_use]
     pub fn test_origin(&self) -> Option<String> {
         let feed = self.feed()?;

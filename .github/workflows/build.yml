@@ -93,6 +93,10 @@ jobs:
       # Before the other steps, so that the app's tests can export pages.
       - run: node crates/page/build.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Catches the links between comments that lead nowhere.
+      - run: cargo doc --workspace --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
       - run: cargo test --workspace --no-fail-fast
       # Without a window, which the machines have all libraries for. `cargo test` built the examples that these two use.
       - run: npx playwright install chromium --only-shell

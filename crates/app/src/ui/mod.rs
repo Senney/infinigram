@@ -1,6 +1,6 @@
 //! Everything on screen that is not the canvas: the bar, menus, side panels, dialogs and notices, made with `egui`.
 //!
-//! It reads and changes the [`Editor`] directly. What it cannot do itself, such as opening a file, it asks for with
+//! It reads and changes the [`Editor`](infinigram_editor::Editor) directly. What it cannot do itself, such as opening a file, it asks for with
 //! an [`Ask`]. It never touches a disk, the network or the window.
 
 mod ask;
