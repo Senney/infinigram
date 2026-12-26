@@ -13,11 +13,11 @@ pub(super) struct Layered {
 }
 
 impl Layered {
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.rank.len()
     }
 
-    pub fn is_dummy(&self, n: u32) -> bool {
+    pub(super) fn is_dummy(&self, n: u32) -> bool {
         n as usize >= self.real
     }
 }

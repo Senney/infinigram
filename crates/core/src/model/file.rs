@@ -27,12 +27,12 @@ struct Root {
 
 /// Reads a box and all in it, after its `{`. Without recursion, so there is no limit to depth.
 fn read_boxes(
-    parser: &mut Parser,
+    parser: &mut Parser<'_>,
     builder: &mut Builder,
     empty: &Id,
     odd: &mut bool,
 ) -> Read<Root> {
-    let root = builder.add(BoxData::blank(empty.clone()), None);
+    let root = builder.add(BoxData::blank(Arc::clone(empty)), None);
     let mut listed = false;
     let mut stack = vec![Open {
         box_id: root,
@@ -49,7 +49,7 @@ fn read_boxes(
             top.items = Some(false);
             if parser.peek() == b'{' {
                 parser.open();
-                let kid = builder.add(BoxData::blank(empty.clone()), Some(box_id));
+                let kid = builder.add(BoxData::blank(Arc::clone(empty)), Some(box_id));
                 stack.push(Open {
                     box_id: kid,
                     first: true,
@@ -108,8 +108,8 @@ fn read_boxes(
     })
 }
 
-fn read_edge(parser: &mut Parser, empty: &Id) -> Read<EdgeData> {
-    let mut edge = EdgeData::blank(empty.clone());
+fn read_edge(parser: &mut Parser<'_>, empty: &Id) -> Read<EdgeData> {
+    let mut edge = EdgeData::blank(Arc::clone(empty));
     let mut first = true;
     while let Some(key) = parser.key(first)? {
         first = false;
@@ -217,7 +217,7 @@ fn write_key(out: &mut String, key: &str, first: &mut bool) {
     out.push(':');
 }
 
-fn write_field(out: &mut String, value: FieldRef) {
+fn write_field(out: &mut String, value: FieldRef<'_>) {
     match value {
         FieldRef::Str(s) => json::write_string(out, s),
         FieldRef::Num(value) => json::write_number(out, value),
@@ -281,20 +281,17 @@ fn write_boxes<'a, K: Copy>(
             }
             continue;
         }
-        match top.fields.next() {
-            Some((key, value)) => {
-                write_key(out, key, &mut top.first);
-                if matches!(value, FieldRef::Kids) {
-                    out.push('[');
-                    top.next = Some(0);
-                } else {
-                    write_field(out, value);
-                }
+        if let Some((key, value)) = top.fields.next() {
+            write_key(out, key, &mut top.first);
+            if matches!(value, FieldRef::Kids) {
+                out.push('[');
+                top.next = Some(0);
+            } else {
+                write_field(out, value);
             }
-            None => {
-                out.push('}');
-                stack.pop();
-            }
+        } else {
+            out.push('}');
+            stack.pop();
         }
     }
 }
@@ -339,8 +336,9 @@ impl Clip {
     pub const KEY: &'static str = "zoomDiagramClip";
 
     /// The text for the clipboard, as the TypeScript app writes it.
+    #[must_use]
     pub fn to_json(&self) -> String {
-        let mut out = format!("{{\"{}\":{{\"boxes\":[", Clip::KEY);
+        let mut out = format!("{{\"{}\":{{\"boxes\":[", Self::KEY);
         for (i, tree) in self.boxes.iter().enumerate() {
             if i > 0 {
                 out.push(',');
@@ -361,7 +359,11 @@ impl Clip {
     }
 
     /// Reads a copy from the clipboard. The boxes have to be there.
-    pub fn from_json(text: &str) -> Result<Clip, LoadError> {
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::Json`] when the text is not JSON, and otherwise why it is not a copy of boxes.
+    pub fn from_json(text: &str) -> Result<Self, LoadError> {
         let ClipParts {
             mut boxes,
             roots,
@@ -376,7 +378,7 @@ impl Clip {
             boxes.adopt(holder, box_id);
         }
         let diagram = boxes.finish(holder, Vec::new(), Assets::default())?;
-        Ok(Clip {
+        Ok(Self {
             boxes: diagram
                 .kids(diagram.root())
                 .iter()
@@ -486,7 +488,11 @@ fn read_clip(text: &str) -> Result<ClipParts, Syntax> {
 
 impl Diagram {
     /// Reads a diagram file.
-    pub fn from_json(text: &str) -> Result<Diagram, LoadError> {
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::Json`] when the text is not JSON, and otherwise why it is not a diagram.
+    pub fn from_json(text: &str) -> Result<Self, LoadError> {
         let file = read(text).map_err(|Syntax| LoadError::Json)?;
         let Some(root) = file.root.filter(|r| r.listed) else {
             return Err(LoadError::NotADiagram);

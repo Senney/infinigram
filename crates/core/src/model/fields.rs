@@ -12,6 +12,7 @@ use super::order::{EXTRA, Order};
 use crate::json;
 
 /// One field's value, borrowed for writing.
+#[derive(Clone, Copy)]
 pub(crate) enum FieldRef<'a> {
     Str(&'a str),
     Num(f64),
@@ -144,7 +145,7 @@ pub(crate) struct Fields<'a, R> {
 }
 
 impl<'a, R: Record> Fields<'a, R> {
-    pub fn new(of: &'a R) -> Self {
+    pub(super) fn new(of: &'a R) -> Self {
         let order = of.order();
         let mut present = 0u32;
         for c in order.codes() {
@@ -215,13 +216,12 @@ impl<'a, R: Record> Iterator for Fields<'a, R> {
 
 fn set_raw(extra: &mut Extras, order: &mut Order, known: bool, key: &str, value: Value) {
     let list = extra.get_or_insert_default();
-    match list.iter_mut().find(|(k, _)| k == key) {
-        Some(found) => found.1 = value,
-        None => {
-            list.push((key.to_owned(), value));
-            if !known {
-                order.push_extra();
-            }
+    if let Some(found) = list.iter_mut().find(|(k, _)| k == key) {
+        found.1 = value;
+    } else {
+        list.push((key.to_owned(), value));
+        if !known {
+            order.push_extra();
         }
     }
 }
@@ -295,7 +295,7 @@ pub(crate) fn points(value: &Value) -> Option<Arc<[Pt]>> {
 impl BoxData {
     /// Forgets how the file had a field, because it has a new value.
     pub(crate) fn forget(&mut self, key: &str) {
-        drop_raw::<BoxData>(&mut self.extra, &mut self.order, key);
+        drop_raw::<Self>(&mut self.extra, &mut self.order, key);
     }
 
     /// `read` for a number, without making a value of it first.
@@ -315,7 +315,7 @@ impl BoxData {
     }
 
     /// `read` for a string.
-    pub(crate) fn read_str(&mut self, key: &str, value: Cow<str>) {
+    pub(crate) fn read_str(&mut self, key: &str, value: Cow<'_, str>) {
         let Some(code) = BoxCode::of(key) else {
             return self.read(key, Value::String(value.into_owned()));
         };
@@ -334,7 +334,7 @@ impl BoxData {
     fn known(&mut self, key: &str, code: BoxCode) {
         self.order.push(code);
         if self.extra.is_some() {
-            drop_raw::<BoxData>(&mut self.extra, &mut self.order, key);
+            drop_raw::<Self>(&mut self.extra, &mut self.order, key);
         }
     }
 
@@ -346,7 +346,7 @@ impl BoxData {
         };
         self.order.push(code);
         if self.extra.is_some() {
-            drop_raw::<BoxData>(&mut self.extra, &mut self.order, key);
+            drop_raw::<Self>(&mut self.extra, &mut self.order, key);
         }
         // Set when the value has to be written back as it came.
         let mut keep = None;
@@ -454,7 +454,7 @@ impl EdgeData {
         };
         self.order.push(code);
         if self.extra.is_some() {
-            drop_raw::<EdgeData>(&mut self.extra, &mut self.order, key);
+            drop_raw::<Self>(&mut self.extra, &mut self.order, key);
         }
         let mut keep = None;
         match code {
@@ -489,7 +489,7 @@ impl EdgeData {
             EdgeCode::Tail | EdgeCode::Head => {
                 let end = value.as_str().map(End::parse);
                 // Null counts as missing. Anything else that is not known is still something drawn there.
-                let end = end.or((!value.is_null()).then_some(End::Other));
+                let end = end.or_else(|| (!value.is_null()).then_some(End::Other));
                 if matches!(end, None | Some(End::Other)) {
                     keep = Some(value);
                 }
@@ -534,7 +534,7 @@ impl EdgeData {
     }
 
     pub(crate) fn remove_key(&mut self, key: &str) {
-        drop_raw::<EdgeData>(&mut self.extra, &mut self.order, key);
+        drop_raw::<Self>(&mut self.extra, &mut self.order, key);
         if let Some(code) = EdgeCode::of(key) {
             self.order.remove(code);
         }
@@ -553,7 +553,7 @@ impl Asset {
             AssetCode::Name => {
                 self.name = text(value)
                     .map_err(|value| keep = Some(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
             }
             AssetCode::Src => match text(value) {
                 Ok(s) => self.src = s.into(),
@@ -571,8 +571,8 @@ impl Asset {
         }
     }
 
-    pub(crate) fn from_json(value: Value) -> Asset {
-        let mut a = Asset::blank();
+    pub(crate) fn from_json(value: Value) -> Self {
+        let mut a = Self::blank();
         match value {
             Value::Object(map) => map.into_iter().for_each(|(k, value)| a.read(&k, value)),
             other => a.odd = Some(Box::new(other)),

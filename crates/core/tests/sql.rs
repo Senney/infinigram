@@ -141,14 +141,18 @@ fn odd_input_does_not_panic() {
 /// Text that would make a reader which looks ahead again and again take many minutes.
 #[test]
 fn time_grows_with_length() {
+    use std::fmt::Write as _;
+
     let mut schema = String::new();
     let mut i = 0;
     while schema.len() < 5_000_000 {
-        schema.push_str(&format!(
+        writeln!(
+            schema,
             "CREATE TABLE shop.t{i} (id bigint PRIMARY KEY, parent_id bigint NOT NULL REFERENCES t{}(id), \
-             state varchar(20) DEFAULT 'new' CHECK (state IN ('new', 'old')), note text);\n",
+             state varchar(20) DEFAULT 'new' CHECK (state IN ('new', 'old')), note text);",
             i / 2
-        ));
+        )
+        .expect("a String takes all that is written");
         i += 1;
     }
     let start = Instant::now();
@@ -160,7 +164,10 @@ fn time_grows_with_length() {
     let hard = [
         format!("'{}", "\\'".repeat(n)),
         "[a".repeat(n),
-        (0..200_000).map(|i| format!("$t{i}$ ")).collect(),
+        (0..200_000).fold(String::new(), |mut tags, i| {
+            write!(tags, "$t{i}$ ").expect("a String takes all that is written");
+            tags
+        }),
         "/* ".repeat(n),
         format!("CREATE TABLE a ({}(x))", "CHECK ".repeat(n)),
         format!("CREATE TABLE a (b c {}(x))", "CHECK ".repeat(n)),

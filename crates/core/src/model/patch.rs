@@ -90,6 +90,7 @@ macro_rules! builders {
             }
 
             /// Adds one change.
+            #[must_use]
             pub fn with(mut self, field: $field) -> Self {
                 self.0.push(field);
                 self
@@ -102,6 +103,7 @@ macro_rules! builders {
 
             $(
                 $(#[$doc])*
+                #[must_use]
                 pub fn $method(self, value: $type) -> Self {
                     self.with($field::$variant(value.into()))
                 }
@@ -158,16 +160,19 @@ builders!(EdgePatch, EdgeField,
 
 impl BoxPatch {
     /// Sets the name.
+    #[must_use]
     pub fn name(self, value: impl Into<String>) -> Self {
         self.with(BoxField::Name(Some(value.into())))
     }
 
     /// Sets the description.
+    #[must_use]
     pub fn desc(self, value: impl Into<String>) -> Self {
         self.with(BoxField::Desc(Some(value.into())))
     }
 
     /// Sets the code.
+    #[must_use]
     pub fn code(self, value: impl Into<String>) -> Self {
         self.with(BoxField::Code(Some(value.into())))
     }
@@ -175,30 +180,31 @@ impl BoxPatch {
 
 impl BoxField {
     /// The name of the field in files.
+    #[must_use]
     pub fn key(&self) -> &str {
         let code = match self {
-            BoxField::Kind(_) => BoxCode::Kind,
-            BoxField::Name(_) => BoxCode::Name,
-            BoxField::Desc(_) => BoxCode::Desc,
-            BoxField::Code(_) => BoxCode::Code,
-            BoxField::X(_) => BoxCode::X,
-            BoxField::Y(_) => BoxCode::Y,
-            BoxField::W(_) => BoxCode::W,
-            BoxField::H(_) => BoxCode::H,
-            BoxField::Shape(_) => BoxCode::Shape,
-            BoxField::Icon(_) => BoxCode::Icon,
-            BoxField::Img(_) => BoxCode::Img,
-            BoxField::Color(_) => BoxCode::Color,
-            BoxField::Fs(_) => BoxCode::Fs,
-            BoxField::Sw(_) => BoxCode::Sw,
-            BoxField::Pts(_) => BoxCode::Pts,
-            BoxField::Other(key, _) => return key,
+            Self::Kind(_) => BoxCode::Kind,
+            Self::Name(_) => BoxCode::Name,
+            Self::Desc(_) => BoxCode::Desc,
+            Self::Code(_) => BoxCode::Code,
+            Self::X(_) => BoxCode::X,
+            Self::Y(_) => BoxCode::Y,
+            Self::W(_) => BoxCode::W,
+            Self::H(_) => BoxCode::H,
+            Self::Shape(_) => BoxCode::Shape,
+            Self::Icon(_) => BoxCode::Icon,
+            Self::Img(_) => BoxCode::Img,
+            Self::Color(_) => BoxCode::Color,
+            Self::Fs(_) => BoxCode::Fs,
+            Self::Sw(_) => BoxCode::Sw,
+            Self::Pts(_) => BoxCode::Pts,
+            Self::Other(key, _) => return key,
         };
         code.name()
     }
 
     /// Reads one entry of a change. Null takes the field away.
-    pub(crate) fn from_json(key: &str, value: Value) -> BoxField {
+    pub(crate) fn from_json(key: &str, value: Value) -> Self {
         let gone = value.is_null();
         let mut probe = BoxData::blank(Arc::from(""));
         if !gone {
@@ -207,35 +213,36 @@ impl BoxField {
         match BoxCode::of(key) {
             Some(code) if (code != BoxCode::Id && code != BoxCode::Kids) => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
-                    BoxField::Other(key.into(), Some(value))
+                    Self::Other(key.into(), Some(value))
                 } else {
                     probe.field(key, !gone)
                 }
             }
-            _ => BoxField::Other(key.into(), (!gone).then_some(value)),
+            _ => Self::Other(key.into(), (!gone).then_some(value)),
         }
     }
 }
 
 impl EdgeField {
     /// The name of the field in files.
+    #[must_use]
     pub fn key(&self) -> &str {
         let code = match self {
-            EdgeField::From(_) => EdgeCode::From,
-            EdgeField::To(_) => EdgeCode::To,
-            EdgeField::Label(_) => EdgeCode::Label,
-            EdgeField::Dash(_) => EdgeCode::Dash,
-            EdgeField::Color(_) => EdgeCode::Color,
-            EdgeField::Tail(_) => EdgeCode::Tail,
-            EdgeField::Head(_) => EdgeCode::Head,
-            EdgeField::Via(_) => EdgeCode::Via,
-            EdgeField::Heads(_) => EdgeCode::Heads,
-            EdgeField::Other(key, _) => return key,
+            Self::From(_) => EdgeCode::From,
+            Self::To(_) => EdgeCode::To,
+            Self::Label(_) => EdgeCode::Label,
+            Self::Dash(_) => EdgeCode::Dash,
+            Self::Color(_) => EdgeCode::Color,
+            Self::Tail(_) => EdgeCode::Tail,
+            Self::Head(_) => EdgeCode::Head,
+            Self::Via(_) => EdgeCode::Via,
+            Self::Heads(_) => EdgeCode::Heads,
+            Self::Other(key, _) => return key,
         };
         code.name()
     }
 
-    pub(crate) fn from_json(key: &str, value: Value) -> EdgeField {
+    pub(crate) fn from_json(key: &str, value: Value) -> Self {
         let gone = value.is_null();
         let mut probe = EdgeData::blank(Arc::from(""));
         if !gone {
@@ -244,14 +251,14 @@ impl EdgeField {
         match EdgeCode::of(key) {
             Some(code) if code != EdgeCode::Id => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
-                    EdgeField::Other(key.into(), Some(value))
+                    Self::Other(key.into(), Some(value))
                 } else if gone && (code == EdgeCode::From || code == EdgeCode::To) {
-                    EdgeField::Other(key.into(), None)
+                    Self::Other(key.into(), None)
                 } else {
                     probe.field(key, !gone)
                 }
             }
-            _ => EdgeField::Other(key.into(), (!gone).then_some(value)),
+            _ => Self::Other(key.into(), (!gone).then_some(value)),
         }
     }
 }
@@ -310,13 +317,13 @@ impl BoxData {
         if let BoxField::Other(key, value) = field {
             match (code, value) {
                 (_, Some(value)) => self.read(&key, value),
-                (None, None) => drop_raw::<BoxData>(&mut self.extra, &mut self.order, &key),
+                (None, None) => drop_raw::<Self>(&mut self.extra, &mut self.order, &key),
                 (Some(code), None) => self.put(self.empty(code)),
             }
             return;
         }
         if self.extra.is_some() {
-            drop_raw::<BoxData>(&mut self.extra, &mut self.order, field.key());
+            drop_raw::<Self>(&mut self.extra, &mut self.order, field.key());
         }
         match field {
             BoxField::Kind(value) => self.kind = value.unwrap_or(Kind::Other),
@@ -370,8 +377,8 @@ impl BoxData {
 impl EdgeData {
     fn field(&self, key: &str, present: bool) -> EdgeField {
         match EdgeCode::of(key) {
-            Some(EdgeCode::From) => EdgeField::From(self.from.clone()),
-            Some(EdgeCode::To) => EdgeField::To(self.to.clone()),
+            Some(EdgeCode::From) => EdgeField::From(Arc::clone(&self.from)),
+            Some(EdgeCode::To) => EdgeField::To(Arc::clone(&self.to)),
             Some(EdgeCode::Label) => EdgeField::Label(self.label.clone().filter(|_| present)),
             Some(EdgeCode::Dash) => EdgeField::Dash(self.dash.filter(|_| present)),
             Some(EdgeCode::Color) => EdgeField::Color(self.color.filter(|_| present)),
@@ -407,17 +414,16 @@ impl EdgeData {
             return;
         }
         if self.extra.is_some() {
-            drop_raw::<EdgeData>(&mut self.extra, &mut self.order, field.key());
+            drop_raw::<Self>(&mut self.extra, &mut self.order, field.key());
         }
         let gone = match &field {
-            EdgeField::From(_) | EdgeField::To(_) => false,
             EdgeField::Label(value) => value.is_none(),
             EdgeField::Dash(value) => value.is_none(),
             EdgeField::Color(value) => value.is_none(),
             EdgeField::Tail(value) | EdgeField::Head(value) => value.is_none(),
             EdgeField::Via(value) => value.is_none(),
             EdgeField::Heads(value) => value.is_none(),
-            EdgeField::Other(..) => false,
+            EdgeField::From(_) | EdgeField::To(_) | EdgeField::Other(..) => false,
         };
         match field {
             EdgeField::From(value) => self.from = value,

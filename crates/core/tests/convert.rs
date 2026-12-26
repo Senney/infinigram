@@ -191,6 +191,35 @@ fn odd_svg_does_not_panic() {
     }
 }
 
+const KEYS: &[&str] = &[
+    "x",
+    "y",
+    "width",
+    "height",
+    "points",
+    "strokeColor",
+    "backgroundColor",
+    "strokeWidth",
+    "strokeStyle",
+    "opacity",
+    "roundness",
+    "text",
+    "fontSize",
+    "textAlign",
+    "angle",
+    "isDeleted",
+    "name",
+];
+const TYPES: &[&str] = &[
+    "rectangle",
+    "ellipse",
+    "diamond",
+    "line",
+    "arrow",
+    "text",
+    "x",
+];
+
 #[test]
 fn odd_libraries_do_not_panic() {
     const PIECES: &[&str] = &[
@@ -232,34 +261,6 @@ fn odd_libraries_do_not_panic() {
             _ => json!({}),
         }
     };
-    const KEYS: &[&str] = &[
-        "x",
-        "y",
-        "width",
-        "height",
-        "points",
-        "strokeColor",
-        "backgroundColor",
-        "strokeWidth",
-        "strokeStyle",
-        "opacity",
-        "roundness",
-        "text",
-        "fontSize",
-        "textAlign",
-        "angle",
-        "isDeleted",
-        "name",
-    ];
-    const TYPES: &[&str] = &[
-        "rectangle",
-        "ellipse",
-        "diamond",
-        "line",
-        "arrow",
-        "text",
-        "x",
-    ];
     for _ in 0..20000 {
         let _ = convert::excalidraw_icons(&r.text(PIECES, 30));
         let mut e = Map::new();

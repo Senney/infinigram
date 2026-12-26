@@ -31,12 +31,12 @@ pub(crate) struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    pub fn new(text: &'a str) -> Self {
+    pub(crate) fn new(text: &'a str) -> Self {
         Parser { text, at: 0 }
     }
 
     /// The next character that is not white space, without taking it. 0 at the end.
-    pub fn peek(&mut self) -> u8 {
+    pub(crate) fn peek(&mut self) -> u8 {
         let bytes = self.text.as_bytes();
         while let Some(&b) = bytes.get(self.at) {
             if !matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
@@ -59,7 +59,7 @@ impl<'a> Parser<'a> {
         if self.take(want) { Ok(()) } else { Err(Syntax) }
     }
 
-    pub fn end(&mut self) -> Read<()> {
+    pub(crate) fn end(&mut self) -> Read<()> {
         self.peek();
         if self.at == self.text.len() {
             Ok(())
@@ -69,12 +69,12 @@ impl<'a> Parser<'a> {
     }
 
     /// Takes the `{` or `[` that was peeked at.
-    pub fn open(&mut self) {
+    pub(crate) fn open(&mut self) {
         self.at += 1;
     }
 
     /// The next key of an open object, or `None` when the object ends.
-    pub fn key(&mut self, first: bool) -> Read<Option<Cow<'a, str>>> {
+    pub(crate) fn key(&mut self, first: bool) -> Read<Option<Cow<'a, str>>> {
         if self.take(b'}') {
             return Ok(None);
         }
@@ -88,7 +88,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Whether an open array has another item.
-    pub fn item(&mut self, first: bool) -> Read<bool> {
+    pub(crate) fn item(&mut self, first: bool) -> Read<bool> {
         if self.take(b']') {
             return Ok(false);
         }
@@ -99,18 +99,18 @@ impl<'a> Parser<'a> {
     }
 
     /// The next value when it is a string, which `peek` says.
-    pub fn string(&mut self) -> Read<Cow<'a, str>> {
+    pub(crate) fn string(&mut self) -> Read<Cow<'a, str>> {
         self.at += 1;
         self.string_body()
     }
 
     /// The next value when it is a number.
-    pub fn num(&mut self) -> Read<f64> {
+    pub(crate) fn num(&mut self) -> Read<f64> {
         self.peek();
         self.number()
     }
 
-    pub fn value(&mut self) -> Read<Value> {
+    pub(crate) fn value(&mut self) -> Read<Value> {
         self.nested(0)
     }
 

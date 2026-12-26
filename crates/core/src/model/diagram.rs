@@ -24,7 +24,7 @@ pub struct EdgeId(Handle);
 
 impl BoxId {
     /// The end of an arrow whose box is not there.
-    const NONE: BoxId = BoxId(Handle {
+    const NONE: Self = Self(Handle {
         index: u32::MAX,
         generation: 0,
     });
@@ -42,11 +42,13 @@ pub struct Node {
 
 impl Node {
     /// The box that holds this one. `None` for the outermost.
+    #[must_use]
     pub fn parent(&self) -> Option<BoxId> {
         self.parent
     }
 
     /// The boxes in this one, bottom one first.
+    #[must_use]
     pub fn kids(&self) -> &[BoxId] {
         &self.kids
     }
@@ -177,19 +179,19 @@ pub(crate) struct Builder {
 }
 
 impl Builder {
-    pub fn new() -> Self {
-        Builder {
+    pub(super) fn new() -> Self {
+        Self {
             boxes: Arena::default(),
         }
     }
 
-    pub fn with_capacity(boxes: usize) -> Self {
-        Builder {
+    pub(super) fn with_capacity(boxes: usize) -> Self {
+        Self {
             boxes: Arena::with_capacity(boxes),
         }
     }
 
-    pub fn add(&mut self, data: BoxData, parent: Option<BoxId>) -> BoxId {
+    pub(super) fn add(&mut self, data: BoxData, parent: Option<BoxId>) -> BoxId {
         let id = BoxId(self.boxes.push(Node {
             data,
             parent,
@@ -202,12 +204,12 @@ impl Builder {
         id
     }
 
-    pub fn node(&mut self, box_id: BoxId) -> &mut Node {
+    pub(super) fn node(&mut self, box_id: BoxId) -> &mut Node {
         self.boxes.get_mut(box_id.0).expect("a box being built")
     }
 
     /// Puts a box that has no parent into another.
-    pub fn adopt(&mut self, parent: BoxId, box_id: BoxId) {
+    pub(super) fn adopt(&mut self, parent: BoxId, box_id: BoxId) {
         self.node(box_id).parent = Some(parent);
         self.node(parent).kids.push(box_id);
     }
@@ -225,7 +227,7 @@ impl Builder {
     }
 
     /// Indexes the boxes under `root`, refusing what the file format does not allow, and adds the arrows.
-    pub fn finish(
+    pub(super) fn finish(
         self,
         root: BoxId,
         edges: Vec<EdgeData>,
@@ -243,7 +245,7 @@ impl Builder {
             if box_id != root {
                 usable(&node.data)?;
             }
-            if ids.insert(node.data.id.clone(), box_id).is_some() {
+            if ids.insert(Arc::clone(&node.data.id), box_id).is_some() {
                 return Err(shared_id(&node.data));
             }
             stack.extend(node.kids.iter().rev());
@@ -281,10 +283,10 @@ impl Builder {
                 continue;
             }
             data.check_via();
-            data.from = diagram[a].data.id.clone();
-            data.to = diagram[b].data.id.clone();
+            data.from = Arc::clone(&diagram[a].data.id);
+            data.to = Arc::clone(&diagram[b].data.id);
             let rank = (diagram.edge_order.len() as u64 + 1) * GAP;
-            let id = data.id.clone();
+            let id = Arc::clone(&data.id);
             let edge_id = EdgeId(diagram.edges.push(Edge {
                 data,
                 start: a,
@@ -322,17 +324,27 @@ fn shared_id(data: &BoxData) -> LoadError {
 
 impl Diagram {
     /// A diagram from its parts. Arrows that lead nowhere, or from a box to itself, are left out.
-    pub fn new(root: Tree, edges: Vec<EdgeData>, assets: Assets) -> Result<Diagram, LoadError> {
+    ///
+    /// # Errors
+    ///
+    /// [`LoadError::NoSize`] for a box without a usable size or place, and [`LoadError::SharedId`] for two boxes with
+    /// one id.
+    pub fn new(root: Tree, edges: Vec<EdgeData>, assets: Assets) -> Result<Self, LoadError> {
         let mut b = Builder::new();
         let root = b.add_tree(root);
         b.finish(root, edges, assets)
     }
 
     /// A new, empty diagram.
-    pub fn blank() -> Diagram {
+    ///
+    /// # Panics
+    ///
+    /// Never: the one box it makes is valid.
+    #[must_use]
+    pub fn blank() -> Self {
         let mut root = Tree::new("root", Kind::System, 0.0, 0.0, 1000.0, 640.0);
         root.name = "Untitled".into();
-        Diagram::new(root.kids_last(), Vec::new(), Assets::default())
+        Self::new(root.kids_last(), Vec::new(), Assets::default())
             .expect("a blank diagram is valid")
     }
 
@@ -485,7 +497,7 @@ impl Diagram {
         let mut index = EdgeIndex::new();
         for &id in &self.edge_order {
             self.drawn_in(&self[id], |box_id| {
-                index.entry(box_id).or_default().push(id)
+                index.entry(box_id).or_default().push(id);
             });
         }
         index
@@ -608,6 +620,10 @@ impl Diagram {
     // ---------- changes ----------
 
     /// Applies all the changes or none of them. Returns the changes that undo them.
+    ///
+    /// # Errors
+    ///
+    /// Why the first change that does not fit was refused. The diagram is then as it was.
     pub fn apply(&mut self, ops: Vec<Op>) -> Result<Vec<Op>, OpError> {
         // Built backwards: the last change is undone first.
         let mut back: Vec<Op> = Vec::with_capacity(ops.len());
@@ -674,7 +690,7 @@ impl Diagram {
             let Some(via) = &edge.via else { continue };
             let via: Arc<[Pt]> = via.iter().map(|&p| self.convert(p, was, now)).collect();
             let op = Op::Eset {
-                id: edge.id.clone(),
+                id: Arc::clone(&edge.id),
                 v: EdgePatch(vec![EdgeField::Via(Some(via))]),
             };
             back.push(self.one(op)?);
@@ -683,12 +699,12 @@ impl Diagram {
     }
 
     fn need(&self, id: &Id) -> Result<BoxId, OpError> {
-        self.find(id).ok_or_else(|| OpError::NoBox(id.clone()))
+        self.find(id).ok_or_else(|| OpError::NoBox(Arc::clone(id)))
     }
 
     fn need_edge(&self, id: &Id) -> Result<EdgeId, OpError> {
         self.find_edge(id)
-            .ok_or_else(|| OpError::NoArrow(id.clone()))
+            .ok_or_else(|| OpError::NoArrow(Arc::clone(id)))
     }
 
     fn node_mut(&mut self, box_id: BoxId) -> &mut Node {
@@ -709,7 +725,7 @@ impl Diagram {
             Op::Add { p, i, n: tree } => {
                 let parent = self.need(&p)?;
                 self.check_new(&tree).map_err(OpError::Box)?;
-                let id = tree.id.clone();
+                let id = Arc::clone(&tree.id);
                 let child = self.insert(*tree, parent);
                 let kids = &mut self.node_mut(parent).kids;
                 kids.insert(i.map_or(kids.len(), |i| i.min(kids.len())), child);
@@ -728,7 +744,7 @@ impl Diagram {
                 let i = kids.iter().position(|&k| k == box_id).unwrap_or(kids.len());
                 kids.remove(i);
                 Op::Add {
-                    p: self[parent].id.clone(),
+                    p: Arc::clone(&self[parent].id),
                     i: Some(i),
                     n: Box::new(self.take(box_id)),
                 }
@@ -765,7 +781,7 @@ impl Diagram {
                 let v: BoxPatch = self.node_mut(box_id).data.swap(v);
                 Op::Mv {
                     id,
-                    p: self[from].id.clone(),
+                    p: Arc::clone(&self[from].id),
                     i: Some(was),
                     v,
                 }
@@ -774,9 +790,9 @@ impl Diagram {
                 let a = self.need(&data.from)?;
                 let b = self.need(&data.to)?;
                 if self.edge_ids.contains_key(&data.id) {
-                    return Err(OpError::SharedArrow(data.id.clone()));
+                    return Err(OpError::SharedArrow(Arc::clone(&data.id)));
                 }
-                let id = data.id.clone();
+                let id = Arc::clone(&data.id);
                 let i = i.map_or(self.edge_order.len(), |i| i.min(self.edge_order.len()));
                 let rank = self.rank_at(i);
                 let edge = Edge {
@@ -787,7 +803,7 @@ impl Diagram {
                 };
                 let edge_id = EdgeId(self.edges.insert(&id, edge));
                 self.edge_order.insert(i, edge_id);
-                Arc::make_mut(&mut self.edge_ids).insert(id.clone(), edge_id);
+                Arc::make_mut(&mut self.edge_ids).insert(Arc::clone(&id), edge_id);
                 self.index_add(edge_id);
                 Op::Edel { id }
             }
@@ -836,7 +852,7 @@ impl Diagram {
 
     /// A rank between the arrows at `i - 1` and `i`.
     fn rank_at(&mut self, i: usize) -> u64 {
-        let below = |diagram: &Diagram| {
+        let below = |diagram: &Self| {
             i.checked_sub(1)
                 .map_or(0, |j| diagram[diagram.edge_order[j]].rank)
         };
@@ -876,7 +892,7 @@ impl Diagram {
         let mut stack = vec![(tree, parent)];
         while let Some((mut tree, parent)) = stack.pop() {
             tree.data.defaults();
-            let id = tree.data.id.clone();
+            let id = Arc::clone(&tree.data.id);
             let box_id = BoxId(self.boxes.insert(
                 &id,
                 Node {
@@ -901,7 +917,7 @@ impl Diagram {
     fn take(&mut self, box_id: BoxId) -> Tree {
         let all: Vec<BoxId> = self.walk(box_id).collect();
         gather(all, |box_id| {
-            let id = self[box_id].data.id.clone();
+            let id = Arc::clone(&self[box_id].data.id);
             Arc::make_mut(&mut self.ids).remove(&id);
             let node = self
                 .boxes

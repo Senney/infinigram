@@ -35,8 +35,8 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EditError::Blocked => f.write_str("Accept or reject the suggested changes first."),
-            EditError::Op(e) => e.fmt(f),
+            Self::Blocked => f.write_str("Accept or reject the suggested changes first."),
+            Self::Op(e) => e.fmt(f),
         }
     }
 }
@@ -45,7 +45,7 @@ impl Error for EditError {}
 
 impl From<OpError> for EditError {
     fn from(e: OpError) -> Self {
-        EditError::Op(e)
+        Self::Op(e)
     }
 }
 
@@ -78,14 +78,14 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store::new(Diagram::blank())
+        Self::new(Diagram::blank())
     }
 }
 
 impl Store {
     /// A store with this diagram open.
-    pub fn new(diagram: Diagram) -> Store {
-        Store {
+    pub fn new(diagram: Diagram) -> Self {
+        Self {
             shown: diagram,
             truth: None,
             selected: Vec::new(),
@@ -155,7 +155,7 @@ impl Store {
     /// Opens another diagram. Read it with `Diagram::from_json` first, so that a bad file loses nothing.
     pub fn load(&mut self, diagram: Diagram, dirty: bool) -> Event {
         let read_only = self.read_only;
-        *self = Store::new(diagram);
+        *self = Self::new(diagram);
         (self.read_only, self.dirty) = (read_only, dirty);
         Event::Load
     }
@@ -173,6 +173,11 @@ impl Store {
 
     /// Makes a change that can be undone. Edits that share a tag (typing in one field) undo as one step.
     /// `Ok(None)` when there was nothing to do.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Blocked`] while suggested changes are shown, and [`EditError::Op`] when a change does not fit, which
+    /// leaves the diagram as it was.
     pub fn change(&mut self, ops: Vec<Op>, tag: Option<&str>) -> Result<Option<Event>, EditError> {
         if ops.is_empty() || self.read_only {
             return Ok(None);
@@ -201,6 +206,10 @@ impl Store {
     /// Changes the diagram without a place in the undo history, to show a gesture while it is made.
     /// Returns the changes that take it back again, which the caller gives to this method before it
     /// does anything with the history.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Store::change`].
     pub fn preview(&mut self, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
         if self.read_only {
             return Ok(Vec::new());
@@ -212,6 +221,10 @@ impl Store {
     }
 
     /// Takes the last change back.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Blocked`] while suggested changes are shown, and [`EditError::Op`] when the step no longer fits.
     pub fn undo(&mut self) -> Result<Option<Event>, EditError> {
         if self.truth.is_some() {
             return Err(EditError::Blocked);
@@ -225,6 +238,10 @@ impl Store {
     }
 
     /// Makes an undone change again.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Store::undo`].
     pub fn redo(&mut self) -> Result<Option<Event>, EditError> {
         if self.truth.is_some() {
             return Err(EditError::Blocked);
@@ -250,7 +267,7 @@ impl Store {
             .filter(|&box_id| diagram.up(box_id).is_some())
             .collect();
         self.edge = edge.and_then(|number| {
-            let id = diagram.edge(number)?.id.clone();
+            let id = Arc::clone(&diagram.edge(number)?.id);
             Some(SelectedEdge { number, id })
         });
         Some(Event::Select)

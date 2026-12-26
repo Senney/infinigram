@@ -2,6 +2,7 @@
 //! `cargo test --release -p infinigram-core --test speed -- --ignored --nocapture`.
 
 use std::hint;
+use std::sync::Arc;
 use std::time::Instant;
 
 use infinigram_core::model::{BoxPatch, Diagram, EdgePatch, Op, Tree};
@@ -33,7 +34,7 @@ fn speed() {
     time("build", 5, || drop(hint::black_box(stress::stress())));
     let mut kept = Vec::new();
     time("load", 15, || {
-        kept.push(Diagram::from_json(&text).expect("the diagram loads"))
+        kept.push(Diagram::from_json(&text).expect("the diagram loads"));
     });
     kept.clear();
     time("save", 15, || drop(hint::black_box(d.to_json())));
@@ -78,7 +79,7 @@ fn speed() {
     let edels: Vec<Op> = d
         .touching(&[b1])
         .iter()
-        .map(|&e| Op::edel(d[e].id.clone()))
+        .map(|&e| Op::edel(Arc::clone(&d[e].id)))
         .collect();
     undo(&mut d, "apply + undo: delete a service (2041)", &|| {
         edels.iter().cloned().chain([Op::del("b1")]).collect()

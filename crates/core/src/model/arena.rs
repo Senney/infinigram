@@ -40,7 +40,7 @@ pub(crate) struct Arena<T> {
 
 impl<T> Default for Arena<T> {
     fn default() -> Self {
-        Arena {
+        Self {
             chunks: Vec::new(),
             used: 0,
             free: Vec::new(),
@@ -50,13 +50,13 @@ impl<T> Default for Arena<T> {
 }
 
 impl<T: Clone> Arena<T> {
-    pub fn with_capacity(n: usize) -> Self {
-        let mut a = Arena::default();
+    pub(super) fn with_capacity(n: usize) -> Self {
+        let mut a = Self::default();
         a.chunks.reserve(n.div_ceil(CHUNK));
         a
     }
 
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.slot_count() as usize - self.free.len()
     }
 
@@ -72,12 +72,12 @@ impl<T: Clone> Arena<T> {
         &mut Arc::make_mut(&mut self.chunks[index / CHUNK])[index % CHUNK]
     }
 
-    pub fn get(&self, Handle { index, generation }: Handle) -> Option<&T> {
+    pub(super) fn get(&self, Handle { index, generation }: Handle) -> Option<&T> {
         let slot = self.slot(index)?;
         (slot.generation == generation).then_some(slot.value.as_ref()?)
     }
 
-    pub fn get_mut(&mut self, Handle { index, generation }: Handle) -> Option<&mut T> {
+    pub(super) fn get_mut(&mut self, Handle { index, generation }: Handle) -> Option<&mut T> {
         if self.slot(index)?.generation != generation {
             return None;
         }
@@ -85,17 +85,17 @@ impl<T: Clone> Arena<T> {
     }
 
     /// The value in a slot, whatever its generation.
-    pub fn at(&self, index: u32) -> Option<(Handle, &T)> {
+    pub(super) fn at(&self, index: u32) -> Option<(Handle, &T)> {
         let slot = self.slot(index)?;
         let generation = slot.generation;
         Some((Handle { index, generation }, slot.value.as_ref()?))
     }
 
-    pub fn slot_count(&self) -> u32 {
+    pub(super) fn slot_count(&self) -> u32 {
         self.used
     }
 
-    pub fn insert(&mut self, id: &str, value: T) -> Handle {
+    pub(super) fn insert(&mut self, id: &str, value: T) -> Handle {
         // Something that was removed gets its old number back, when its slot is free. Undoing goes backwards,
         // so whatever took the slot in between has been removed again by then.
         if self.gone.contains_key(id)
@@ -117,7 +117,7 @@ impl<T: Clone> Arena<T> {
     }
 
     /// Adds without looking for an old number.
-    pub fn push(&mut self, value: T) -> Handle {
+    pub(super) fn push(&mut self, value: T) -> Handle {
         if let Some(index) = self.free.pop() {
             let slot = self.slot_mut(index);
             slot.generation = slot.fresh;
@@ -146,7 +146,7 @@ impl<T: Clone> Arena<T> {
         }
     }
 
-    pub fn remove(
+    pub(super) fn remove(
         &mut self,
         Handle { index, generation }: Handle,
         id: Option<Arc<str>>,

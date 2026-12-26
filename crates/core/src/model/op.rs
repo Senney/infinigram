@@ -74,8 +74,8 @@ pub enum Op {
 
 impl Op {
     /// Adds `tree` at the end of box `p`.
-    pub fn add(parent: impl Into<Id>, tree: Tree) -> Op {
-        Op::Add {
+    pub fn add(parent: impl Into<Id>, tree: Tree) -> Self {
+        Self::Add {
             p: parent.into(),
             i: None,
             n: Box::new(tree),
@@ -83,18 +83,18 @@ impl Op {
     }
 
     /// Takes a box out.
-    pub fn del(id: impl Into<Id>) -> Op {
-        Op::Del { id: id.into() }
+    pub fn del(id: impl Into<Id>) -> Self {
+        Self::Del { id: id.into() }
     }
 
     /// Changes fields of a box.
-    pub fn set(id: impl Into<Id>, v: BoxPatch) -> Op {
-        Op::Set { id: id.into(), v }
+    pub fn set(id: impl Into<Id>, v: BoxPatch) -> Self {
+        Self::Set { id: id.into(), v }
     }
 
     /// Moves a box.
-    pub fn mv(id: impl Into<Id>, parent: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Op {
-        Op::Mv {
+    pub fn mv(id: impl Into<Id>, parent: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Self {
+        Self::Mv {
             id: id.into(),
             p: parent.into(),
             i,
@@ -103,26 +103,27 @@ impl Op {
     }
 
     /// Adds an arrow at the end of the list.
-    pub fn eadd(edge: EdgeData) -> Op {
-        Op::Eadd {
+    #[must_use]
+    pub fn eadd(edge: EdgeData) -> Self {
+        Self::Eadd {
             e: Box::new(edge),
             i: None,
         }
     }
 
     /// Takes an arrow out.
-    pub fn edel(id: impl Into<Id>) -> Op {
-        Op::Edel { id: id.into() }
+    pub fn edel(id: impl Into<Id>) -> Self {
+        Self::Edel { id: id.into() }
     }
 
     /// Changes fields of an arrow.
-    pub fn eset(id: impl Into<Id>, v: EdgePatch) -> Op {
-        Op::Eset { id: id.into(), v }
+    pub fn eset(id: impl Into<Id>, v: EdgePatch) -> Self {
+        Self::Eset { id: id.into(), v }
     }
 
     /// Adds, replaces or removes a picture.
-    pub fn asset(id: impl Into<Id>, v: Option<Asset>) -> Op {
-        Op::Asset {
+    pub fn asset(id: impl Into<Id>, v: Option<Asset>) -> Self {
+        Self::Asset {
             id: id.into(),
             v: v.map(Box::new),
         }
@@ -145,9 +146,9 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LoadError::Json | LoadError::NotADiagram => f.write_str("This is not a diagram file."),
-            LoadError::NoSize(name) => write!(f, "Box \"{name}\" has no usable size or position."),
-            LoadError::SharedId(id) => write!(f, "Two boxes share the id {id}"),
+            Self::Json | Self::NotADiagram => f.write_str("This is not a diagram file."),
+            Self::NoSize(name) => write!(f, "Box \"{name}\" has no usable size or position."),
+            Self::SharedId(id) => write!(f, "Two boxes share the id {id}"),
         }
     }
 }
@@ -174,12 +175,12 @@ pub enum OpError {
 impl fmt::Display for OpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OpError::NoBox(id) => write!(f, "No box with id {id}"),
-            OpError::NoArrow(id) => write!(f, "No arrow with id {id}"),
-            OpError::DeleteRoot => f.write_str("The outermost box cannot be deleted."),
-            OpError::IntoItself => f.write_str("A box cannot go inside itself."),
-            OpError::SharedArrow(id) => write!(f, "Two arrows share the id {id}"),
-            OpError::Box(e) => e.fmt(f),
+            Self::NoBox(id) => write!(f, "No box with id {id}"),
+            Self::NoArrow(id) => write!(f, "No arrow with id {id}"),
+            Self::DeleteRoot => f.write_str("The outermost box cannot be deleted."),
+            Self::IntoItself => f.write_str("A box cannot go inside itself."),
+            Self::SharedArrow(id) => write!(f, "Two arrows share the id {id}"),
+            Self::Box(e) => e.fmt(f),
         }
     }
 }

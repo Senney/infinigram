@@ -56,7 +56,13 @@ pub(crate) fn order(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Orde
 impl Ordered {
     /// Gives each node its place. `sizes` are the widths and heights of the nodes; `nodesep` and `ranksep`
     /// are the gaps between neighbours in a rank and between ranks.
-    pub fn place(&self, sizes: &[(f64, f64)], dir: Dir, nodesep: f64, ranksep: f64) -> Placement {
+    pub(crate) fn place(
+        &self,
+        sizes: &[(f64, f64)],
+        dir: Dir,
+        nodesep: f64,
+        ranksep: f64,
+    ) -> Placement {
         let across = dir == Dir::LeftRight;
         // Across the ranks, and along them.
         let size = |n: usize| {

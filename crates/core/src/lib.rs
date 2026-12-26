@@ -27,6 +27,7 @@ pub mod tidy;
 pub mod util;
 
 /// The sample diagram that the app starts with, as a file.
+#[must_use]
 pub fn sample() -> &'static str {
     include_str!("../../../assets/sample.json")
 }

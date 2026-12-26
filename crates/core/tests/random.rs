@@ -5,6 +5,7 @@ use infinigram_core::model::{
     Asset, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, Kind, Op, Tree,
 };
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// xorshift64*
 struct Random(u64);
@@ -50,7 +51,7 @@ impl Maker {
     fn batch(&mut self, d: &Diagram) -> Vec<Op> {
         let mut copy = d.clone();
         let mut ops = Vec::new();
-        for _ in 0..1 + self.random.below(5) {
+        for _ in 0..=self.random.below(5) {
             let next = self.change(&copy);
             copy.apply(next.clone()).expect("a change that fits");
             ops.extend(next);
@@ -62,7 +63,7 @@ impl Maker {
         let all: Vec<BoxId> = d.walk(d.root()).collect();
         let others = &all[1..];
         let edges = d.edges();
-        let id = |n: BoxId| d[n].id.clone();
+        let id = |n: BoxId| Arc::clone(&d[n].id);
         let any = self.random.pick(&all);
         let at = self.random.below(d.kids(any).len() + 1);
         let at = (self.random.below(4) > 0).then_some(at);
@@ -77,7 +78,7 @@ impl Maker {
                 let mut ops: Vec<Op> = d
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(d[e].id.clone()))
+                    .map(|&e| Op::edel(Arc::clone(&d[e].id)))
                     .collect();
                 ops.push(Op::del(id(n)));
                 ops
@@ -113,7 +114,7 @@ impl Maker {
                 vec![Op::Eadd { e: Box::new(e), i }]
             }
             8 if !edges.is_empty() => {
-                vec![Op::edel(d[self.random.pick(edges)].id.clone())]
+                vec![Op::edel(Arc::clone(&d[self.random.pick(edges)].id))]
             }
             9 if !edges.is_empty() => {
                 let e = &d[self.random.pick(edges)];
@@ -122,7 +123,7 @@ impl Maker {
                     .pick(&[None, Some([[1.0, 2.0], [30.5, 40.0]])])
                     .map(|v| v.as_slice().into());
                 let v = EdgePatch::new().via(via).label(Some(self.id("label ")));
-                vec![Op::eset(e.id.clone(), v)]
+                vec![Op::eset(Arc::clone(&e.id), v)]
             }
             10 if !edges.is_empty() && others.len() > 1 => {
                 let e = &d[self.random.pick(edges)];
@@ -130,7 +131,7 @@ impl Maker {
                 if id(to) == e.from {
                     return vec![];
                 }
-                vec![Op::eset(e.id.clone(), EdgePatch::new().to(id(to)))]
+                vec![Op::eset(Arc::clone(&e.id), EdgePatch::new().to(id(to)))]
             }
             11 => {
                 let v = self

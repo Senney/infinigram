@@ -19,7 +19,7 @@ impl Order {
         (128 - self.0.leading_zeros()).div_ceil(5)
     }
 
-    pub fn codes(self) -> impl Iterator<Item = u8> {
+    pub(crate) fn codes(self) -> impl Iterator<Item = u8> {
         let mut rest = self.0;
         iter::from_fn(move || {
             (rest != 0).then(|| {
@@ -30,7 +30,7 @@ impl Order {
         })
     }
 
-    pub fn has(self, code: impl FieldCode) -> bool {
+    pub(crate) fn has(self, code: impl FieldCode) -> bool {
         self.has_number(code.number())
     }
 
@@ -50,14 +50,14 @@ impl Order {
     }
 
     /// Adds a field at the end, unless it is there already.
-    pub fn push(&mut self, code: impl FieldCode) {
+    pub(crate) fn push(&mut self, code: impl FieldCode) {
         if !self.has(code) {
             self.append(code.number());
         }
     }
 
     /// Adds a place for a field this version does not know.
-    pub fn push_extra(&mut self) {
+    pub(crate) fn push_extra(&mut self) {
         if self.codes().filter(|&c| c == EXTRA).count() < EXTRA_SLOTS {
             self.append(EXTRA);
         }
@@ -74,14 +74,14 @@ impl Order {
         self.0 = (self.0 & below) | ((self.0 >> 5) & !below);
     }
 
-    pub fn remove(&mut self, code: impl FieldCode) {
+    pub(crate) fn remove(&mut self, code: impl FieldCode) {
         if let Some(at) = self.codes().position(|c| c == code.number()) {
             self.remove_slot(at);
         }
     }
 
     /// Removes the place of the nth unknown field.
-    pub fn remove_extra(&mut self, nth: usize) {
+    pub(crate) fn remove_extra(&mut self, nth: usize) {
         let at = self
             .codes()
             .enumerate()

@@ -51,7 +51,7 @@ fn same(got: &Value, want: &Value, at: &str) {
 fn layouts() {
     let all = read("layout.json");
     let cases = all["cases"].as_array().expect("a list");
-    assert!(!cases.is_empty());
+    assert_ne!(cases.len(), 0, "the recording has calls");
     for case in cases {
         let name = case["name"].as_str().expect("a string");
         let items = case["items"].as_array().expect("a list");
@@ -102,7 +102,7 @@ fn layouts() {
 fn tidying() {
     let all = read("tidy.json");
     let cases = all["cases"].as_array().expect("a list");
-    assert!(!cases.is_empty());
+    assert_ne!(cases.len(), 0, "the recording has calls");
     let diagrams: HashMap<&str, Diagram> = all["diagrams"]
         .as_object()
         .expect("an object")

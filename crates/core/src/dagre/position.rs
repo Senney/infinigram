@@ -43,7 +43,9 @@ pub(super) fn alignments(graph: &Layered, layers: &[Vec<u32>]) -> [Alignment; 4]
             turned.reverse();
         }
         if right {
-            turned.iter_mut().for_each(|l| l.reverse());
+            for layer in &mut turned {
+                layer.reverse();
+            }
         }
         let near = if down { &graph.succ } else { &graph.pred };
         align(graph, &turned, near, &conflicts, right)
@@ -218,6 +220,10 @@ fn range(values: impl Iterator<Item = f64>) -> (f64, f64) {
 
 /// The place of each node along its rank: the four alignments, shifted onto the narrowest, and for each node
 /// the mean of its two middle places.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "midpoint rounds differently at the ends of the range"
+)]
 pub(super) fn breadthwise(
     graph: &Layered,
     alignments: &[Alignment; 4],
@@ -249,7 +255,9 @@ pub(super) fn breadthwise(
             low - own_low
         };
         if delta != 0.0 {
-            xs.iter_mut().for_each(|x| *x += delta);
+            for x in xs {
+                *x += delta;
+            }
         }
     }
     (0..graph.len())

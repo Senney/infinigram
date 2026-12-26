@@ -1,6 +1,7 @@
 //! A made-up system of about 100,000 boxes, for measuring speed: 50 services, 40 components each, 50 classes each.
 
 use crate::model::{Assets, Diagram, EdgeData, Kind, Tree, UNIT};
+use std::sync::Arc;
 
 struct Numbers(usize);
 
@@ -12,7 +13,7 @@ impl Numbers {
         name: &str,
         n: usize,
         cols: usize,
-        below: &dyn Fn(&mut Numbers) -> Vec<Tree>,
+        below: &dyn Fn(&mut Self) -> Vec<Tree>,
     ) -> Vec<Tree> {
         (0..n)
             .map(|j| {
@@ -38,13 +39,18 @@ impl Numbers {
 }
 
 /// The speed test diagram, 102,051 boxes. Takes a moment to build.
+///
+/// # Panics
+///
+/// Never: the diagram it builds is valid.
+#[must_use]
 pub fn stress() -> Diagram {
     let classes = |ids: &mut Numbers| ids.grid(Kind::Class, "Class", 50, 10, &|_| Vec::new());
     let components = |ids: &mut Numbers| ids.grid(Kind::Component, "Component", 40, 8, &classes);
     let kids = Numbers(0).grid(Kind::Service, "Service", 50, 10, &components);
 
     let arrow = |id: String, from: &Tree, to: &Tree| {
-        EdgeData::new(id, from.id.clone(), to.id.clone()).with_label("")
+        EdgeData::new(id, Arc::clone(&from.id), Arc::clone(&to.id)).with_label("")
     };
     let mut edges = Vec::new();
     for (a, s) in kids.iter().enumerate() {

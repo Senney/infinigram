@@ -136,7 +136,7 @@ fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Closing {
 
 fn tokenize(sql: &str) -> Vec<Token<'_>> {
     let bytes = sql.as_bytes();
-    let mut out: Vec<Token> = Vec::new();
+    let mut out: Vec<Token<'_>> = Vec::new();
     // Where each `$tag$` starts, so that looking for the end of one is quick.
     let mut tags: HashMap<&[u8], Vec<usize>> = HashMap::new();
     for (i, _) in sql.match_indices('$') {
@@ -316,6 +316,16 @@ const AFTER_TYPE: &[&str] = &[
     "ROWGUIDCOL",
     "SPARSE",
 ];
+/// Words that can stand between `CREATE` and what is made.
+const BEFORE_KIND: &[&str] = &[
+    "TEMP",
+    "TEMPORARY",
+    "UNLOGGED",
+    "GLOBAL",
+    "LOCAL",
+    "EXTERNAL",
+    "FOREIGN",
+];
 const CONSTRAINTS: &[&str] = &["CONSTRAINT", "PRIMARY", "FOREIGN", "UNIQUE", "CHECK"];
 
 /// Every token, and where brackets and dotted names end, worked out once.
@@ -490,20 +500,20 @@ impl Draft {
     }
 }
 
-struct Key<'a> {
-    from: &'a str,
-    column: &'a str,
-    to: &'a str,
-    target: &'a str,
+struct Key<'sql> {
+    from: &'sql str,
+    column: &'sql str,
+    to: &'sql str,
+    target: &'sql str,
 }
 
 /// PRIMARY KEY (...), FOREIGN KEY (...) and the like. Returns false if this is a column instead.
-fn constraint<'a>(
-    tokens: &'a Tokens,
+fn constraint<'sql>(
+    tokens: &'sql Tokens<'sql>,
     table: &mut Draft,
-    name: &'a str,
+    name: &'sql str,
     part: Part,
-    keys: &mut Vec<Key<'a>>,
+    keys: &mut Vec<Key<'sql>>,
 ) -> bool {
     let (start, end) = (part.start, part.end);
     let mut i = start;
@@ -569,13 +579,13 @@ fn constraint<'a>(
     i > start
 }
 
-fn reference<'a>(
-    tokens: &'a Tokens,
-    table: &'a str,
-    cols: impl Iterator<Item = &'a str>,
+fn reference<'sql>(
+    tokens: &'sql Tokens<'sql>,
+    table: &'sql str,
+    cols: impl Iterator<Item = &'sql str>,
     i: usize,
     end: usize,
-    keys: &mut Vec<Key<'a>>,
+    keys: &mut Vec<Key<'sql>>,
 ) {
     let (to, next) = tokens.read_name(i + 1, end);
     let mut targets = tokens
@@ -592,8 +602,8 @@ fn reference<'a>(
     }
 }
 
-/// status IN ('a', 'b'), or PostgreSQL's own spelling: status = ANY (ARRAY['a', 'b'])
-fn check(tokens: &Tokens, table: &mut Draft, part: Part) {
+/// `status IN ('a', 'b')`, or PostgreSQL's own spelling: `status = ANY (ARRAY['a', 'b'])`
+fn check(tokens: &Tokens<'_>, table: &mut Draft, part: Part) {
     let Some(at) = part
         .clone()
         .find(|&i| tokens.is(i, part.end, &["IN", "ANY"]))
@@ -609,12 +619,12 @@ fn check(tokens: &Tokens, table: &mut Draft, part: Part) {
     }
 }
 
-fn add_column<'a>(
-    tokens: &'a Tokens,
+fn add_column<'sql>(
+    tokens: &'sql Tokens<'sql>,
     table: &mut Draft,
-    table_name: &'a str,
+    table_name: &'sql str,
     part: Part,
-    keys: &mut Vec<Key<'a>>,
+    keys: &mut Vec<Key<'sql>>,
 ) {
     let (start, end) = (part.start, part.end);
     let name: &str = &tokens.all[start].text;
@@ -717,7 +727,7 @@ pub fn parse_sql(sql: &str) -> Schema {
     let mut names: Vec<&str> = Vec::new();
     let mut tables: Vec<Draft> = Vec::new();
     let mut by_name: HashMap<String, usize> = HashMap::new();
-    let mut keys: Vec<Key> = Vec::new();
+    let mut keys: Vec<Key<'_>> = Vec::new();
     let mut enums: HashMap<String, Arc<[String]>> = HashMap::new();
 
     for statement in statements {
@@ -728,16 +738,7 @@ pub fn parse_sql(sql: &str) -> Schema {
         }
         if tokens.is(i, end, &["CREATE"]) {
             i += 1;
-            const BEFORE: &[&str] = &[
-                "TEMP",
-                "TEMPORARY",
-                "UNLOGGED",
-                "GLOBAL",
-                "LOCAL",
-                "EXTERNAL",
-                "FOREIGN",
-            ];
-            while tokens.is(i, end, BEFORE) {
+            while tokens.is(i, end, BEFORE_KIND) {
                 i += 1;
             }
             if tokens.is(i, end, &["TYPE"]) {
@@ -770,16 +771,13 @@ pub fn parse_sql(sql: &str) -> Schema {
                 for item in later {
                     constraint(tokens, &mut table, name, item, &mut keys);
                 }
-                match by_name.get(&name.to_lowercase()) {
-                    Some(&at) => {
-                        tables[at] = table;
-                        names[at] = name;
-                    }
-                    None => {
-                        by_name.insert(name.to_lowercase(), tables.len());
-                        tables.push(table);
-                        names.push(name);
-                    }
+                if let Some(&at) = by_name.get(&name.to_lowercase()) {
+                    tables[at] = table;
+                    names[at] = name;
+                } else {
+                    by_name.insert(name.to_lowercase(), tables.len());
+                    tables.push(table);
+                    names.push(name);
                 }
             }
         } else if tokens.is(i, end, &["ALTER"]) && tokens.is(i + 1, end, &["TABLE"]) {
@@ -821,7 +819,7 @@ pub fn parse_sql(sql: &str) -> Schema {
                 let line = c.kind.find(ask::is_line_end).unwrap_or(c.kind.len());
                 let from = c.kind[..line].rfind('.').map_or(0, |d| d + 1);
                 if let Some(values) = enums.get(&c.kind[from..].replace('"', "")) {
-                    c.values = values.clone();
+                    c.values = Arc::clone(values);
                 }
             }
         }

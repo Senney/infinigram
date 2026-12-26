@@ -170,7 +170,7 @@ pub struct BoxData {
 impl BoxData {
     /// A box with a size and a place and nothing else.
     pub fn new(id: impl Into<Id>, kind: Kind, x: f64, y: f64, w: f64, h: f64) -> Self {
-        let mut data = BoxData::blank(id.into());
+        let mut data = Self::blank(id.into());
         data.kind = kind;
         (data.x, data.y, data.w, data.h) = (x, y, w, h);
         for code in [
@@ -192,7 +192,7 @@ impl BoxData {
 
     /// Nothing at all, as a reader starts out.
     pub(crate) fn blank(id: Id) -> Self {
-        BoxData {
+        Self {
             id,
             kind: Kind::Other,
             name: String::new(),
@@ -215,11 +215,13 @@ impl BoxData {
     }
 
     /// Height of the inside of this box, in its own units.
+    #[must_use]
     pub fn interior_h(&self) -> f64 {
         (UNIT * self.h) / self.w
     }
 
     /// A field that this version does not know, or a value it cannot read.
+    #[must_use]
     pub fn extra(&self, key: &str) -> Option<&Value> {
         raw(&self.extra, key)
     }
@@ -239,11 +241,12 @@ pub struct Tree {
     /// The box itself. Its fields can be reached straight from the tree.
     pub data: BoxData,
     /// The boxes in it.
-    pub kids: Vec<Tree>,
+    pub kids: Vec<Self>,
 }
 
 impl Tree {
     /// Writes `kids` after the size, as new files and suggested boxes have it.
+    #[must_use]
     pub fn kids_last(mut self) -> Self {
         self.data.order.remove(BoxCode::Kids);
         self.data.order.push(BoxCode::Kids);
@@ -252,7 +255,7 @@ impl Tree {
 
     /// A box with nothing in it.
     pub fn new(id: impl Into<Id>, kind: Kind, x: f64, y: f64, w: f64, h: f64) -> Self {
-        Tree {
+        Self {
             data: BoxData::new(id, kind, x, y, w, h),
             kids: Vec::new(),
         }
@@ -302,7 +305,7 @@ pub struct EdgeData {
 impl EdgeData {
     /// A plain arrow from one box to another.
     pub fn new(id: impl Into<Id>, from: impl Into<Id>, to: impl Into<Id>) -> Self {
-        let mut edge = EdgeData::blank(id.into());
+        let mut edge = Self::blank(id.into());
         edge.from = from.into();
         edge.to = to.into();
         for code in [EdgeCode::Id, EdgeCode::From, EdgeCode::To] {
@@ -312,9 +315,9 @@ impl EdgeData {
     }
 
     pub(crate) fn blank(empty: Id) -> Self {
-        EdgeData {
-            id: empty.clone(),
-            from: empty.clone(),
+        Self {
+            id: Arc::clone(&empty),
+            from: Arc::clone(&empty),
             to: empty,
             label: None,
             dash: None,
@@ -329,6 +332,7 @@ impl EdgeData {
     }
 
     /// A field that this version does not know, or a value it cannot read.
+    #[must_use]
     pub fn extra(&self, key: &str) -> Option<&Value> {
         raw(&self.extra, key)
     }
@@ -352,7 +356,7 @@ pub struct Asset {
 impl Asset {
     /// A picture.
     pub fn new(name: impl Into<String>, src: impl Into<Arc<str>>, ratio: Option<f64>) -> Self {
-        let mut picture = Asset::blank();
+        let mut picture = Self::blank();
         picture.name = name.into();
         picture.src = src.into();
         picture.ratio = ratio;
@@ -365,7 +369,7 @@ impl Asset {
     }
 
     pub(crate) fn blank() -> Self {
-        Asset {
+        Self {
             name: String::new(),
             src: Arc::from(""),
             ratio: None,
@@ -385,6 +389,7 @@ pub struct Assets {
 
 impl Assets {
     /// The picture with this id.
+    #[must_use]
     pub fn get(&self, id: &str) -> Option<&Asset> {
         self.at.get(id).map(|&i| &self.list[i].1)
     }
@@ -395,11 +400,13 @@ impl Assets {
     }
 
     /// How many there are.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.list.len()
     }
 
     /// Whether there are none.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
     }
@@ -407,13 +414,12 @@ impl Assets {
     /// Adds a picture, or replaces the one with this id where it is. Gives back the old one.
     pub fn insert(&mut self, id: impl Into<String>, asset: Asset) -> Option<Asset> {
         let id = id.into();
-        match self.at.get(&id) {
-            Some(&i) => Some(mem::replace(&mut self.list[i].1, asset)),
-            None => {
-                self.at.insert(id.clone(), self.list.len());
-                self.list.push((id, asset));
-                None
-            }
+        if let Some(&i) = self.at.get(&id) {
+            Some(mem::replace(&mut self.list[i].1, asset))
+        } else {
+            self.at.insert(id.clone(), self.list.len());
+            self.list.push((id, asset));
+            None
         }
     }
 
@@ -432,6 +438,7 @@ impl Assets {
 
 impl EdgeData {
     /// The arrow with words on it. Unlike setting `label`, this also fixes where they come in the file.
+    #[must_use]
     pub fn with_label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
         self.order.push(EdgeCode::Label);

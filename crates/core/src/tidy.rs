@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::model::{BoxId, BoxPatch, Diagram, EdgePatch, Op, UNIT};
 use crate::{kinds, layout, util};
@@ -23,12 +24,11 @@ struct Moves {
 
 impl Moves {
     fn set(&mut self, box_id: BoxId, to: Move) {
-        match self.at.get(&box_id) {
-            Some(&i) => self.list[i].1 = to,
-            None => {
-                self.at.insert(box_id, self.list.len());
-                self.list.push((box_id, to));
-            }
+        if let Some(&i) = self.at.get(&box_id) {
+            self.list[i].1 = to;
+        } else {
+            self.at.insert(box_id, self.list.len());
+            self.list.push((box_id, to));
         }
     }
 
@@ -40,6 +40,10 @@ impl Moves {
 /// The changes that tidy the boxes `boxes`, which are directly in the box `parent`. With `partial` they are only some
 /// of its boxes: they stay within the area they cover, keep their sizes, and notes are left alone. Fewer than
 /// two boxes need nothing.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "midpoint rounds differently at the ends of the range"
+)]
 pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool) -> Vec<Op> {
     if boxes.len() < 2 {
         return Vec::new();
@@ -191,7 +195,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
         if let Some((w, h)) = to.size {
             patch = patch.w(w).h(h);
         }
-        ops.push(Op::set(node.id.clone(), patch));
+        ops.push(Op::set(Arc::clone(&node.id), patch));
         shifted.insert(box_id);
     }
     // Points that lines were given made sense for the old places, so lines between boxes that moved find their
@@ -209,7 +213,7 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
                     .is_some_and(|c| shifted.contains(&c))
             })
         {
-            ops.push(Op::eset(edge.id.clone(), EdgePatch::new().via(None)));
+            ops.push(Op::eset(Arc::clone(&edge.id), EdgePatch::new().via(None)));
         }
     }
     ops

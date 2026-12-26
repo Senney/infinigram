@@ -163,7 +163,7 @@ fn link_safe(to: &str) -> bool {
             })
 }
 
-fn kept_element(n: Node) -> bool {
+fn kept_element(n: Node<'_, '_>) -> bool {
     let tag = n.tag_name();
     if !matches!(tag.namespace(), None | Some(SVG)) {
         return false;
@@ -216,7 +216,7 @@ fn attribute(out: &mut String, name: &str, value: &str) {
 }
 
 /// The attributes of an element that are safe to keep, under the names they are written with.
-fn attributes<'a>(n: Node<'a, '_>) -> impl Iterator<Item = (String, &'a str)> {
+fn attributes<'doc>(n: Node<'doc, '_>) -> impl Iterator<Item = (String, &'doc str)> {
     n.attributes().filter_map(|a| {
         let (name, value) = (a.name(), a.value());
         let written = match a.namespace() {
@@ -241,10 +241,10 @@ fn attributes<'a>(n: Node<'a, '_>) -> impl Iterator<Item = (String, &'a str)> {
 }
 
 /// Writes the tree without recursion, so that depth has no limit. `top` holds the attributes of the outermost.
-fn write_svg(root: Node, top: &[(String, String)]) -> String {
-    enum Next<'a, 'b> {
-        Open(Node<'a, 'b>),
-        Close(&'a str),
+fn write_svg(root: Node<'_, '_>, top: &[(String, String)]) -> String {
+    enum Next<'doc, 'input> {
+        Open(Node<'doc, 'input>),
+        Close(&'doc str),
     }
     let linked = root
         .descendants()
@@ -341,6 +341,10 @@ fn string_number(s: &str) -> f64 {
 }
 
 /// Makes an SVG safe to keep as a picture, and gives it a size of 256 along its longer side.
+///
+/// # Errors
+///
+/// A message for the person when the text is not an SVG that can be read and given a size.
 pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if entities_too_big(text) {
@@ -416,7 +420,7 @@ fn not_a_library() -> String {
 /// A value as `Number()` reads it. A missing one is `NaN`.
 fn number(v: Option<&Value>) -> f64 {
     match v {
-        None => f64::NAN,
+        None | Some(Value::Object(_)) => f64::NAN,
         Some(Value::Null) => 0.0,
         Some(Value::Bool(b)) => f64::from(u8::from(*b)),
         Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
@@ -426,7 +430,6 @@ fn number(v: Option<&Value>) -> f64 {
             [one] => string_number(&string(Some(one).filter(|v| !v.is_null()))),
             _ => f64::NAN,
         },
-        Some(Value::Object(_)) => f64::NAN,
     }
 }
 
@@ -733,6 +736,10 @@ struct Item<'library> {
 }
 
 /// The items of an Excalidraw library, each as a picture. Items with nothing to draw are left out.
+///
+/// # Errors
+///
+/// A message for the person when the text is not an Excalidraw library, or draws too much.
 pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
     let library = json_value(text).ok_or_else(not_a_library)?;
     let list = |key: &str| match library.get(key) {
@@ -740,7 +747,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
         Some(Value::Array(list)) => Ok(Some(list)),
         Some(_) => Err(not_a_library()),
     };
-    let items: Vec<Item> = match list("libraryItems")? {
+    let items: Vec<Item<'_>> = match list("libraryItems")? {
         Some(items) => items
             .iter()
             .map(|item| Item {
@@ -762,28 +769,27 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
         let elements = elements
             .and_then(Value::as_array)
             .ok_or_else(not_a_library)?;
-        let name = match name.filter(|v| truthy(Some(v))) {
-            Some(name) => string(Some(name)),
-            None => {
-                let words = elements
-                    .iter()
-                    .find(|e| e.get("type").and_then(Value::as_str) == Some("text"))
-                    .and_then(|e| e.get("text"))
-                    .filter(|t| !t.is_null());
-                let first = match words {
-                    Some(t) => t
-                        .as_str()
-                        .ok_or_else(not_a_library)?
-                        .split('\n')
-                        .next()
-                        .unwrap_or(""),
-                    None => "",
-                };
-                if first.is_empty() {
-                    format!("Item {}", i + 1)
-                } else {
-                    first.to_owned()
-                }
+        let name = if let Some(name) = name.filter(|v| truthy(Some(v))) {
+            string(Some(name))
+        } else {
+            let words = elements
+                .iter()
+                .find(|e| e.get("type").and_then(Value::as_str) == Some("text"))
+                .and_then(|e| e.get("text"))
+                .filter(|t| !t.is_null());
+            let first = match words {
+                Some(t) => t
+                    .as_str()
+                    .ok_or_else(not_a_library)?
+                    .split('\n')
+                    .next()
+                    .unwrap_or(""),
+                None => "",
+            };
+            if first.is_empty() {
+                format!("Item {}", i + 1)
+            } else {
+                first.to_owned()
             }
         };
         if let Some(CleanSvg { src, ratio }) = excalidraw_svg(elements)? {

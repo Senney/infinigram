@@ -76,7 +76,7 @@ fn changes() {
             d.apply(again).expect("the changes fit the diagram");
             let now: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
             let want = Some(&step["redone"]).filter(|v| !v.is_null());
-            assert_eq!(&now, want.unwrap_or(&step["after"]), "{at}");
+            assert_eq!(&now, want.unwrap_or_else(|| &step["after"]), "{at}");
             assert_eq!(order(&d), step["redoneOrder"], "{at}");
             assert_eq!(json!(d.rev()), step["rev"], "{at}");
         }
@@ -186,7 +186,12 @@ fn questions() {
             let ways: Vec<Value> = d
                 .edges()
                 .iter()
-                .map(|&e| json!([edge(e), links::way_of(&d, e, &boxes).map(|w| w.as_str())]))
+                .map(|&e| {
+                    json!([
+                        edge(e),
+                        links::way_of(&d, e, &boxes).map(infinigram_core::links::Way::as_str)
+                    ])
+                })
                 .collect();
             assert_eq!(json!(ways), set["ways"], "{name}");
         }

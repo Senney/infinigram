@@ -14,7 +14,7 @@ fn recorded_calls() {
     let all: Value = serde_json::from_str(&fs::read_to_string(path).expect("the file can be read"))
         .expect("valid JSON");
     let cases = all["cases"].as_array().expect("a list");
-    assert!(!cases.is_empty());
+    assert_ne!(cases.len(), 0, "the recording has calls");
     let num = |v: &Value| v.as_f64().expect("a number");
     let close = |a: f64, b: &Value, at: &str| {
         assert!((a - num(b)).abs() <= 1e-6, "{at}: {a} and not {b}");

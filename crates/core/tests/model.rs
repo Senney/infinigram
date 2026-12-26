@@ -1,7 +1,8 @@
 //! The model tests of the TypeScript app, and the file format.
 
 use infinigram_core::model::{
-    Asset, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, LoadError, Op, OpError, Tree,
+    Asset, Assets, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, LoadError, Op,
+    OpError, Tree,
 };
 use serde_json::{Value, json};
 
@@ -21,7 +22,7 @@ fn fresh() -> Diagram {
         EdgeData::new("e", "a1", "b1"),
         EdgeData::new("f", "a1", "a2"),
     ];
-    Diagram::new(root, edges, Default::default()).expect("the parts make a diagram")
+    Diagram::new(root, edges, Assets::default()).expect("the parts make a diagram")
 }
 
 fn plain(d: &Diagram) -> Value {
@@ -70,7 +71,10 @@ fn a_failing_batch_changes_nothing() {
         Op::del("a2"),
         Op::del("nope"),
     ]);
-    assert_eq!(err.unwrap_err().to_string(), "No box with id nope");
+    assert_eq!(
+        err.expect_err("there is no such box").to_string(),
+        "No box with id nope"
+    );
     assert_eq!(
         plain(&d),
         serde_json::from_str::<Value>(&before).expect("valid JSON")
@@ -81,7 +85,7 @@ fn a_failing_batch_changes_nothing() {
 #[test]
 fn changes_are_refused_with_the_same_words() {
     let mut d = fresh();
-    let mut fails = |op: Op| d.apply(vec![op]).unwrap_err();
+    let mut fails = |op: Op| d.apply(vec![op]).expect_err("the change is refused");
     assert_eq!(
         fails(Op::mv("a", "a1", None, BoxPatch::new())),
         OpError::IntoItself
@@ -116,7 +120,7 @@ fn arrows_show_in_the_shared_box_and_in_each_box_they_pass_into() {
             .iter()
             .map(|&e| &*d[e].id)
             .collect();
-        ids.sort();
+        ids.sort_unstable();
         ids
     };
     assert_eq!(ids("root"), ["e"]);
@@ -180,7 +184,7 @@ fn a_deleted_box_keeps_its_number_when_it_comes_back() {
         .expect("the changes fit the diagram");
     assert!(!d.contains(a1));
     assert_eq!(d.ends(e), None);
-    assert!(d.edges_in(d.root()).is_empty());
+    assert_eq!(d.edges_in(d.root()), []);
     d.apply(back).expect("the changes fit the diagram");
     assert!(d.contains(a1));
     assert_eq!(d.ends(e).expect("both ends of the arrow are there").0, a1);
@@ -189,7 +193,11 @@ fn a_deleted_box_keeps_its_number_when_it_comes_back() {
 
 #[test]
 fn bad_files_are_refused() {
-    let load = |v: Value| Diagram::from_json(&v.to_string()).map(|_| ()).unwrap_err();
+    let load = |v: Value| {
+        Diagram::from_json(&v.to_string())
+            .map(|_| ())
+            .expect_err("the file is refused")
+    };
     let root = |kids: Value| json!({"root": {"id": "r", "kids": kids}});
     let a = json!({"id": "a", "x": 0, "y": 0, "w": 5, "h": 5});
     assert_eq!(load(json!({})), LoadError::NotADiagram);
@@ -212,7 +220,10 @@ fn bad_files_are_refused() {
         LoadError::NoSize(String::new())
     );
     for text in ["", "{", "{\"root\":}", "[1,]", "{} x", "{\"a\":01}"] {
-        assert_eq!(Diagram::from_json(text).unwrap_err(), LoadError::Json);
+        assert_eq!(
+            Diagram::from_json(text).expect_err("this is not JSON"),
+            LoadError::Json
+        );
     }
 }
 
@@ -299,14 +310,20 @@ fn changes_read_and_write_as_the_typescript_app_has_them() {
     d.apply(back).expect("the changes fit the diagram");
     assert_eq!(plain(&d), before);
     let bad = serde_json::from_value::<Op>(json!({"t": "zap"}));
-    assert_eq!(bad.unwrap_err().to_string(), "Unknown change zap");
+    assert_eq!(
+        bad.expect_err("there is no such change").to_string(),
+        "Unknown change zap"
+    );
 }
 
 #[test]
 fn depth_has_no_limit() {
+    use std::fmt::Write as _;
+
     let mut text = String::from(r#"{"root":{"id":"0","kids":["#);
     for i in 1..3000 {
-        text += &format!(r#"{{"id":"{i}","x":0,"y":0,"w":10,"h":10,"kids":["#);
+        write!(text, r#"{{"id":"{i}","x":0,"y":0,"w":10,"h":10,"kids":["#)
+            .expect("a String takes all that is written");
     }
     text += &"]}".repeat(3000);
     text += "}";

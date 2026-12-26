@@ -33,10 +33,20 @@ struct Part {
     h: f64,
 }
 
+/// One of the arrangements to choose from: a flow, and the rows under it.
+struct Try {
+    flow: usize,
+    under: Vec<Placed>,
+    down: f64,
+    w: f64,
+    h: f64,
+}
+
 /// Places linked items in the direction of their arrows, and the rest in rows underneath.
 ///
 /// `sizes` are widths and heights, and `links` join them by their place in that list; a link to a place that
 /// is not there is ignored. `aspect` is width over height, usually 1.4. `across` keeps the flow left to right.
+#[must_use]
 pub fn arrange(sizes: &[(f64, f64)], links: &[(usize, usize)], aspect: f64, across: bool) -> Plan {
     arrange_numbered(sizes, links, aspect, across, &[])
 }
@@ -100,14 +110,6 @@ pub(crate) fn arrange_numbered(
         flows.extend(folds);
     }
 
-    /// One of the arrangements to choose from: a flow, and the rows under it.
-    struct Try {
-        flow: usize,
-        under: Vec<Placed>,
-        down: f64,
-        w: f64,
-        h: f64,
-    }
     let area = sizes
         .iter()
         .fold(0.0, |s, &(w, h)| s + (w + gap) * (h + gap));
@@ -180,7 +182,7 @@ impl Flow {
         joined: &[usize],
         links: &[(usize, usize)],
         numbers: &[Option<u32>],
-    ) -> Flow {
+    ) -> Self {
         // Nodes are added in the order of the items, except that numbered ones come first.
         let number = |i: usize| numbers.get(i).copied().flatten();
         let mut order: Vec<usize> = (0..joined.len()).collect();
@@ -201,7 +203,7 @@ impl Flow {
             .map(|&(a, b)| (of_item[a], of_item[b]))
             .filter(|&(a, b)| seen.insert((a.min(b), a.max(b))))
             .collect();
-        Flow {
+        Self {
             graph: dagre::order(joined.len(), &edges, numbered),
             node,
         }

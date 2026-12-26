@@ -13,6 +13,7 @@ pub const EXPORT_MARK: &str = "<meta name=\"generator\" content=\"Infinigram\">"
 pub const EXPORT_HEAD: usize = 2000;
 
 /// Whether the start of a file says that it is an export.
+#[must_use]
 pub fn is_export(start: &[u8]) -> bool {
     let start = &start[..start.len().min(EXPORT_HEAD)];
     start
@@ -21,6 +22,10 @@ pub fn is_export(start: &[u8]) -> bool {
 }
 
 /// Checks the path an AI app asked for, and tidies it.
+///
+/// # Errors
+///
+/// A message for the AI app when the path is on the network, is not a full path, or does not name a web page.
 pub fn wanted_path(wanted: &str) -> Result<PathBuf, String> {
     if matches!(wanted.as_bytes(), [b'\\' | b'/', b'\\' | b'/', ..]) {
         return Err("The file has to be on this computer, not on a network path.".into());
@@ -40,13 +45,19 @@ pub fn wanted_path(wanted: &str) -> Result<PathBuf, String> {
         }
     }
     let name = to.to_string_lossy().to_ascii_lowercase();
-    if !(name.ends_with(".html") || name.ends_with(".htm")) {
+    #[expect(
+        clippy::case_sensitive_file_extension_comparisons,
+        reason = "the name was made small just above"
+    )]
+    let web_page = name.ends_with(".html") || name.ends_with(".htm");
+    if !web_page {
         return Err("The file name has to end in .html.".into());
     }
     Ok(to)
 }
 
 /// The diagram's name, without what a file name cannot hold.
+#[must_use]
 pub fn file_name(diagram: &str) -> String {
     let kept: String = diagram
         .chars()

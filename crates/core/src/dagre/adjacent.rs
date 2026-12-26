@@ -8,7 +8,7 @@ pub(super) struct Adjacent {
 
 impl Adjacent {
     /// `pairs` are a node and one neighbour of it.
-    pub fn new(nodes: usize, pairs: impl Iterator<Item = (u32, u32)> + Clone) -> Self {
+    pub(super) fn new(nodes: usize, pairs: impl Iterator<Item = (u32, u32)> + Clone) -> Self {
         let mut start = vec![0u32; nodes + 1];
         for (n, _) in pairs.clone() {
             start[n as usize + 1] += 1;
@@ -22,10 +22,10 @@ impl Adjacent {
             to[at[n as usize] as usize] = other;
             at[n as usize] += 1;
         }
-        Adjacent { start, to }
+        Self { start, to }
     }
 
-    pub fn of(&self, n: u32) -> &[u32] {
+    pub(super) fn of(&self, n: u32) -> &[u32] {
         &self.to[self.start[n as usize] as usize..self.start[n as usize + 1] as usize]
     }
 }

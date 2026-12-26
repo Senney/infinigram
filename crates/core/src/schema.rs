@@ -1,6 +1,7 @@
 //! Turns a schema into boxes.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
@@ -25,6 +26,10 @@ fn tree(fields: Value) -> Tree {
 }
 
 /// Makes a database box of tables, columns and allowed values, with an arrow for each foreign key.
+///
+/// # Errors
+///
+/// A message for the person when the schema has no tables.
 pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>), String> {
     let Schema { tables, keys } = schema;
     if tables.is_empty() {
@@ -97,7 +102,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
                     .collect();
             }
             let key = format!("{}.{}", table_in.name, column.name);
-            columns.insert(key.clone(), column_box.id.clone());
+            columns.insert(key, Arc::clone(&column_box.id));
             key_columns
                 .entry((table_in.name.as_str(), column.name.as_str()))
                 .or_insert(KeyColumn {
@@ -128,7 +133,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
         "id": model::uid(), "kind": "database", "name": name, "desc": format!("{} tables", tables.len()), "code": "",
         "kids": [], "shape": "cylinder", "x": 0, "y": 0, "w": UNIT, "h": height,
     }));
-    let ids: Vec<_> = boxes.iter().map(|b| b.id.clone()).collect();
+    let ids: Vec<_> = boxes.iter().map(|b| Arc::clone(&b.id)).collect();
     for (mut b, at) in boxes.into_iter().zip(&plan.at) {
         b.data.x = 40.0 + at.x * fit;
         b.data.y = 94.0 + pad / 2.0 + at.y * fit;
@@ -148,7 +153,8 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<(Tree, Vec<EdgeData>
             };
             let &KeyColumn { unique, required } =
                 key_columns.get(&(key.from.as_str(), key.column.as_str()))?;
-            let mut edge = EdgeData::new(model::uid(), from.clone(), to.clone()).with_label("");
+            let mut edge =
+                EdgeData::new(model::uid(), Arc::clone(from), Arc::clone(to)).with_label("");
             edge.tail = Some(if unique { End::ZeroOne } else { End::ZeroMany });
             edge.head = Some(if required { End::One } else { End::ZeroOne });
             Some(edge)

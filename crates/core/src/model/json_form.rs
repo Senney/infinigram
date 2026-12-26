@@ -104,7 +104,7 @@ fn object(value: Value) -> Result<Map<String, Value>, String> {
 
 fn tree(value: Value, empty: &Id) -> Result<Tree, String> {
     let mut built = Tree {
-        data: BoxData::blank(empty.clone()),
+        data: BoxData::blank(Arc::clone(empty)),
         kids: Vec::new(),
     };
     for (key, value) in object(value)? {
@@ -166,7 +166,7 @@ impl Serialize for BoxPatch {
             let key = field.key();
             match field {
                 BoxField::Kind(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::Kind::as_str))?;
                 }
                 BoxField::Name(value)
                 | BoxField::Desc(value)
@@ -180,10 +180,10 @@ impl Serialize for BoxPatch {
                 | BoxField::Fs(value)
                 | BoxField::Sw(value) => map.serialize_entry(key, &value.map(Num))?,
                 BoxField::Shape(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::Shape::as_str))?;
                 }
                 BoxField::Color(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::Color::as_str))?;
                 }
                 BoxField::Pts(value) => map.serialize_entry(key, &value.as_deref().map(Nums))?,
                 BoxField::Other(_, value) => map.serialize_entry(key, value)?,
@@ -200,19 +200,19 @@ impl Serialize for EdgePatch {
             let key = field.key();
             match field {
                 EdgeField::From(value) | EdgeField::To(value) => {
-                    map.serialize_entry(key, &**value)?
+                    map.serialize_entry(key, &**value)?;
                 }
                 EdgeField::Label(value) => map.serialize_entry(key, value)?,
                 EdgeField::Dash(value) => map.serialize_entry(key, &value.map(Num))?,
                 EdgeField::Color(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::Color::as_str))?;
                 }
                 EdgeField::Tail(value) | EdgeField::Head(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::End::as_str))?;
                 }
                 EdgeField::Via(value) => map.serialize_entry(key, &value.as_deref().map(Points))?,
                 EdgeField::Heads(value) => {
-                    map.serialize_entry(key, &value.map(|value| value.as_str()))?
+                    map.serialize_entry(key, &value.map(super::data::Heads::as_str))?;
                 }
                 EdgeField::Other(_, value) => map.serialize_entry(key, value)?,
             }
@@ -225,7 +225,7 @@ impl Serialize for Op {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         match self {
-            Op::Add { p, i, n } => {
+            Self::Add { p, i, n } => {
                 map.serialize_entry("t", "add")?;
                 map.serialize_entry("p", &**p)?;
                 if let Some(i) = i {
@@ -233,16 +233,16 @@ impl Serialize for Op {
                 }
                 map.serialize_entry("n", n)?;
             }
-            Op::Del { id } => {
+            Self::Del { id } => {
                 map.serialize_entry("t", "del")?;
                 map.serialize_entry("id", &**id)?;
             }
-            Op::Set { id, v: value } => {
+            Self::Set { id, v: value } => {
                 map.serialize_entry("t", "set")?;
                 map.serialize_entry("id", &**id)?;
                 map.serialize_entry("v", value)?;
             }
-            Op::Mv { id, p, i, v: value } => {
+            Self::Mv { id, p, i, v: value } => {
                 map.serialize_entry("t", "mv")?;
                 map.serialize_entry("id", &**id)?;
                 map.serialize_entry("p", &**p)?;
@@ -251,23 +251,23 @@ impl Serialize for Op {
                 }
                 map.serialize_entry("v", value)?;
             }
-            Op::Eadd { e: edge, i } => {
+            Self::Eadd { e: edge, i } => {
                 map.serialize_entry("t", "eadd")?;
                 map.serialize_entry("e", edge)?;
                 if let Some(i) = i {
                     map.serialize_entry("i", i)?;
                 }
             }
-            Op::Edel { id } => {
+            Self::Edel { id } => {
                 map.serialize_entry("t", "edel")?;
                 map.serialize_entry("id", &**id)?;
             }
-            Op::Eset { id, v: value } => {
+            Self::Eset { id, v: value } => {
                 map.serialize_entry("t", "eset")?;
                 map.serialize_entry("id", &**id)?;
                 map.serialize_entry("v", value)?;
             }
-            Op::Asset { id, v: value } => {
+            Self::Asset { id, v: value } => {
                 map.serialize_entry("t", "asset")?;
                 map.serialize_entry("id", &**id)?;
                 if let Some(value) = value {
