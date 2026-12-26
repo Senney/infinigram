@@ -1,5 +1,6 @@
 //! What the words of a model mean: types of box, colours, icons and arrow ends.
 
+use super::refusal::Refusal;
 use crate::library::{COLORS, KINDS, LIBRARY};
 use crate::model::{Color, End, Kind, Shape};
 use crate::{ask, icons};
@@ -17,7 +18,7 @@ pub(super) fn suggestable(kind: Kind) -> bool {
     !matches!(kind, Kind::Text | Kind::Ink)
 }
 
-pub(super) fn look_of(text: &str) -> Result<Look, String> {
+pub(super) fn look_of(text: &str) -> Result<Look, Refusal> {
     let t = ask::js_trim(text).to_lowercase();
     for (group, (_, rows)) in LIBRARY.iter().enumerate() {
         for row in *rows {
@@ -42,42 +43,40 @@ pub(super) fn look_of(text: &str) -> Result<Look, String> {
             kind: Some(k),
             ..Look::default()
         })
-        .ok_or_else(|| format!("\"{text}\" is not a type of box. The tool lists them."))
+        .ok_or_else(|| Refusal::UnknownType(text.to_owned()))
 }
 
-pub(super) fn colour(c: &str) -> Result<Option<Color>, String> {
+pub(super) fn colour(c: &str) -> Result<Option<Color>, Refusal> {
     if c.is_empty() || c == "none" {
         return Ok(None);
     }
     match Color::parse(c) {
         Color::Other => {
             let all: Vec<&str> = COLORS.iter().map(|(c, _)| c.as_str()).collect();
-            Err(format!(
-                "\"{c}\" is not a colour. Use {} or none.",
-                all.join(", ")
-            ))
+            Err(Refusal::UnknownColour {
+                given: c.to_owned(),
+                known: all.join(", "),
+            })
         }
         found => Ok(Some(found)),
     }
 }
 
-pub(super) fn icon_name(i: &str) -> Result<Option<String>, String> {
+pub(super) fn icon_name(i: &str) -> Result<Option<String>, Refusal> {
     if !i.is_empty() && icons::get(i).is_none() {
-        return Err(format!(
-            "There is no icon \"{i}\". Icons are named as in Lucide, such as \"shield-check\"."
-        ));
+        return Err(Refusal::UnknownIcon(i.to_owned()));
     }
     Ok((!i.is_empty()).then(|| i.to_owned()))
 }
 
-pub(super) fn arrow_end(e: &str) -> Result<End, String> {
+pub(super) fn arrow_end(e: &str) -> Result<End, Refusal> {
     match End::parse(e) {
         End::Other => {
             let all: Vec<&str> = End::ALL.iter().map(|e| e.as_str()).collect();
-            Err(format!(
-                "\"{e}\" is not an arrow end. Use {}.",
-                all.join(", ")
-            ))
+            Err(Refusal::UnknownEnd {
+                given: e.to_owned(),
+                known: all.join(", "),
+            })
         }
         found => Ok(found),
     }

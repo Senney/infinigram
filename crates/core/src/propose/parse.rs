@@ -2,45 +2,44 @@
 
 use serde_json::{Map, Value};
 
-use super::{Edit, Side, Stop, proposal};
+use super::refusal::{self, Refusal};
+use super::{Edit, Side, Stop};
 
 struct Fields<'a>(&'a Map<String, Value>);
 
 impl Fields<'_> {
-    fn text(&self, key: &str) -> Result<Option<String>, String> {
+    fn text(&self, key: &str) -> Result<Option<String>, Refusal> {
         match self.0.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) => Ok(Some(s.clone())),
-            Some(_) => Err(format!("\"{key}\" has to be text.")),
+            Some(_) => Err(Refusal::NotText(key.to_owned())),
         }
     }
 
-    fn needed(&self, key: &str) -> Result<String, String> {
+    fn needed(&self, key: &str) -> Result<String, Refusal> {
         self.text(key)?
-            .ok_or_else(|| format!("\"{key}\" is missing."))
+            .ok_or_else(|| Refusal::Missing(key.to_owned()))
     }
 
-    fn flag(&self, key: &str) -> Result<Option<bool>, String> {
+    fn flag(&self, key: &str) -> Result<Option<bool>, Refusal> {
         match self.0.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Bool(b)) => Ok(Some(*b)),
-            Some(_) => Err(format!("\"{key}\" has to be true or false.")),
+            Some(_) => Err(Refusal::NotTrueOrFalse(key.to_owned())),
         }
     }
 
-    fn path(&self) -> Result<Option<Vec<Stop>>, String> {
+    fn path(&self) -> Result<Option<Vec<Stop>>, Refusal> {
         match self.0.get("path") {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Array(list)) => list.iter().map(stop).collect::<Result<_, _>>().map(Some),
-            Some(_) => Err("\"path\" has to be a list of places.".to_owned()),
+            Some(_) => Err(Refusal::PathNotAList),
         }
     }
 }
 
-fn stop(v: &Value) -> Result<Stop, String> {
-    let map = v
-        .as_object()
-        .ok_or("A point on a path needs either x and y, or beside and side.")?;
+fn stop(v: &Value) -> Result<Stop, Refusal> {
+    let map = v.as_object().ok_or(Refusal::BadPoint)?;
     let fields = Fields(map);
     if map.contains_key("beside") {
         let side = match map.get("side") {
@@ -60,7 +59,7 @@ fn stop(v: &Value) -> Result<Stop, String> {
     })
 }
 
-pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, String> {
+pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, Refusal> {
     let f = Fields(map);
     Ok(match map.get("do").and_then(Value::as_str) {
         Some("add") => Edit::Add {
@@ -133,16 +132,18 @@ pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, String> {
 
 /// Reads the list of changes as AI apps send it, with a message a model can act on when it does not fit.
 pub fn parse_edits(v: &Value) -> Result<Vec<Edit>, String> {
-    let list = v.as_array().ok_or("The changes have to be a list.")?;
+    let list = v
+        .as_array()
+        .ok_or_else(|| Refusal::ChangesNotAList.to_string())?;
     list.iter()
         .enumerate()
         .map(|(i, v)| {
             let map = v
                 .as_object()
-                .ok_or_else(|| proposal::refused(i, "?", "A change has to be an object."))?;
+                .ok_or_else(|| refusal::refused(i, "?", &Refusal::ChangeNotAnObject))?;
             edit(map).map_err(|why| {
                 let action = map.get("do").and_then(Value::as_str).unwrap_or("?");
-                proposal::refused(i, action, &why)
+                refusal::refused(i, action, &why)
             })
         })
         .collect()

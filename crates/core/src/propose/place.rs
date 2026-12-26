@@ -3,13 +3,14 @@
 use std::collections::{HashMap, HashSet};
 
 use super::Mark;
+use super::refusal::Refusal;
 use super::work::Work;
 use crate::model::{BoxId, BoxPatch, Diagram, Op, UNIT};
 use crate::{ask, convert, kinds, tidy, util};
 
 impl Work<'_> {
     /// Works out where the new boxes go.
-    pub(super) fn place_boxes(&mut self) -> Result<(), String> {
+    pub(super) fn place_boxes(&mut self) -> Result<(), Refusal> {
         // A new table or class is as tall as its rows need.
         for n in self.d.by_age() {
             let node = &self.d[n];

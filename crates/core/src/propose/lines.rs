@@ -1,7 +1,8 @@
 //! Works out where the lines with a path go.
 
+use super::refusal::{self, Refusal};
 use super::work::{Path, Work};
-use super::{Edit, Side, Stop, proposal};
+use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
 use crate::{ask, convert, kinds, steer};
 
@@ -32,7 +33,7 @@ impl Work<'_> {
                     let v = EdgePatch::new().via(Some(via.into()));
                     self.run(vec![Op::eset(edge.clone(), v)])
                 })
-                .map_err(|why| proposal::refused(change, edits[change].action(), &why))?;
+                .map_err(|why| refusal::refused(change, edits[change].action(), &why))?;
             let over: Vec<String> = steer::behind(&self.d, e)
                 .into_iter()
                 .filter(|n| !self.gone.has.contains(n))
@@ -51,14 +52,12 @@ impl Work<'_> {
     }
 
     /// A place on the way of an arrow, in the units its points are in.
-    fn stop_at(&self, e: EdgeId, s: &Stop) -> Result<[f64; 2], String> {
-        let top = self.d.edge_top(e).ok_or("That arrow has lost an end.")?;
+    fn stop_at(&self, e: EdgeId, s: &Stop) -> Result<[f64; 2], Refusal> {
+        let top = self.d.edge_top(e).ok_or(Refusal::ArrowLostAnEnd)?;
         let (beside, side) = match s {
             Stop::At { x, y } => {
                 if !x.is_finite() || !y.is_finite() {
-                    return Err(
-                        "A point on a path needs either x and y, or beside and side.".to_owned(),
-                    );
+                    return Err(Refusal::BadPoint);
                 }
                 return Ok([*x, *y]);
             }
@@ -67,11 +66,10 @@ impl Work<'_> {
         let d = &self.d;
         let n = self.get(beside)?;
         let Some(p) = d.up(n).filter(|_| n != top && d.inside(n, top)) else {
-            return Err(format!(
-                "{} is not in {}, which holds both ends of the arrow, so it cannot pass beside it.",
-                ask::tag(d, n),
-                ask::tag(d, top)
-            ));
+            return Err(Refusal::OutsideArrow {
+                name: ask::tag(d, n),
+                top: ask::tag(d, top),
+            });
         };
         let away: [f64; 2] = match side {
             Side::Above => [0.0, -1.0],
@@ -79,9 +77,7 @@ impl Work<'_> {
             Side::Left => [-1.0, 0.0],
             Side::Right => [1.0, 0.0],
             Side::Other(s) => {
-                return Err(format!(
-                    "\"{s}\" is not a side. Use above, below, left or right."
-                ));
+                return Err(Refusal::NotASide(s.clone()));
             }
         };
         let of = &d[n];

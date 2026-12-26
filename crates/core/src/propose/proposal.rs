@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::refusal::{self, Refusal};
 use super::work::{Ordered, Work};
 use super::{Edit, Mark, Marks};
 use crate::model::{BoxId, Diagram, Id, Op};
@@ -27,7 +28,7 @@ pub struct Proposal {
 /// suggestion is worked out again: they are taken from it in order, and more are added to it as needed.
 pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result<Proposal, String> {
     if edits.is_empty() {
-        return Err("There are no changes in that.".to_owned());
+        return Err(Refusal::NoChanges.to_string());
     }
     // A fresh copy, so that boxes are found in the order they are in.
     let arrows = truth
@@ -36,7 +37,7 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
         .map(|&e| truth[e].data.clone())
         .collect();
     let d = Diagram::new(truth.tree(truth.root()), arrows, truth.assets().clone())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Refusal::NotCopied(e).to_string())?;
     let mut work = Work {
         d,
         ops: Vec::new(),
@@ -55,9 +56,10 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
     };
     for (i, e) in edits.iter().enumerate() {
         work.at = i;
-        work.one(e).map_err(|why| refused(i, e.action(), &why))?;
+        work.one(e)
+            .map_err(|why| refusal::refused(i, e.action(), &why))?;
     }
-    work.place_boxes()?;
+    work.place_boxes().map_err(|why| why.to_string())?;
     let notes = work.route_lines(edits)?;
 
     // Deletions come last, and are left out of the diagram so that the person can see what would go.
@@ -92,11 +94,4 @@ pub fn propose(truth: &Diagram, edits: &[Edit], ids: &mut Vec<String>) -> Result
         lines: work.lines,
         notes,
     })
-}
-
-pub(super) fn refused(i: usize, action: &str, why: &str) -> String {
-    format!(
-        "Change {} ({action}) does not work, so nothing was suggested. {why}",
-        i + 1
-    )
 }

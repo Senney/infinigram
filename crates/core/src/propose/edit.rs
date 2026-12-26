@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::parse;
+use super::refusal::Refusal;
 
 /// A side of a box.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,7 +174,7 @@ impl<'de> Deserialize<'de> for Edit {
 
         match Value::deserialize(d)? {
             Value::Object(map) => parse::edit(&map).map_err(D::Error::custom),
-            _ => Err(D::Error::custom("A change has to be an object.")),
+            _ => Err(D::Error::custom(Refusal::ChangeNotAnObject)),
         }
     }
 }

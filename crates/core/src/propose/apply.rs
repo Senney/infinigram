@@ -3,13 +3,14 @@
 use std::sync::Arc;
 
 use super::look::{self, Look};
+use super::refusal::Refusal;
 use super::work::{Path, Work};
 use super::{Edit, Mark};
 use crate::model::{BoxField, BoxPatch, EdgeData, EdgePatch, Heads, Id, Kind, Op, Tree, UNIT};
 use crate::{ask, kinds, library, shapes};
 
 impl Work<'_> {
-    pub(super) fn one(&mut self, e: &Edit) -> Result<(), String> {
+    pub(super) fn one(&mut self, e: &Edit) -> Result<(), Refusal> {
         match e {
             Edit::Add {
                 into,
@@ -33,7 +34,7 @@ impl Work<'_> {
                 let kind = look.kind.unwrap_or(Kind::Component);
                 let name = ask::clip(name, 2000);
                 if ask::js_trim(&name).is_empty() {
-                    return Err("Every new box needs a name.".to_owned());
+                    return Err(Refusal::NameNeeded);
                 }
                 let w = self.width(p, kind, look.shape);
                 let h = w * look.ratio.or(kinds::kind_of(kind).ratio).unwrap_or(0.76);
@@ -55,7 +56,7 @@ impl Work<'_> {
                 let key = key.as_deref().filter(|k| !k.is_empty());
                 if let Some(key) = key {
                     if self.keys.contains_key(key) {
-                        return Err(format!("Two new boxes have the key \"{key}\"."));
+                        return Err(Refusal::KeyTwice(key.to_owned()));
                     }
                     // A box cannot go next to itself.
                     let own = near.is_some_and(|near| {
@@ -63,13 +64,13 @@ impl Work<'_> {
                         near.strip_prefix('#').unwrap_or(near) == key
                     });
                     if own {
-                        return Err(self.not_in(&format!("{} #{id}", ask::flat(&n.name)), p));
+                        return Err(self.not_beside(format!("{} #{id}", ask::flat(&n.name)), p));
                     }
                 }
                 let beside = self.beside(p, None, near)?;
                 let parent = self.d[p].id.clone();
                 self.run(vec![Op::add(parent, n)])?;
-                let n = self.d.find(&id).ok_or("The new box was not added.")?;
+                let n = self.d.find(&id).ok_or(Refusal::NotAdded)?;
                 if let Some(key) = key {
                     self.keys.insert(key.to_owned(), n);
                 }
@@ -95,16 +96,13 @@ impl Work<'_> {
             } => {
                 let n = self.get(target)?;
                 if !look::suggestable(self.d[n].kind) {
-                    return Err(format!(
-                        "{} cannot be changed this way.",
-                        ask::tag(&self.d, n)
-                    ));
+                    return Err(Refusal::CannotChange(ask::tag(&self.d, n)));
                 }
                 let mut v = BoxPatch::new();
                 let mut new_name = None;
                 if let Some(name) = name {
                     if ask::js_trim(name).is_empty() {
-                        return Err("A name cannot be empty.".to_owned());
+                        return Err(Refusal::EmptyName);
                     }
                     let name = ask::clip(name, 2000);
                     new_name = Some(name.clone());
@@ -122,7 +120,10 @@ impl Work<'_> {
                     let kind = look.kind.unwrap_or(Kind::Component);
                     let old = &self.d[n];
                     if n == self.d.root() || kinds::is_leaf(kind) != kinds::is_leaf(old.kind) {
-                        return Err(format!("{} cannot become a {t}.", ask::tag(&self.d, n)));
+                        return Err(Refusal::CannotBecome {
+                            name: ask::tag(&self.d, n),
+                            type_name: t.clone(),
+                        });
                     }
                     v = v.kind(kind);
                     if !shapes::shape_of(old.shape).bare && !shapes::shape_of(look.shape).bare {
@@ -140,7 +141,7 @@ impl Work<'_> {
                     v = v.color(look::colour(c)?);
                 }
                 if v.is_empty() {
-                    return Err(format!("Nothing to change on {}.", ask::tag(&self.d, n)));
+                    return Err(Refusal::NothingToChange(ask::tag(&self.d, n)));
                 }
                 let was = ask::tag(&self.d, n);
                 let id = self.d[n].id.clone();
@@ -157,7 +158,7 @@ impl Work<'_> {
                 let n = self.get(target)?;
                 let p = self.home(into)?;
                 let Some(from) = self.d.up(n).filter(|_| !self.d.inside(p, n)) else {
-                    return Err(format!("{} cannot go inside itself.", ask::tag(&self.d, n)));
+                    return Err(Refusal::InsideItself(ask::tag(&self.d, n)));
                 };
                 let node = &self.d[n];
                 let (kind, shape) = (node.kind, node.shape);
@@ -228,11 +229,10 @@ impl Work<'_> {
                 let a = self.get(from)?;
                 let b = self.get(to)?;
                 if a == b || self.d.inside(a, b) || self.d.inside(b, a) {
-                    return Err(format!(
-                        "{} and {} cannot be joined, because one holds the other.",
-                        ask::tag(&self.d, a),
-                        ask::tag(&self.d, b)
-                    ));
+                    return Err(Refusal::OneHoldsTheOther {
+                        from: ask::tag(&self.d, a),
+                        to: ask::tag(&self.d, b),
+                    });
                 }
                 let text = ask::clip(label.as_deref().unwrap_or(""), 400);
                 let (from, to) = (self.d[a].id.clone(), self.d[b].id.clone());
@@ -244,11 +244,10 @@ impl Work<'_> {
                         && !self.gone_arrows.has.contains(&q.id)
                 });
                 if twice {
-                    return Err(format!(
-                        "{} already has that arrow to {}.",
-                        ask::tag(&self.d, a),
-                        ask::tag(&self.d, b)
-                    ));
+                    return Err(Refusal::ArrowTwice {
+                        from: ask::tag(&self.d, a),
+                        to: ask::tag(&self.d, b),
+                    });
                 }
                 let id: Id = Arc::from(self.id());
                 let mut edge = EdgeData::new(id.clone(), from, to).with_label(text.clone());
@@ -289,7 +288,7 @@ impl Work<'_> {
                 head,
                 path,
             } => {
-                let a = ask::locate_arrow(&self.d, arrow)?;
+                let a = ask::locate_arrow(&self.d, arrow).map_err(Refusal::Lookup)?;
                 let edge = &self.d[a];
                 let id = edge.id.clone();
                 let mut v = EdgePatch::new();
@@ -324,7 +323,7 @@ impl Work<'_> {
                     v = v.tail(Some(tail)).head(Some(head)).heads(None);
                 }
                 if v.is_empty() && path.is_none() {
-                    return Err("Nothing to change on that arrow.".to_owned());
+                    return Err(Refusal::NothingToChangeOnArrow);
                 }
                 if let Some(path) = path {
                     self.paths.retain(|p| p.edge != id);
@@ -353,7 +352,7 @@ impl Work<'_> {
                 let arrow = arrow.as_deref().filter(|s| !s.is_empty());
                 let target = match (target, arrow) {
                     (None, Some(arrow)) => {
-                        let a = ask::locate_arrow(&self.d, arrow)?;
+                        let a = ask::locate_arrow(&self.d, arrow).map_err(Refusal::Lookup)?;
                         let (x, y) = self.ends(a)?;
                         self.gone_arrows.add(self.d[a].id.clone());
                         self.visit(self.d.shared(x, y));
@@ -369,19 +368,16 @@ impl Work<'_> {
                         return Ok(());
                     }
                     (Some(target), None) => target,
-                    _ => return Err("Delete needs either a box or an arrow.".to_owned()),
+                    _ => return Err(Refusal::BoxOrArrow),
                 };
                 let n = self.get(target)?;
                 let Some(p) = self.d.up(n) else {
-                    return Err("The outermost box cannot be deleted.".to_owned());
+                    return Err(Refusal::OutermostBox);
                 };
                 let mut inside = 0;
                 for q in self.d.walk(n) {
                     if self.marks.get(&self.d[q].id) == Some(Mark::Add) {
-                        return Err(format!(
-                            "{} holds something this same suggestion adds.",
-                            ask::tag(&self.d, n)
-                        ));
+                        return Err(Refusal::HoldsAdded(ask::tag(&self.d, n)));
                     }
                     inside += 1;
                 }
@@ -403,7 +399,7 @@ impl Work<'_> {
                 self.lines
                     .push(format!("Tidy {}", ask::path_of(&self.d, p)));
             }
-            Edit::Unknown(what) => return Err(format!("\"{what}\" is not a kind of change.")),
+            Edit::Unknown(what) => return Err(Refusal::UnknownChange(what.clone())),
         }
         Ok(())
     }

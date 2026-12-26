@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
+use super::refusal::Refusal;
 use super::{Mark, Marks, Stop};
 use crate::model::{BoxId, Diagram, EdgeId, Id, Kind, Op, Shape};
 use crate::{ask, kinds, model, shapes};
@@ -66,39 +67,35 @@ impl Work<'_> {
         self.ids[self.made - 1].clone()
     }
 
-    pub(super) fn run(&mut self, list: Vec<Op>) -> Result<(), String> {
+    pub(super) fn run(&mut self, list: Vec<Op>) -> Result<(), Refusal> {
         if !list.is_empty() {
             self.ops.extend(list.iter().cloned());
-            self.d.apply(list).map_err(|e| e.to_string())?;
+            self.d.apply(list).map_err(Refusal::NotApplied)?;
         }
         Ok(())
     }
 
-    pub(super) fn get(&self, reference: &str) -> Result<BoxId, String> {
+    pub(super) fn get(&self, reference: &str) -> Result<BoxId, Refusal> {
         let trimmed = ask::js_trim(reference);
         let key = trimmed.strip_prefix('#').unwrap_or(trimmed);
         let n = match self.keys.get(key) {
             Some(&n) => n,
-            None => ask::locate(&self.d, reference)?,
+            None => ask::locate(&self.d, reference).map_err(Refusal::Lookup)?,
         };
         if self.d.ancestors(n).any(|p| self.gone.has.contains(&p)) {
-            return Err(format!(
-                "{} is being deleted, so nothing else can use it.",
-                ask::tag(&self.d, n)
-            ));
+            return Err(Refusal::BeingDeleted(ask::tag(&self.d, n)));
         }
         Ok(n)
     }
 
-    pub(super) fn home(&self, reference: &str) -> Result<BoxId, String> {
+    pub(super) fn home(&self, reference: &str) -> Result<BoxId, Refusal> {
         let p = self.get(reference)?;
         let n = &self.d[p];
         if kinds::is_leaf(n.kind) {
-            return Err(format!(
-                "{} is a {}, which cannot hold boxes.",
-                ask::tag(&self.d, p),
-                ask::type_label(n).to_lowercase()
-            ));
+            return Err(Refusal::CannotHold {
+                name: ask::tag(&self.d, p),
+                type_label: ask::type_label(n).to_lowercase(),
+            });
         }
         Ok(p)
     }
@@ -118,11 +115,11 @@ impl Work<'_> {
         self.places.add(self.d[p].id.clone());
     }
 
-    pub(super) fn not_in(&self, beside: &str, p: BoxId) -> String {
-        format!(
-            "{beside} is not in {}, so nothing in there can go next to it.",
-            ask::tag(&self.d, p)
-        )
+    pub(super) fn not_beside(&self, beside: String, p: BoxId) -> Refusal {
+        Refusal::NotBeside {
+            beside,
+            home: ask::tag(&self.d, p),
+        }
     }
 
     /// The box that `near` names, which has to be in `p`, and not be the box itself.
@@ -131,13 +128,13 @@ impl Work<'_> {
         p: BoxId,
         n: Option<BoxId>,
         near: Option<&str>,
-    ) -> Result<Option<BoxId>, String> {
+    ) -> Result<Option<BoxId>, Refusal> {
         let Some(near) = near.filter(|s| !s.is_empty()) else {
             return Ok(None);
         };
         let beside = self.get(near)?;
         if self.d.up(beside) != Some(p) || Some(beside) == n {
-            return Err(self.not_in(&ask::tag(&self.d, beside), p));
+            return Err(self.not_beside(ask::tag(&self.d, beside), p));
         }
         Ok(Some(beside))
     }
@@ -193,7 +190,7 @@ impl Work<'_> {
 
     /// Rows keep their order from top to bottom, so a new one starts below the others, or below the one it goes next
     /// to. Gives `[w, h, x, y]`.
-    pub(super) fn row_in(&self, p: BoxId, near: Option<&str>) -> Result<[f64; 4], String> {
+    pub(super) fn row_in(&self, p: BoxId, near: Option<&str>) -> Result<[f64; 4], Refusal> {
         let rows: Vec<BoxId> = self
             .d
             .kids(p)
@@ -219,9 +216,7 @@ impl Work<'_> {
         Ok([920.0, h, 40.0, y])
     }
 
-    pub(super) fn ends(&self, a: EdgeId) -> Result<(BoxId, BoxId), String> {
-        self.d
-            .ends(a)
-            .ok_or_else(|| "That arrow has lost an end.".to_owned())
+    pub(super) fn ends(&self, a: EdgeId) -> Result<(BoxId, BoxId), Refusal> {
+        self.d.ends(a).ok_or(Refusal::ArrowLostAnEnd)
     }
 }
