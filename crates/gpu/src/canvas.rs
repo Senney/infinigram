@@ -26,7 +26,7 @@ const ICON_LINE: f32 = 1.75;
 /// How far a line piece or a curve may stray from the true curve, in pixels.
 const TOLERANCE: f32 = 0.1;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Key {
     /// The font, the glyph, the quarter pixel and the size, packed into one number.
     Glyph(u64),
@@ -63,7 +63,7 @@ enum Way {
 }
 
 /// What the last frame was made of.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stats {
     /// Shapes, letters, pictures and triangles.
     pub instances: usize,
@@ -76,7 +76,7 @@ pub struct Stats {
 }
 
 /// A glyph's outline is kept for each step of sizes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct MeshKey {
     font: u16,
     glyph: u16,
@@ -84,6 +84,7 @@ struct MeshKey {
 }
 
 /// A glyph outline as triangles, in units of the font size.
+#[derive(Debug)]
 struct Mesh {
     triangles: Vec<Triangle>,
     /// The frame it was last used in.
@@ -91,7 +92,7 @@ struct Mesh {
 }
 
 /// Where the path data of an icon is, which names it: it lives as long as the program.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct IconData {
     address: usize,
     length: usize,

@@ -11,7 +11,7 @@ use super::data::{BoxData, Color, EdgeData, End, Heads, Id, Kind, Shape};
 use super::fields::{Record, drop_raw};
 
 /// One new value for a box, or `None` to take the field away.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BoxField {
     /// `kind`
     Kind(Option<Kind>),
@@ -48,7 +48,7 @@ pub enum BoxField {
 }
 
 /// One new value for an arrow, or `None` to take the field away.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EdgeField {
     /// `from`
     From(Id),
@@ -73,11 +73,11 @@ pub enum EdgeField {
 }
 
 /// New values for some fields of a box, applied in order. Fields not named stay as they are.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct BoxPatch(pub Vec<BoxField>);
 
 /// New values for some fields of an arrow.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EdgePatch(pub Vec<EdgeField>);
 
 /// Gives a patch `new`, `with`, `is_empty` and one method for each field, so that the list of methods of each patch

@@ -5,6 +5,7 @@ use infinigram_core::model::BoxId;
 use crate::Editor;
 
 /// A level-by-level visit that is under way.
+#[derive(Debug)]
 pub(crate) struct Tour {
     /// Boxes still to visit, the next one last.
     pub stops: Vec<String>,

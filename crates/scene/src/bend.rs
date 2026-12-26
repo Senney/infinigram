@@ -102,7 +102,7 @@ pub fn remove_dot(diagram: &Diagram, edge: EdgeId, i: usize) -> Option<Op> {
 }
 
 /// An arrow whose points should come along with boxes that are moved.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Carried {
     /// Which arrow.
     pub edge: EdgeId,

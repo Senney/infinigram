@@ -178,6 +178,7 @@ pub enum Reply {
     Later(u64),
 }
 
+#[derive(Debug)]
 pub(crate) struct Waiting {
     ticket: u64,
     /// When to answer at the latest.

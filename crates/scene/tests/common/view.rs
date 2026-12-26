@@ -9,6 +9,7 @@ pub fn id(d: &Diagram, v: &Value) -> BoxId {
         .unwrap_or_else(|| panic!("no box {v}"))
 }
 
+#[derive(Debug, Clone)]
 pub struct Setup {
     pub d: Diagram,
     pub selected: Vec<BoxId>,

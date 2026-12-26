@@ -11,7 +11,7 @@ use super::icons;
 
 /// Characters that were asked for and that nothing could draw. Its clones share them: the fonts note them from
 /// inside `egui`.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct Missing(Arc<Mutex<BTreeSet<char>>>);
 
 impl Missing {

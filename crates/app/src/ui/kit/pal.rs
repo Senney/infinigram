@@ -3,7 +3,7 @@
 use egui::Color32;
 
 /// The colours of `style.css`.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Palette {
     pub dark: bool,
     pub bg: Color32,

@@ -29,7 +29,7 @@ pub struct Typing {
 }
 
 /// How to draw, apart from what the scene says.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Style {
     /// Light or dark.
     pub theme: Theme,
@@ -51,7 +51,7 @@ impl Style {
 }
 
 /// Draws scenes. Keep one for each window: what it has worked out for one frame is used again for the next.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Painter {
     layouter: Layouter,
     texts: TextCache,

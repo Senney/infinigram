@@ -30,6 +30,7 @@ const FONTS: [(&str, &[u8]); 5] = [
 ];
 
 /// A font the shell added.
+#[derive(Debug)]
 pub(crate) struct Added {
     pub name: String,
     pub bytes: Vec<u8>,

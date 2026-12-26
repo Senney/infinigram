@@ -29,6 +29,7 @@ enum Onscreen {
     Own,
 }
 
+#[derive(Debug)]
 pub(crate) struct Suggestion {
     pub id: u64,
     who: String,
@@ -44,7 +45,7 @@ pub(crate) struct Suggestion {
     pub fate: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Review {
     pub last: Option<Suggestion>,
     count: u64,

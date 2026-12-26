@@ -38,6 +38,7 @@ pub struct Wheel {
 }
 
 /// A window onto a diagram.
+#[derive(Debug, Clone)]
 pub struct View {
     /// Width of the window.
     pub w: f64,

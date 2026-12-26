@@ -101,7 +101,7 @@ enum Sweep {
 }
 
 /// The path being put together.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct PathData {
     d: String,
     /// Where the pen is, for rounding corners.
@@ -293,6 +293,7 @@ impl PathData {
 }
 
 /// A [`Surface`] that writes SVG. Text is measured by the [`Ruler`] it is given.
+#[derive(Debug)]
 pub struct SvgSurface<R: Ruler> {
     w: f64,
     h: f64,

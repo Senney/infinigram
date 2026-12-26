@@ -63,7 +63,7 @@ pub(crate) struct Glyph {
 }
 
 /// A bundled face, as the font database numbers it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct BundledFace {
     id: fontdb::ID,
     weight: Weight,
@@ -88,12 +88,14 @@ struct UsedFont {
 }
 
 /// A text that waits for the system's fonts.
+#[derive(Debug)]
 struct Wanted {
     text: Box<str>,
     face: Face,
 }
 
 /// Where the system's fonts are.
+#[derive(Debug)]
 enum SystemFonts {
     NotAsked,
     /// Being read. What arrives takes the place of the fonts in use.

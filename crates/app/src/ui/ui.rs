@@ -22,6 +22,7 @@ pub(super) enum Side {
 }
 
 /// The menu, the find box and the right-click menu: one at a time.
+#[derive(Debug)]
 pub(super) enum Popup {
     Menu,
     Find(menus::Find),
@@ -29,6 +30,7 @@ pub(super) enum Popup {
 }
 
 /// A short notice on screen.
+#[derive(Debug)]
 pub(super) struct Toast {
     text: String,
     /// No time yet for one that came between frames.

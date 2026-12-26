@@ -9,7 +9,7 @@ use super::{Edit, Mark, Marks};
 use crate::model::{BoxId, Diagram, Id, Op};
 
 /// A suggestion, worked out.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Proposal {
     /// What accepting it does.
     pub ops: Vec<Op>,

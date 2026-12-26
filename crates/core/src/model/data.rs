@@ -127,7 +127,7 @@ names!(
 pub(crate) type Extras = Option<Box<Vec<(String, Value)>>>;
 
 /// Everything a file says about one box, apart from what is in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BoxData {
     /// The id used in files.
     pub id: Id,
@@ -234,7 +234,7 @@ pub(crate) fn raw<'a>(extra: &'a Extras, key: &str) -> Option<&'a Value> {
 }
 
 /// A box with all that is in it, on its own: what gets added to a diagram, and what deleting one gives back.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     /// The box itself. Its fields can be reached straight from the tree.
     pub data: BoxData,
@@ -274,7 +274,7 @@ impl DerefMut for Tree {
 }
 
 /// Everything a file says about one arrow.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EdgeData {
     /// The id used in files.
     pub id: Id,
@@ -338,7 +338,7 @@ impl EdgeData {
 }
 
 /// An imported picture.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Asset {
     /// What it is called.
     pub name: String,
@@ -380,7 +380,7 @@ impl Asset {
 }
 
 /// The imported pictures of a diagram, by id, in file order.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Assets {
     list: Vec<(String, Asset)>,
     at: HashMap<String, usize>,

@@ -15,6 +15,7 @@ pub(crate) type Notify = Arc<dyn Fn() + Send + Sync>;
 const MAX_SVG: u32 = 4096;
 
 /// One size of a picture: premultiplied RGBA.
+#[derive(Debug)]
 pub(crate) struct Level {
     pub w: u32,
     pub h: u32,
@@ -61,6 +62,7 @@ struct Made {
     tree: Option<Arc<usvg::Tree>>,
 }
 
+#[derive(Debug)]
 pub(crate) struct Picture {
     signature: u64,
     pub size: Option<Size>,

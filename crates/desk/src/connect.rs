@@ -21,7 +21,7 @@ pub const SERVER: &str = if settings::RELEASE {
 pub const EXTENSION: &str = "infinigram.mcpb";
 
 /// Everything the window shows or hands over.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Setup {
     /// The program that AI apps are told to start.
     pub program: PathBuf,

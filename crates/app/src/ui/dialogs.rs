@@ -57,6 +57,7 @@ impl Dialog {
 }
 
 /// A window that is open.
+#[derive(Debug)]
 struct Opened {
     dialog: Dialog,
     /// What had the keyboard before it.
@@ -72,7 +73,7 @@ struct Layer {
 }
 
 /// The windows that are open, the topmost last.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Dialogs {
     open: Vec<Opened>,
     sql: String,

@@ -4,6 +4,7 @@ use fontdb::{Database, FaceInfo, ID, Style, Weight};
 use std::fmt::{Debug, Formatter};
 
 /// A font file.
+#[derive(Clone)]
 pub struct SystemFont {
     /// A name by which it is added once only.
     pub name: String,

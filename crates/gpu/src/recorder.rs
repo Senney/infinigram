@@ -51,7 +51,7 @@ pub(crate) struct Instance {
     pub clip: [i16; 4],
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Batch {
     /// The picture that has to be bound for this run, if any.
     pub picture: u32,
@@ -145,7 +145,7 @@ pub(crate) fn alpha_of(color: u32) -> u32 {
     color >> 24
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Recorder {
     pub instances: Vec<Instance>,
     pub batches: Vec<Batch>,

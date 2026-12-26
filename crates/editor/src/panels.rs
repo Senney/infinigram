@@ -211,7 +211,7 @@ enum Unlisted {
 }
 
 /// What the outline remembers.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Places {
     open: HashSet<Id>,
     /// The way to where the view was, the last time.

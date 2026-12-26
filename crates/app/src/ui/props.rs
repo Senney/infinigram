@@ -11,7 +11,7 @@ use std::iter;
 use super::kit::{self, Area, BODY, Button, Face, Lines, Reach, SMALL, Scrolls, Shade, Type};
 use super::{Side, Ui};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct State {
     /// Put the keyboard in the arrow's label, when it is next drawn.
     label: bool,
@@ -31,7 +31,7 @@ const CODE: Type = Type::new(Face::Mono, 14.0, 20.3);
 const AUTO_TIP: &str = "Forget the points and let the line find its own way";
 const LINKS_TIP: &str = "List them in the outline, to jump to what they join";
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Part {
     Name,
     Kind,

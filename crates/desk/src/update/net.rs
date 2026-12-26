@@ -126,6 +126,7 @@ pub fn mac_proxy(scutil: &str) -> Option<String> {
 }
 
 /// The real client: blocking, with the system's certificates and proxy.
+#[derive(Debug)]
 pub struct Http {
     agent: Agent,
     test: Option<String>,

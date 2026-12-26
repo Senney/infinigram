@@ -10,7 +10,7 @@ use std::error::Error;
 use std::fmt;
 
 /// The page, ready to have a diagram put in it. `build.mjs` writes one file for each field.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageParts<'built> {
     /// `viewer.js`.
     pub script: &'built str,

@@ -3,6 +3,7 @@
 use crate::pictures::Pictures;
 use crate::recorder::{Batch, Instance, NO_PICTURE};
 
+#[derive(Debug)]
 pub(crate) struct Renderer {
     pipeline: wgpu::RenderPipeline,
     frame_layout: wgpu::BindGroupLayout,

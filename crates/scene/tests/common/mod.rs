@@ -139,6 +139,7 @@ fn gpu() -> &'static Mutex<Offscreen> {
 }
 
 /// The width that Chromium measured, or else the width that the app will draw.
+#[derive(Debug)]
 pub struct TestRuler {
     pub only_shaped: bool,
 }
@@ -177,7 +178,7 @@ pub fn measured() -> TestRuler {
 }
 
 /// Failures, counted and the first of them kept to be shown.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Report {
     pub checked: usize,
     /// Of those, the ones where every number is within 0.02.

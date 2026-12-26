@@ -56,6 +56,7 @@ impl Cover {
 }
 
 /// Which boxes are in which part of the plane.
+#[derive(Debug, Clone)]
 struct Grid {
     x0: f64,
     y0: f64,
@@ -177,7 +178,7 @@ impl Grid {
 }
 
 /// Which side of a box, in the order they are tried.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 enum BoxSide {
     Left,
     Right,
@@ -186,6 +187,7 @@ enum BoxSide {
 }
 
 /// A side that a path can turn beside, of some boxes.
+#[derive(Debug)]
 struct Side {
     at: f64,
     of_box: BoxSide,
@@ -209,7 +211,7 @@ fn sides_of(r: &Rect) -> [(BoxSide, f64); 4] {
 }
 
 /// Boxes to keep clear of, with a quick way to find those near a path.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Walls {
     boxes: Vec<Rect>,
     grid: Option<Grid>,

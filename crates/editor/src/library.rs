@@ -61,7 +61,7 @@ pub struct Shelf {
 
 /// A file that was chosen or dropped to become icons. Diagram files are the window's own to open, and SQL goes to
 /// [`Editor::import_sql`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
     /// A text file: an SVG picture or an Excalidraw library. Anything else is refused with a notice.
     Text {

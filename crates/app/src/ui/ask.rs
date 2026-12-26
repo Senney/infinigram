@@ -64,7 +64,7 @@ pub enum Unsaved {
 }
 
 /// What came of one frame of the panels.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shown {
     /// Things for the shell to do, in order.
     pub asks: Vec<Ask>,

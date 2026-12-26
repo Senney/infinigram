@@ -19,6 +19,7 @@ pub const MCP_MUTEX: &str = if RELEASE {
 };
 
 /// A named mutex that is held until this is dropped or the process ends.
+#[derive(Debug)]
 pub struct Held {
     /// Only kept: closing it lets the mutex go.
     _handle: sys::Handle,

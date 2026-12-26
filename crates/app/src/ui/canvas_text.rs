@@ -12,7 +12,7 @@ use std::mem;
 use super::Ui;
 use super::kit::{self, Face, Type};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct State {
     /// The field was just opened: it takes the keyboard.
     fresh: bool,

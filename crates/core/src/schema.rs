@@ -42,7 +42,7 @@ fn tree(fields: Value) -> Tree {
 }
 
 /// A database box, and the arrows inside it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SchemaBox {
     /// The box, with its tables and their columns.
     pub tree: Tree,

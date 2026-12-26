@@ -10,7 +10,7 @@ use std::hash::Hash;
 use super::Ui;
 use super::kit::{self, Face, Reach, Scrolls, Shade, Type};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct State {
     follow: bool,
     /// Whose links show, to start a new list from its top.
@@ -285,6 +285,7 @@ fn offset_of(ctx: &Context, list: Id) -> f32 {
 }
 
 /// The parts of the list of links, one under the other.
+#[derive(Debug)]
 enum Part<'links> {
     Title(&'links str),
     Way(&'links str, Way),
@@ -293,6 +294,7 @@ enum Part<'links> {
 }
 
 /// A part of the list, with the room above it and its height.
+#[derive(Debug)]
 struct Placed<'links> {
     above: f32,
     height: f32,

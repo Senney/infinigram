@@ -7,7 +7,7 @@ use infinigram_editor::{Command, Editor};
 use super::Ui;
 use super::kit::{self, Button, Face, Look, Reach, Scrolls, Shade, Type};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct State {
     /// The list of changes is unfolded.
     open: bool,

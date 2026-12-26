@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::call::Call;
 
 /// One thing to try.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Case {
     /// Drawing calls, straight to the graphics card.
@@ -38,7 +38,7 @@ pub enum Case {
 }
 
 /// Something that changes what is on screen. What names a box or arrow that is not there does nothing.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Act {
     /// Zooms by a factor around a point of the window, given as parts of its size.

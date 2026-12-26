@@ -21,7 +21,7 @@ use crate::slots::Slots;
 use crate::{places, text};
 
 /// All that decides what a picture looks like.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Scene<'diagram> {
     /// The diagram.
     pub diagram: &'diagram Diagram,
@@ -69,7 +69,7 @@ impl<'diagram> Scene<'diagram> {
 }
 
 /// Where the points of one path are in a list of points.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Points {
     start: u32,
     len: u32,
@@ -82,7 +82,7 @@ impl Points {
 }
 
 /// A level piece or an upright one of an arrow, on screen.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Piece {
     edge: EdgeId,
     from: Pt,
@@ -90,7 +90,7 @@ struct Piece {
 }
 
 /// An arrow as it shows inside one box.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arrow {
     /// Which arrow.
     pub edge: EdgeId,
@@ -119,7 +119,7 @@ pub struct Spot {
 }
 
 /// A label of an arrow, placed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Label {
     /// Which of [`Layout::arrows`] it belongs to.
     pub arrow: u32,
@@ -130,7 +130,7 @@ pub struct Label {
 }
 
 /// A box on screen, with what to draw in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Seen {
     /// Which box.
     pub node: BoxId,
@@ -153,7 +153,7 @@ pub struct Seen {
 }
 
 /// The path of an arrow as it was last worked out.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Path<'layout> {
     /// Its points.
     pub points: &'layout [Pt],
@@ -162,7 +162,7 @@ pub struct Path<'layout> {
 }
 
 /// What a path was found for, this frame.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Debug)]
 struct Found {
     points: Points,
     top: Option<BoxId>,
@@ -182,7 +182,7 @@ pub struct Hit {
 }
 
 /// What [`Layouter::layout`] worked out.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Layout {
     /// The boxes to draw, each before those in it. The first fills the picture, with all else in it.
     pub seen: Vec<Seen>,
@@ -240,6 +240,7 @@ fn touch(a: Rect, b: Rect) -> bool {
 ///
 /// Where two routes are exactly as good as each other, the last bits of the numbers decide between them, so paths worked
 /// out afresh after a slide may take the other one. Kept paths hold on to the first.
+#[derive(Debug)]
 struct Level {
     rev: u64,
     scale: f64,
@@ -253,6 +254,7 @@ struct Level {
 }
 
 /// An arrow whose label still needs a place.
+#[derive(Debug)]
 struct Waiting {
     arrow: u32,
     pieces: Range<u32>,
@@ -260,7 +262,7 @@ struct Waiting {
 }
 
 /// A piece of a label's own arrow, cut to where a label can be.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Room {
     x: f64,
     y: f64,
@@ -269,7 +271,7 @@ struct Room {
 }
 
 /// Lists that are filled again for every frame.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct Scratch {
     chosen: HashSet<BoxId>,
     /// All arrow pieces so far that are on screen.
@@ -289,7 +291,7 @@ struct Scratch {
 
 /// Works out layouts, and keeps what can be used again: the arrow paths of a level stay as long as only the camera
 /// slides.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Layouter {
     positions: Positions,
     result: Layout,

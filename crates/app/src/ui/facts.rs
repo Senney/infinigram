@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 /// What the panels show that the editor does not know.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     /// Recent files, newest first.
     pub recent: Vec<Recent>,

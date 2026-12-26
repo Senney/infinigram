@@ -87,6 +87,7 @@ pub trait System: Send + Sync {
 }
 
 /// The real system.
+#[derive(Debug)]
 pub struct Os;
 
 impl System for Os {

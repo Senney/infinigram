@@ -109,6 +109,7 @@ pub struct Diagram {
 }
 
 /// Goes from a box to the outermost one.
+#[derive(Debug)]
 pub struct Ancestors<'diagram> {
     of: &'diagram Diagram,
     next: Option<BoxId>,
@@ -125,6 +126,7 @@ impl Iterator for Ancestors<'_> {
 }
 
 /// A box and all that is in it, each box before those in it.
+#[derive(Debug)]
 pub struct Walk<'diagram> {
     of: &'diagram Diagram,
     stack: Vec<BoxId>,

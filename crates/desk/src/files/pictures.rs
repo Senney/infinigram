@@ -153,7 +153,7 @@ fn stem(path: &Path) -> String {
 }
 
 /// An icon to add to "Your icons", under its new id.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Imported {
     /// The id it gets in the diagram's assets.
     pub id: String,

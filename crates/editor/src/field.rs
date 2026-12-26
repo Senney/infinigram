@@ -39,6 +39,7 @@ struct TextSize {
     h: f64,
 }
 
+#[derive(Debug)]
 enum Target {
     /// The name of a box, or the words of a text.
     Rename(BoxId),
@@ -51,6 +52,7 @@ enum Target {
     },
 }
 
+#[derive(Debug)]
 pub(crate) struct Editing {
     target: Target,
     field: TextField,

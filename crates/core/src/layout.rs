@@ -27,6 +27,7 @@ pub struct Link {
 }
 
 /// Where everything goes. The top left corner of the whole is at 0, 0.
+#[derive(Debug, Clone)]
 pub struct Plan {
     /// In the order of the sizes given.
     pub at: Vec<Placed>,

@@ -68,6 +68,7 @@ impl Pointer {
 }
 
 /// A press on the canvas that has not ended.
+#[derive(Debug)]
 pub(crate) struct Press {
     id: u64,
     button: Button,
@@ -79,12 +80,14 @@ pub(crate) struct Press {
 }
 
 /// A finger, or another pointer that is down.
+#[derive(Debug)]
 pub(crate) struct Touch {
     id: u64,
     at: Pt,
 }
 
 /// A click: when and where.
+#[derive(Debug)]
 pub(crate) struct Tap {
     time: f64,
     at: Pt,
@@ -100,7 +103,7 @@ enum Ending {
 }
 
 /// Two fingers: how far apart they were and the point between them.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Pinch {
     apart: f64,
     mid: Pt,

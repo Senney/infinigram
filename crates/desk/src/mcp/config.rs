@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::link;
 
 /// What the server has to be told.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     /// The app's settings folder, where `link.json` is.
     pub settings: PathBuf,

@@ -11,13 +11,14 @@ use super::{Ask, Facts, Popup, ThemeChoice, Ui};
 use infinigram_desk::files::SaveKind;
 
 /// An open right-click menu.
+#[derive(Debug)]
 pub(crate) struct Menu {
     pub at: Pos2,
     pub items: Vec<Item>,
 }
 
 /// The query and the state the results were worked out in.
-#[derive(PartialEq)]
+#[derive(PartialEq, Debug)]
 struct Searched {
     query: String,
     revision: u64,
@@ -25,13 +26,14 @@ struct Searched {
 }
 
 /// A result, and the height of its row.
+#[derive(Debug)]
 struct Hit {
     found: Found,
     height: f32,
 }
 
 /// What is typed in the find box and what fits it.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Find {
     query: String,
     marked: usize,

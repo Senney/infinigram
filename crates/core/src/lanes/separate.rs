@@ -9,6 +9,7 @@ use crate::util;
 use infinigram_draw::Pt;
 
 /// An arrow's path, and the boxes it joins.
+#[derive(Debug, Clone)]
 pub struct Strand {
     /// The path.
     pub points: Path,

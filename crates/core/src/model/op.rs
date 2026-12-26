@@ -10,7 +10,7 @@ use super::patch::{BoxPatch, EdgePatch};
 ///
 /// In JSON these have the same form as in the TypeScript app: `{"t":"set","id":"a","v":{"name":"x"}}`.
 /// A field that is taken away is written as null.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// Puts a box, with all that is in it, into the box `parent`, at place `index` among its boxes or at the end.
     Add {

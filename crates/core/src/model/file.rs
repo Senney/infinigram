@@ -323,7 +323,7 @@ fn write_assets(out: &mut String, assets: &Assets) {
 }
 
 /// Boxes, arrows and pictures copied out of a diagram, as they go over the clipboard.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Clip {
     /// The copied boxes, with all that is in them.
     pub boxes: Vec<Tree>,

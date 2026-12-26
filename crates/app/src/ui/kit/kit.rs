@@ -39,6 +39,7 @@ pub(crate) struct Kit {
 }
 
 /// A control that is on screen.
+#[derive(Debug)]
 pub(crate) struct Control {
     pub id: Id,
     /// It also uses the arrow keys.
@@ -46,7 +47,7 @@ pub(crate) struct Control {
 }
 
 /// The open drop-down list.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct OpenList {
     /// Which select it is of.
     pub of: Id,
@@ -81,6 +82,7 @@ pub(crate) enum Shade {
     Flat,
 }
 
+#[derive(Debug)]
 struct Tip {
     id: Id,
     since: f64,

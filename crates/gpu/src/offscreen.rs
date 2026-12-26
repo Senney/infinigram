@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock, mpsc};
 use crate::{Canvas, Error, Pace};
 
 /// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     /// In pixels.
     pub width: u32,

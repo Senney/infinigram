@@ -1,5 +1,6 @@
 //! Systems without an installer to tell.
 
+#[derive(Debug)]
 pub(super) struct Handle;
 
 pub(super) fn create(_: &str) -> Option<Handle> {

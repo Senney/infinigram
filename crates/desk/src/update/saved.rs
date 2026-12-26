@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// An update that is downloaded and checked: the installer on Windows, the new app itself on a Mac.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub(super) struct Ready {
     pub(super) version: String,
     pub(super) path: PathBuf,
@@ -17,7 +17,7 @@ pub(super) struct Ready {
 }
 
 /// `updates.json`, in the form today's app writes it.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Debug)]
 pub(super) struct Saved {
     pub(super) auto: bool,
     pub(super) ready: Option<Ready>,

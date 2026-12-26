@@ -46,6 +46,7 @@ const MOST_STRINGS: usize = 100_000;
 const MOST_WIDTHS: usize = 200_000;
 
 /// Writes drawing calls down for the browser's canvas.
+#[derive(Debug)]
 pub struct CanvasSurface<H> {
     /// What answers questions.
     pub host: H,

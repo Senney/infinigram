@@ -15,7 +15,7 @@ use infinigram_editor::{Command, Editor};
 use super::kit::{self, BODY, Button, Face, Reach, Scrolls, Shade, Type};
 use super::{Ask, Ui};
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct State {
     query: String,
     drag: Option<Drag>,
@@ -30,6 +30,7 @@ impl State {
     }
 }
 
+#[derive(Debug)]
 struct Drag {
     item: LibraryItem,
     from: Pos2,
@@ -37,6 +38,7 @@ struct Drag {
 }
 
 /// What the panel lists, laid out. Made anew when something it shows has changed.
+#[derive(Debug)]
 struct Cache {
     of: Shown,
     rows: Vec<Placed>,
@@ -44,7 +46,7 @@ struct Cache {
 }
 
 /// What the list was laid out from.
-#[derive(PartialEq)]
+#[derive(PartialEq, Debug)]
 struct Shown {
     query: String,
     revision: u64,
@@ -55,12 +57,14 @@ struct Shown {
 }
 
 /// A row, how far down the list it is and how tall.
+#[derive(Debug)]
 struct Placed {
     y: f32,
     height: f32,
     row: Row,
 }
 
+#[derive(Debug)]
 enum Row {
     Title(&'static str),
     /// Only words and places are kept: letters are laid out when drawn, as the fonts' pictures may change.

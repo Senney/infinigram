@@ -22,7 +22,7 @@ pub(crate) fn round1(px: f64) -> f64 {
 }
 
 /// A range of room per pixel of text size that gives one answer: from `lo` up to, not including, `hi`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Span {
     lo: f64,
     hi: f64,
@@ -173,6 +173,7 @@ pub(crate) struct Font {
 }
 
 /// The lines of one text, kept with what they hold for.
+#[derive(Debug)]
 struct Wrapped {
     /// The most lines asked for.
     max: usize,
@@ -181,6 +182,7 @@ struct Wrapped {
 }
 
 /// How one text was cut short, and for what rooms. `None` when all of it fits.
+#[derive(Debug)]
 struct Cut {
     span: Span,
     short: Option<Arc<str>>,
@@ -190,7 +192,7 @@ struct Cut {
 type ByText<T> = HashMap<Box<str>, Vec<T>>;
 
 /// Answers kept by text and face.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct TextCache {
     wraps: [ByText<Wrapped>; 5],
     cuts: [ByText<Cut>; 5],

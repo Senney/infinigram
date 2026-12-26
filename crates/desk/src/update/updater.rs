@@ -17,6 +17,7 @@ const EVERY: Duration = Duration::from_hours(4);
 
 const TRIES: u32 = 3;
 
+#[derive(Debug)]
 pub(super) struct State {
     pub(super) saved: Saved,
     /// Whether what was saved has been looked at again. Until then it is neither shown nor installed.

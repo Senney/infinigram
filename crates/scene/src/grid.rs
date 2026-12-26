@@ -6,7 +6,7 @@ const CELL: f64 = 48.0;
 const NONE: u32 = u32::MAX;
 
 /// An item of a cell's list.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Link {
     item: u32,
     /// The next one of the same cell, or [`NONE`].
@@ -23,7 +23,7 @@ struct Cells {
 
 /// Lists of item numbers for the cells of a screen. What lies outside counts for the cells at the edge, so two
 /// rectangles that overlap always share a cell.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Grid {
     cols: usize,
     rows: usize,

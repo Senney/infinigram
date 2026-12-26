@@ -61,7 +61,7 @@ pub struct Space {
 
 /// Positions on screen for one camera and window, each worked out once. The diagram given to each method has to be the
 /// one given to the last [`Positions::reset`], unchanged.
-#[derive(Default)]
+#[derive(Default, Debug, Clone)]
 pub struct Positions {
     pub(crate) w: f64,
     pub(crate) h: f64,

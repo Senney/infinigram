@@ -14,7 +14,7 @@ pub enum Build {
 }
 
 /// What the updater has to know about this copy of the app.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Setup {
     /// The kind of system.
     pub platform: Platform,

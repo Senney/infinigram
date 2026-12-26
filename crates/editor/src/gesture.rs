@@ -25,6 +25,7 @@ pub(crate) struct To<'trail> {
 }
 
 /// A box as it was when it was picked up.
+#[derive(Debug)]
 pub(crate) struct Was {
     node: BoxId,
     x: f64,
@@ -33,6 +34,7 @@ pub(crate) struct Was {
     scale: f64,
 }
 
+#[derive(Debug)]
 pub(crate) struct Moving {
     from: Pt,
     nodes: Vec<BoxId>,
@@ -47,6 +49,7 @@ pub(crate) struct Moving {
     guides: Vec<Guide>,
 }
 
+#[derive(Debug)]
 pub(crate) struct Resizing {
     from: Pt,
     node: BoxId,
@@ -59,6 +62,7 @@ pub(crate) struct Resizing {
     tweaks: Vec<Op>,
 }
 
+#[derive(Debug)]
 pub(crate) struct Steering {
     from: Pt,
     edge: EdgeId,
@@ -68,6 +72,7 @@ pub(crate) struct Steering {
     guides: Vec<Guide>,
 }
 
+#[derive(Debug)]
 pub(crate) enum Gesture {
     Panning { last: Pt },
     Framing { from: Pt, frame: Rect },

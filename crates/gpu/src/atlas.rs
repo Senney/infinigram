@@ -47,6 +47,7 @@ pub(crate) struct Bitmap {
 }
 
 /// The texture on the graphics card, and how many layers it has.
+#[derive(Debug)]
 struct Texture {
     texture: wgpu::Texture,
     layers: u32,
@@ -73,12 +74,14 @@ struct Place {
     y: u32,
 }
 
+#[derive(Debug)]
 struct Shelf {
     y: u32,
     h: u32,
     x: u32,
 }
 
+#[derive(Debug)]
 struct Layer<K> {
     pixels: Vec<u8>,
     shelves: Vec<Shelf>,
@@ -92,6 +95,7 @@ struct Layer<K> {
 /// Places for the last letters looked up, so that most are found without hashing.
 const RECENT: usize = 1 << 11;
 
+#[derive(Debug)]
 pub(crate) struct Atlas<K> {
     size: u32,
     bytes_per_pixel: u32,

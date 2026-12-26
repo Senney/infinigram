@@ -26,6 +26,7 @@ pub enum Click {
 }
 
 /// An open diagram, looked at. Boxes are named to JavaScript by small numbers, from 1; 0 is none.
+#[derive(Debug)]
 pub struct Page<H> {
     diagram: Diagram,
     view: View,

@@ -33,7 +33,7 @@ fn place(key: u64) -> usize {
     (key >> 32) as usize
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Slot<V> {
     key: u64,
     stamp: u32,
@@ -41,6 +41,7 @@ struct Slot<V> {
 }
 
 /// A list by box or arrow number. It is emptied in one step, by moving on to the next stamp.
+#[derive(Debug, Clone)]
 pub(crate) struct Slots<V> {
     list: Vec<Slot<V>>,
     stamp: u32,
