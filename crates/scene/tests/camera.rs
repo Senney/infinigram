@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use common::view;
 use infinigram_core::model::Diagram;
-use infinigram_scene::{Camera, Flight, View, Wheel};
+use infinigram_scene::{Camera, Flight, Motion, View, Wheel, Wheeling};
 use serde_json::Value;
 
 fn diagrams(all: &Value) -> HashMap<&str, Diagram> {
@@ -121,7 +121,11 @@ fn moves_end_where_recorded() {
                         wheel,
                         common::num(&m["x"]),
                         common::num(&m["y"]),
-                        m["pans"] == true,
+                        if m["pans"] == true {
+                            Wheeling::Pans
+                        } else {
+                            Wheeling::Zooms
+                        },
                     );
                 }
                 "look" => view.look(d, camera(d, &m["to"])),
@@ -208,7 +212,16 @@ fn flights_pass_where_recorded() {
             view.camera,
             common::list(&c["start"]),
         );
-        let mut flight = Flight::new(d, &mut view, view::id(d, &c["to"]), c["calm"] == true);
+        let mut flight = Flight::new(
+            d,
+            &mut view,
+            view::id(d, &c["to"]),
+            if c["calm"] == true {
+                Motion::Reduced
+            } else {
+                Motion::Animated
+            },
+        );
         for (i, tick) in common::list(&c["ticks"]).iter().enumerate() {
             flight.tick(d, &mut view, common::num(&tick[0]));
             r.same(

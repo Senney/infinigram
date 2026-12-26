@@ -1,5 +1,6 @@
 //! What the app does with each thing winit tells it.
 
+use super::shell::Turned;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -78,14 +79,18 @@ impl ApplicationHandler<Message> for Shell {
                 }
                 let notch = input::notch(self.wheel_lines);
                 let (dx, dy) = input::wheel(delta, scale, notch);
-                let pinch = self.pinched.load(Ordering::Relaxed);
-                if self.turn(event_loop, dx, dy, pinch) {
+                let turned = if self.pinched.load(Ordering::Relaxed) {
+                    Turned::Pinch
+                } else {
+                    Turned::Scroll
+                };
+                if self.turn(event_loop, dx, dy, turned) {
                     return;
                 }
             }
             #[cfg(target_os = "macos")]
             &WindowEvent::PinchGesture { delta, .. } => {
-                if self.turn(event_loop, 0.0, input::pinch(delta), /* pinch */ true) {
+                if self.turn(event_loop, 0.0, input::pinch(delta), Turned::Pinch) {
                     return;
                 }
             }

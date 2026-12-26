@@ -15,7 +15,7 @@ use std::ptr;
 use infinigram_core::icons::{self, Icon};
 use infinigram_core::model::Diagram;
 use infinigram_draw::{Face, Size};
-use infinigram_scene::Wheel;
+use infinigram_scene::{Motion, Wheel};
 
 use crate::canvas_surface::{self, Host};
 use crate::page::Page;
@@ -190,7 +190,10 @@ on_page! {
             shift: keys & 4 != 0,
         }, x, y);
     }
-    fly(page, number: u32, calm: u32) -> u32 { page.fly(number, calm != 0).into() }
+    fly(page, number: u32, calm: u32) -> u32 {
+        let motion = if calm != 0 { Motion::Reduced } else { Motion::Animated };
+        page.fly(number, motion).into()
+    }
     tick(page, t: f64) -> u32 { page.tick(t).into() }
     select(page, number: u32) { page.select(number) }
     selection(page) -> u32 { page.selection() }

@@ -10,6 +10,7 @@ use super::App;
 use crate::shell::event::Event;
 use crate::shell::host::Host;
 use crate::ui;
+use infinigram_desk::update::Reached;
 
 /// What the shell remembers about updating.
 pub(super) struct Updates {
@@ -17,7 +18,7 @@ pub(super) struct Updates {
     /// The notice that was waved away, by its key.
     dismissed: String,
     /// A check was asked for from the menu, and whether the person was told it is downloading.
-    asking: Option<bool>,
+    asking: Option<Reached>,
 }
 
 impl Updates {
@@ -84,8 +85,8 @@ impl<H: Host> App<H> {
 
     pub(super) fn update_changed(&mut self, status: &Status) {
         self.show_update(status);
-        if self.updates.asking == Some(false) && status.phase == Phase::Downloading {
-            self.updates.asking = Some(true);
+        if self.updates.asking == Some(Reached::Looking) && status.phase == Phase::Downloading {
+            self.updates.asking = Some(Reached::Downloading);
             self.toast(update::downloading_keep_working(&status.version));
         }
     }
@@ -105,7 +106,7 @@ impl<H: Host> App<H> {
             return self.toast(update::downloading(&status.version));
         }
         self.toast(LOOKING);
-        self.updates.asking = Some(false);
+        self.updates.asking = Some(Reached::Looking);
         let done = updater.check_in_background();
         let post = Arc::clone(&self.post);
         let _ = thread::Builder::new().spawn(move || {
@@ -116,9 +117,9 @@ impl<H: Host> App<H> {
     }
 
     pub(super) fn update_looked(&mut self, status: &Status) {
-        let told = self.updates.asking.take().unwrap_or(false);
+        let reached = self.updates.asking.take().unwrap_or(Reached::Looking);
         self.show_update(status);
-        if let Some(text) = status.answer(told) {
+        if let Some(text) = status.answer(reached) {
             self.toast(text);
         }
     }

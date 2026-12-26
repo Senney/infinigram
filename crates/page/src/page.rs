@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use infinigram_core::library;
 use infinigram_core::links::{self, Link, Way};
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Kind, UNIT};
-use infinigram_scene::{Flight, Overlay, Painter, Style, Theme, View, Wheel};
+use infinigram_scene::{Flight, Motion, Overlay, Painter, Style, Theme, View, Wheel, Wheeling};
 use serde_json::{Value, json};
 
 use crate::canvas_surface::{CanvasSurface, Host};
@@ -170,16 +170,16 @@ impl<H: Host> Page<H> {
 
     /// Scrolling and trackpad pinches.
     pub fn wheel(&mut self, wheel: Wheel, x: f64, y: f64) {
-        self.view.wheel(&self.diagram, wheel, x, y, false);
+        self.view.wheel(&self.diagram, wheel, x, y, Wheeling::Zooms);
     }
 
     /// Starts a flight to a box. True when it is there already, as with reduced motion.
-    pub fn fly(&mut self, node: u32, calm: bool) -> bool {
+    pub fn fly(&mut self, node: u32, motion: Motion) -> bool {
         let Some(node) = self.at(node) else {
             self.flight = None;
             return true;
         };
-        let flight = Flight::new(&self.diagram, &mut self.view, node, calm);
+        let flight = Flight::new(&self.diagram, &mut self.view, node, motion);
         let done = flight.done();
         self.flight = (!done).then_some(flight);
         done

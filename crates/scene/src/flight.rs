@@ -104,6 +104,15 @@ impl Hop {
     }
 }
 
+/// How a view gets somewhere.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Motion {
+    /// It flies there.
+    Animated,
+    /// It is there at once, as a person who asked for reduced motion has it.
+    Reduced,
+}
+
 /// A flight to a box, which is asked where the camera is at each frame. Long trips go in stages, so each stage is
 /// worked out close to where it happens. Dropping it stops the flight where it is.
 #[derive(Clone, Debug)]
@@ -114,9 +123,8 @@ pub struct Flight {
 }
 
 impl Flight {
-    /// Sets off from where the view is. With `calm`, as a person who asked for reduced motion has it, the view is
-    /// there at once and the flight is over.
-    pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, calm: bool) -> Self {
+    /// Sets off from where the view is. With [`Motion::Reduced`] the view is there at once and the flight is over.
+    pub fn new(diagram: &Diagram, view: &mut View, mut id: BoxId, motion: Motion) -> Self {
         /// How many levels one stage goes down or up.
         const MAX: usize = 5;
         if diagram[id].kind.is_leaf() {
@@ -141,7 +149,7 @@ impl Flight {
             depth += MAX;
         }
         stops.push(id);
-        if calm {
+        if motion == Motion::Reduced {
             for &stop in &stops {
                 view.look(diagram, view.frame(diagram, stop));
             }

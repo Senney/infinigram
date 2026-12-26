@@ -2,6 +2,15 @@
 
 use super::{Phase, Status};
 
+/// How far a check for a newer version got.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reached {
+    /// To looking at the release list.
+    Looking,
+    /// To downloading what is on it.
+    Downloading,
+}
+
 /// The small notice in the top bar.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Notice {
@@ -66,12 +75,12 @@ impl Status {
         }
     }
 
-    /// What to say once a check asked for from the menu is over. `downloaded` is whether it got as far as downloading.
+    /// What to say once a check asked for from the menu is over, given how far it got.
     #[must_use]
-    pub fn answer(&self, downloaded: bool) -> Option<String> {
+    pub fn answer(&self, reached: Reached) -> Option<String> {
         match self.phase {
             Phase::Newest => Some(format!("You have the newest version, {}.", self.current)),
-            Phase::Failed if downloaded => {
+            Phase::Failed if reached == Reached::Downloading => {
                 Some("The update could not be downloaded. Please try again later.".into())
             }
             Phase::Failed => Some("GitHub could not be reached to look for updates.".into()),

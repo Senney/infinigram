@@ -7,6 +7,7 @@ use super::Mark;
 use super::refusal::Refusal;
 use super::work::{Loose, Newcomer, Work};
 use crate::model::{BoxId, BoxPatch, Diagram, Op, UNIT};
+use crate::tidy::Scope;
 use crate::{ask, convert, tidy, util};
 use infinigram_draw::{Rect, rect};
 
@@ -45,7 +46,7 @@ impl Work<'_> {
             let mut unplaced = new;
             let rows = solid.iter().all(|&k| self.diagram[k].kind.is_row());
             if solid.len() > 1 && (!settled || rows) {
-                self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
+                self.run(tidy::tidy_ops(&self.diagram, home, &solid, Scope::Level))?;
                 for k in &solid {
                     unplaced.remove(k);
                 }
@@ -86,7 +87,7 @@ impl Work<'_> {
                     let id = Arc::clone(&self.diagram[id].id);
                     self.run(vec![Op::set(id, patch)])?;
                 } else {
-                    self.run(tidy::tidy_ops(&self.diagram, home, &solid, false))?;
+                    self.run(tidy::tidy_ops(&self.diagram, home, &solid, Scope::Level))?;
                     self.lines.push(format!(
                         "Rearrange {} to make room",
                         ask::path_of(&self.diagram, home)
@@ -122,7 +123,7 @@ impl Work<'_> {
                     .collect();
                 self.run(ops)?;
             }
-            self.run(tidy::tidy_ops(&self.diagram, home, &list, false))?;
+            self.run(tidy::tidy_ops(&self.diagram, home, &list, Scope::Level))?;
         }
         Ok(())
     }

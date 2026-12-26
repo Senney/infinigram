@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::{env, io};
 
-use infinigram_desk::update::{Http, Os, Phase, Setup, Updater};
+use infinigram_desk::update::{Build, Http, Os, Phase, Setup, Updater};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         eprintln!("Not a process id: {pid}");
         return ExitCode::from(2);
     };
-    let mut setup = Setup::here(version, PathBuf::from(data), true);
+    let mut setup = Setup::here(version, PathBuf::from(data), Build::Packaged);
     setup.exe = PathBuf::from(exe);
     setup.pid = pid;
     setup.portable = false;

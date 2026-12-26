@@ -38,6 +38,30 @@ pub(crate) enum Key {
     Path(u64),
 }
 
+/// Whether the picture is on its way somewhere, which decides how letters and icons are made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pace {
+    /// It stays as it is.
+    AtRest,
+    /// The view is moving or zooming.
+    Moving,
+}
+
+/// Which of the two ways a glyph is kept: as a mask that takes the colour of the text, or with colours of its own.
+#[derive(Clone, Copy)]
+enum Ink {
+    Mask,
+    Color,
+}
+
+/// Which way a line of text is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Level,
+    /// From bottom to top.
+    Upward,
+}
+
 /// What the last frame was made of.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
@@ -210,11 +234,11 @@ impl Canvas {
         }
     }
 
-    /// Starts a frame of `width` by `height` points at `scale` pixels per point. While `moving`, letters and icons are
-    /// drawn from the nearest size already made and scaled; at rest they are made at their exact size.
-    pub fn begin(&mut self, width: f64, height: f64, scale: f64, moving: bool) {
+    /// Starts a frame of `width` by `height` points at `scale` pixels per point. While [`Pace::Moving`], letters and
+    /// icons are drawn from the nearest size already made and scaled; at rest they are made at their exact size.
+    pub fn begin(&mut self, width: f64, height: f64, scale: f64, pace: Pace) {
         self.scale = scale as f32;
-        self.moving = moving;
+        self.moving = pace == Pace::Moving;
         self.size = (
             (width * scale).round().max(1.0) as u32,
             (height * scale).round().max(1.0) as u32,
@@ -939,9 +963,12 @@ impl Canvas {
     }
 
     /// The size letters are made at, for a size on screen, and how far to scale them.
-    fn letter_size(&self, px: f32, colored: bool) -> (f32, f32) {
+    fn letter_size(&self, px: f32, ink: Ink) -> (f32, f32) {
         // Colour glyphs stay pictures at any size.
-        let wanted = if colored { px.min(160.0) } else { px };
+        let wanted = match ink {
+            Ink::Color => px.min(160.0),
+            Ink::Mask => px,
+        };
         let size = if self.moving {
             step_of(wanted).1
         } else {
@@ -959,7 +986,7 @@ impl Canvas {
         (size, k): (f32, f32),
         u: f32,
         v: f32,
-        up: bool,
+        way: Way,
         color: u32,
     ) {
         let (shape, tone) = if glyph.colored {
@@ -987,7 +1014,7 @@ impl Canvas {
         let scaled = if exact { 0 } else { flag::SCALED };
         let (w, h) = (f32::from(e.w) * k, f32::from(e.h) * k);
         let (left, top) = (f32::from(e.left) * k, f32::from(e.top) * k);
-        if !up {
+        if way == Way::Level {
             self.quad(shape, e, [u + left, v + top], k, color, tone | scaled);
             return;
         }
@@ -1095,7 +1122,7 @@ impl Canvas {
         if !self.recorder.shows(min, max) {
             return;
         }
-        let plain = self.letter_size(px, false);
+        let plain = self.letter_size(px, Ink::Mask);
         // Most text: level, small, and wholly in view.
         let simple = !t.up && px <= OUTLINE_TEXT && self.recorder.contains(min, max);
         for glyph in line.glyphs.iter() {
@@ -1113,11 +1140,12 @@ impl Canvas {
                 }
             } else {
                 let size = if glyph.colored {
-                    self.letter_size(px, true)
+                    self.letter_size(px, Ink::Color)
                 } else {
                     plain
                 };
-                self.glyph(glyph, size, u, v, t.up, color);
+                let way = if t.up { Way::Upward } else { Way::Level };
+                self.glyph(glyph, size, u, v, way, color);
             }
         }
     }
@@ -1126,7 +1154,7 @@ impl Canvas {
     #[inline]
     fn letter(&mut self, glyph: &Glyph, (size, k): (f32, f32), u: f32, v: f32, color: u32) {
         if self.moving || k != 1.0 {
-            return self.glyph(glyph, (size, k), u, v, false, color);
+            return self.glyph(glyph, (size, k), u, v, Way::Level, color);
         }
         let (u, bin) = quarters(u);
         let number = glyph_number(glyph, size, bin);

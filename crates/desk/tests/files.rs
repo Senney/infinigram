@@ -11,7 +11,9 @@ use infinigram_core::model::{BoxPatch, Diagram, Op};
 use infinigram_desk::files;
 use infinigram_desk::files::pictures::{FileKind, Taken};
 use infinigram_desk::files::session::Session;
-use infinigram_desk::files::{Event, Files, Prefs, Restored, SaveStep, Settings, pictures};
+use infinigram_desk::files::{
+    Event, Files, Prefs, Restored, SaveKind, SaveStep, Settings, pictures,
+};
 
 /// A folder that is removed afterwards.
 struct Temp(PathBuf);
@@ -68,7 +70,10 @@ fn finish(files: &mut Files) -> Vec<Event> {
 
 fn save(files: &mut Files, diagram: &Diagram, to: &Path) {
     files.save_to(to, diagram.clone());
-    assert!(files.save_step(false, "x.izd").is_none(), "one at a time");
+    assert!(
+        files.save_step(SaveKind::Save, "x.izd").is_none(),
+        "one at a time"
+    );
     let name = to
         .file_name()
         .expect("the path has a name")
@@ -98,7 +103,7 @@ fn saving_unsaved_work_a_crash_and_another_program() {
     files.forget();
     rename(&mut files, &mut diagram, "Orders two");
     let SaveStep::AskWhere(offered) = files
-        .save_step(false, "Online shop.izd")
+        .save_step(SaveKind::Save, "Online shop.izd")
         .expect("no save is running")
     else {
         panic!("a new diagram has no file");
@@ -140,7 +145,7 @@ fn saving_unsaved_work_a_crash_and_another_program() {
     assert_eq!(orders(&diagram), "Never saved");
     assert_eq!(files.document().title(), "• shop.izd - Infinigram");
     assert_eq!(
-        files.save_step(false, "x.izd"),
+        files.save_step(SaveKind::Save, "x.izd"),
         Some(SaveStep::Write(file.clone()))
     );
     save(&mut files, &diagram, &file);
@@ -152,12 +157,14 @@ fn saving_unsaved_work_a_crash_and_another_program() {
         .replace("Never saved", "Theirs");
     fs::write(&file, theirs).expect("the file is written");
     later(&file);
-    let Some(SaveStep::ChangedElsewhere { path, message }) = files.save_step(false, "x.izd") else {
+    let Some(SaveStep::ChangedElsewhere { path, message }) =
+        files.save_step(SaveKind::Save, "x.izd")
+    else {
         panic!("not noticed");
     };
     assert_eq!(message, "shop.izd was changed by another program.");
     assert!(matches!(
-        files.save_step(true, "x.izd"),
+        files.save_step(SaveKind::SaveAs, "x.izd"),
         Some(SaveStep::AskWhere(_))
     ));
     assert_eq!(on_disk(&file), "Theirs");

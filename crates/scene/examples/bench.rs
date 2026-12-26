@@ -16,8 +16,8 @@ use std::{env, fs, process, thread};
 use infinigram_core::model::Diagram;
 use infinigram_core::stress;
 use infinigram_draw::{Face, Ruler};
-use infinigram_gpu::{Canvas, Offscreen};
-use infinigram_scene::{Flight, Layouter, Painter, Style, Theme, View};
+use infinigram_gpu::{Canvas, Offscreen, Pace};
+use infinigram_scene::{Flight, Layouter, Motion, Painter, Style, Theme, View};
 
 const SCALE: f64 = 1.0;
 const FRAMES: usize = 60;
@@ -57,7 +57,7 @@ impl Screen {
         self.alone.forget();
     }
 
-    fn frame(&mut self, gpu: &Gpu, d: &Diagram, view: &View, moving: bool) -> Times {
+    fn frame(&mut self, gpu: &Gpu, d: &Diagram, view: &View, pace: Pace) -> Times {
         let scene = view.scene(d, &[], None, None);
         let style = Style::new(Theme::Light);
         let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
@@ -67,7 +67,7 @@ impl Screen {
         let layout = ms(start);
 
         let start = Instant::now();
-        self.canvas.begin(view.w, view.h, SCALE, moving);
+        self.canvas.begin(view.w, view.h, SCALE, pace);
         self.painter.paint(&mut self.canvas, &scene, &style);
         self.canvas.finish();
         let record = ms(start);
@@ -130,11 +130,11 @@ fn fly(gpu: &Gpu, d: &Diagram, w: f64, h: f64) -> Vec<Times> {
         }
         for id in ["b1", "b5", "b30", "root", "b90000", "root"] {
             let to = d.find(id).expect("a box of the speed test");
-            let mut flight = Flight::new(d, &mut view, to, false);
+            let mut flight = Flight::new(d, &mut view, to, Motion::Animated);
             while !flight.done() {
                 t += 1000.0 / 60.0;
                 flight.tick(d, &mut view, t);
-                all.push(screen.frame(gpu, d, &view, true));
+                all.push(screen.frame(gpu, d, &view, Pace::Moving));
             }
         }
     }
@@ -206,7 +206,7 @@ fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> Level {
     let mut view = View::new(d, w, h);
     view.look(d, view.frame(d, d.root()));
     let home = view.camera;
-    let first = screen.frame(gpu, d, &view, false).total;
+    let first = screen.frame(gpu, d, &view, Pace::AtRest).total;
     let mut all = Vec::new();
     for i in 0..FRAMES + 3 {
         match what {
@@ -217,7 +217,12 @@ fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> Level {
                 view.zoom_at(d, w / 2.0, h / 2.0, 1.0 + (i % 40) as f64 * 0.004);
             }
         }
-        let t = screen.frame(gpu, d, &view, what != "fresh");
+        let pace = if what == "fresh" {
+            Pace::AtRest
+        } else {
+            Pace::Moving
+        };
+        let t = screen.frame(gpu, d, &view, pace);
         if i >= 3 {
             all.push(t);
         }
@@ -409,7 +414,7 @@ fn sample_once() -> Result<(), Box<dyn Error>> {
     off.canvas.set_blocking_pictures(false);
     for text in ["→ ⌘ ✓", "日本語"] {
         let start = Instant::now();
-        off.canvas.begin(100.0, 100.0, SCALE, false);
+        off.canvas.begin(100.0, 100.0, SCALE, Pace::AtRest);
         off.canvas.width(text, Face::Sans, 14.0);
         off.canvas.finish();
         println!(
@@ -418,7 +423,7 @@ fn sample_once() -> Result<(), Box<dyn Error>> {
         );
         thread::sleep(Duration::from_secs(3));
     }
-    off.canvas.begin(100.0, 100.0, SCALE, false);
+    off.canvas.begin(100.0, 100.0, SCALE, Pace::AtRest);
     off.canvas.width("日本語", Face::Sans, 14.0);
     held("with the system's fonts");
     Ok(())

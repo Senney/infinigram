@@ -1,7 +1,7 @@
 //! The rules of the open diagram: undo steps, selection, suggestions.
 
 use infinigram_core::model::{BoxPatch, Diagram, Kind, Op, Tree};
-use infinigram_core::store::{EditError, Event, Store, UNDO_LIMIT};
+use infinigram_core::store::{Changes, EditError, Event, Store, UNDO_LIMIT};
 
 fn add(id: &str) -> Op {
     Op::add("root", Tree::new(id, Kind::Service, 0.0, 0.0, 10.0, 10.0))
@@ -90,6 +90,6 @@ fn nothing_changes_while_suggestions_show() {
 
     s.set_read_only(true);
     assert_eq!(s.change(vec![add("c")], None), Ok(None));
-    assert_eq!(s.load(Diagram::blank(), false), Event::Load);
+    assert_eq!(s.load(Diagram::blank(), Changes::Saved), Event::Load);
     assert!(s.read_only() && !s.can_redo() && !s.dirty());
 }

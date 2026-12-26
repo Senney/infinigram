@@ -2,12 +2,11 @@
 //! of names are in `infinigram_core::place`.
 
 use crate::files::settings;
-use infinigram_core::place::{self, PathError};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
-use infinigram_core::place::EXPORT_HEAD;
+use infinigram_core::place::{self, EXPORT_HEAD, PathError};
 
 /// Makes a file that is not there yet.
 fn create(to: &Path, data: &[u8]) -> io::Result<()> {
@@ -48,6 +47,15 @@ fn code(error: &io::Error) -> String {
         Kind::InvalidFilename => "ENAMETOOLONG".into(),
         _ => error.to_string(),
     }
+}
+
+/// What to do about an earlier export at the wanted path.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Existing {
+    /// Leave it, and say that it is there.
+    Keep,
+    /// Export over it.
+    Replace,
 }
 
 /// Why an exported page was not saved. The text is what to tell the AI app.
@@ -124,14 +132,14 @@ impl Error for PlaceError {
 ///
 /// # Errors
 ///
-/// The path it wants cannot be used, something other than an export is there, `replace` was needed, or writing did
-/// not work.
+/// The path it wants cannot be used, something other than an export is there, [`Existing::Replace`] was needed, or
+/// writing did not work.
 pub fn place_page(
     html: &str,
     name: &str,
     folder: &Path,
     wanted: &str,
-    replace: bool,
+    existing: Existing,
 ) -> Result<PathBuf, PlaceError> {
     // Only a name, never a way elsewhere.
     let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
@@ -169,7 +177,7 @@ pub fn place_page(
     if !earlier_export(&to).unwrap_or(false) {
         return Err(PlaceError::NotAnExport(to));
     }
-    if !replace {
+    if existing == Existing::Keep {
         return Err(PlaceError::Exists(to));
     }
     match settings::write_safely(&to, html.as_bytes()) {

@@ -2,8 +2,6 @@
 //! `takeFiles`.
 
 use super::session;
-use infinigram_core::convert::{self, LibraryError, SvgError};
-use infinigram_core::{library, model, util};
 use std::error::Error;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -14,7 +12,9 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageError, ImageFormat, ImageReader};
+use infinigram_core::convert::{self, LibraryError, SvgError};
 use infinigram_core::model::Asset;
+use infinigram_core::{library, model, util};
 
 /// The longest side of a kept picture, in pixels.
 const LONGEST: u32 = 1024;

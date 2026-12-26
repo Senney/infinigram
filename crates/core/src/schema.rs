@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::layout::Link;
+use crate::layout::{Direction, Link};
 use crate::model::{EdgeData, End, Tree, UNIT};
 use crate::sql::Schema;
 use crate::{layout, model, util};
@@ -150,7 +150,7 @@ pub fn schema_to_box(schema: &Schema, name: &str) -> Result<SchemaBox, NoTables>
             })
         })
         .collect();
-    let plan = layout::arrange(&sizes, &links, 1.5, true);
+    let plan = layout::arrange(&sizes, &links, 1.5, Direction::Across);
     let fit = (UNIT - 80.0) / plan.w;
     let height = f64::max(plan.h * fit + 134.0, 420.0);
     let pad = (height - 94.0 - plan.h * fit) / 2.0;

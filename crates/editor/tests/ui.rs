@@ -5,6 +5,7 @@ mod common;
 
 use common::App;
 use infinigram_core::model::{Diagram, End, Kind, Op};
+use infinigram_core::store::Changes;
 use infinigram_draw::svg::SvgSurface;
 use infinigram_draw::{Pt, Rect, Size, pt};
 use infinigram_editor::{
@@ -152,7 +153,7 @@ fn a_blank_start_and_an_old_file() {
     });
     app.editor.open(
         Diagram::from_json(&old.to_string()).expect("the test's diagram is sound"),
-        false,
+        Changes::Saved,
     );
     app.drain();
     assert_eq!(app.editor.diagram_name(), "Old one");
@@ -471,8 +472,10 @@ fn imports_icons_the_clipboard_and_far_places() {
         .iter()
         .map(|&(id, x, y)| common::node(id, "group", [x, y, 300.0, 200.0], json!({})))
         .collect();
-    app.editor
-        .open(common::diagram_of(kids, json!([]), 1000.0, 640.0), false);
+    app.editor.open(
+        common::diagram_of(kids, json!([]), 1000.0, 640.0),
+        Changes::Saved,
+    );
     for (id, ..) in far {
         go(&mut app, id);
         let r = rect(&app, "root");
@@ -506,7 +509,7 @@ fn a_hundred_and_twenty_levels_deep_stays_exact() {
     let mut app = shop();
     app.editor.open(
         Diagram::from_json(&text).expect("the test's diagram is sound"),
-        false,
+        Changes::Saved,
     );
     go(&mut app, "d120");
     let a = rect(&app, "d120");

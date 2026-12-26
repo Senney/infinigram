@@ -3,6 +3,7 @@
 use infinigram_core::model::Diagram;
 use infinigram_draw::{Face, Size};
 use infinigram_page::{Host, Page, PageParts, op};
+use infinigram_scene::Motion;
 
 /// Every character is half as wide as the text is high.
 struct Fixed;
@@ -72,7 +73,7 @@ fn clicking_selects_flying_arrives_and_the_panels_fill() {
     );
     let into = p.click(x, y, true);
     assert_eq!(into, pay);
-    assert!(!p.fly(into, false));
+    assert!(!p.fly(into, Motion::Animated));
     let mut t = 0.0;
     while !p.tick(t) {
         t += 16.0;

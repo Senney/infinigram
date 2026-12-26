@@ -9,8 +9,10 @@ use std::{fmt, panic, thread};
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
 use infinigram_core::shapes;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_gpu::{Canvas, Image, Offscreen};
-use infinigram_scene::{Flight, Layout, Mark, Marks, Painter, Positions, Style, Theme, View};
+use infinigram_gpu::{Canvas, Image, Offscreen, Pace};
+use infinigram_scene::{
+    Flight, Layout, Mark, Marks, Motion, Painter, Positions, Style, Theme, View,
+};
 use resvg::{tiny_skia, usvg};
 
 use crate::call::{self, Call, FACES, Form, Notes, Paint, Step};
@@ -359,7 +361,7 @@ fn three_ways(
     let still = draw(screen, w, h, scale, calls)?;
     let (pw, ph) = (f64::from(still.width), f64::from(still.height));
     let large = draw(screen, pw / scale, ph / scale, scale * 3.0, calls)?;
-    screen.canvas.begin(w, h, scale, true);
+    screen.canvas.begin(w, h, scale, Pace::Moving);
     call::replay(calls, &mut screen.canvas);
     screen.canvas.finish();
     match screen.read_back() {
@@ -874,7 +876,7 @@ impl Watcher {
             }
             Act::Fly(id, part) => {
                 if let Some(n) = diagram.find(id) {
-                    let mut flight = Flight::new(diagram, view, n, false);
+                    let mut flight = Flight::new(diagram, view, n, Motion::Animated);
                     let mut t = 0.0;
                     // Long flights go in stages, none longer than 2.6 seconds.
                     while !flight.tick(diagram, view, t) && t < part * 6000.0 {

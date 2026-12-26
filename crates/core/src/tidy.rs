@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::layout::Link;
+use crate::layout::{Direction, Link};
 use crate::model::{BoxId, BoxPatch, Diagram, EdgePatch, Op, UNIT};
 use crate::{layout, util};
 use infinigram_draw::Size;
@@ -39,14 +39,24 @@ impl Moves {
     }
 }
 
-/// The changes that tidy the boxes `boxes`, which are directly in the box `parent`. With `partial` they are only some
+/// What of a level is tidied.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    /// All the boxes on it, apart from notes, text and drawings.
+    Level,
+    /// The ones that are selected.
+    Selection,
+}
+
+/// The changes that tidy the boxes `boxes`, which are directly in the box `parent`. With [`Scope::Selection`] they are only some
 /// of its boxes: they stay within the area they cover, keep their sizes, and notes are left alone. Fewer than
 /// two boxes need nothing.
 #[expect(
     clippy::manual_midpoint,
     reason = "midpoint rounds differently at the ends of the range"
 )]
-pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool) -> Vec<Op> {
+pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], scope: Scope) -> Vec<Op> {
+    let partial = scope == Scope::Selection;
     if boxes.len() < 2 {
         return Vec::new();
     }
@@ -135,8 +145,17 @@ pub fn tidy_ops(diagram: &Diagram, parent: BoxId, boxes: &[BoxId], partial: bool
         let across = boxes
             .iter()
             .all(|&box_id| diagram[box_id].kind.definition().across);
-        let plan =
-            layout::arrange_numbered(&sizes, &links, aw / f64::max(ah, 1.0), across, &numbers);
+        let plan = layout::arrange_numbered(
+            &sizes,
+            &links,
+            aw / f64::max(ah, 1.0),
+            if across {
+                Direction::Across
+            } else {
+                Direction::ByShape
+            },
+            &numbers,
+        );
         // On the open canvas and in a selection, sizes stay as they are. Inside a box, everything has to fit.
         let open = parent == diagram.root() || partial;
         let scale = if open {

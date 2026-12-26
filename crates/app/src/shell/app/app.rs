@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use std::{mem, thread};
 use ui::Recent;
 
+use infinigram_core::store::Changes;
+use infinigram_desk::files::SaveKind;
 use std::path::PathBuf;
 
 use infinigram_core::model::Diagram;
@@ -191,21 +193,25 @@ impl<H: Host> App<H> {
     pub(super) fn restore(&mut self, restored: Restored) {
         match restored {
             Restored::Draft(diagram) => {
-                let dirty = self.files.document().is_dirty();
-                self.editor.open(*diagram, dirty);
+                let changes = if self.files.document().is_dirty() {
+                    Changes::Unsaved
+                } else {
+                    Changes::Saved
+                };
+                self.editor.open(*diagram, changes);
                 self.ui.close_start();
             }
             Restored::File(diagram) => {
-                self.editor.open(*diagram, false);
+                self.editor.open(*diagram, Changes::Saved);
                 self.ui.close_start();
             }
             Restored::FirstLaunch | Restored::Nothing => {
-                self.editor.open(files::sample(), false);
+                self.editor.open(files::sample(), Changes::Saved);
                 self.files.forget();
                 self.open_start();
             }
             Restored::Unreadable(why) => {
-                self.editor.open(files::sample(), false);
+                self.editor.open(files::sample(), Changes::Saved);
                 self.open_start();
                 self.ui.toast(why, self.now);
             }
@@ -471,7 +477,7 @@ impl<H: Host> App<H> {
             Ask::Sample => self.leave(Then::Sample),
             Ask::Open(None) => self.leave(Then::ChooseOpen),
             Ask::Open(Some(path)) => self.leave(Then::Open(path)),
-            Ask::Save { as_new } => self.save(as_new, None),
+            Ask::Save(kind) => self.save(kind, None),
             Ask::Export(kind) => self.export(kind),
             Ask::ChooseSql => self.choose_sql(),
             Ask::ChooseIcons => self.choose_icons(),
@@ -606,7 +612,14 @@ impl<H: Host> App<H> {
             Effect::CopyText(text) => self.host.set_clipboard(&text),
             Effect::RequestPaste => self.host.read_clipboard(),
             Effect::Notice(text) => self.toast(text),
-            Effect::Save { as_new } => self.save(as_new, None),
+            Effect::Save { as_new } => {
+                let kind = if as_new {
+                    SaveKind::SaveAs
+                } else {
+                    SaveKind::Save
+                };
+                self.save(kind, None);
+            }
             Effect::Open => self.leave(Then::ChooseOpen),
             Effect::New => {
                 self.open_start();

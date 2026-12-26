@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, OnceLock, mpsc};
 
-use crate::{Canvas, Error};
+use crate::{Canvas, Error, Pace};
 
 /// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
 #[derive(Clone, Debug)]
@@ -166,7 +166,7 @@ impl Offscreen {
         scale: f64,
         draw: impl FnOnce(&mut Canvas),
     ) -> Result<Image, Error> {
-        self.canvas.begin(width, height, scale, false);
+        self.canvas.begin(width, height, scale, Pace::AtRest);
         draw(&mut self.canvas);
         self.canvas.finish();
         self.read_back()

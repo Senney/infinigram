@@ -4,6 +4,7 @@ mod common;
 
 use common::App;
 use infinigram_core::model::Diagram;
+use infinigram_core::store::Changes;
 use infinigram_editor::{Answer, Command, Effect, Reply};
 use serde_json::{Value, json};
 
@@ -202,7 +203,7 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
 
     // Opening another diagram drops it.
     now(&mut app, "suggest_changes", rename_stripe("Cards"));
-    app.editor.open(Diagram::blank(), false);
+    app.editor.open(Diagram::blank(), Changes::Saved);
     app.drain();
     assert!(
         now(&mut app, "suggestion_status", json!({}))
@@ -323,7 +324,7 @@ fn a_very_deep_selection_survives_the_clipboard() {
     );
     app.select(&["d1"]);
     let clip = app.editor.clip_text().expect("a box is selected");
-    app.editor.open(Diagram::blank(), false);
+    app.editor.open(Diagram::blank(), Changes::Saved);
     app.editor.paste_text(&clip);
     app.drain();
     assert!(app.notices.is_empty(), "{:?}", app.notices);

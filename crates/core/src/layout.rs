@@ -52,12 +52,22 @@ struct Try {
     h: f64,
 }
 
+/// Which way linked items flow.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Direction {
+    /// Left to right.
+    Across,
+    /// Left to right or top to bottom, whichever suits the shape asked for.
+    ByShape,
+}
+
 /// Places linked items in the direction of their arrows, and the rest in rows underneath.
 ///
-/// `links` join the items of `sizes` by their place in that list; a link to a place that is not there is ignored. `aspect` is width over height, usually 1.4. `across` keeps the flow left to right.
+/// `links` join the items of `sizes` by their place in that list; a link to a place that is not there is ignored.
+/// `aspect` is width over height, usually 1.4.
 #[must_use]
-pub fn arrange(sizes: &[Size], links: &[Link], aspect: f64, across: bool) -> Plan {
-    arrange_numbered(sizes, links, aspect, across, &[])
+pub fn arrange(sizes: &[Size], links: &[Link], aspect: f64, direction: Direction) -> Plan {
+    arrange_numbered(sizes, links, aspect, direction, &[])
 }
 
 /// `arrange`, for items whose ids are whole numbers: `numbers` has the number of each, or nothing. The
@@ -67,7 +77,7 @@ pub(crate) fn arrange_numbered(
     sizes: &[Size],
     links: &[Link],
     aspect: f64,
-    across: bool,
+    direction: Direction,
     numbers: &[Option<u32>],
 ) -> Plan {
     let n = sizes.len();
@@ -105,7 +115,8 @@ pub(crate) fn arrange_numbered(
     } else {
         let graph = Flow::new(n, &joined, &real, numbers);
         let wide = graph.place(&joined_sizes, Dir::LeftRight, gap);
-        let down = (!across).then(|| graph.place(&joined_sizes, Dir::TopBottom, gap));
+        let down = (direction == Direction::ByShape)
+            .then(|| graph.place(&joined_sizes, Dir::TopBottom, gap));
         let folds: Vec<Part> = if wide.w > wide.h * aspect * 1.6 {
             [2, 3]
                 .iter()

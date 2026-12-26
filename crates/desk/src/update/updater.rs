@@ -50,6 +50,15 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .expect("nothing that can panic runs while this lock is held")
 }
 
+/// What is known of the computer's shutting down.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Shutdown {
+    /// It is under way.
+    Begun,
+    /// It is not after all.
+    CalledOff,
+}
+
 /// Finds, fetches and installs new versions. Clones share one state.
 #[derive(Clone)]
 pub struct Updater(pub(super) Arc<Inner>);
@@ -239,10 +248,10 @@ impl Updater {
         lock(&self.0.state).restarting = false;
     }
 
-    /// The computer is shutting down (or, with false, is not after all). That leaves no time to install, and being cut
-    /// off half-way could damage the app.
-    pub fn shutdown(&self, now: bool) {
-        lock(&self.0.state).shutting_down = now;
+    /// The computer is shutting down, or is not after all. A shutdown leaves no time to install, and being cut off
+    /// half-way could damage the app.
+    pub fn shutdown(&self, shutdown: Shutdown) {
+        lock(&self.0.state).shutting_down = shutdown == Shutdown::Begun;
     }
 }
 

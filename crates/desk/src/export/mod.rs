@@ -13,6 +13,6 @@ mod svg;
 
 pub use downloads::downloads;
 pub use names::{kind_name, suggested_name};
-pub use place::{PlaceError, place_page};
+pub use place::{Existing, PlaceError, place_page};
 pub use png::{PICTURE, PNG_SCALE, PictureError, encode_png, picture_of, png};
 pub use svg::{svg, svg_with};

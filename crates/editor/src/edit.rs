@@ -5,6 +5,7 @@ use std::sync::Arc;
 use infinigram_core::model::{
     BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, UNIT,
 };
+use infinigram_core::tidy::Scope;
 use infinigram_core::{library, links, tidy};
 use infinigram_draw::Pt;
 use infinigram_scene::{Camera, Space};
@@ -357,7 +358,12 @@ impl Editor {
             chosen = diagram.kids(parent).to_vec();
             chosen.retain(|&node| !diagram[node].kind.is_leaf());
         }
-        let ops = tidy::tidy_ops(diagram, parent, &chosen, some);
+        let ops = tidy::tidy_ops(
+            diagram,
+            parent,
+            &chosen,
+            if some { Scope::Selection } else { Scope::Level },
+        );
         if ops.is_empty() {
             return self.notice(
                 "There is nothing to tidy here. Zoom into a box with something in it first.",

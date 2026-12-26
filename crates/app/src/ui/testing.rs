@@ -15,11 +15,21 @@ use wgpu::{CommandEncoderDescriptor, TextureViewDescriptor};
 use egui::accesskit::{Node as AccessNode, NodeId, Role, Toggled};
 use egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect, TexturesDelta, pos2, vec2};
 use infinigram_core::model::Diagram;
+use infinigram_core::store::Changes;
 use infinigram_draw::Pt;
 use infinigram_editor::{Button, Command, Editor, Effect, Key, Mods, Pointer, PointerKind, Theme};
 use infinigram_gpu::{Image, Offscreen, TextRuler};
 
 use super::{Ask, Claude, Facts, Ui};
+
+/// Which way the Tab key moves the focus.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    /// On to the next.
+    Forward,
+    /// Back to the one before.
+    Back,
+}
 
 /// Something on screen, as screen readers know it.
 #[derive(Clone, Debug)]
@@ -91,7 +101,7 @@ impl Screen {
             Box::new(ruler),
         );
         editor.set_reduced_motion(true);
-        editor.open(diagram, false);
+        editor.open(diagram, Changes::Saved);
         let ui = Ui::new(&ctx);
         let facts = Facts {
             claude: Claude {
@@ -484,10 +494,10 @@ impl Screen {
         self.settle();
     }
 
-    /// The Tab key, backwards with `shift`. Only the panels use it.
-    pub fn tab(&mut self, shift: bool) {
+    /// The Tab key, with Shift to go back. Only the panels use it.
+    pub fn tab(&mut self, tab: Tab) {
         let modifiers = Modifiers {
-            shift,
+            shift: tab == Tab::Back,
             ..Modifiers::NONE
         };
         self.modifiers = modifiers;

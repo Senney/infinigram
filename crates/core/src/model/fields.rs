@@ -215,13 +215,20 @@ impl<'a, R: Record> Iterator for Fields<'a, R> {
     }
 }
 
-fn set_raw(extra: &mut Extras, order: &mut Order, known: bool, key: &str, value: Value) {
+/// Whether the field that is kept as it came has a code, and so a place in the order already.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Known,
+    Unknown,
+}
+
+fn set_raw(extra: &mut Extras, order: &mut Order, field: Field, key: &str, value: Value) {
     let list = extra.get_or_insert_default();
     if let Some(found) = list.iter_mut().find(|(k, _)| k == key) {
         found.1 = value;
     } else {
         list.push((key.to_owned(), value));
-        if !known {
+        if field == Field::Unknown {
             order.push_extra();
         }
     }
@@ -342,7 +349,7 @@ impl BoxData {
     /// Takes a field as a file gives it. `kids` is handled by the caller.
     pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = BoxCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Unknown, key, value);
             return;
         };
         self.order.push(code);
@@ -435,7 +442,7 @@ impl BoxData {
             BoxCode::Kids => keep = Some(value),
         }
         if let Some(value) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Known, key, value);
         }
     }
 
@@ -455,7 +462,7 @@ impl BoxData {
 impl EdgeData {
     pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = EdgeCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Unknown, key, value);
             return;
         };
         self.order.push(code);
@@ -519,7 +526,7 @@ impl EdgeData {
             }
         }
         if let Some(value) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Known, key, value);
         }
     }
 
@@ -550,7 +557,7 @@ impl EdgeData {
 impl Asset {
     pub(crate) fn read(&mut self, key: &str, value: Value) {
         let Some(code) = AssetCode::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, false, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Unknown, key, value);
             return;
         };
         self.order.push(code);
@@ -573,7 +580,7 @@ impl Asset {
             }
         }
         if let Some(value) = keep {
-            set_raw(&mut self.extra, &mut self.order, true, key, value);
+            set_raw(&mut self.extra, &mut self.order, Field::Known, key, value);
         }
     }
 

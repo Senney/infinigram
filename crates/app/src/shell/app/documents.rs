@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use std::{fmt, fs};
 
 use infinigram_core::model::Asset;
+use infinigram_core::store::Changes;
 use infinigram_desk::export::{self, PNG_SCALE, PictureError};
 use infinigram_desk::files::document::{self, CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING};
 use infinigram_desk::files::pictures::{self, AssetError, FileKind};
-use infinigram_desk::files::{self, Event as Written, SaveStep, session};
+use infinigram_desk::files::{self, Event as Written, SaveKind, SaveStep, session};
 use infinigram_draw::{Pt, Size};
 use infinigram_editor::{Editor, ExportKind, Incoming};
 use infinigram_gpu::{Canvas, Image, Offscreen};
@@ -85,7 +86,7 @@ impl<H: Host> App<H> {
             return;
         };
         match answer {
-            Unsaved::Save => self.save(/* as_new */ false, Some(then)),
+            Unsaved::Save => self.save(SaveKind::Save, Some(then)),
             Unsaved::Discard => {
                 if then == Then::Close {
                     self.files.discard();
@@ -122,7 +123,7 @@ impl<H: Host> App<H> {
     fn replace(&mut self, with: Replacement) {
         self.files.forget();
         match with {
-            Replacement::Sample => self.editor.open(files::sample(), false),
+            Replacement::Sample => self.editor.open(files::sample(), Changes::Saved),
             Replacement::Blank => self.editor.new_diagram(),
         }
         self.files.keep(self.editor.store().real().clone());
@@ -132,7 +133,7 @@ impl<H: Host> App<H> {
     fn open(&mut self, path: &Path) {
         match self.files.open(path) {
             Ok(diagram) => {
-                self.editor.open(diagram, false);
+                self.editor.open(diagram, Changes::Saved);
                 self.loaded();
                 self.refresh_recent();
                 let name = self.files.document().name();
@@ -149,7 +150,7 @@ impl<H: Host> App<H> {
             .and_then(|bytes| document::parse(&name, &bytes).map_err(|error| error.to_string()));
         match read {
             Ok(diagram) => {
-                self.editor.open(diagram, false);
+                self.editor.open(diagram, Changes::Saved);
                 self.files.forget();
                 self.files.keep(self.editor.store().real().clone());
                 self.loaded();
@@ -161,12 +162,12 @@ impl<H: Host> App<H> {
 
     // ---------- saving ----------
 
-    pub(super) fn save(&mut self, as_new: bool, then: Option<Then>) {
+    pub(super) fn save(&mut self, kind: SaveKind, then: Option<Then>) {
         if self.native.is_some() {
             return self.called_off(then.as_ref());
         }
         let name = export::suggested_name(self.editor.store().real(), "izd");
-        match self.files.save_step(as_new, &name) {
+        match self.files.save_step(kind, &name) {
             // One is being written already.
             None => self.called_off(then.as_ref()),
             Some(SaveStep::Write(path)) => self.write(&path, then),
@@ -376,7 +377,7 @@ impl<H: Host> App<H> {
                 Some(_) => self.called_off(then.as_ref()),
             },
             (About::Closing, Some(Native::Closing)) => match button {
-                Some(0) => self.save(/* as_new */ false, Some(Then::Close)),
+                Some(0) => self.save(SaveKind::Save, Some(Then::Close)),
                 Some(1) => {
                     self.files.discard();
                     self.close_now();

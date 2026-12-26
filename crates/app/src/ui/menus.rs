@@ -8,6 +8,7 @@ use std::mem;
 use super::dialogs::Dialog;
 use super::kit::{self, BODY, Button, Face, Look, Reach, SMALL, Scrolls, Shade, Type};
 use super::{Ask, Facts, Popup, ThemeChoice, Ui};
+use infinigram_desk::files::SaveKind;
 
 /// An open right-click menu.
 pub(crate) struct Menu {
@@ -222,8 +223,8 @@ pub(crate) fn menu(ui: &mut Ui, layer: &Egui, editor: &mut Editor, facts: &Facts
     match chosen {
         "new" => ui.open(Dialog::Start),
         "open" => ui.kit.asks.push(Ask::Open(None)),
-        "save" => ui.kit.asks.push(Ask::Save { as_new: false }),
-        "saveas" => ui.kit.asks.push(Ask::Save { as_new: true }),
+        "save" => ui.kit.asks.push(Ask::Save(SaveKind::Save)),
+        "saveas" => ui.kit.asks.push(Ask::Save(SaveKind::SaveAs)),
         "sql" => ui.open_sql("", "Database"),
         "icons" => ui.kit.asks.push(Ask::ChooseIcons),
         "html" => ui.kit.asks.push(Ask::Export(ExportKind::Html)),

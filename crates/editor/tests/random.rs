@@ -12,7 +12,7 @@ use infinigram_draw::svg::SvgSurface;
 use infinigram_draw::{Pt, pt};
 use infinigram_editor::{
     Align, Button, Command, ExportKind, Incoming, Item, Key, LibraryItem, Mods, OutlineRow,
-    Pointer, PointerKind, Reply, Theme, Tool, Wheel,
+    Pointer, PointerKind, Reply, Stride, Theme, Tool, Wheel,
 };
 
 use serde::Deserialize;
@@ -131,7 +131,11 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         11 => Command::Nudge {
             dx: dice.of(&[-1, 0, 1]),
             dy: dice.of(&[-1, 0, 1]),
-            big: dice.chance(2),
+            stride: if dice.chance(2) {
+                Stride::Big
+            } else {
+                Stride::Small
+            },
         },
         12 => Command::Tidy,
         13 if dice.chance(5) => Command::LevelAbove,

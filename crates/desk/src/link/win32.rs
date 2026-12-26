@@ -132,9 +132,16 @@ impl Drop for PrivateDescriptor {
     }
 }
 
+/// Whether a pipe of this name is to be made, which fails if there is one, or one more of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Instance {
+    First,
+    Further,
+}
+
 /// One more end of the pipe called `name`, which is wide and ends in a zero, for one client. It is made for
-/// overlapped calls. The `first` one fails if the pipe is there already, so that nobody else can have made it.
-pub(super) fn pipe_instance(name: &[u16], first: bool) -> io::Result<OwnedHandle> {
+/// overlapped calls. [`Instance::First`] fails if the pipe is there already, so that nobody else can have made it.
+pub(super) fn pipe_instance(name: &[u16], instance: Instance) -> io::Result<OwnedHandle> {
     assert!(name.ends_with(&[0]), "the name of a pipe ends in a zero");
     let descriptor = PrivateDescriptor::new()?;
     let attributes = SECURITY_ATTRIBUTES {
@@ -144,7 +151,7 @@ pub(super) fn pipe_instance(name: &[u16], first: bool) -> io::Result<OwnedHandle
     };
     let open = PIPE_ACCESS_DUPLEX
         | FILE_FLAG_OVERLAPPED
-        | if first {
+        | if instance == Instance::First {
             FILE_FLAG_FIRST_PIPE_INSTANCE
         } else {
             0

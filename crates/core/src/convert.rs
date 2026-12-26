@@ -218,7 +218,17 @@ fn kept_element(n: Node<'_, '_>) -> bool {
     }
 }
 
-fn escape(out: &mut String, s: &str, quoted: bool) {
+/// Where escaped text goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// The value of an attribute, between quotes.
+    Quotes,
+    /// The text of an element.
+    Element,
+}
+
+fn escape(out: &mut String, s: &str, within: Within) {
+    let quoted = within == Within::Quotes;
     for c in s.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -237,7 +247,7 @@ fn attribute(out: &mut String, name: &str, value: &str) {
     out.push(' ');
     out.push_str(name);
     out.push_str("=\"");
-    escape(out, value, true);
+    escape(out, value, Within::Quotes);
     out.push('"');
 }
 
@@ -288,7 +298,7 @@ fn write_svg(root: Node<'_, '_>, top: &[(String, String)]) -> String {
             Next::Open(n) => n,
         };
         if n.node_type() == NodeType::Text {
-            escape(&mut out, n.text().unwrap_or(""), false);
+            escape(&mut out, n.text().unwrap_or(""), Within::Element);
             continue;
         }
         if !n.is_element() || (n != root && !kept_element(n)) {

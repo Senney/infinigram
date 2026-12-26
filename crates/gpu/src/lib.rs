@@ -14,7 +14,7 @@ mod recorder;
 mod renderer;
 mod text_ruler;
 
-pub use canvas::{Canvas, Stats};
+pub use canvas::{Canvas, Pace, Stats};
 pub use error::Error;
 pub use offscreen::{Image, Offscreen, instance};
 pub use text_ruler::TextRuler;

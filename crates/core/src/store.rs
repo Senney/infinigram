@@ -12,6 +12,15 @@ use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError};
 /// Most undo steps kept.
 pub const UNDO_LIMIT: usize = 500;
 
+/// Whether a diagram has changes that are in no file.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Changes {
+    /// It is as its file has it.
+    Saved,
+    /// There are some.
+    Unsaved,
+}
+
 /// What a call changed, so that the caller can react.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -155,10 +164,10 @@ impl Store {
     }
 
     /// Opens another diagram. Read it with `Diagram::from_json` first, so that a bad file loses nothing.
-    pub fn load(&mut self, diagram: Diagram, dirty: bool) -> Event {
+    pub fn load(&mut self, diagram: Diagram, changes: Changes) -> Event {
         let read_only = self.read_only;
         *self = Self::new(diagram);
-        (self.read_only, self.dirty) = (read_only, dirty);
+        (self.read_only, self.dirty) = (read_only, changes == Changes::Unsaved);
         Event::Load
     }
 

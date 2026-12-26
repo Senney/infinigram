@@ -6,7 +6,7 @@ use std::time::Duration;
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt, rect,
 };
-use infinigram_gpu::{Canvas, Error, Image, Offscreen};
+use infinigram_gpu::{Canvas, Error, Image, Offscreen, Pace};
 
 const BLACK: Color = Color { r: 0, g: 0, b: 0 };
 const WHITE: Color = Color {
@@ -415,7 +415,7 @@ fn moving_frames_look_nearly_the_same() {
     };
     let mut off = open();
     let rest = off.render(200.0, 40.0, 1.0, scene).expect("a picture");
-    off.canvas.begin(200.0, 40.0, 1.0, true);
+    off.canvas.begin(200.0, 40.0, 1.0, Pace::Moving);
     scene(&mut off.canvas);
     off.canvas.finish();
     let moving = off.read_back().expect("a picture");
@@ -459,7 +459,7 @@ fn system_fonts_are_read_elsewhere_and_announced() {
         let _ = tx.send(());
     });
     let frame = |c: &mut Canvas| {
-        c.begin(100.0, 100.0, 1.0, false);
+        c.begin(100.0, 100.0, 1.0, Pace::AtRest);
         c.text(label("日本", Face::Sans, 14.0, 4.0, 20.0));
         c.finish();
         c.stats().instances
@@ -517,12 +517,12 @@ fn a_picture_is_read_elsewhere_and_announced() {
     let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
         let _ = tx.send(());
     });
-    c.begin(100.0, 100.0, 1.0, false);
+    c.begin(100.0, 100.0, 1.0, Pace::AtRest);
     assert_eq!(c.picture_size("a", SVG), None);
     c.finish();
     rx.recv_timeout(Duration::from_secs(20))
         .expect("told that it arrived");
-    c.begin(100.0, 100.0, 1.0, false);
+    c.begin(100.0, 100.0, 1.0, Pace::AtRest);
     assert_eq!(c.picture_size("a", SVG), Some(Size { w: 30.0, h: 20.0 }));
     c.finish();
 }
@@ -553,7 +553,7 @@ fn paints_into_a_multisampled_pass_that_someone_else_owns() {
     let (many, one) = (make(4), make(1));
     // An empty frame, then a full one.
     for full in [false, true] {
-        c.begin(64.0, 64.0, 1.0, false);
+        c.begin(64.0, 64.0, 1.0, Pace::AtRest);
         if full {
             c.shape(Shape::Rect(rect(1.0, 1.0, 9.0, 9.0)), solid(RED), None);
             c.text(label("Hi 🙂", Face::Sans, 14.0, 4.0, 30.0));

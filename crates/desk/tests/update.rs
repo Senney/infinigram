@@ -14,8 +14,8 @@ use infinigram_desk::update;
 #[cfg(unix)]
 use infinigram_desk::update::SWAP;
 use infinigram_desk::update::{
-    FEED, Http, Launch, Net, PER_PAGE, Phase, Platform, REPO, Release, Setup, Status, System,
-    SystemError, Updater,
+    FEED, Http, Launch, Net, PER_PAGE, Phase, Platform, REPO, Reached, Release, Setup, Shutdown,
+    Status, System, SystemError, Updater,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -500,7 +500,9 @@ fn says_nothing_when_there_is_nothing_newer_and_answers_when_asked() {
     assert_eq!(status.notice(), None);
     assert_eq!(status.menu_label(), "Check for updates");
     assert_eq!(
-        status.answer(false).expect("there is something to say"),
+        status
+            .answer(Reached::Looking)
+            .expect("there is something to say"),
         "You have the newest version, 0.4.0."
     );
 
@@ -520,11 +522,15 @@ fn says_nothing_when_there_is_nothing_newer_and_answers_when_asked() {
         "GitHub answered 500."
     );
     assert_eq!(
-        status.answer(false).expect("there is something to say"),
+        status
+            .answer(Reached::Looking)
+            .expect("there is something to say"),
         "GitHub could not be reached to look for updates."
     );
     assert_eq!(
-        status.answer(true).expect("there is something to say"),
+        status
+            .answer(Reached::Downloading)
+            .expect("there is something to say"),
         "The update could not be downloaded. Please try again later."
     );
 
@@ -777,7 +783,7 @@ fn nothing_is_installed_while_shutting_down() {
     let commands = Pretend::default();
     let (updater, _) = open(&setup, &commands);
     updater.check();
-    updater.shutdown(true);
+    updater.shutdown(Shutdown::Begun);
     updater.install();
     assert!(
         commands
@@ -789,7 +795,7 @@ fn nothing_is_installed_while_shutting_down() {
         "nothing is started"
     );
     assert_eq!(state(&setup)["ready"]["tries"], 0);
-    updater.shutdown(false);
+    updater.shutdown(Shutdown::CalledOff);
     updater.install();
     assert_eq!(
         commands

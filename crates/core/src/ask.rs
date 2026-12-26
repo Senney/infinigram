@@ -303,7 +303,21 @@ fn path_line(diagram: &Diagram, edge: EdgeId) -> String {
     out
 }
 
-fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
+/// Whether the boxes inside a box are listed after its line, or the line says how many there are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Inside {
+    Listed,
+    Counted,
+}
+
+/// Whether the line of an arrow says where it goes.
+#[derive(Clone, Copy)]
+enum Paths {
+    Told,
+    Left,
+}
+
+fn box_line(diagram: &Diagram, id: BoxId, inside: Inside) -> String {
     use std::fmt::Write as _;
 
     let data = &diagram[id];
@@ -315,23 +329,22 @@ fn box_line(diagram: &Diagram, id: BoxId, open: bool) -> String {
     if !data.code.is_empty() {
         out.push_str(" [has code]");
     }
-    if !open && !data.kids().is_empty() {
+    if inside == Inside::Counted && !data.kids().is_empty() {
         // Writing into a `String` cannot fail.
         let _ = write!(out, " [{} inside]", data.kids().len());
     }
     out
 }
 
-fn arrows(diagram: &Diagram, list: &[EdgeId], paths: bool) -> Vec<String> {
+fn arrows(diagram: &Diagram, list: &[EdgeId], paths: Paths) -> Vec<String> {
     if list.is_empty() {
         return Vec::new();
     }
     let mut out = vec![String::new(), "Arrows:".to_owned()];
     for &edge in list.iter().take(MAX_ARROWS) {
-        let extra = if paths {
-            path_line(diagram, edge)
-        } else {
-            String::new()
+        let extra = match paths {
+            Paths::Told => path_line(diagram, edge),
+            Paths::Left => String::new(),
         };
         out.push(format!("  {}{extra}", arrow_line(diagram, edge)));
     }
@@ -356,8 +369,12 @@ fn walk(
         if !listed.contains(&k) {
             continue;
         }
-        let open = diagram.kids(k).iter().any(|q| listed.contains(q));
-        lines.push(format!("{indent}{}", box_line(diagram, k, open)));
+        let inside = if diagram.kids(k).iter().any(|q| listed.contains(q)) {
+            Inside::Listed
+        } else {
+            Inside::Counted
+        };
+        lines.push(format!("{indent}{}", box_line(diagram, k, inside)));
         walk(diagram, k, &format!("{indent}  "), listed, lines);
     }
 }
@@ -370,7 +387,7 @@ pub fn outline(diagram: &Diagram, at: BoxId, depth: usize) -> String {
         first.push_str(&label(diagram, p));
         first.push_str(" / ");
     }
-    first.push_str(&box_line(diagram, at, true));
+    first.push_str(&box_line(diagram, at, Inside::Listed));
     let mut lines = vec![first];
     let mut left = 0;
     // Level by level, so that a big first branch does not hide the ones beside it.
@@ -417,7 +434,7 @@ pub fn outline(diagram: &Diagram, at: BoxId, depth: usize) -> String {
             })
         })
         .collect();
-    lines.extend(arrows(diagram, &list, false));
+    lines.extend(arrows(diagram, &list, Paths::Left));
     lines.join("\n")
 }
 
@@ -451,7 +468,7 @@ pub fn read(diagram: &Diagram, id: BoxId) -> String {
         for &k in data.kids().iter().take(MAX_BOXES) {
             lines.push(format!(
                 "  {}{}",
-                box_line(diagram, k, false),
+                box_line(diagram, k, Inside::Counted),
                 place(&diagram[k])
             ));
         }
@@ -469,7 +486,7 @@ pub fn read(diagram: &Diagram, id: BoxId) -> String {
             })
         })
         .collect();
-    lines.extend(arrows(diagram, &list, true));
+    lines.extend(arrows(diagram, &list, Paths::Told));
     lines.join("\n")
 }
 

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use infinigram_desk::files::SaveKind;
 use infinigram_draw::Rect;
 use infinigram_editor::ExportKind;
 
@@ -19,10 +20,7 @@ pub enum Ask {
     /// Choose a diagram file, or open this one.
     Open(Option<PathBuf>),
     /// Save, or save under another name.
-    Save {
-        /// Ask for a new name.
-        as_new: bool,
-    },
+    Save(SaveKind),
     /// Export the diagram or the view.
     Export(ExportKind),
     /// Choose a `.sql` file. The answer comes back through [`Ui::open_sql`].

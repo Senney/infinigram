@@ -17,7 +17,7 @@ use winit::window::Icon;
 use infinigram_desk::files::Settings;
 use infinigram_desk::running;
 use infinigram_desk::single::{self, Start};
-use infinigram_desk::update::{Http, Os, Setup, Updater};
+use infinigram_desk::update::{Build, Http, Os, Setup, Updater};
 use infinigram_draw::Pt;
 use winit::event_loop::EventLoop;
 use winit::keyboard::ModifiersState;
@@ -203,7 +203,15 @@ fn clear_old_versions() {
 
 fn updater(settings: &Settings, post: &Post, hidden: bool) -> Updater {
     let post = Arc::clone(post);
-    let mut setup = Setup::here(VERSION, settings.dir().to_owned(), PACKAGED);
+    let mut setup = Setup::here(
+        VERSION,
+        settings.dir().to_owned(),
+        if PACKAGED {
+            Build::Packaged
+        } else {
+            Build::Unpackaged
+        },
+    );
     setup.hidden = hidden;
     Updater::new(setup, Http::new(None), Os, move |status| {
         post(Event::Update(status));

@@ -29,8 +29,8 @@ mod tour;
 
 pub use answer::{Answer, ExportJob, PictureJob, Reply};
 pub use command::{
-    Align, BINDINGS, Binding, Chord, Command, Item, Key, Mods, Shortcut, ZOOM_BUTTON, ZOOM_KEY,
-    shortcuts,
+    Align, BINDINGS, Binding, Chord, Command, Item, Key, Mods, Shortcut, Stride, ZOOM_BUTTON,
+    ZOOM_KEY, shortcuts,
 };
 pub use cursor::Cursor;
 pub use editor::Editor;

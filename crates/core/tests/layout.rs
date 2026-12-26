@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 use std::{fs, hint, thread};
 
-use infinigram_core::layout::Link;
+use infinigram_core::layout::{Direction, Link};
 use infinigram_core::model::{BoxId, Diagram};
+use infinigram_core::tidy::Scope;
 use infinigram_core::{layout, tidy};
 use infinigram_draw::Size;
 use serde_json::Value;
@@ -86,7 +87,11 @@ fn layouts() {
             &sizes,
             &links,
             aspect,
-            case["across"].as_bool().expect("true or false"),
+            if case["across"].as_bool().expect("true or false") {
+                Direction::Across
+            } else {
+                Direction::ByShape
+            },
         );
         let close = |got: f64, want: &Value, what: &str| {
             assert!(
@@ -139,7 +144,11 @@ fn tidying() {
             d,
             find(&case["p"]),
             &ns,
-            case["partial"].as_bool().expect("true or false"),
+            if case["partial"].as_bool().expect("true or false") {
+                Scope::Selection
+            } else {
+                Scope::Level
+            },
         );
         same(
             &serde_json::to_value(&ops).expect("it can be written as JSON"),
@@ -196,7 +205,7 @@ fn a_long_chain_does_not_run_out_of_stack() {
         .collect();
     let small = thread::Builder::new().stack_size(96 * 1024);
     let plan = small
-        .spawn(move || layout::arrange(&sizes, &links, 1.4, false))
+        .spawn(move || layout::arrange(&sizes, &links, 1.4, Direction::ByShape))
         .expect("a thread starts")
         .join()
         .expect("the thread does not panic");
@@ -222,7 +231,7 @@ fn speed() {
                 links = (1..items).map(|i| Link { from: i - 1, to: i }).collect();
             }
             let start = Instant::now();
-            hint::black_box(layout::arrange(&sizes, &links, 1.4, false));
+            hint::black_box(layout::arrange(&sizes, &links, 1.4, Direction::ByShape));
             times.push(start.elapsed().as_secs_f64() * 1000.0);
         }
         times.sort_by(f64::total_cmp);

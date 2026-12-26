@@ -113,8 +113,8 @@ pub enum Command {
         dx: i8,
         /// -1, 0 or 1.
         dy: i8,
-        /// Twenty times as far.
-        big: bool,
+        /// How far.
+        stride: Stride,
     },
     /// Arrange the selected boxes, or all on the level looked at.
     Tidy,
@@ -274,21 +274,21 @@ const fn with_shift(mut chord: Chord) -> Chord {
     chord
 }
 /// How far the arrow keys move something.
-#[derive(Clone, Copy)]
-enum Stride {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stride {
+    /// One unit.
     Small,
-    /// With Shift.
+    /// Twenty times as far, with Shift.
     Big,
 }
 
 const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> Binding {
-    let big = matches!(stride, Stride::Big);
     bind(
         Chord {
-            shift: Some(big),
+            shift: Some(matches!(stride, Stride::Big)),
             ..plain(key)
         },
-        Command::Nudge { dx, dy, big },
+        Command::Nudge { dx, dy, stride },
     )
 }
 
@@ -526,7 +526,7 @@ impl Editor {
             Command::Align(how) => self.align(how),
             Command::BringToFront => self.stack(Stack::Front),
             Command::SendToBack => self.stack(Stack::Back),
-            Command::Nudge { dx, dy, big } => self.nudge(f64::from(dx), f64::from(dy), big),
+            Command::Nudge { dx, dy, stride } => self.nudge(f64::from(dx), f64::from(dy), stride),
             Command::Tidy => self.tidy(),
             Command::LevelAbove => self.level_above(),
             Command::Fit => self.fly_to(self.store.diagram().root()),
@@ -695,8 +695,11 @@ impl Editor {
         }
     }
 
-    fn nudge(&mut self, dx: f64, dy: f64, big: bool) {
-        let step = if big { 20.0 } else { 1.0 };
+    fn nudge(&mut self, dx: f64, dy: f64, stride: Stride) {
+        let step = match stride {
+            Stride::Small => 1.0,
+            Stride::Big => 20.0,
+        };
         if self.store.selected().is_empty() {
             self.stop();
             self.view.pan(self.store.diagram(), -dx * 70.0, -dy * 70.0);

@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use std::{fs, io, path};
 
 use infinigram_core::model::Diagram;
+use infinigram_core::store::Changes;
 
-use super::document::{Document, ReadError, SaveStep};
+use super::document::{Document, ReadError, SaveKind, SaveStep};
 use super::session::{Recent, Session};
 use super::settings::Settings;
 use super::writer::{Done, Job, Notify, SmallFile, Writer};
@@ -106,7 +107,12 @@ impl Files {
                 Err(_) => Restored::Nothing,
             },
             file => {
-                let (stamp, dirty) = (session.stamp, session.dirty);
+                let stamp = session.stamp;
+                let changes = if session.dirty {
+                    Changes::Unsaved
+                } else {
+                    Changes::Saved
+                };
                 let Some(text) = fs::read(self.settings.path(DRAFT))
                     .ok()
                     .filter(|text| !text.is_empty())
@@ -115,7 +121,7 @@ impl Files {
                 };
                 match document::parse(DRAFT, &text) {
                     Ok(diagram) => {
-                        self.document.restore(file, stamp, dirty);
+                        self.document.restore(file, stamp, changes);
                         Restored::Draft(Box::new(diagram))
                     }
                     // It stays tied to no file, so that Save cannot put the sample over one.
@@ -238,8 +244,8 @@ impl Files {
 
     /// What Save has to do next, or `None` while one is being written. `name` is offered for a new file.
     #[must_use]
-    pub fn save_step(&self, save_as: bool, name: &str) -> Option<SaveStep> {
-        (!self.saving).then(|| self.document.save_step(save_as, name))
+    pub fn save_step(&self, kind: SaveKind, name: &str) -> Option<SaveStep> {
+        (!self.saving).then(|| self.document.save_step(kind, name))
     }
 
     /// Writes the diagram to `to`, which then is its file. [`Files::poll`] says how it went.

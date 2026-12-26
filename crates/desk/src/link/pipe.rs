@@ -2,6 +2,7 @@
 //! are in [`super::win32`].
 
 use super::random;
+use super::win32::Instance;
 use crate::win32_text;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -33,7 +34,7 @@ pub(super) struct Listener {
 impl Listener {
     pub(super) fn bind(address: &str) -> io::Result<Self> {
         let name = win32_text::wide(address);
-        let first = win32::pipe_instance(&name, true)?;
+        let first = win32::pipe_instance(&name, Instance::First)?;
         Ok(Self {
             name,
             next: Some(first),
@@ -49,12 +50,12 @@ impl Listener {
     pub(super) fn accept(&mut self) -> io::Result<Conn> {
         let pipe = match self.next.take() {
             Some(pipe) => pipe,
-            None => win32::pipe_instance(&self.name, false)?,
+            None => win32::pipe_instance(&self.name, Instance::Further)?,
         };
         let done = win32::event()?;
         win32::connect(&pipe, &done, &self.stop)?;
         // The next one is made at once, so the name never goes missing.
-        self.next = win32::pipe_instance(&self.name, false).ok();
+        self.next = win32::pipe_instance(&self.name, Instance::Further).ok();
         Ok(Conn {
             pipe,
             done,

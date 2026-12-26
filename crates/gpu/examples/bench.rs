@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Seg, Shape, Stroke, Surface, Text, pt, rect,
 };
-use infinigram_gpu::Canvas;
+use infinigram_gpu::{Canvas, Pace};
 
 const SIZE: (f64, f64) = (1920.0, 1200.0);
 const FRAMES: usize = 60;
@@ -151,7 +151,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     1.0
                 };
                 let start = Instant::now();
-                canvas.begin(SIZE.0, SIZE.1, 1.0, moving);
+                canvas.begin(
+                    SIZE.0,
+                    SIZE.1,
+                    1.0,
+                    if moving { Pace::Moving } else { Pace::AtRest },
+                );
                 scene(&mut canvas, n, &labels, zoom);
                 canvas.finish();
                 let recorded = Instant::now();

@@ -13,6 +13,7 @@ use infinigram_core::kinds::Tone;
 use infinigram_desk::single::Single;
 use infinigram_draw::Pt;
 use infinigram_editor::{Button, Pointer, PointerKind, Wheel};
+use infinigram_gpu::Pace;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::{ElementState, KeyEvent};
 use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
@@ -29,6 +30,13 @@ use crate::shell::app::{App, MIN_SIZE, Post, SIZE};
 use crate::shell::event::{Event, MenuAction};
 use crate::shell::host::Host as _;
 use crate::ui::ThemeChoice;
+
+/// What turned the view. A pinch zooms like the wheel with Ctrl held.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Turned {
+    Scroll,
+    Pinch,
+}
 
 /// A picture of the window that was asked for.
 pub(super) struct Shot {
@@ -272,7 +280,9 @@ impl Shell {
             panels = self.app.ctx().tessellate(out.shapes, scale);
         }
         let (w, h) = self.app.size();
-        open.screen.canvas.begin(w, h, f64::from(scale), false);
+        open.screen
+            .canvas
+            .begin(w, h, f64::from(scale), Pace::AtRest);
         self.app.paint(&mut open.screen.canvas);
         open.screen.canvas.finish();
         let ground = self.app.theme().tone(Tone::Bg);
@@ -324,10 +334,12 @@ impl Shell {
         let panels = self.app.ctx().tessellate(out.shapes, out.pixels_per_point);
         let (w, h) = self.app.size();
         let moving = self.app.moving();
-        shown
-            .screen
-            .canvas
-            .begin(w, h, f64::from(out.pixels_per_point), moving);
+        shown.screen.canvas.begin(
+            w,
+            h,
+            f64::from(out.pixels_per_point),
+            if moving { Pace::Moving } else { Pace::AtRest },
+        );
         self.app.paint(&mut shown.screen.canvas);
         shown.screen.canvas.finish();
         if self.frames == 0 {
@@ -429,7 +441,7 @@ impl Shell {
         event_loop: &ActiveEventLoop,
         dx: f64,
         dy: f64,
-        pinch: bool,
+        turned: Turned,
     ) -> bool {
         self.flush_moves(event_loop);
         let mods = input::mods(self.keys);
@@ -437,7 +449,7 @@ impl Shell {
             delta_mode: 0,
             delta_x: dx,
             delta_y: dy,
-            ctrl: mods.ctrl || pinch,
+            ctrl: mods.ctrl || turned == Turned::Pinch,
             meta: mods.meta,
             shift: mods.shift,
         };

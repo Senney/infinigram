@@ -9,7 +9,7 @@ use std::sync::mpsc::Receiver;
 use base64::engine::general_purpose::STANDARD;
 use infinigram_core::place;
 use infinigram_desk::connect::Setup;
-use infinigram_desk::export;
+use infinigram_desk::export::{self, Existing};
 use infinigram_desk::link::{self, Link, Request, Responder};
 use infinigram_draw::Size;
 use infinigram_editor::{Answer, PictureJob, Reply};
@@ -119,7 +119,12 @@ impl<H: Host> App<H> {
                             place::file_name(&diagram[diagram.root()].name)
                         };
                         let folder = self.downloads.clone().ok_or(ExportError::NoDownloads)?;
-                        let to = export::place_page(&html, &name, &folder, &job.path, job.replace)?;
+                        let existing = if job.replace {
+                            Existing::Replace
+                        } else {
+                            Existing::Keep
+                        };
+                        let to = export::place_page(&html, &name, &folder, &job.path, existing)?;
                         Ok(to)
                     });
                     let file = file

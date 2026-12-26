@@ -357,7 +357,7 @@ impl BoxData {
 
     /// The change that takes a known field away.
     fn empty(&self, code: BoxCode) -> BoxField {
-        self.field(code.name(), false)
+        self.field(code.name(), /* present */ false)
     }
 
     /// Applies the changes. Gives back the changes that undo them, in the same order.

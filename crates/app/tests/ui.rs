@@ -3,9 +3,10 @@
 
 use egui::accesskit::Role;
 use egui::{Color32, Event, FontFamily, FontId, ImeEvent, Modifiers, PointerButton};
-use infinigram_app::ui::testing::Screen;
+use infinigram_app::ui::testing::{Screen, Tab};
 use infinigram_app::ui::{Ask, Notice, Recent, ThemeChoice, Unsaved, Update};
 use infinigram_core::model::Diagram;
+use infinigram_desk::files::SaveKind;
 use infinigram_editor::{Command, ExportKind, Key, Mods};
 use infinigram_gpu::Image;
 use serde_json::json;
@@ -172,7 +173,7 @@ fn a_window_keeps_tab_and_the_pointer_to_itself() {
     let mut seen = Vec::new();
     for _ in 0..6 {
         seen.push(s.focused().map_or_default(|n| n.name));
-        s.tab(false);
+        s.tab(Tab::Forward);
     }
     assert!(
         seen.iter()
@@ -190,8 +191,8 @@ fn the_menu_asks_the_shell_for_what_only_it_can_do() {
     let mut s = shop();
     for (entry, ask) in [
         ("Open…", Ask::Open(None)),
-        ("Save", Ask::Save { as_new: false }),
-        ("Save as…", Ask::Save { as_new: true }),
+        ("Save", Ask::Save(SaveKind::Save)),
+        ("Save as…", Ask::Save(SaveKind::SaveAs)),
         ("Add your own icons…", Ask::ChooseIcons),
         ("Export as interactive HTML", Ask::Export(ExportKind::Html)),
         ("Export this view as SVG", Ask::Export(ExportKind::Svg)),
@@ -622,12 +623,12 @@ fn the_outline_opens_jumps_and_is_walked_with_the_arrows() {
         s.focused().is_none(),
         "a click leaves the keyboard to the canvas"
     );
-    s.tab(false);
+    s.tab(Tab::Forward);
     for _ in 0..40 {
         if s.focused().is_some_and(|n| n.name == "Online shop System") {
             break;
         }
-        s.tab(false);
+        s.tab(Tab::Forward);
     }
     assert_eq!(
         s.focused().expect("something has the keyboard").name,
@@ -815,11 +816,11 @@ fn tab_goes_through_the_page_and_escape_gives_it_back() {
     let mut s = shop();
     let mut order = Vec::new();
     for _ in 0..5 {
-        s.tab(false);
+        s.tab(Tab::Forward);
         order.push(s.focused().map_or_default(|n| n.name));
     }
     assert_eq!(order[..4], ["Menu", "Shapes", "Outline", "Online shop"]);
-    s.tab(true);
+    s.tab(Tab::Back);
     assert_eq!(
         s.focused().expect("something has the keyboard").name,
         order[3]
@@ -834,7 +835,7 @@ fn a_menu_is_walked_with_the_arrows() {
     let mut s = shop();
     s.click("Menu");
     for _ in 0..40 {
-        s.tab(false);
+        s.tab(Tab::Forward);
         if s.focused().is_some_and(|n| n.name == "New…") {
             break;
         }

@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 use std::{fmt, fs, io};
 
 use infinigram_core::model::{Diagram, LoadError, Op};
+use infinigram_core::store::Changes;
 
 /// A question to ask, with its buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,15 @@ pub const CLOSING: Question = Question {
 pub const CHANGED_BUTTONS: [&str; 3] = ["Replace", "Save a copy…", "Cancel"];
 /// What is said under its message.
 pub const CHANGED_DETAIL: &str = "Saving now replaces those changes.";
+
+/// Which of the two ways of saving is asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SaveKind {
+    /// Save: to the diagram's file, if it has one.
+    Save,
+    /// Save as: ask where.
+    SaveAs,
+}
 
 /// What has to happen next for a save.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,9 +146,9 @@ impl Document {
     }
 
     /// Takes up where the last launch left off.
-    pub fn restore(&mut self, path: Option<PathBuf>, stamp: f64, dirty: bool) {
+    pub fn restore(&mut self, path: Option<PathBuf>, stamp: f64, changes: Changes) {
         self.forget();
-        (self.path, self.stamp, self.dirty) = (path, stamp, dirty);
+        (self.path, self.stamp, self.dirty) = (path, stamp, changes == Changes::Unsaved);
     }
 
     /// The changes are given up, when closing.
@@ -154,18 +164,20 @@ impl Document {
             .is_some_and(|path| modified(path).unwrap_or(0.0) > self.stamp + 1.0)
     }
 
-    /// What Save (or, with `save_as`, Save as) has to do. `name` is the file name offered for a new one.
+    /// What Save or Save as has to do. `name` is the file name offered for a new one.
     #[must_use]
-    pub fn save_step(&self, save_as: bool, name: &str) -> SaveStep {
+    pub fn save_step(&self, kind: SaveKind, name: &str) -> SaveStep {
         match &self.path {
-            Some(path) if !save_as && self.changed_elsewhere() => SaveStep::ChangedElsewhere {
-                path: path.clone(),
-                message: format!(
-                    "{} was changed by another program.",
-                    session::base_name(path)
-                ),
-            },
-            Some(path) if !save_as => SaveStep::Write(path.clone()),
+            Some(path) if kind == SaveKind::Save && self.changed_elsewhere() => {
+                SaveStep::ChangedElsewhere {
+                    path: path.clone(),
+                    message: format!(
+                        "{} was changed by another program.",
+                        session::base_name(path)
+                    ),
+                }
+            }
+            Some(path) if kind == SaveKind::Save => SaveStep::Write(path.clone()),
             path => SaveStep::AskWhere(path.clone().unwrap_or_else(|| name.into())),
         }
     }

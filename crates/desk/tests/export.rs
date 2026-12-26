@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::{env, fs, process};
 
 use infinigram_core::model::{Asset, BoxPatch, Diagram, Op};
-use infinigram_desk::export::PICTURE;
+use infinigram_desk::export::{Existing, PICTURE};
 use infinigram_desk::{export, files};
 use infinigram_gpu::Offscreen;
 use infinigram_scene::{Camera, Scene, Style, Theme, View};
@@ -274,12 +274,14 @@ fn an_ai_app_can_only_write_its_own_pages() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("a folder is made");
     let page = "<html><meta name=\"generator\" content=\"Infinigram\">one";
-    let first = export::place_page(page, "Shop", &dir, "", false).expect("the page is placed");
+    let first =
+        export::place_page(page, "Shop", &dir, "", Existing::Keep).expect("the page is placed");
     assert_eq!(first, dir.join("Shop.html"));
-    let second = export::place_page(page, "../Shop", &dir, "", false).expect("the page is placed");
+    let second =
+        export::place_page(page, "../Shop", &dir, "", Existing::Keep).expect("the page is placed");
     assert_eq!(second, dir.join("Shop (2).html"));
     let wanted = first.to_str().expect("the path is text");
-    let err = export::place_page(page, "Shop", &dir, wanted, false)
+    let err = export::place_page(page, "Shop", &dir, wanted, Existing::Keep)
         .expect_err("it is refused")
         .to_string();
     assert!(err.ends_with(
@@ -287,7 +289,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
     ));
     let two = page.replace("one", "two");
     assert_eq!(
-        export::place_page(&two, "x", &dir, wanted, true).expect("the page is placed"),
+        export::place_page(&two, "x", &dir, wanted, Existing::Replace).expect("the page is placed"),
         first
     );
     assert_eq!(fs::read_to_string(&first).expect("the file is read"), two);
@@ -298,7 +300,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
         "x",
         &dir,
         other.to_str().expect("the path is text"),
-        true,
+        Existing::Replace,
     )
     .expect_err("it is refused")
     .to_string();
@@ -316,7 +318,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
         "x",
         &dir,
         gone.to_str().expect("the path is text"),
-        false,
+        Existing::Keep,
     )
     .expect_err("it is refused")
     .to_string();
@@ -335,7 +337,7 @@ fn an_ai_app_can_only_write_its_own_pages() {
         ),
     ] {
         assert_eq!(
-            export::place_page(page, "x", &dir, wanted, true)
+            export::place_page(page, "x", &dir, wanted, Existing::Replace)
                 .expect_err("it is refused")
                 .to_string(),
             error

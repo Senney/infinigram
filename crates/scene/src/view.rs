@@ -11,6 +11,15 @@ use infinigram_draw::{Pt, Rect, pt, rect};
 use crate::layout::{Hit, Layout, Scene};
 use crate::places::{self, Camera, Frame, Positions, Space};
 
+/// What the wheel does when neither Ctrl nor Shift is held.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Wheeling {
+    /// It zooms.
+    Zooms,
+    /// It pans.
+    Pans,
+}
+
 /// A turn of the wheel or a trackpad pinch, with the fields a browser gives it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wheel {
@@ -195,14 +204,14 @@ impl View {
         );
     }
 
-    /// Scrolling and trackpad pinches, at a point. With `pans`, the wheel alone pans instead of zooming.
-    pub fn wheel(&mut self, diagram: &Diagram, turn: Wheel, x: f64, y: f64, pans: bool) {
+    /// Scrolling and trackpad pinches, at a point.
+    pub fn wheel(&mut self, diagram: &Diagram, turn: Wheel, x: f64, y: f64, alone: Wheeling) {
         let unit = match turn.delta_mode {
             1 => 18.0,
             2 => 300.0,
             _ => 1.0,
         };
-        if turn.ctrl || turn.meta || (!pans && !turn.shift) {
+        if turn.ctrl || turn.meta || (alone == Wheeling::Zooms && !turn.shift) {
             let rate = if turn.ctrl && turn.delta_y.abs() < 50.0 {
                 0.01
             } else {

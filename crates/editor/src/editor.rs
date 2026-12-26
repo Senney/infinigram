@@ -3,9 +3,11 @@
 use std::sync::Arc;
 
 use infinigram_core::model::{Assets, BoxId, BoxPatch, Diagram, EdgeId, Id, Kind, Op, Tree};
-use infinigram_core::store::{EditError, Event, Store};
+use infinigram_core::store::{Changes, EditError, Event, Store};
 use infinigram_draw::{Face, Pt, Ruler, Surface};
-use infinigram_scene::{Camera, Drag, Flight, Overlay, Painter, Style, Theme, Typing, View, Wheel};
+use infinigram_scene::{
+    Camera, Drag, Flight, Motion, Overlay, Painter, Style, Theme, Typing, View, Wheel, Wheeling,
+};
 
 use crate::field::{self, Typed};
 use crate::tour::Tour;
@@ -186,11 +188,11 @@ impl Editor {
     // ---------- opening ----------
 
     /// Opens another diagram. Read it with `Diagram::from_json` first, so that a bad file loses nothing.
-    pub fn open(&mut self, diagram: Diagram, dirty: bool) {
+    pub fn open(&mut self, diagram: Diagram, changes: Changes) {
         self.close_edit(Typed::Keep);
         self.cancel_press();
         self.stop();
-        let event = self.store.load(diagram, dirty);
+        let event = self.store.load(diagram, changes);
         self.changed(event);
     }
 
@@ -203,7 +205,7 @@ impl Editor {
         let mut root = Tree::new("root", Kind::System, 0.0, 0.0, 1000.0, 640.0);
         root.name = "Untitled".into();
         let diagram = Diagram::new(root, Vec::new(), assets).unwrap_or_else(|_| Diagram::blank());
-        self.open(diagram, false);
+        self.open(diagram, Changes::Saved);
     }
 
     // ---------- changing ----------
@@ -331,7 +333,16 @@ impl Editor {
         if !self.store.diagram().contains(node) {
             return;
         }
-        let flight = Flight::new(self.store.diagram(), &mut self.view, node, self.calm);
+        let flight = Flight::new(
+            self.store.diagram(),
+            &mut self.view,
+            node,
+            if self.calm {
+                Motion::Reduced
+            } else {
+                Motion::Animated
+            },
+        );
         self.flight = (!flight.done()).then_some(flight);
         self.redraw();
     }
@@ -365,8 +376,17 @@ impl Editor {
         self.close_edit(Typed::Keep);
         self.effect(Effect::ClosePopups);
         self.stop();
-        self.view
-            .wheel(self.store.diagram(), turn, at.x, at.y, self.wheel_pans);
+        self.view.wheel(
+            self.store.diagram(),
+            turn,
+            at.x,
+            at.y,
+            if self.wheel_pans {
+                Wheeling::Pans
+            } else {
+                Wheeling::Zooms
+            },
+        );
         self.redraw();
     }
 

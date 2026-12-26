@@ -104,8 +104,15 @@ enum Closing {
     NotBefore(usize),
 }
 
+/// What a backslash does in a quoted part.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Backslash {
+    Escapes,
+    Plain,
+}
+
 /// The end of a quoted part that opens at `start`, where a doubled quote stands for one.
-fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Closing {
+fn closing(bytes: &[u8], start: usize, quote: u8, backslash: Backslash) -> Closing {
     let mut i = start + 1;
     // The last doubled quote, whose first half can close the text when nothing later does.
     let mut fallback = None;
@@ -116,7 +123,7 @@ fn closing(bytes: &[u8], start: usize, quote: u8, escapes: bool) -> Closing {
             }
             fallback = Some(i);
             i += 2;
-        } else if escapes && bytes[i] == b'\\' {
+        } else if backslash == Backslash::Escapes && bytes[i] == b'\\' {
             // A backslash takes the next character, unless that ends a line.
             let next = &bytes[i + 1..];
             let line_end = matches!(next.first(), None | Some(b'\n' | b'\r'))
@@ -170,7 +177,7 @@ fn tokenize(sql: &str) -> Vec<Token<'_>> {
             }
         }
         if c == '\'' && i >= no_text_before {
-            match closing(bytes, i, b'\'', true) {
+            match closing(bytes, i, b'\'', Backslash::Escapes) {
                 Closing::At(end) => {
                     let inner = &sql[i + 1..end];
                     let s = if inner.contains("''") {
@@ -189,7 +196,7 @@ fn tokenize(sql: &str) -> Vec<Token<'_>> {
             }
         }
         if c == '"' && i >= no_name_before {
-            match closing(bytes, i, b'"', false) {
+            match closing(bytes, i, b'"', Backslash::Plain) {
                 Closing::At(end) => {
                     let inner = &sql[i + 1..end];
                     let s = if inner.contains("\"\"") {

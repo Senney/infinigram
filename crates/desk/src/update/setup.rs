@@ -6,6 +6,15 @@ use std::{env, process};
 
 use super::Platform;
 
+/// How the running program was built.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Build {
+    /// To be installed.
+    Packaged,
+    /// To be run where it was made.
+    Unpackaged,
+}
+
 /// What the updater has to know about this copy of the app.
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -33,16 +42,16 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// This process. `packaged` must be true only for a build that was made to be installed.
+    /// This process. `build` must be [`Build::Packaged`] only for one that was made to be installed.
     #[must_use]
-    pub fn here(version: &str, data: PathBuf, packaged: bool) -> Self {
+    pub fn here(version: &str, data: PathBuf, build: Build) -> Self {
         Self {
             platform: Platform::here(),
             version: version.into(),
             data,
             exe: env::current_exe().unwrap_or_default(),
             temp: env::temp_dir(),
-            packaged,
+            packaged: build == Build::Packaged,
             portable: env::var_os("PORTABLE_EXECUTABLE_FILE").is_some(),
             hidden: false,
             test_feed: None,

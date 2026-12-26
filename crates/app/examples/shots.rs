@@ -6,7 +6,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::{env, fs};
 
-use infinigram_app::ui::testing::{self, Painter, Screen};
+use infinigram_app::ui::testing::{self, Painter, Screen, Tab};
 use infinigram_app::ui::{Notice, Recent, Update};
 use infinigram_editor::{Command, Key, Mods};
 use serde_json::json;
@@ -229,8 +229,8 @@ fn arrange(screen: &mut Screen, state: &str) {
         "focus" => {
             close_side(screen);
             screen.select(&["Orders service"]);
-            screen.tab(false);
-            screen.tab(false);
+            screen.tab(Tab::Forward);
+            screen.tab(Tab::Forward);
         }
         "select" => {
             close_side(screen);

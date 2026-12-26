@@ -18,11 +18,11 @@ mod theme;
 mod view;
 
 pub use bend::{Carried, Dot, Guide, remove_dot, set_via, shifted};
-pub use flight::Flight;
+pub use flight::{Flight, Motion};
 pub use infinigram_core::propose::{Mark, Marks};
 pub use layout::{Arrow, Hit, Label, Layout, Layouter, Path, Scene, Seen, Spot};
 pub use overlay::{Drag, Overlay, Pull, Stroking, paint_overlay};
 pub use paint::{Painter, Style, Typing};
 pub use places::{Camera, Frame, Positions, Space, extent, fit, out_of, picture_camera, settle};
 pub use theme::{Look, Theme};
-pub use view::{View, Wheel};
+pub use view::{View, Wheel, Wheeling};
