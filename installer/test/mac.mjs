@@ -1,6 +1,6 @@
-// Checks the Mac disk images: what is in them, the signature, both kinds of chip, and that the app inside starts (never
+// Checks the Mac disk image: what is in it, the signature, both kinds of chip, and that the app inside starts (never
 // showing its window) and answers over MCP from within the bundle. Its settings go to a folder of its own.
-// Usage: node installer/test/mac.mjs <preview.dmg> <release.dmg> [folder for screenshots]
+// Usage: node installer/test/mac.mjs <Infinigram.dmg> [folder for screenshots]
 import assert from 'node:assert';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,8 +8,8 @@ import path from 'node:path';
 import { flavour } from '../flavour.mjs';
 import { mcpClient, ok, pictured, reached, wait } from './lib.mjs';
 
-const [previewDmg, releaseDmg, shots] = process.argv.slice(2).map((p) => path.resolve(p));
-assert(previewDmg && releaseDmg, 'Give the preview and the release disk image.');
+const [image, shots] = process.argv.slice(2).map((p) => path.resolve(p));
+assert(image, 'Give the disk image.');
 // Short, as the path of the app's socket in it may be 104 bytes long at most.
 const tmp = fs.mkdtempSync('/tmp/m-');
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -63,8 +63,7 @@ async function check(dmg, release) {
 }
 
 try {
-  await check(previewDmg, false);
-  await check(releaseDmg, true);
+  await check(image, !path.basename(image).startsWith(flavour(false).dmg));
 } catch (e) {
   console.error('FAIL', e.stack ?? e.message);
   process.exitCode = 1;

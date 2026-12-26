@@ -1,0 +1,31 @@
+# Node, the npm packages, Rust and what was built of the libraries before.
+name: Set up
+description: Gets a machine ready to build and test
+
+inputs:
+  cache:
+    description: The name of the cache. Jobs with the same name share it, so they have to build the same way
+    required: true
+  targets:
+    description: What Rust builds for, besides the machine itself
+    default: wasm32-unknown-unknown
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+    - run: npm ci --no-audit --no-fund
+      shell: bash
+    # The machines come with a recent stable Rust. Fetching a newer one takes longer than it is worth.
+    - run: rustup default stable && rustup target add ${{ inputs.targets }} && rustc --version
+      shell: bash
+    # Keeps the libraries, by the version of Rust and Cargo.lock, and not our own code, which is always built anew. Only
+    # main saves it: a pull request can read main's, while main could never read what a pull request saved.
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: ${{ inputs.cache }}
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        cache-on-failure: true

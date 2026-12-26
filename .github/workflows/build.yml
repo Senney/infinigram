@@ -1,15 +1,15 @@
-# Every push is tested on Linux. Every push to main, such as a merged pull request, is also tested and built for Windows
-# and Mac, and published as a dev version. A stable version is only made by running this by hand on main, from the Actions
-# page, and choosing the step. Each system's file is published as soon as it is ready. Run by hand without a step, it
-# builds and does not publish. Pull requests to main are tested and built for all of these too, with installers to try out
-# under "Artifacts".
+# Every pull request is tested on Linux and Windows. Every push to main, such as a merged pull request, is tested on all
+# three systems, built for Windows and Mac, installed and tried, and published as a dev version. A stable version is only
+# made by running this by hand on main, from the Actions page, and choosing the step. Each system's file is published as
+# soon as it is ready. Run by hand without a step, it builds and does not publish.
 name: Build
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
     inputs:
       stable:
@@ -29,8 +29,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
+  # Nothing is built twice here, so what makes a second build faster and debugging easier is left out.
   CARGO_INCREMENTAL: '0'
-  # Line numbers in test failures are not worth their size in the cache.
   CARGO_PROFILE_DEV_DEBUG: '0'
 
 defaults:
@@ -38,9 +38,9 @@ defaults:
     shell: bash
 
 jobs:
-  test:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -52,33 +52,6 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.stable != 'no' && github.ref != 'refs/heads/main'
         run: echo '::error::Choose the branch main to publish a stable version' && exit 1
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup component add clippy rustfmt
-      - run: rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-test-
-      # A graphics adapter in software, for the pictures that the tests make.
-      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-      - run: cargo fmt --all --check
-      # Before the other steps, so that the app's tests can export pages.
-      - run: node crates/page/build.mjs
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace --no-fail-fast
-      - run: npx playwright install --with-deps chromium
-      - run: node crates/page/tests/page.mjs
-      - run: node --test installer/test/unit.test.mjs installer/test/version.test.mjs
-      - name: Test the MCP server with an MCP client
-        run: cargo build -p infinigram-desk --example mcp && node crates/desk/tests/mcp.mjs
       - name: Pick the version
         id: version
         env:
@@ -106,125 +79,90 @@ jobs:
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version $version, release: $release"
 
-  # The same tests of the code on the other two systems.
-  windows-tests:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
-    runs-on: windows-latest
+  linux-tests:
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-test-
+          cache: test
+      # A graphics adapter in software, for the pictures that the tests make.
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - run: cargo fmt --all --check
+      # Before the other steps, so that the app's tests can export pages.
       - run: node crates/page/build.mjs
+      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
+      # Without a window, which the machines have all libraries for. `cargo test` built the examples that these two use.
+      - run: npx playwright install chromium --only-shell
+      - run: BUILT=1 node crates/page/tests/page.mjs
+      - run: node --test installer/test/unit.test.mjs installer/test/version.test.mjs
+      - name: Test the MCP server with an MCP client
+        run: node crates/desk/tests/mcp.mjs
+
+  # The same tests of the code on the other two systems. A Mac only after merging, as those machines can be scarce.
+  windows-tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # Links the many test programs faster than Microsoft's.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cache: test
+      # These tests only need a page to be there, so it is built quickly.
+      - run: PAGE_LTO=off PAGE_OPT_LEVEL=0 node crates/page/build.mjs
+      - run: cargo test --workspace --tests --no-fail-fast
 
   mac-tests:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
+    if: github.event_name != 'pull_request'
     # Apple-chip machines can be scarce, so every second try uses Intel.
     runs-on: ${{ contains(fromJSON('[1, 3, 5, 7, 9, 11]'), github.run_attempt) && 'macos-latest' || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-test-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-test-
-      - run: node crates/page/build.mjs
-      - run: cargo test --workspace --no-fail-fast
+          cache: test
+      # These tests only need a page to be there, so it is built quickly.
+      - run: PAGE_LTO=off PAGE_OPT_LEVEL=0 node crates/page/build.mjs
+      - run: cargo test --workspace --tests --no-fail-fast
 
-  # Builds the release installer, which is published, and the preview, which installs beside it. Both are installed and
-  # tried, and then the release updates itself to a still newer build that is made only for that.
+  # Builds the installer, installs it for real, and updates the last release to it, as installed copies will.
   windows:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
+    needs: version
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      VERSION: ${{ needs.test.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-release-
+          cache: release
       - name: Get NSIS, which makes the installer
         run: |
           [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-      - name: Make the release installer
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs
-      - name: Make the preview installer
-        run: INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --skip-page
-      - name: Install, upgrade and remove both
-        run: |
-          node installer/test/windows.mjs "installer/dist/Infinigram-Rust-preview-Setup-$VERSION.exe" \
-            "installer/dist/Infinigram-Setup-$VERSION.exe" test-results
-      - name: Let the release update itself to a newer one
-        run: |
-          if [[ $VERSION == *-dev.* ]]; then newer=99.0.0-dev.1798192800000; else newer=99.0.0; fi
-          INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$newer" node installer/build.mjs --skip-page --out installer/dist/newer
-          cargo build --release -p infinigram-desk --example update
-          node installer/test/update.mjs "installer/dist/Infinigram-Setup-$VERSION.exe" \
-            "installer/dist/newer/Infinigram-Setup-$newer.exe" target/release/examples/update.exe
+      - name: Make the installer
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --updater
+      - name: Install, upgrade and remove it
+        run: node installer/test/windows.mjs "installer/dist/Infinigram-Setup-$VERSION.exe" test-results
+      - name: Update the last release to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer/test/last-release.sh Infinigram-Setup- .exe
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
         with:
           name: windows
           path: installer/dist/Infinigram-Setup-${{ env.VERSION }}.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'push'
-        with:
-          name: preview-windows
-          path: installer/dist/Infinigram-Rust-preview-Setup-*.exe
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      # Some ways of getting a file to someone refuse an .exe.
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'push'
-        with:
-          name: preview-windows-zip
-          path: installer/dist/Infinigram-Rust-preview-Setup-*.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
       - name: Keep the screenshots of the installed app
         if: always()
         uses: actions/upload-artifact@v7
@@ -235,70 +173,35 @@ jobs:
           retention-days: 14
 
   mac:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
+    needs: version
+    if: github.event_name != 'pull_request'
     # The app is built for both kinds of Mac on either one. Apple-chip machines can be scarce, so every second try uses Intel.
     runs-on: ${{ contains(fromJSON('[1, 3, 5, 7, 9, 11]'), github.run_attempt) && 'macos-latest' || 'macos-26-intel' }}
     timeout-minutes: 60
     env:
-      VERSION: ${{ needs.test.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable
-      - run: rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-release-
-      - name: Make the release disk image
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs
-      - name: Make the preview disk image
-        run: INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --skip-page
-      - name: Check both disk images, and the apps in them
-        run: |
-          node installer/test/mac.mjs "installer/dist/Infinigram-Rust-preview-$VERSION.dmg" \
-            "installer/dist/Infinigram-$VERSION.dmg" test-results
-      - name: Let the release update itself to a newer one
-        run: |
-          if [[ $VERSION == *-dev.* ]]; then newer=99.0.0-dev.1798192800000; else newer=99.0.0; fi
-          INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$newer" node installer/build.mjs --skip-page --out installer/dist/newer
-          cargo build --release -p infinigram-desk --example update
-          node installer/test/update.mjs "installer/dist/Infinigram-$VERSION.dmg" \
-            "installer/dist/newer/Infinigram-$newer.dmg" target/release/examples/update
+          cache: release
+          targets: wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
+      - name: Make the disk image
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$VERSION" node installer/build.mjs --updater
+      - name: Check the disk image, and the app in it
+        run: node installer/test/mac.mjs "installer/dist/Infinigram-$VERSION.dmg" test-results
+      - name: Update the last release to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer/test/last-release.sh Infinigram- .dmg
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
         with:
           name: mac
           path: installer/dist/Infinigram-${{ env.VERSION }}.dmg
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'push'
-        with:
-          name: preview-mac
-          path: installer/dist/Infinigram-Rust-preview-*.dmg
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'push'
-        with:
-          name: preview-mac-zip
-          path: installer/dist/Infinigram-Rust-preview-*.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - name: Keep the screenshots of the apps
+      - name: Keep the screenshots of the app
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -307,99 +210,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The released Electron app updates itself to the Rust release, on a clean computer. The old version is the last one
-  # made with Electron, by its tag, as newer releases are Rust ones.
-  windows-move:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      OLD: v0.4.5-dev.1798228431000
-      NEW: 99.0.0-dev.1798192800000
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-release-
-      - name: Get NSIS, which makes the installer
-        run: |
-          [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
-          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-      - name: Get the last Electron installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$OLD" --repo "$GITHUB_REPOSITORY" --pattern "Infinigram-Setup-${OLD#v}.exe" --dir old
-      - name: Make the release installer
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$NEW" node installer/build.mjs
-      - name: Let the Electron app update itself to it
-        run: node installer/test/move.mjs "old/Infinigram-Setup-${OLD#v}.exe" "installer/dist/Infinigram-Setup-$NEW.exe" test-results
-      - name: Keep the screenshot
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-move-screenshot
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  mac-move:
-    needs: test
-    if: needs.test.outputs.release == 'true' || github.event_name != 'push'
-    runs-on: ${{ contains(fromJSON('[1, 3, 5, 7, 9, 11]'), github.run_attempt) && 'macos-latest' || 'macos-26-intel' }}
-    timeout-minutes: 45
-    env:
-      OLD: v0.4.5-dev.1798228166000
-      NEW: 99.0.0-dev.1798192800000
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup update stable && rustup default stable
-      - run: rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ runner.os }}-${{ runner.arch }}-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-release-
-      - name: Get the last Electron disk image
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$OLD" --repo "$GITHUB_REPOSITORY" --pattern "Infinigram-${OLD#v}.dmg" --dir old
-      - name: Make the release disk image
-        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$NEW" node installer/build.mjs
-      - name: Let the Electron app update itself to it
-        run: node installer/test/move.mjs "old/Infinigram-${OLD#v}.dmg" "installer/dist/Infinigram-$NEW.dmg" test-results
-      - name: Keep the screenshot
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mac-move-screenshot
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 14
-
   # Neither system waits for the other: the first one done creates the release, and the other adds its file.
   publish-windows:
-    needs: [test, windows-tests, windows, windows-move]
-    if: needs.test.outputs.release == 'true'
+    needs: [version, linux-tests, windows-tests, windows]
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -417,12 +231,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.test.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: installer/publish.sh files/*
 
   publish-mac:
-    needs: [test, mac-tests, mac, mac-move]
-    if: needs.test.outputs.release == 'true'
+    needs: [version, linux-tests, mac-tests, mac]
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -440,15 +254,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.test.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: installer/publish.sh files/*
 
   # If GitHub had no machine free, retry.yml starts the missing builds again. Such a build can count as cancelled or failed.
   # retry.yml leaves real failures alone.
   retry:
-    needs: [test, windows-tests, mac-tests, windows, mac, windows-move, mac-move]
+    needs: [version, linux-tests, windows-tests, mac-tests, windows, mac]
     if: >-
-      always() && github.event_name != 'pull_request' && needs.test.result != 'failure' &&
+      always() && github.event_name != 'pull_request' &&
       (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'failure')) && github.run_attempt < 12
     runs-on: ubuntu-latest
     timeout-minutes: 5

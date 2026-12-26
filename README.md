@@ -97,7 +97,7 @@ The result is in `installer/dist/`. It is a preview, "Infinigram Rust preview", 
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | Lints and formatting |
 | `node crates/page/tests/page.mjs` | Opens exported pages in a real browser. Run `npx playwright install chromium` once first |
 | `node --test installer/test/unit.test.mjs installer/test/version.test.mjs` | Installer names, licences and version numbers |
-| `cargo build -p infinigram-desk --example mcp`, then `node crates/desk/tests/mcp.mjs` | Talks to the MCP server with a real MCP client. Linux and Mac |
+| `node crates/desk/tests/mcp.mjs`, after `cargo test --workspace` | Talks to the MCP server with a real MCP client. Linux and Mac |
 
 The other scripts in `installer/test/` install the built app for real and are meant for the build machines; each says at its top how to run it.
 
@@ -133,4 +133,4 @@ A pull request that changes how something looks must include one or more screens
 
 **Stable:** open [the Build workflow](https://github.com/Senney/infinigram/actions/workflows/build.yml) and choose "Run workflow". Keep the branch on `main`, and choose the step from the newest stable version: patch (0.4.4 to 0.4.5), minor (0.4.4 to 0.5.0) or major (0.4.4 to 1.0.0). This builds and tests what is on `main` at that moment, and publishes it as the latest release. The version in `Cargo.toml` plays no part.
 
-Each system's file is published as soon as it is built and tested. The one that is done first creates the release, and the other adds its file, so a release can have one file for a while. Pushes to other branches only run the tests on Linux. Pull requests to `main` also build for Windows and Mac, and keep preview installers under "Artifacts". `.github/workflows/build.yml` has the details.
+Each system's file is published as soon as it is built and tested. The one that is done first creates the release, and the other adds its file, so a release can have one file for a while. Pull requests only run the tests, on Linux and Windows. The Mac tests, the installers and the update from one version to the next are tried after merging, before anything is published. `.github/workflows/build.yml` has the details.
