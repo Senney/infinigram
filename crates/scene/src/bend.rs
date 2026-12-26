@@ -243,6 +243,10 @@ pub fn straighten(
 }
 
 /// The change that gives an arrow these points to pass. With none, it finds its own way again.
+///
+/// # Panics
+///
+/// When the arrow is not in the diagram.
 pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<[f64; 2]>) -> Op {
     let via: Option<Arc<[[f64; 2]]>> = (!via.is_empty()).then(|| via.into());
     Op::eset(

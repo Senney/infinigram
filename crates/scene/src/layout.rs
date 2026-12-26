@@ -200,6 +200,10 @@ impl Layout {
     }
 
     /// The points of an arrow of [`Layout::arrows`].
+    ///
+    /// # Panics
+    ///
+    /// For an arrow of another layout, when this one has fewer points.
     pub fn points(&self, arrow: &Arrow) -> &[Pt] {
         &self.points[arrow.points.range()]
     }

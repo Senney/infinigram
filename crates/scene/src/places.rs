@@ -152,6 +152,10 @@ impl Where {
     }
 
     /// An arrow end glides from a closed box to the part inside it as the box opens. `top` has to be around `n`.
+    ///
+    /// # Panics
+    ///
+    /// When `n` is `top` itself.
     pub fn anchor(&mut self, diagram: &Diagram, id: BoxId, top: BoxId) -> Anchor {
         let flat = kinds::is_row(diagram[id].kind);
         // Most ends are directly in the box that holds both, and need no list.
