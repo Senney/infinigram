@@ -8,6 +8,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+/// What AI apps list the server under. A build to try out has a name of its own, so that it does not take the place of
+/// the released app there.
+pub const SERVER: &str = if crate::files::settings::RELEASE {
+    "infinigram"
+} else {
+    "infinigram-rust-preview"
+};
+
 /// The name of the extension file for Claude Desktop.
 pub const EXTENSION: &str = "infinigram.mcpb";
 
@@ -146,12 +154,12 @@ pub fn command_line(program: &Path) -> String {
     } else {
         format!("\"{path}\"")
     };
-    format!("claude mcp add --scope user infinigram -- {quoted} mcp")
+    format!("claude mcp add --scope user {SERVER} -- {quoted} mcp")
 }
 
 /// The same for an AI app that is set up in a JSON file.
 pub fn config_json(program: &Path) -> String {
-    let v = json!({ "mcpServers": { "infinigram": { "command": program.to_string_lossy(), "args": ["mcp"] } } });
+    let v = json!({ "mcpServers": { (SERVER): { "command": program.to_string_lossy(), "args": ["mcp"] } } });
     format!("{v:#}")
 }
 
@@ -160,6 +168,8 @@ pub fn manifest(program: &Path, version: &str) -> Value {
     let mut m: Value = serde_json::from_str(include_str!("../../../../mcp/manifest.json"))
         .unwrap_or_else(|_| json!({}));
     m["version"] = json!(version);
+    m["name"] = json!(SERVER);
+    m["display_name"] = json!(crate::files::settings::FOLDER);
     m["server"] = json!({
         "type": "binary",
         "entry_point": ENTRY,

@@ -22,6 +22,14 @@ fn diagrams(all: &Value) -> HashMap<&str, Diagram> {
         .collect()
 }
 
+/// How close a camera has to be to the recorded one, by its size. Flights go through logarithms and powers, whose last
+/// bits differ between systems' maths libraries, and a frame far off magnifies that. The recordings are from Linux.
+const WITHIN: f64 = if cfg!(target_os = "linux") {
+    1e-9
+} else {
+    1e-6
+};
+
 /// Cameras have to agree to nine places, far past anything that could be seen.
 #[derive(Default)]
 struct Cameras {
@@ -39,7 +47,7 @@ impl Cameras {
         let close = mine
             .iter()
             .zip(theirs)
-            .all(|(&a, b)| (a - b).abs() <= 1e-9 * b.abs().max(1.0));
+            .all(|(&a, b)| (a - b).abs() <= WITHIN * b.abs().max(1.0));
         if *d[ours.f].id != *str(&want[0]) || !close {
             if self.failed.len() < 30 {
                 self.failed.push(format!(

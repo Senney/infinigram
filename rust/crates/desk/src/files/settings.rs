@@ -13,11 +13,16 @@ pub const DIR_ARG: &str = "--user-data-dir=";
 /// The environment variable that does the same.
 pub const DIR_ENV: &str = "INFINIGRAM_USER_DATA_DIR";
 
+/// Whether this is the released app, rather than a build to try out.
+pub const RELEASE: bool =
+    matches!(option_env!("INFINIGRAM_RELEASE"), Some(v) if matches!(v.as_bytes(), b"1"));
+
 /// The settings folder's name. Builds to try out get their own, so that they can run beside the released app without
 /// the two mixing up their unsaved work.
-pub const FOLDER: &str = match option_env!("INFINIGRAM_RELEASE") {
-    Some(v) if matches!(v.as_bytes(), b"1") => "Infinigram",
-    _ => "Infinigram Rust preview",
+pub const FOLDER: &str = if RELEASE {
+    "Infinigram"
+} else {
+    "Infinigram Rust preview"
 };
 
 /// Where the app keeps its settings.

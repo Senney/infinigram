@@ -244,6 +244,24 @@ impl Screen {
             format: Some(self.view),
             ..Default::default()
         });
+        self.record(gpu, &view, panels, pixels_per_point, ground);
+        window.pre_present_notify();
+        gpu.queue.present(frame);
+        if stale {
+            self.surface.configure(&gpu.device, &self.config);
+        }
+        Drawn::Shown
+    }
+
+    /// Renders the canvas, which has its frame recorded, and the panels over it.
+    fn record(
+        &mut self,
+        gpu: &Gpu,
+        view: &wgpu::TextureView,
+        panels: &[egui::ClippedPrimitive],
+        pixels_per_point: f32,
+        ground: [f64; 3],
+    ) {
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
@@ -259,7 +277,7 @@ impl Screen {
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("window"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &view,
+                        view,
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
@@ -278,11 +296,76 @@ impl Screen {
         }
         commands.push(encoder.finish());
         gpu.queue.submit(commands);
-        window.pre_present_notify();
-        gpu.queue.present(frame);
-        if stale {
-            self.surface.configure(&gpu.device, &self.config);
+    }
+
+    /// What [`Screen::draw`] would show, as a picture.
+    pub fn picture(
+        &mut self,
+        gpu: &Gpu,
+        panels: &[egui::ClippedPrimitive],
+        pixels_per_point: f32,
+        ground: [f64; 3],
+    ) -> Result<image::RgbaImage, String> {
+        let (width, height) = self.size();
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("picture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.view,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        self.record(gpu, &view, panels, pixels_per_point, ground);
+        // Rows in a buffer start at multiples of 256 bytes.
+        let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("picture"),
+            size: u64::from(row) * u64::from(height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            size,
+        );
+        gpu.queue.submit([encoder.finish()]);
+        buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| e.to_string())?;
+        let mapped = buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
+        let mut pixels: Vec<u8> = mapped
+            .chunks(row as usize)
+            .flat_map(|r| &r[..width as usize * 4])
+            .copied()
+            .collect();
+        let blue_first = matches!(
+            self.view,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        );
+        for p in pixels.as_chunks_mut::<4>().0 {
+            if blue_first {
+                p.swap(0, 2);
+            }
+            p[3] = 255;
         }
-        Drawn::Shown
+        image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "no pixels".to_owned())
     }
 }

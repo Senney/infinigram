@@ -7,13 +7,18 @@ use std::process::ExitCode;
 
 use infinigram_app::shell::{VERSION, window};
 use infinigram_desk::files::{Settings, settings};
-use infinigram_desk::mcp;
+use infinigram_desk::{mcp, running};
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
     // Before anything else is started: it needs no window and nothing of the app's.
     if args.get(1).is_some_and(|a| a == "mcp") {
         return serve(&args);
+    }
+    // For the Windows uninstaller: a program that runs cannot be deleted.
+    if args.get(1).is_some_and(|a| a == "--stop-mcp") {
+        running::stop_mcp(&std::env::current_exe().unwrap_or_default());
+        return ExitCode::SUCCESS;
     }
     if args.iter().skip(1).any(|a| a == "--version") {
         console();
@@ -25,6 +30,7 @@ fn main() -> ExitCode {
 
 /// Speaks the Model Context Protocol on standard input and output until the input closes.
 fn serve(args: &[OsString]) -> ExitCode {
+    let _running = running::hold_mcp();
     let mut config = mcp::Config::here(VERSION);
     let named = args
         .iter()

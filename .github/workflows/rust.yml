@@ -1,0 +1,320 @@
+# Tests the Rust rewrite and makes its installers to try out. It releases and publishes nothing: build.yml still makes the
+# released app. The preview installers are kept with each run, under "Artifacts".
+name: Rust
+
+on:
+  push:
+    branches: [claude/project-thread-a1gi0x]
+    paths: ['rust/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  # Line numbers in test failures are not worth their size in the cache.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  # The installed app is what gets tested, so Electron's own download is never needed.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable && rustup component add clippy rustfmt
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-test-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-test-
+      # A graphics adapter in software, for the pictures that the tests make.
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - run: cargo fmt --all --check
+        working-directory: rust
+      # Before the other steps, so that the app's tests can export pages.
+      - run: node rust/crates/page/build.mjs
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: rust
+      - run: cargo test --workspace
+        working-directory: rust
+      - run: npx playwright install --with-deps chromium
+      - run: node rust/crates/page/tests/page.mjs
+      - run: node --test rust/installer/test/unit.test.mjs
+
+  # ---------- Windows ----------
+  windows-tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # The recordings are compared to the byte.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-test-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-test-
+      - run: node rust/crates/page/build.mjs
+      - run: cargo test --workspace
+        working-directory: rust
+
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-release-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-release-
+      - name: Get NSIS, which makes the installer
+        run: |
+          [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - name: Make the preview installer
+        run: node rust/installer/build.mjs
+      - name: Make a release installer, only to test with
+        run: node rust/installer/build.mjs --skip-page
+        env:
+          INFINIGRAM_RELEASE: '1'
+          INFINIGRAM_VERSION: 99.0.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-preview-windows
+          path: rust/installer/dist/Infinigram-Rust-preview-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-preview-windows-zip
+          path: rust/installer/dist/Infinigram-Rust-preview-Setup-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Install, upgrade and remove both
+        run: |
+          node rust/installer/test/windows.mjs rust/installer/dist/Infinigram-Rust-preview-Setup-*.exe \
+            rust/installer/dist/Infinigram-Setup-99.0.0.exe test-results
+      - name: Keep the screenshots of the installed app
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-windows-screenshots
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The released Electron app updates itself to the Rust release.
+  windows-move:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-release-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-release-
+      - name: Get NSIS, which makes the installer
+        run: |
+          [ -d '/c/Program Files (x86)/NSIS' ] || choco install nsis -y --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - name: Get the newest released installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq \
+            '[.[] | select(.draft | not) | . as $r | .assets[] | select(.name | test("^Infinigram-Setup-.*\\.exe$"))
+              | [$r.published_at, $r.tag_name, .name]] | sort | last | @tsv')
+          read -r _ tag name <<< "$found"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir old
+          # Installs only take newer versions of their own kind, stable or dev.
+          if [[ $tag == *-dev.* ]]; then new=99.0.0-dev.1798192800000; else new=99.0.0; fi
+          echo "OLD=old/$name" >> "$GITHUB_ENV"
+          echo "NEW=$new" >> "$GITHUB_ENV"
+      - name: Make the release installer
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$NEW" node rust/installer/build.mjs
+      - name: Let the released app update itself to it
+        run: node rust/installer/test/move.mjs "$OLD" "rust/installer/dist/Infinigram-Setup-$NEW.exe" test-results
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-windows-move-screenshot
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------- Mac ----------
+  mac-tests:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-test-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-test-
+      - run: node rust/crates/page/build.mjs
+      - run: cargo test --workspace
+        working-directory: rust
+
+  mac-installer:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable
+      - run: rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-release-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-release-
+      - name: Make the preview disk image
+        run: node rust/installer/build.mjs
+      - name: Make a release disk image, only to test with
+        run: node rust/installer/build.mjs --skip-page
+        env:
+          INFINIGRAM_RELEASE: '1'
+          INFINIGRAM_VERSION: 99.0.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-preview-mac
+          path: rust/installer/dist/Infinigram-Rust-preview-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-preview-mac-zip
+          path: rust/installer/dist/Infinigram-Rust-preview-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Check both disk images, and the apps in them
+        run: |
+          node rust/installer/test/mac.mjs rust/installer/dist/Infinigram-Rust-preview-*.dmg \
+            rust/installer/dist/Infinigram-99.0.0.dmg test-results
+      - name: Keep the screenshots of the apps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-mac-screenshots
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  mac-move:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup update stable && rustup default stable
+      - run: rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-${{ runner.os }}-release-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-release-
+      - name: Get the newest released disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq \
+            '[.[] | select(.draft | not) | . as $r | .assets[] | select(.name | test("^Infinigram-[0-9].*\\.dmg$"))
+              | [$r.published_at, $r.tag_name, .name]] | sort | last | @tsv')
+          read -r _ tag name <<< "$found"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir old
+          if [[ $tag == *-dev.* ]]; then new=99.0.0-dev.1798192800000; else new=99.0.0; fi
+          echo "OLD=old/$name" >> "$GITHUB_ENV"
+          echo "NEW=$new" >> "$GITHUB_ENV"
+      - name: Make the release disk image
+        run: INFINIGRAM_RELEASE=1 INFINIGRAM_VERSION="$NEW" node rust/installer/build.mjs
+      - name: Let the released app update itself to it
+        run: node rust/installer/test/move.mjs "$OLD" "rust/installer/dist/Infinigram-$NEW.dmg" test-results
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rust-mac-move-screenshot
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use infinigram_desk::files::Settings;
+use infinigram_desk::running;
 use infinigram_desk::single::{self, Start};
 use infinigram_desk::update::{Http, Os, Setup, Updater};
 use infinigram_draw::Pt;
@@ -19,7 +20,7 @@ use winit::window::Window;
 use winit::window::WindowAttributes;
 
 use super::native::Native;
-use super::{Gpu, Msg, Shell, Trace};
+use super::{Gpu, Msg, SHOT_AFTER, Shell, Trace};
 use crate::shell::app::{App, Config, Post};
 use crate::shell::event::Event;
 use crate::shell::{PACKAGED, VERSION};
@@ -30,9 +31,23 @@ const LOG: &str = "crash.log";
 /// Past this the log is started again.
 const LOG_SIZE: u64 = 64 * 1024;
 
+/// Keeps the window from ever being shown, for tests of an installed app.
+const HIDDEN: &str = "--hidden";
+/// Writes a picture of the hidden window to this file, once it has settled.
+const SHOT: &str = "--shot=";
+
 /// Runs the app until it is quit. `args` are the program's, its own name first.
 pub fn run(args: &[OsString]) -> ExitCode {
     let started = Instant::now();
+    // The installer waits for this to be let go of, which the system does when the process ends.
+    let _running = running::hold_app();
+    let hidden = args.iter().any(|a| a == HIDDEN);
+    let shot = args
+        .iter()
+        .find_map(|a| a.to_str()?.strip_prefix(SHOT))
+        .filter(|_| hidden)
+        .map(std::path::PathBuf::from);
+    clear_old_versions();
     let trace = Trace(std::env::var_os("INFINIGRAM_TRACE").map(|_| started));
     let Some(settings) = Settings::locate(args) else {
         eprintln!("Infinigram: the system does not say where to keep settings.");
@@ -53,7 +68,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
     let event_loop = match builder.build() {
         Ok(event_loop) => event_loop,
-        Err(e) => return no_window(&e.to_string()),
+        Err(e) => return no_window(&e.to_string(), hidden),
     };
     let proxy = event_loop.create_proxy();
     let post: Post = {
@@ -106,7 +121,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     let mut config = Config::new(settings.clone());
     config.open = file;
-    config.updater = Some(updater(&settings, &post));
+    config.updater = Some(updater(&settings, &post, hidden));
     let app = App::new(config, Native::new(post.clone()), post.clone());
     trace.mark("diagram brought back");
 
@@ -138,6 +153,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
         pinched,
         frames: 0,
         failed: None,
+        hidden,
+        shot: shot.map(|to| (SHOT_AFTER, to)),
     };
     let ran = panic::catch_unwind(AssertUnwindSafe(|| event_loop.run_app(&mut shell)));
     match ran {
@@ -151,7 +168,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 .failed
                 .take()
                 .or_else(|| result.err().map(|e| e.to_string()));
-            no_window(&why.unwrap_or_default())
+            no_window(&why.unwrap_or_default(), hidden)
         }
         Err(_) => {
             // What faulted may fault again here, and the log has it already.
@@ -161,22 +178,34 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
 }
 
-fn updater(settings: &Settings, post: &Post) -> Updater {
-    let post = post.clone();
-    Updater::new(
-        Setup::here(VERSION, settings.dir().to_owned(), PACKAGED),
-        Http::new(None),
-        Os,
-        move |status| post(Event::Update(status)),
-    )
+/// After an update, what was renamed aside is deleted, unless it still runs. Only beside an installed program.
+fn clear_old_versions() {
+    if cfg!(windows)
+        && let Ok(exe) = std::env::current_exe()
+        && exe.with_file_name("Uninstall.exe").is_file()
+    {
+        running::clear_old(&exe);
+    }
 }
 
-/// Says in a box of the system's that there can be no window.
-fn no_window(why: &str) -> ExitCode {
+fn updater(settings: &Settings, post: &Post, hidden: bool) -> Updater {
+    let post = post.clone();
+    let mut setup = Setup::here(VERSION, settings.dir().to_owned(), PACKAGED);
+    setup.hidden = hidden;
+    Updater::new(setup, Http::new(None), Os, move |status| {
+        post(Event::Update(status))
+    })
+}
+
+/// Says in a box of the system's that there can be no window. A hidden run has nobody to close one.
+fn no_window(why: &str, hidden: bool) -> ExitCode {
     let text = format!(
         "Infinigram cannot show its window, because the graphics of this computer could not be used.\n\n{why}"
     );
     eprintln!("{text}");
+    if hidden {
+        return ExitCode::FAILURE;
+    }
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("Infinigram")

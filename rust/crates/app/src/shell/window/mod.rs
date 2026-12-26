@@ -37,6 +37,9 @@ use super::event::{Event, MenuAction};
 use super::host::Host as _;
 use crate::ui::ThemeChoice;
 
+/// How long after the start the picture that was asked for is taken, in milliseconds.
+const SHOT_AFTER: f64 = 2000.0;
+
 /// What other threads send to the event loop.
 enum Msg {
     App(Box<Event>),
@@ -103,6 +106,10 @@ struct Shell {
     pinched: Arc<AtomicBool>,
     frames: u64,
     failed: Option<String>,
+    /// The window is never shown.
+    hidden: bool,
+    /// When to write a picture of the window, and where.
+    shot: Option<(f64, PathBuf)>,
 }
 
 impl Shell {
@@ -129,7 +136,9 @@ impl Shell {
                     }
                 }
                 Want::Show => {
-                    if let Some(win) = &mut self.win {
+                    if let Some(win) = &mut self.win
+                        && !self.hidden
+                    {
                         win.window.set_visible(true);
                         win.window.focus_window();
                         win.window.request_redraw();
@@ -223,7 +232,9 @@ impl Shell {
         // The first frame is drawn before the window is shown, so that it never shows empty.
         self.draw(el);
         self.trace.mark("first frame drawn");
-        if let Some(win) = &mut self.win {
+        if let Some(win) = &mut self.win
+            && !self.hidden
+        {
             win.window.set_visible(true);
             win.visible = true;
             win.window.request_redraw();
@@ -269,6 +280,40 @@ impl Shell {
     fn fail(&mut self, el: &ActiveEventLoop, why: String) {
         self.failed = Some(why);
         el.exit();
+    }
+
+    /// Draws one frame into a picture instead of the window, and writes it to `to`.
+    fn picture(&mut self, el: &ActiveEventLoop, to: &std::path::Path) {
+        let now = self.now();
+        let (Some(gpu), Some(win)) = (&self.gpu, &mut self.win) else {
+            return;
+        };
+        // The panels may need a second pass to settle their sizes.
+        let mut panels = Vec::new();
+        let mut scale = 1.0;
+        for _ in 0..2 {
+            let input = win.panels.take_egui_input(&win.window);
+            let mut out = self.app.frame(input, now);
+            win.screen.textures(gpu, &out.textures_delta);
+            win.screen.free(&out.textures_delta);
+            out.textures_delta.clear();
+            scale = out.pixels_per_point;
+            panels = self.app.ctx().tessellate(out.shapes, scale);
+        }
+        let (w, h) = self.app.size();
+        win.screen.canvas.begin(w, h, f64::from(scale), false);
+        self.app.paint(&mut win.screen.canvas);
+        win.screen.canvas.finish();
+        let ground = self.app.theme().tone(Tone::Bg);
+        let ground = [ground.0, ground.1, ground.2].map(|c| f64::from(c) / 255.0);
+        let written = win
+            .screen
+            .picture(gpu, &panels, scale, ground)
+            .and_then(|p| p.save(to).map_err(|e| e.to_string()));
+        if let Err(why) = written {
+            eprintln!("The picture could not be written: {why}");
+        }
+        self.wants(el);
     }
 
     fn draw(&mut self, el: &ActiveEventLoop) {
@@ -662,6 +707,11 @@ impl ApplicationHandler<Msg> for Shell {
             }
         }
 
+        if self.shot.as_ref().is_some_and(|s| s.0 <= now)
+            && let Some((_, to)) = self.shot.take()
+        {
+            self.picture(el, &to);
+        }
         if self.again.is_some_and(|t| t <= now) {
             self.again = None;
             self.app.handle(Event::Redraw, now);
@@ -674,10 +724,14 @@ impl ApplicationHandler<Msg> for Shell {
         {
             win.window.request_redraw();
         }
-        let wake = [self.app.next_wake(), self.again]
-            .into_iter()
-            .flatten()
-            .reduce(f64::min);
+        let wake = [
+            self.app.next_wake(),
+            self.again,
+            self.shot.as_ref().map(|s| s.0),
+        ]
+        .into_iter()
+        .flatten()
+        .reduce(f64::min);
         el.set_control_flow(match wake {
             Some(at) => {
                 // Never at once: what is overdue and cannot be done yet must not spin the loop.

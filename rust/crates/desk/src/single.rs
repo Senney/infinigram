@@ -324,13 +324,15 @@ impl Drop for Single {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.note);
         self.stop.store(true, Ordering::SeqCst);
-        // Wakes the thread from waiting for the next one.
-        let woke = name_of(&self.address).and_then(Stream::connect).is_ok();
+        // Wakes the thread from waiting for the next one. The line stays open until then: on Windows, one that is closed
+        // before the thread has started waiting goes unnoticed.
+        let woke = name_of(&self.address).and_then(Stream::connect);
         if let Some(t) = self.thread.take()
-            && woke
+            && woke.is_ok()
         {
             let _ = t.join();
         }
+        drop(woke);
         remove_socket(&self.address);
     }
 }

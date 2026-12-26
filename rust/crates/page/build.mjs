@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { shortNotice } from '../../installer/licences.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)),
   rust = path.resolve(here, '../..'),
@@ -96,7 +97,9 @@ ${all.slice(0, end).trim()}
 
 Fonts, under the SIL Open Font License 1.1, https://openfontlicense.org
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
-Schibsted Grotesk: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)`;
+Schibsted Grotesk: Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
+
+${shortNotice('infinigram-page', 'wasm32-unknown-unknown')}`;
   if (/--!?>/.test(text)) throw new Error('The notices would end the comment they are in.');
   return text;
 }

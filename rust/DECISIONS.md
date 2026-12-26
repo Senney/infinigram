@@ -14,6 +14,8 @@ Choices made while building it, newest first. The large ones are in `PLAN.md`.
 
 A build without `INFINIGRAM_RELEASE=1` keeps its settings in a folder called "Infinigram Rust preview" and never updates itself. It can run beside the released app without mixing up unsaved work. The Windows one is made on Linux with `cargo build --release -p infinigram-app --target x86_64-pc-windows-gnu`, after `node rust/crates/page/build.mjs`, and needs `mingw-w64`.
 
-## Installers wait
+## Installers come in two kinds
 
-Installers and the release workflow are left until a person has tried a plain build. `UPDATES.md` lists what they must provide. One thing to solve there: Claude may keep the program running as its MCP server, and Windows then cannot replace the file.
+`node rust/installer/build.mjs` makes a preview, with its own name, folder, settings and uninstall entry, that leaves the released app alone. With `INFINIGRAM_RELEASE=1` it makes the one that replaces the Electron app, under the same names, so that installed versions can update themselves to it. `UPDATES.md` has the details.
+
+On Windows the installer renames the old program aside instead of deleting it, because an AI app may keep it running as its MCP server.

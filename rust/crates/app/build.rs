@@ -95,6 +95,12 @@ fn windows(here: &Path, out: &Path, version: &str, release: bool) {
         numbers[0], numbers[1], numbers[2], numbers[3]
     );
     let path = |p: &Path| p.display().to_string().replace('\\', "/");
+    // A build to try out says so wherever the system names it, such as in "Open with".
+    let name = if release {
+        "Infinigram"
+    } else {
+        "Infinigram Rust preview"
+    };
     let script = format!(
         r#"1 ICON "{icon}"
 1 24 "{manifest}"
@@ -109,10 +115,10 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "Infinigram"
-      VALUE "FileDescription", "Infinigram"
+      VALUE "FileDescription", "{name}"
       VALUE "FileVersion", "{version}"
-      VALUE "OriginalFilename", "Infinigram.exe"
-      VALUE "ProductName", "Infinigram"
+      VALUE "OriginalFilename", "{name}.exe"
+      VALUE "ProductName", "{name}"
       VALUE "ProductVersion", "{version}"
     END
   END

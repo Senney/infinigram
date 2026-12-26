@@ -292,15 +292,20 @@ fn what_the_setup_window_hands_over() {
     assert_eq!(
         setup.command,
         format!(
-            "claude mcp add --scope user infinigram -- \"{}\" mcp",
+            "claude mcp add --scope user {} -- \"{}\" mcp",
+            connect::SERVER,
             setup.program.display()
         )
     );
     let config: Value = serde_json::from_str(&setup.config).expect("json");
-    assert_eq!(config["mcpServers"]["infinigram"]["args"], json!(["mcp"]));
+    assert_eq!(
+        config["mcpServers"][connect::SERVER]["args"],
+        json!(["mcp"])
+    );
 
     let manifest = connect::manifest(&setup.program, "1.2.3");
     assert_eq!(manifest["version"], "1.2.3");
+    assert_eq!(manifest["name"], connect::SERVER);
     assert_eq!(
         manifest["server"]["mcp_config"]["command"],
         setup.program.to_string_lossy().as_ref()

@@ -158,8 +158,11 @@ fn unsaved_work_survives_a_crash_and_still_belongs_to_its_file() {
     run.save_to(&file);
     run.rename("Never saved");
     run.wait(1200.0);
+    // Both are written on another thread: the copy, and the note that it has unsaved changes.
     run.until("the recovery copy", |_| {
-        fs::read_to_string(dir.join("data/draft.json")).is_ok_and(|t| t.contains("Never saved"))
+        let has =
+            |file, what| fs::read_to_string(dir.join(file)).is_ok_and(|t: String| t.contains(what));
+        has("data/draft.json", "Never saved") && has("data/session.json", "\"dirty\":true")
     });
     // Gone without a word.
     std::mem::forget(run);

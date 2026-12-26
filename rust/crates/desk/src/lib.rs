@@ -6,5 +6,6 @@ pub mod export;
 pub mod files;
 pub mod link;
 pub mod mcp;
+pub mod running;
 pub mod single;
 pub mod update;
