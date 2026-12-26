@@ -55,16 +55,17 @@ pub struct Painter {
     texts: TextCache,
     /// [`Ruler::revision`](infinigram_draw::Ruler::revision) of what `texts` was measured with.
     measured: u64,
-    segs: Vec<Seg>,
+    /// Kept for the next path that is put together.
+    path: Vec<Seg>,
 }
 
 /// A rounded box cut to just past the window, so that far-off corners of huge ones stay exact.
-pub(crate) fn cut_rect(r: Rect, w: f64, h: f64) -> Rect {
+pub(crate) fn cut_rect(bounds: Rect, w: f64, h: f64) -> Rect {
     const PAST: f64 = 60.0;
-    let x1 = r.x.max(-PAST);
-    let y1 = r.y.max(-PAST);
-    let x2 = (r.x + r.w).min(w + PAST);
-    let y2 = (r.y + r.h).min(h + PAST);
+    let x1 = bounds.x.max(-PAST);
+    let y1 = bounds.y.max(-PAST);
+    let x2 = (bounds.x + bounds.w).min(w + PAST);
+    let y2 = (bounds.y + bounds.h).min(h + PAST);
     rect(x1, y1, (x2 - x1).max(0.0), (y2 - y1).max(0.0))
 }
 
@@ -82,12 +83,12 @@ fn line(color: Color, width: f64, alpha: f64, dash: Option<[f64; 2]>) -> Option<
     })
 }
 
-fn outline_of(s: &Look, width: f64, color: Color, alpha: f64) -> Option<Stroke> {
-    line(color, width, alpha, s.dash.then_some([6.0, 4.0]))
+fn outline_of(look: &Look, width: f64, color: Color, alpha: f64) -> Option<Stroke> {
+    line(color, width, alpha, look.dash.then_some([6.0, 4.0]))
 }
 
 fn draw_outline<S: Surface + ?Sized>(
-    g: &mut S,
+    surface: &mut S,
     outline: &Outline,
     fill: Option<Fill>,
     stroke: Option<Stroke>,
@@ -97,7 +98,7 @@ fn draw_outline<S: Surface + ?Sized>(
         Outline::Ellipse(c, r) => Shape::Ellipse(*c, *r),
         Outline::Path(segs) => Shape::Path(segs),
     };
-    g.shape(shape, fill, stroke);
+    surface.shape(shape, fill, stroke);
 }
 
 #[derive(Clone, Copy)]
@@ -124,8 +125,8 @@ impl Words {
         Words { align, ..self }
     }
 
-    fn put<S: Surface + ?Sized>(self, g: &mut S, text: &str, x: f64, y: f64) {
-        g.text(Text {
+    fn put<S: Surface + ?Sized>(self, surface: &mut S, text: &str, x: f64, y: f64) {
+        surface.text(Text {
             text,
             face: self.face,
             px: self.px,
@@ -139,8 +140,8 @@ impl Words {
         });
     }
 
-    fn width<S: Surface + ?Sized>(self, g: &mut S, text: &str) -> f64 {
-        g.width(text, self.face, self.px)
+    fn width<S: Surface + ?Sized>(self, surface: &mut S, text: &str) -> f64 {
+        surface.width(text, self.face, self.px)
     }
 
     fn font(self) -> Font {
@@ -157,8 +158,8 @@ struct Sign {
     text: &'static str,
 }
 
-fn mark_sign(m: Mark) -> Sign {
-    let (color, text) = match m {
+fn mark_sign(mark: Mark) -> Sign {
+    let (color, text) = match mark {
         Mark::Add => (Pick::Green, "+"),
         Mark::Change => (Pick::Blue, "~"),
         Mark::Move => (Pick::Blue, "→"),
@@ -167,12 +168,12 @@ fn mark_sign(m: Mark) -> Sign {
     Sign { color, text }
 }
 
-fn mark_color(theme: Theme, m: Mark) -> Color {
-    theme.pen(mark_sign(m).color).unwrap_or(Color(0, 0, 0))
+fn mark_color(theme: Theme, mark: Mark) -> Color {
+    theme.pen(mark_sign(mark).color).unwrap_or(Color(0, 0, 0))
 }
 
 /// Such as "4 components inside".
-fn contents(d: &Diagram, n: &Node) -> Option<String> {
+fn contents(diagram: &Diagram, node: &Node) -> Option<String> {
     /// The boxes of one type.
     #[derive(Clone, Copy)]
     struct Tally<'diagram> {
@@ -189,25 +190,25 @@ fn contents(d: &Diagram, n: &Node) -> Option<String> {
     };
     let mut count = [none; MOST];
     let mut used = 0;
-    for &q in n.kids() {
-        let q = &d[q];
-        if kinds::is_leaf(q.kind) {
+    for &child in node.kids() {
+        let child = &diagram[child];
+        if kinds::is_leaf(child.kind) {
             continue;
         }
         // A type from a later version goes by what the file calls it.
-        let other = if q.kind == Kind::Other {
-            q.extra("kind").and_then(|v| v.as_str()).unwrap_or("")
+        let other = if child.kind == Kind::Other {
+            child.extra("kind").and_then(|v| v.as_str()).unwrap_or("")
         } else {
             ""
         };
         match count[..used]
             .iter_mut()
-            .find(|t| t.kind == q.kind && t.other == other)
+            .find(|t| t.kind == child.kind && t.other == other)
         {
             Some(found) => found.many += 1,
             None if used < MOST => {
                 count[used] = Tally {
-                    kind: q.kind,
+                    kind: child.kind,
                     other,
                     many: 1,
                 };
@@ -235,24 +236,36 @@ fn contents(d: &Diagram, n: &Node) -> Option<String> {
     ))
 }
 
+/// Where and how the name of a box is drawn.
+#[derive(Clone, Copy)]
+struct Heading {
+    bounds: Rect,
+    look: Look,
+    /// From 0 (closed, in the middle of the box) to 1 (open, a title along the top).
+    open: f64,
+    /// Height of the title of an open box.
+    head: f64,
+    alpha: f64,
+}
+
 /// One frame being drawn.
-struct Draw<'a, 's, S: Surface + ?Sized> {
-    g: &'s mut S,
-    scene: &'s Scene<'a>,
-    style: &'s Style,
-    layout: &'s Layout,
-    texts: &'s mut TextCache,
-    segs: &'s mut Vec<Seg>,
+struct Draw<'diagram, 'frame, S: Surface + ?Sized> {
+    surface: &'frame mut S,
+    scene: &'frame Scene<'diagram>,
+    style: &'frame Style,
+    layout: &'frame Layout,
+    texts: &'frame mut TextCache,
+    path: &'frame mut Vec<Seg>,
     /// How lines end and turn now. A sketch rounds them and only the next arrow ends them flat again, so outlines drawn
     /// in between are rounded too, as they are in the first app and its recordings.
     ends: Ends,
     /// Picture ids already looked up this frame.
-    sizes: HashMap<&'a str, Option<(f64, f64)>>,
+    picture_sizes: HashMap<&'diagram str, Option<(f64, f64)>>,
 }
 
-impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
-    fn tone(&self, t: Tone) -> Color {
-        self.style.theme.tone(t)
+impl<'diagram, S: Surface + ?Sized> Draw<'diagram, '_, S> {
+    fn tone(&self, tone: Tone) -> Color {
+        self.style.theme.tone(tone)
     }
 
     fn held(&self, stroke: Option<Stroke>) -> Option<Stroke> {
@@ -263,477 +276,586 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
     }
 
     /// The part of a rectangle that is near the window.
-    fn cut(&self, r: Rect) -> Rect {
-        cut_rect(r, self.scene.w, self.scene.h)
+    fn cut(&self, bounds: Rect) -> Rect {
+        cut_rect(bounds, self.scene.w, self.scene.h)
     }
 
-    fn picture(&mut self, id: &str, r: Rect, alpha: f64) {
-        let d = self.scene.d;
-        let Some(asset) = d.assets().get(id) else {
+    fn picture(&mut self, id: &str, bounds: Rect, alpha: f64) {
+        let diagram = self.scene.d;
+        let Some((key, asset)) = diagram.assets().iter().find(|(k, _)| *k == id) else {
             return;
         };
-        let Some((key, a)) = d.assets().iter().find(|(k, _)| *k == id) else {
-            return;
-        };
-        let src: &str = &a.src;
+        let src: &str = &asset.src;
         let size = *self
-            .sizes
+            .picture_sizes
             .entry(key)
-            .or_insert_with(|| self.g.picture_size(key, &asset.src));
+            .or_insert_with(|| self.surface.picture_size(key, &asset.src));
         let Some((w, h)) = size.filter(|s| s.0 > 0.0) else {
             return;
         };
-        let k = (r.w / w).min(r.h / h);
-        let (iw, ih) = (w * k, h * k);
-        self.g.picture(
+        let scale = (bounds.w / w).min(bounds.h / h);
+        let (width, height) = (w * scale, h * scale);
+        self.surface.picture(
             id,
             src,
-            rect(r.x + (r.w - iw) / 2.0, r.y + (r.h - ih) / 2.0, iw, ih),
+            rect(
+                bounds.x + (bounds.w - width) / 2.0,
+                bounds.y + (bounds.h - height) / 2.0,
+                width,
+                height,
+            ),
             alpha,
         );
     }
 
     /// The icon or picture of a box, in a rectangle.
-    fn mark(&mut self, n: &Node, r: Rect, color: Color, alpha: f64) {
-        if let Some(img) = n.img.as_deref().filter(|i| !i.is_empty()) {
-            return self.picture(img, r, alpha);
+    fn mark(&mut self, node: &Node, bounds: Rect, color: Color, alpha: f64) {
+        if let Some(image) = node.img.as_deref().filter(|i| !i.is_empty()) {
+            return self.picture(image, bounds, alpha);
         }
-        let Some(icon) = n.icon.as_deref().and_then(icons::get) else {
+        let Some(icon) = node.icon.as_deref().and_then(icons::get) else {
             return;
         };
-        let m = r.w.min(r.h);
-        self.g.icon(
+        let side = bounds.w.min(bounds.h);
+        self.surface.icon(
             icon.path,
-            pt(r.x + (r.w - m) / 2.0, r.y + (r.h - m) / 2.0),
-            m,
+            pt(
+                bounds.x + (bounds.w - side) / 2.0,
+                bounds.y + (bounds.h - side) / 2.0,
+            ),
+            side,
             color,
             alpha,
         );
     }
 
     fn paint(&mut self, i: usize, host: Look) {
-        let (d, theme) = (self.scene.d, self.style.theme);
+        let (diagram, theme) = (self.scene.d, self.style.theme);
         let layout = self.layout;
         let seen = &layout.seen[i];
-        let (id, r, alpha, o, a) = (seen.n, seen.r, seen.alpha, seen.open, seen.inner);
-        let n = &d[id];
-        if kinds::is_leaf(n.kind) {
-            return self.leaf(id, r, host, alpha);
+        let (id, bounds, alpha, open, inner) = (seen.n, seen.r, seen.alpha, seen.open, seen.inner);
+        let node = &diagram[id];
+        if kinds::is_leaf(node.kind) {
+            return self.leaf(id, bounds, host, alpha);
         }
-        let root = id == d.root();
-        let s = theme::look(theme, d, id);
-        let shape = shapes::shape_of(n.shape);
-        let head = (70f64.min(n.interior_h() * 0.2) * r.w) / UNIT;
+        let root = id == diagram.root();
+        let look = theme::look(theme, diagram, id);
+        let head = (70f64.min(node.interior_h() * 0.2) * bounds.w) / UNIT;
         if !root {
-            let thin = if kinds::is_row(n.kind) { 0.5 } else { 1.25 };
-            if o > 0.0 {
-                let mut ga = alpha * 1f64.min(if n.shape.is_some() { 2.0 * o } else { 1.0 });
-                let to = Shape::Round(self.cut(r), 10f64.min(r.w * 0.03));
-                let mut fill = None;
-                if !s.clear {
-                    fill = solid(s.fill, ga);
-                } else if let Some(c) = n.color.and_then(|c| theme.fill(c)) {
-                    fill = solid(c, ga * 0.35);
-                    ga = alpha;
-                }
-                let stroke = if r.x > 0.0
-                    || r.y > 0.0
-                    || r.x + r.w < self.scene.w
-                    || r.y + r.h < self.scene.h
-                {
-                    let color = if s.clear {
-                        s.dim
-                    } else {
-                        self.tone(Tone::Line)
-                    };
-                    outline_of(&s, thin, color, ga)
-                } else {
-                    None
+            self.frame(node, bounds, look, open, alpha);
+            if bounds.w > 30.0 {
+                let heading = Heading {
+                    bounds,
+                    look,
+                    open: 1f64.min(open * 2.0),
+                    head,
+                    alpha,
                 };
-                self.g.shape(to, fill, self.held(stroke));
-            }
-            if (n.shape.is_some() || o == 0.0) && o < 1.0 && !shape.bare {
-                let ga = alpha * 1f64.min(2.0 - 2.0 * o);
-                let outline = (shape.outline)(r);
-                let fill = if s.clear { None } else { solid(s.fill, ga) };
-                let stroke = if r.w > 8.0 {
-                    outline_of(&s, thin, self.tone(Tone::Line), ga)
+                if kinds::is_row(node.kind) {
+                    self.row_label(node, heading);
                 } else {
-                    None
-                };
-                draw_outline(self.g, &outline, fill, self.held(stroke));
-                if r.w > 8.0
-                    && let Some(detail) = shape.detail
-                {
-                    let stroke = self.held(line(s.dim, thin, ga, None));
-                    draw_outline(self.g, &detail(r), None, stroke);
-                }
-            }
-            if r.w > 30.0 {
-                if kinds::is_row(n.kind) {
-                    self.row_label(n, r, s, 1f64.min(o * 2.0), head, alpha);
-                } else {
-                    self.label(n, r, s, 1f64.min(o * 2.0), head, alpha, host);
+                    self.label(node, heading, host);
                 }
             }
         }
-        if o <= 0.5 {
+        if open <= 0.5 {
             return;
         }
-        if !n.code.is_empty() && n.kids().is_empty() {
-            self.code(n, r, head, a);
+        if !node.code.is_empty() && node.kids().is_empty() {
+            self.code(node, bounds, head, inner);
         }
-        for w in seen.arrows.clone() {
-            self.arrow(&layout.arrows[w as usize], r, a, &s);
+        for arrow in seen.arrows.clone() {
+            self.arrow(&layout.arrows[arrow as usize], bounds, inner, &look);
         }
-        for l in seen.labels.clone() {
-            self.arrow_label(&layout.labels[l as usize], r, a, &s);
+        for label in seen.labels.clone() {
+            self.arrow_label(&layout.labels[label as usize], bounds, inner, &look);
         }
-        let mut q = i + 1;
-        while q < seen.end as usize {
-            self.paint(q, s);
-            q = layout.seen[q].end as usize;
+        let mut child = i + 1;
+        while child < seen.end as usize {
+            self.paint(child, look);
+            child = layout.seen[child].end as usize;
         }
-        if n.kids().is_empty()
-            && n.code.is_empty()
-            && (r.w > 300.0 || root)
+        if node.kids().is_empty()
+            && node.code.is_empty()
+            && (bounds.w > 300.0 || root)
             && !self.style.typing.open
         {
-            let ga = a * if root {
-                1.0
-            } else {
-                util::smooth((r.w - 300.0) / 200.0)
-            };
-            let hint = if self.style.read_only {
-                "Nothing in here."
-            } else if root {
-                "Drag a shape in, or press B and draw a box."
-            } else {
-                "Empty so far. Draw in here, or drag a shape in."
-            };
-            Words::new(Face::Sans, util::clamp(r.w * 0.022, 13.0, 18.0), s.dim, ga)
-                .align(Align::Center)
-                .put(self.g, hint, r.x + r.w / 2.0, r.y + r.h * 0.55);
+            let opacity = inner
+                * if root {
+                    1.0
+                } else {
+                    util::smooth((bounds.w - 300.0) / 200.0)
+                };
+            self.hint(root, bounds, look.dim, opacity);
         }
     }
 
-    fn code(&mut self, n: &Node, r: Rect, head: f64, alpha: f64) {
-        let mut count = 0;
-        let mut long = 24;
-        for l in n.code.split('\n') {
-            count += 1;
-            // No line is longer in UTF-16 units than in bytes.
-            if l.len() > long {
-                long = long.max(l.encode_utf16().count());
+    /// The ground and outline of a box: a rounded rectangle as it opens, and its shape while it is closed.
+    fn frame(&mut self, node: &Node, bounds: Rect, look: Look, open: f64, alpha: f64) {
+        let theme = self.style.theme;
+        let shape = shapes::shape_of(node.shape);
+        let thin = if kinds::is_row(node.kind) { 0.5 } else { 1.25 };
+        if open > 0.0 {
+            let mut opacity = alpha
+                * 1f64.min(if node.shape.is_some() {
+                    2.0 * open
+                } else {
+                    1.0
+                });
+            let to = Shape::Round(self.cut(bounds), 10f64.min(bounds.w * 0.03));
+            let mut fill = None;
+            if !look.clear {
+                fill = solid(look.fill, opacity);
+            } else if let Some(c) = node.color.and_then(|c| theme.fill(c)) {
+                fill = solid(c, opacity * 0.35);
+                opacity = alpha;
+            }
+            let stroke = if bounds.x > 0.0
+                || bounds.y > 0.0
+                || bounds.x + bounds.w < self.scene.w
+                || bounds.y + bounds.h < self.scene.h
+            {
+                let color = if look.clear {
+                    look.dim
+                } else {
+                    self.tone(Tone::Line)
+                };
+                outline_of(&look, thin, color, opacity)
+            } else {
+                None
+            };
+            self.surface.shape(to, fill, self.held(stroke));
+        }
+        if (node.shape.is_some() || open == 0.0) && open < 1.0 && !shape.bare {
+            let opacity = alpha * 1f64.min(2.0 - 2.0 * open);
+            let outline = (shape.outline)(bounds);
+            let fill = if look.clear {
+                None
+            } else {
+                solid(look.fill, opacity)
+            };
+            let stroke = if bounds.w > 8.0 {
+                outline_of(&look, thin, self.tone(Tone::Line), opacity)
+            } else {
+                None
+            };
+            draw_outline(self.surface, &outline, fill, self.held(stroke));
+            if bounds.w > 8.0
+                && let Some(detail) = shape.detail
+            {
+                let stroke = self.held(line(look.dim, thin, opacity, None));
+                draw_outline(self.surface, &detail(bounds), None, stroke);
             }
         }
-        let pad = 0.03 * r.w;
-        let top = r.y + head * 1.05;
-        let bw = r.w - 2.0 * pad;
-        let bh = r.h - head * 1.05 - pad * 0.7;
-        if bh <= 8.0 {
+    }
+
+    /// What an empty box that fills much of the window asks for.
+    fn hint(&mut self, root: bool, bounds: Rect, color: Color, opacity: f64) {
+        let hint = if self.style.read_only {
+            "Nothing in here."
+        } else if root {
+            "Drag a shape in, or press B and draw a box."
+        } else {
+            "Empty so far. Draw in here, or drag a shape in."
+        };
+        Words::new(
+            Face::Sans,
+            util::clamp(bounds.w * 0.022, 13.0, 18.0),
+            color,
+            opacity,
+        )
+        .align(Align::Center)
+        .put(
+            self.surface,
+            hint,
+            bounds.x + bounds.w / 2.0,
+            bounds.y + bounds.h * 0.55,
+        );
+    }
+
+    fn code(&mut self, node: &Node, bounds: Rect, head: f64, alpha: f64) {
+        let mut count = 0;
+        let mut long = 24;
+        for text_line in node.code.split('\n') {
+            count += 1;
+            // No line is longer in UTF-16 units than in bytes.
+            if text_line.len() > long {
+                long = long.max(text_line.encode_utf16().count());
+            }
+        }
+        let pad = 0.03 * bounds.w;
+        let top = bounds.y + head * 1.05;
+        let width = bounds.w - 2.0 * pad;
+        let height = bounds.h - head * 1.05 - pad * 0.7;
+        if height <= 8.0 {
             return;
         }
-        let ground = self.cut(rect(r.x + pad, top, bw, bh));
-        self.g.shape(
+        let ground = self.cut(rect(bounds.x + pad, top, width, height));
+        self.surface.shape(
             Shape::Round(ground, 8.0),
             solid(self.tone(Tone::Code), alpha),
             None,
         );
-        let px = ((bw * 0.94) / (long as f64 * 0.602))
-            .min((bh * 0.9) / (f64::from(count) * 1.5))
-            .min(r.w * 0.03);
+        let px = ((width * 0.94) / (long as f64 * 0.602))
+            .min((height * 0.9) / (f64::from(count) * 1.5))
+            .min(bounds.w * 0.03);
         if px <= 3.0 {
             return;
         }
         let words = Words::new(Face::Mono, px, self.tone(Tone::CodeInk), alpha);
-        let y0 = top + (bh - f64::from(count) * px * 1.5) / 2.0;
-        for (i, l) in n.code.split('\n').enumerate() {
-            let y = y0 + (i as f64 + 0.5) * px * 1.5;
+        let first = top + (height - f64::from(count) * px * 1.5) / 2.0;
+        for (i, text_line) in node.code.split('\n').enumerate() {
+            let y = first + (i as f64 + 0.5) * px * 1.5;
             if y > -px && y < self.scene.h + px {
-                words.put(self.g, l, r.x + pad + bw * 0.03, y);
+                words.put(self.surface, text_line, bounds.x + pad + width * 0.03, y);
             }
         }
     }
 
     /// A text, cut short to fit in `width`.
     fn put_cut(&mut self, words: Words, text: &str, width: f64, x: f64, y: f64) {
-        match self.texts.cut(self.g, text, words.font(), width) {
-            Some(short) => words.put(self.g, &short, x, y),
-            None => words.put(self.g, text, x, y),
+        match self.texts.cut(self.surface, text, words.font(), width) {
+            Some(short) => words.put(self.surface, &short, x, y),
+            None => words.put(self.surface, text, x, y),
         }
     }
 
     /// One line: name on the left, type on the right.
-    fn row_label(&mut self, n: &Node, r: Rect, s: Look, o: f64, head: f64, alpha: f64) {
+    fn row_label(&mut self, node: &Node, heading: Heading) {
+        let Heading {
+            bounds,
+            look,
+            open,
+            head,
+            alpha,
+        } = heading;
         let px = util::lerp(
-            (r.h * 0.42).min(r.w * 0.045),
+            (bounds.h * 0.42).min(bounds.w * 0.045),
             util::clamp(head * 0.55, 12.0, 26.0),
-            o,
+            open,
         )
         .min(26.0);
-        let y = util::lerp(r.y + r.h / 2.0, r.y + head * 0.62, o);
+        let y = util::lerp(bounds.y + bounds.h / 2.0, bounds.y + head * 0.62, open);
         if px < 3.5 {
             return;
         }
-        let words = Words::new(Face::MonoSemi, px, s.ink, alpha);
-        let part = if n.desc.is_empty() { 0.94 } else { 0.58 };
-        self.put_cut(words, &n.name, r.w * part, r.x + r.w * 0.025, y);
-        if n.desc.is_empty() {
+        let words = Words::new(Face::MonoSemi, px, look.ink, alpha);
+        let part = if node.desc.is_empty() { 0.94 } else { 0.58 };
+        self.put_cut(
+            words,
+            &node.name,
+            bounds.w * part,
+            bounds.x + bounds.w * 0.025,
+            y,
+        );
+        if node.desc.is_empty() {
             return;
         }
-        let words = Words::new(Face::Mono, px * 0.9, s.dim, alpha).align(Align::Right);
-        self.put_cut(words, &n.desc, r.w * 0.36, r.x + r.w * 0.975, y);
+        let words = Words::new(Face::Mono, px * 0.9, look.dim, alpha).align(Align::Right);
+        self.put_cut(
+            words,
+            &node.desc,
+            bounds.w * 0.36,
+            bounds.x + bounds.w * 0.975,
+            y,
+        );
     }
 
-    /// Name, icon and description. `o` goes from 0 (closed, in the middle of the box) to 1 (open, a title along the
-    /// top).
-    #[allow(clippy::too_many_arguments)]
-    fn label(&mut self, n: &Node, r: Rect, s: Look, o: f64, head: f64, alpha: f64, host: Look) {
-        let c = 1.0 - o;
-        let shape = shapes::shape_of(n.shape);
-        let (bare, center, name) = (shape.bare, shape.center, shape.name);
+    /// Name, icon and description.
+    fn label(&mut self, node: &Node, heading: Heading, host: Look) {
+        let Heading {
+            bounds,
+            look,
+            open,
+            head,
+            alpha,
+        } = heading;
+        let closed = 1.0 - open;
+        let shape = shapes::shape_of(node.shape);
+        let (bare, center, name_at) = (shape.bare, shape.center, shape.name);
         let room = shape.room.unwrap_or([0.88, 0.86]);
-        let kind = kinds::kind_of(n.kind);
-        let pic = n.img.as_deref().is_some_and(|i| !i.is_empty())
-            || n.icon.as_deref().is_some_and(|i| !i.is_empty());
-        let (ink, dim) = if bare && o < 0.5 {
+        let kind = kinds::kind_of(node.kind);
+        let pictured = node.img.as_deref().is_some_and(|index| !index.is_empty())
+            || node.icon.as_deref().is_some_and(|index| !index.is_empty());
+        let (ink, dim) = if bare && open < 0.5 {
             (host.ink, host.dim)
         } else {
-            (s.ink, s.dim)
+            (look.ink, look.dim)
         };
-        let px0 = util::clamp((r.w * 0.095).min(r.h * 0.15), 0.0, 26.0);
-        let px1 = if kind.list {
+        let closed_px = util::clamp((bounds.w * 0.095).min(bounds.h * 0.15), 0.0, 26.0);
+        let open_px = if kind.list {
             util::clamp(head * 0.6, 10.0, 30.0)
         } else {
             util::clamp(head * 0.42, 13.0, 30.0)
         };
         let small = if bare {
-            util::clamp((r.w * 0.13).min(r.h * 0.14), 0.0, 20.0)
+            util::clamp((bounds.w * 0.13).min(bounds.h * 0.14), 0.0, 20.0)
         } else {
-            px0
+            closed_px
         };
-        let mut px = util::lerp(small, px1, o);
+        let mut px = util::lerp(small, open_px, open);
         if px <= 3.0 {
-            if bare && c > 0.0 && r.w > 6.0 {
-                let to = rect(r.x + r.w * 0.2, r.y + r.h * 0.1, r.w * 0.6, r.h * 0.6);
-                self.mark(n, to, ink, alpha * c);
+            if bare && closed > 0.0 && bounds.w > 6.0 {
+                let to = rect(
+                    bounds.x + bounds.w * 0.2,
+                    bounds.y + bounds.h * 0.1,
+                    bounds.w * 0.6,
+                    bounds.h * 0.6,
+                );
+                self.mark(node, to, ink, alpha * closed);
             }
             return;
         }
         let mut words = Words::new(Face::SansBold, px, ink, alpha);
-        let max = r.w * room[0];
-        let mut tw = words.width(self.g, &n.name);
-        if tw > max {
-            px *= max / tw;
+        let max = bounds.w * room[0];
+        let mut title_width = words.width(self.surface, &node.name);
+        if title_width > max {
+            px *= max / title_width;
             words = Words::new(Face::SansBold, px, ink, alpha);
-            tw = max;
+            title_width = max;
         }
-        let at = if kind.brief && !center {
+        let down = if kind.brief && !center {
             0.36
-        } else if pic {
-            name[0]
-        } else if !n.desc.is_empty() {
-            name[1]
+        } else if pictured {
+            name_at[0]
+        } else if !node.desc.is_empty() {
+            name_at[1]
         } else {
-            name[2]
+            name_at[2]
         };
-        let y0 = r.y + r.h * at;
+        let closed_y = bounds.y + bounds.h * down;
         let x = util::lerp(
             if center {
-                r.x + (r.w - tw) / 2.0
+                bounds.x + (bounds.w - title_width) / 2.0
             } else {
-                r.x + r.w * 0.07
+                bounds.x + bounds.w * 0.07
             },
-            r.x + r.w * 0.028,
-            o,
+            bounds.x + bounds.w * 0.028,
+            open,
         );
-        let y = util::lerp(y0, r.y + head * 0.6, o);
-        words.put(self.g, &n.name, x, y);
-        if c > 0.02 {
-            let ga = alpha * c;
-            if pic && bare {
-                let to = rect(r.x + r.w * 0.15, r.y + r.h * 0.06, r.w * 0.7, r.h * 0.66);
-                self.mark(n, to, ink, ga);
-            } else if pic {
-                let m = (r.h * 0.24).min(r.w * 0.2);
-                let p = (shape.icon)(r, m);
-                self.mark(n, rect(p.x, p.y, m, m), ink, ga);
+        let y = util::lerp(closed_y, bounds.y + head * 0.6, open);
+        words.put(self.surface, &node.name, x, y);
+        if closed > 0.02 {
+            let opacity = alpha * closed;
+            if pictured && bare {
+                let to = rect(
+                    bounds.x + bounds.w * 0.15,
+                    bounds.y + bounds.h * 0.06,
+                    bounds.w * 0.7,
+                    bounds.h * 0.66,
+                );
+                self.mark(node, to, ink, opacity);
+            } else if pictured {
+                let side = (bounds.h * 0.24).min(bounds.w * 0.2);
+                let corner = (shape.icon)(bounds, side);
+                self.mark(node, rect(corner.x, corner.y, side, side), ink, opacity);
             }
-            let size = px0 * 0.64;
+            let size = closed_px * 0.64;
             if size > 4.0 && !bare {
-                let mut words = Words::new(Face::Sans, size, dim, ga);
+                let mut words = Words::new(Face::Sans, size, dim, opacity);
                 if center {
                     words = words.align(Align::Center);
                 }
                 let at_x = if center {
-                    r.x + r.w / 2.0
+                    bounds.x + bounds.w / 2.0
                 } else {
-                    r.x + r.w * 0.07
+                    bounds.x + bounds.w * 0.07
                 };
-                let most = if kind.brief || center || pic { 2 } else { 3 };
-                if !n.desc.is_empty() {
-                    let lines = self
-                        .texts
-                        .wrap(self.g, &n.desc, words.font(), r.w * room[1], most);
-                    for (i, l) in lines.iter().enumerate() {
-                        words.put(self.g, l, at_x, y0 + px0 * (1.15 + i as f64 * 0.82));
+                let most = if kind.brief || center || pictured {
+                    2
+                } else {
+                    3
+                };
+                if !node.desc.is_empty() {
+                    let lines = self.texts.wrap(
+                        self.surface,
+                        &node.desc,
+                        words.font(),
+                        bounds.w * room[1],
+                        most,
+                    );
+                    for (index, text_line) in lines.iter().enumerate() {
+                        words.put(
+                            self.surface,
+                            text_line,
+                            at_x,
+                            closed_y + closed_px * (1.15 + index as f64 * 0.82),
+                        );
                     }
                 }
                 if !center
                     && !kind.brief
-                    && let Some(inside) = contents(self.scene.d, n)
+                    && let Some(inside) = contents(self.scene.d, node)
                 {
                     words.align(Align::Left).put(
-                        self.g,
+                        self.surface,
                         &inside,
-                        r.x + r.w * 0.07,
-                        r.y + r.h * 0.87,
+                        bounds.x + bounds.w * 0.07,
+                        bounds.y + bounds.h * 0.87,
                     );
                 }
             }
         }
-        if o > 0.02 && !n.desc.is_empty() {
-            let words = Words::new(Face::Sans, px1 * 0.66, s.dim, alpha * o);
-            let spare = r.w * 0.94 - tw - px1 * 1.2;
+        if open > 0.02 && !node.desc.is_empty() {
+            let words = Words::new(Face::Sans, open_px * 0.66, look.dim, alpha * open);
+            let spare = bounds.w * 0.94 - title_width - open_px * 1.2;
             if spare > 70.0 {
-                self.put_cut(words, &n.desc, spare, x + tw + px1 * 0.8, y + px1 * 0.08);
+                self.put_cut(
+                    words,
+                    &node.desc,
+                    spare,
+                    x + title_width + open_px * 0.8,
+                    y + open_px * 0.08,
+                );
             }
         }
     }
 
-    fn ink(&mut self, n: &Node, r: Rect, host: Look, alpha: f64) {
-        if r.w > 4e6 {
+    fn ink(&mut self, node: &Node, bounds: Rect, host: Look, alpha: f64) {
+        if bounds.w > 4e6 {
             return;
         }
-        let Some(p) = n.pts.as_deref().filter(|p| p.len() >= 2) else {
+        let Some(places) = node.pts.as_deref().filter(|places| places.len() >= 2) else {
             return;
         };
-        let k = r.w / n.w;
-        let s = r.w / UNIT;
-        let at = |i: usize| pt(r.x + p[i] * s, r.y + p[i + 1] * s);
-        let color = n
+        let scale = bounds.w / node.w;
+        let unit = bounds.w / UNIT;
+        let at = |i: usize| pt(bounds.x + places[i] * unit, bounds.y + places[i + 1] * unit);
+        let color = node
             .color
             .and_then(|c| self.style.theme.pen(c))
             .unwrap_or(host.ink);
-        let segs = &mut *self.segs;
-        segs.clear();
-        segs.push(Seg::Move(at(0)));
+        let path = &mut *self.path;
+        path.clear();
+        path.push(Seg::Move(at(0)));
         let mut i = 2;
-        while i + 2 < p.len() {
+        while i + 2 < places.len() {
             let (a, b) = (at(i), at(i + 2));
-            segs.push(Seg::Quad(a, pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)));
+            path.push(Seg::Quad(a, pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)));
             i += 2;
         }
-        segs.push(Seg::Line(at((p.len() - 2) & !1)));
+        path.push(Seg::Line(at((places.len() - 2) & !1)));
         self.ends = Ends::Round;
-        self.g.shape(
-            Shape::Path(segs),
+        self.surface.shape(
+            Shape::Path(path),
             None,
             Some(Stroke {
                 color,
                 alpha,
-                width: f64::max(0.6, n.sw.unwrap_or(0.0) * k),
+                width: f64::max(0.6, node.sw.unwrap_or(0.0) * scale),
                 ends: Ends::Round,
                 dash: None,
             }),
         );
     }
 
-    fn leaf(&mut self, id: BoxId, r: Rect, host: Look, alpha: f64) {
-        let (d, theme) = (self.scene.d, self.style.theme);
-        let n = &d[id];
-        let k = r.w / n.w;
-        if kinds::is_ink(n.kind) {
-            return self.ink(n, r, host, alpha);
+    fn leaf(&mut self, id: BoxId, bounds: Rect, host: Look, alpha: f64) {
+        let (diagram, theme) = (self.scene.d, self.style.theme);
+        let node = &diagram[id];
+        let scale = bounds.w / node.w;
+        if kinds::is_ink(node.kind) {
+            return self.ink(node, bounds, host, alpha);
         }
         let typed = self.style.typing.n == Some(id);
-        if kinds::is_words(n.kind) {
-            let px = n.fs.unwrap_or(0.0) * k;
+        if kinds::is_words(node.kind) {
+            let px = node.fs.unwrap_or(0.0) * scale;
             if !(2.5..=4000.0).contains(&px) || typed {
                 return;
             }
-            let color = n.color.and_then(|c| theme.pen(c)).unwrap_or(host.ink);
+            let color = node.color.and_then(|c| theme.pen(c)).unwrap_or(host.ink);
             let words = Words::new(Face::SansMedium, px, color, alpha);
-            for (i, l) in n.name.split('\n').enumerate() {
-                words.put(self.g, l, r.x, r.y + (i as f64 + 0.5) * px * 1.3);
+            for (i, text_line) in node.name.split('\n').enumerate() {
+                words.put(
+                    self.surface,
+                    text_line,
+                    bounds.x,
+                    bounds.y + (i as f64 + 0.5) * px * 1.3,
+                );
             }
             return;
         }
-        let s = theme::look(theme, d, id);
-        let shadow = self.cut(rect(r.x + 2.0, r.y + 3.0, r.w, r.h));
-        self.g.shape(
+        let look = theme::look(theme, diagram, id);
+        let shadow = self.cut(rect(bounds.x + 2.0, bounds.y + 3.0, bounds.w, bounds.h));
+        self.surface.shape(
             Shape::Round(shadow, 3.0),
             solid(Color(0, 0, 0), alpha * 0.13),
             None,
         );
-        let card = self.cut(r);
-        self.g
-            .shape(Shape::Round(card, 3.0), solid(s.fill, alpha), None);
-        let mut px = r.w * 0.095;
+        let card = self.cut(bounds);
+        self.surface
+            .shape(Shape::Round(card, 3.0), solid(look.fill, alpha), None);
+        let mut px = bounds.w * 0.095;
         if px < 3.0 || typed {
             return;
         }
-        let mut words = Words::new(Face::SansMedium, px, s.ink, alpha);
+        let mut words = Words::new(Face::SansMedium, px, look.ink, alpha);
         let mut lines = None;
         for _ in 0..8 {
-            words = Words::new(Face::SansMedium, px, s.ink, alpha);
-            let wrapped = self
-                .texts
-                .wrap(self.g, &n.name, words.font(), r.w * 0.86, 60);
-            let fits = wrapped.len() as f64 * px * 1.3 < r.h * 0.88;
+            words = Words::new(Face::SansMedium, px, look.ink, alpha);
+            let wrapped =
+                self.texts
+                    .wrap(self.surface, &node.name, words.font(), bounds.w * 0.86, 60);
+            let fits = wrapped.len() as f64 * px * 1.3 < bounds.h * 0.88;
             lines = Some(wrapped);
             if fits {
                 break;
             }
             px *= 0.85;
         }
-        for (i, l) in lines.iter().flat_map(|l| l.iter()).enumerate() {
-            let y = r.y + r.h * 0.07 + (i as f64 + 0.5) * px * 1.3;
-            words.put(self.g, l, r.x + r.w * 0.07, y);
+        for (i, text_line) in lines
+            .iter()
+            .flat_map(|text_line| text_line.iter())
+            .enumerate()
+        {
+            let y = bounds.y + bounds.h * 0.07 + (i as f64 + 0.5) * px * 1.3;
+            words.put(self.surface, text_line, bounds.x + bounds.w * 0.07, y);
         }
     }
 
     // ---------- arrows ----------
 
-    fn color_of(&self, a: &Arrow, s: &Look) -> Color {
+    fn color_of(&self, arrow: &Arrow, look: &Look) -> Color {
         let theme = self.style.theme;
         // Lines on a dark fill are as in the dark theme, whatever the theme.
-        let hot = if s.dark { Theme::Dark } else { theme };
-        if let Some(note) = a.note {
+        let hot = if look.dark { Theme::Dark } else { theme };
+        if let Some(note) = arrow.note {
             return mark_color(theme, note);
         }
-        if a.on {
-            let inward = a.way == Some(Way::In) && self.scene.edge != Some(a.e);
+        if arrow.on {
+            let inward = arrow.way == Some(Way::In) && self.scene.edge != Some(arrow.e);
             return hot.tone(if inward { Tone::Inward } else { Tone::Hot });
         }
-        self.scene.d[a.e]
+        self.scene.d[arrow.e]
             .color
             .and_then(|c| theme.pen(c))
-            .unwrap_or(s.ink)
+            .unwrap_or(look.ink)
     }
 
-    fn arrow(&mut self, a: &Arrow, r: Rect, mut alpha: f64, s: &Look) {
+    fn arrow(&mut self, arrow: &Arrow, bounds: Rect, mut alpha: f64, look: &Look) {
         let layout = self.layout;
-        let pts = layout.points(a);
-        let size = a.size;
-        let color = self.color_of(a, s);
-        if a.clipped {
-            let to = self.cut(r);
-            self.g.clip(to);
+        let pts = layout.points(arrow);
+        let size = arrow.size;
+        let color = self.color_of(arrow, look);
+        if arrow.clipped {
+            let to = self.cut(bounds);
+            self.surface.clip(to);
         }
-        let e = &self.scene.d[a.e];
-        let width = if a.on || a.note.is_some() { 2.5 } else { 1.6 } * size;
-        if a.note == Some(Mark::Delete) {
+        let edge = &self.scene.d[arrow.e];
+        let width = if arrow.on || arrow.note.is_some() {
+            2.5
+        } else {
+            1.6
+        } * size;
+        if arrow.note == Some(Mark::Delete) {
             alpha *= 0.55;
         }
-        let dashed = e.dash.is_some_and(|d| d != 0.0) || a.note == Some(Mark::Delete);
+        let dashed = edge.dash.is_some_and(|dash| dash != 0.0) || arrow.note == Some(Mark::Delete);
         let half = |p: Pt, q: Pt| (p.x - q.x).hypot(p.y - q.y) / 2.0;
-        let segs = &mut *self.segs;
-        segs.clear();
-        segs.push(Seg::Move(pts[0]));
+        let path = &mut *self.path;
+        path.clear();
+        path.push(Seg::Move(pts[0]));
         for i in 1..pts.len().saturating_sub(1) {
-            segs.push(Seg::Corner {
+            path.push(Seg::Corner {
                 at: pts[i],
                 towards: pts[i + 1],
                 radius: (10.0 * size)
@@ -741,7 +863,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
                     .min(half(pts[i], pts[i - 1])),
             });
         }
-        segs.push(Seg::Line(pts[pts.len() - 1]));
+        path.push(Seg::Line(pts[pts.len() - 1]));
         let pen = Stroke {
             color,
             alpha,
@@ -749,79 +871,89 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
             ends: Ends::Butt,
             dash: dashed.then_some([7.0 * size, 5.0 * size]),
         };
-        self.g.shape(Shape::Path(segs), None, Some(pen));
-        let (tail, head) = links::ends_of(e);
+        self.surface.shape(Shape::Path(path), None, Some(pen));
+        let (tail, head) = links::ends_of(edge);
         let pen = Stroke { dash: None, ..pen };
         let (last, before) = (pts[pts.len() - 1], pts[pts.len() - 2]);
-        tip(self.g, head, last, before, size, pen, s.fill);
-        tip(self.g, tail, pts[0], pts[1], size, pen, s.fill);
-        if a.clipped {
-            self.g.unclip();
+        tip(self.surface, head, last, before, size, pen, look.fill);
+        tip(self.surface, tail, pts[0], pts[1], size, pen, look.fill);
+        if arrow.clipped {
+            self.surface.unclip();
         } else {
             self.ends = Ends::Butt;
         }
     }
 
-    fn arrow_label(&mut self, l: &Label, r: Rect, alpha: f64, s: &Look) {
+    fn arrow_label(&mut self, label: &Label, bounds: Rect, alpha: f64, look: &Look) {
         let layout = self.layout;
-        let arrow = &layout.arrows[l.arrow as usize];
+        let arrow = &layout.arrows[label.arrow as usize];
         let text = self.scene.d[arrow.e].label.as_deref().unwrap_or_default();
-        let color = self.color_of(arrow, s);
+        let color = self.color_of(arrow, look);
         if arrow.clipped {
-            let to = self.cut(r);
-            self.g.clip(to);
+            let to = self.cut(bounds);
+            self.surface.clip(to);
         }
-        if let Some(back) = l.spot.back {
-            self.g
-                .shape(Shape::Round(back, 4.0), solid(s.fill, alpha), None);
+        if let Some(back) = label.spot.back {
+            self.surface
+                .shape(Shape::Round(back, 4.0), solid(look.fill, alpha), None);
         }
-        let at = l.spot.rect.center();
-        let words = Words::new(Face::SansMedium, l.px, color, alpha);
-        self.g.text(Text {
+        let at = label.spot.rect.center();
+        let words = Words::new(Face::SansMedium, label.px, color, alpha);
+        self.surface.text(Text {
             text,
             face: words.face,
             px: words.px,
             at,
             align: Align::Center,
-            up: l.spot.up,
+            up: label.spot.up,
             fill: Fill { color, alpha },
         });
         if arrow.clipped {
-            self.g.unclip();
+            self.surface.unclip();
         }
     }
 
     /// Dashed outlines and a sign on what would change, drawn over everything else. The sign means it never rests on
     /// colour alone.
-    fn badge(&mut self, r: Rect, m: Mark, alpha: f64) {
-        let color = mark_color(self.style.theme, m);
-        let ga = 1f64.min(alpha * if m == Mark::Delete { 2.5 } else { 1.0 });
-        let around = self.cut(rect(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0));
-        self.g.shape(
-            Shape::Round(around, 12f64.min(r.w * 0.05 + 3.0)),
+    fn badge(&mut self, bounds: Rect, mark: Mark, alpha: f64) {
+        let color = mark_color(self.style.theme, mark);
+        let opacity = 1f64.min(alpha * if mark == Mark::Delete { 2.5 } else { 1.0 });
+        let around = self.cut(rect(
+            bounds.x - 4.0,
+            bounds.y - 4.0,
+            bounds.w + 8.0,
+            bounds.h + 8.0,
+        ));
+        self.surface.shape(
+            Shape::Round(around, 12f64.min(bounds.w * 0.05 + 3.0)),
             None,
-            self.held(line(color, 2.5, ga, Some([8.0, 5.0]))),
+            self.held(line(color, 2.5, opacity, Some([8.0, 5.0]))),
         );
-        if r.w < 36.0 || r.h < 14.0 {
+        if bounds.w < 36.0 || bounds.h < 14.0 {
             return;
         }
-        self.g.shape(
-            Shape::Ellipse(pt(r.x + r.w, r.y), pt(10.0, 10.0)),
-            solid(color, ga),
+        self.surface.shape(
+            Shape::Ellipse(pt(bounds.x + bounds.w, bounds.y), pt(10.0, 10.0)),
+            solid(color, opacity),
             None,
         );
-        Words::new(Face::SansBold, 15.0, self.tone(Tone::Bg), ga)
+        Words::new(Face::SansBold, 15.0, self.tone(Tone::Bg), opacity)
             .align(Align::Center)
-            .put(self.g, mark_sign(m).text, r.x + r.w, r.y + 1.0);
+            .put(
+                self.surface,
+                mark_sign(mark).text,
+                bounds.x + bounds.w,
+                bounds.y + 1.0,
+            );
     }
 }
 
 /// Draws the end of an arrow at `z`, coming from `y`. `ground` is the background, for hollow shapes.
 fn tip<S: Surface + ?Sized>(
-    g: &mut S,
+    surface: &mut S,
     kind: End,
-    z: Pt,
-    y: Pt,
+    end: Pt,
+    from: Pt,
     size: f64,
     pen: Stroke,
     ground: Color,
@@ -829,13 +961,13 @@ fn tip<S: Surface + ?Sized>(
     if kind == End::Nothing {
         return;
     }
-    let a = (z.y - y.y).atan2(z.x - y.x);
-    let (sin, cos) = a.sin_cos();
+    let angle = (end.y - from.y).atan2(end.x - from.x);
+    let (sin, cos) = angle.sin_cos();
     // A point so far back along the line, and so far to one side.
     let at = |back: f64, side: f64| {
         pt(
-            z.x - back * size * cos - side * size * sin,
-            z.y - back * size * sin + side * size * cos,
+            end.x - back * size * cos - side * size * sin,
+            end.y - back * size * sin + side * size * cos,
         )
     };
     let fill = Fill {
@@ -843,20 +975,24 @@ fn tip<S: Surface + ?Sized>(
         alpha: pen.alpha,
     };
     let hollow = solid(ground, pen.alpha);
-    let three = |g: &mut S, a: Pt, b: Pt, c: Pt| {
-        g.shape(
-            Shape::Path(&[Seg::Move(a), Seg::Line(b), Seg::Line(c)]),
+    let three = |surface: &mut S, angle: Pt, b: Pt, c: Pt| {
+        surface.shape(
+            Shape::Path(&[Seg::Move(angle), Seg::Line(b), Seg::Line(c)]),
             None,
             Some(pen),
         );
     };
-    let two = |g: &mut S, a: Pt, b: Pt| {
-        g.shape(Shape::Path(&[Seg::Move(a), Seg::Line(b)]), None, Some(pen));
+    let two = |surface: &mut S, angle: Pt, b: Pt| {
+        surface.shape(
+            Shape::Path(&[Seg::Move(angle), Seg::Line(b)]),
+            None,
+            Some(pen),
+        );
     };
     match kind {
-        End::Arrow => g.shape(
+        End::Arrow => surface.shape(
             Shape::Path(&[
-                Seg::Move(z),
+                Seg::Move(end),
                 Seg::Line(at(10.0, 4.4)),
                 Seg::Line(at(10.0, -4.4)),
                 Seg::Close,
@@ -864,10 +1000,10 @@ fn tip<S: Surface + ?Sized>(
             Some(fill),
             None,
         ),
-        End::Open => three(g, at(9.0, 5.0), z, at(9.0, -5.0)),
-        End::Triangle => g.shape(
+        End::Open => three(surface, at(9.0, 5.0), end, at(9.0, -5.0)),
+        End::Triangle => surface.shape(
             Shape::Path(&[
-                Seg::Move(z),
+                Seg::Move(end),
                 Seg::Line(at(13.0, 7.0)),
                 Seg::Line(at(13.0, -7.0)),
                 Seg::Close,
@@ -875,9 +1011,9 @@ fn tip<S: Surface + ?Sized>(
             hollow,
             Some(pen),
         ),
-        End::Diamond => g.shape(
+        End::Diamond => surface.shape(
             Shape::Path(&[
-                Seg::Move(z),
+                Seg::Move(end),
                 Seg::Line(at(9.0, 5.0)),
                 Seg::Line(at(18.0, 0.0)),
                 Seg::Line(at(9.0, -5.0)),
@@ -890,9 +1026,9 @@ fn tip<S: Surface + ?Sized>(
         // none.
         _ => {
             if matches!(kind, End::Many | End::ZeroMany) {
-                three(g, at(0.0, 6.0), at(11.0, 0.0), at(0.0, -6.0));
+                three(surface, at(0.0, 6.0), at(11.0, 0.0), at(0.0, -6.0));
             } else {
-                two(g, at(6.0, 6.0), at(6.0, -6.0));
+                two(surface, at(6.0, 6.0), at(6.0, -6.0));
             }
             if matches!(kind, End::ZeroOne | End::ZeroMany) {
                 let circle = Seg::Arc {
@@ -901,10 +1037,10 @@ fn tip<S: Surface + ?Sized>(
                     from: 0.0,
                     to: 2.0 * PI,
                 };
-                g.shape(Shape::Path(&[circle, Seg::Close]), hollow, Some(pen));
+                surface.shape(Shape::Path(&[circle, Seg::Close]), hollow, Some(pen));
             } else {
                 let b = if kind == End::One { 10.0 } else { 14.0 };
-                two(g, at(b, 6.0), at(b, -6.0));
+                two(surface, at(b, 6.0), at(b, -6.0));
             }
         }
     }
@@ -945,34 +1081,35 @@ impl Painter {
         }
         self.layouter.layout(scene, g);
         let layout = self.layouter.last();
-        let d = scene.d;
+        let diagram = scene.d;
         let mut draw = Draw {
-            g,
+            surface: g,
             scene,
             style,
             layout,
             texts: &mut self.texts,
-            segs: &mut self.segs,
+            path: &mut self.path,
             ends: Ends::Butt,
-            sizes: HashMap::new(),
+            picture_sizes: HashMap::new(),
         };
         let window = rect(0.0, 0.0, scene.w, scene.h);
-        draw.g.shape(
+        draw.surface.shape(
             Shape::Rect(window),
             solid(style.theme.tone(Tone::Bg), 1.0),
             None,
         );
         if let Some(top) = layout.start() {
             let mut base = top;
-            while kinds::is_frame(d[base].kind) {
-                let Some(p) = d.up(base) else { break };
+            while kinds::is_frame(diagram[base].kind) {
+                let Some(p) = diagram.up(base) else { break };
                 base = p;
             }
-            if base != d.root() {
-                let ground = theme::look(style.theme, d, base).fill;
-                draw.g.shape(Shape::Rect(window), solid(ground, 1.0), None);
+            if base != diagram.root() {
+                let ground = theme::look(style.theme, diagram, base).fill;
+                draw.surface
+                    .shape(Shape::Rect(window), solid(ground, 1.0), None);
             }
-            draw.paint(0, theme::look(style.theme, d, top));
+            draw.paint(0, theme::look(style.theme, diagram, top));
             if scene.marks.is_some() {
                 for seen in &layout.seen {
                     if let Some(note) = seen.note {
