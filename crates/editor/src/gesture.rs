@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use infinigram_core::model::{
-    BoxId, BoxPatch, Diagram, EdgeData, EdgeId, EdgePatch, Id, Kind, Op, Pt as Point, Tree, UNIT,
+    BoxId, BoxPatch, Diagram, EdgeData, EdgeId, EdgePatch, Id, Kind, Op, Tree, UNIT,
 };
 use infinigram_core::{kinds, model, shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
@@ -63,7 +63,7 @@ pub(crate) struct Steering {
     from: Pt,
     edge: EdgeId,
     dot: Dot,
-    via: Vec<Point>,
+    via: Vec<Pt>,
     tweaks: Vec<Op>,
     guides: Vec<Guide>,
 }
@@ -83,11 +83,6 @@ pub(crate) enum Gesture {
 /// A new arrow with an empty label.
 fn arrow(from: &str, to: &str) -> EdgeData {
     EdgeData::new(model::uid(), from, to).with_label("")
-}
-
-/// A point on screen as the diagram writes points.
-fn point(p: Pt) -> Point {
-    [p.x, p.y]
 }
 
 fn frame_between(a: Pt, b: Pt) -> Rect {
@@ -189,10 +184,7 @@ impl Gesture {
             from: at,
             edge,
             dot,
-            via: diagram[edge]
-                .via
-                .as_deref()
-                .map_or_default(<[Point]>::to_vec),
+            via: diagram[edge].via.as_deref().map_or_default(<[Pt]>::to_vec),
             tweaks: Vec::new(),
             guides: Vec::new(),
         })
@@ -291,23 +283,19 @@ fn snap(
                 best_x = dx.abs();
                 shift.x = dx;
                 let x = other.x + other.w * theirs;
-                guides[0] = Some([
-                    x,
-                    other.y.min(bounds.y),
-                    x,
-                    other.bottom().max(bounds.bottom()),
-                ]);
+                guides[0] = Some(Guide {
+                    from: pt(x, other.y.min(bounds.y)),
+                    to: pt(x, other.bottom().max(bounds.bottom())),
+                });
             }
             if dy.abs() < best_y {
                 best_y = dy.abs();
                 shift.y = dy;
                 let y = other.y + other.h * theirs;
-                guides[1] = Some([
-                    other.x.min(bounds.x),
-                    y,
-                    other.right().max(bounds.right()),
-                    y,
-                ]);
+                guides[1] = Some(Guide {
+                    from: pt(other.x.min(bounds.x), y),
+                    to: pt(other.right().max(bounds.right()), y),
+                });
             }
         }
     }
@@ -423,7 +411,7 @@ impl Editor {
         self.take_back();
         let diagram = self.store.diagram();
         let along = moving.along.iter().filter_map(|c| {
-            let via: Arc<[Point]> = infinigram_scene::shifted(&c.via, dx, dy, c.k).into();
+            let via: Arc<[Pt]> = infinigram_scene::shifted(&c.via, dx, dy, c.k).into();
             let id = Arc::clone(&diagram.edge(c.e)?.id);
             Some(Op::eset(id, EdgePatch::new().via(Some(via))))
         });
@@ -614,7 +602,7 @@ impl Editor {
         node.stroke_width = Some(2.5 / space.k);
         let flat: Vec<f64> = points
             .iter()
-            .flat_map(|q| point(pt((q.x - x0) / w * UNIT, (q.y - y0) / w * UNIT)))
+            .flat_map(|q| [(q.x - x0) / w * UNIT, (q.y - y0) / w * UNIT])
             .map(hundredths)
             .collect();
         node.points = Some(flat.into());

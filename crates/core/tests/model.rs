@@ -4,6 +4,7 @@ use infinigram_core::model::{
     Asset, Assets, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, LoadError, Op,
     OpError, Tree,
 };
+use infinigram_draw::{Pt, pt};
 use serde_json::{Value, json};
 
 fn boxed(id: &str, kids: Vec<Tree>) -> Tree {
@@ -147,9 +148,9 @@ fn look_ups() {
     assert_eq!(d.child_toward(d.root(), b1), Some(id("b")));
     assert_eq!(d.walk(d.root()).count(), d.len());
     assert_eq!(d.by_age().len(), d.len());
-    let there = d.convert([0.0, 0.0], a1, b1);
+    let there = d.convert(pt(0.0, 0.0), a1, b1);
     let back = d.convert(there, b1, a1);
-    assert!(back[0].abs() < 1e-9 && back[1].abs() < 1e-9);
+    assert!(back.x.abs() < 1e-9 && back.y.abs() < 1e-9);
     let touching: Vec<&str> = d.touching(&[id("a2")]).iter().map(|&e| &*d[e].id).collect();
     assert_eq!(touching, ["f"]);
 }
@@ -159,7 +160,7 @@ fn bends_stay_where_they_are_when_the_box_that_measures_them_changes() {
     let mut d = fresh();
     d.apply(vec![Op::eset(
         "f",
-        EdgePatch::new().via(Some([[100.0, 200.0]].as_slice().into())),
+        EdgePatch::new().via(Some([pt(100.0, 200.0)].as_slice().into())),
     )])
     .expect("the changes fit the diagram");
     let before = d.to_json();
@@ -168,7 +169,7 @@ fn bends_stay_where_they_are_when_the_box_that_measures_them_changes() {
         .expect("the changes fit the diagram");
     let f = d.find_edge("f").expect("the arrow is in the diagram");
     let a = d.find("a").expect("the box is in the diagram");
-    let there = d.convert([100.0, 200.0], a, d.root());
+    let there = d.convert(pt(100.0, 200.0), a, d.root());
     assert_eq!(d[f].via.as_deref(), Some([there].as_slice()));
     d.apply(back).expect("the changes fit the diagram");
     assert_eq!(d.to_json(), before);
@@ -353,8 +354,8 @@ fn depth_has_no_limit() {
             .len()
     );
     let copy = d.clone();
-    let [x, y] = copy.convert(
-        [1.0, 1.0],
+    let Pt { x, y } = copy.convert(
+        pt(1.0, 1.0),
         copy.root(),
         copy.find("5").expect("the box is in the diagram"),
     );

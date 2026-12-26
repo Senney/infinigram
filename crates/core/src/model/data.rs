@@ -5,6 +5,7 @@ use std::mem;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use infinigram_draw::Pt;
 use serde_json::Value;
 
 use super::UNIT;
@@ -13,9 +14,6 @@ use super::order::Order;
 
 /// The id of a box, arrow or picture as files, AI apps and undo steps know it.
 pub type Id = Arc<str>;
-
-/// A point, `[x, y]`.
-pub type Pt = [f64; 2];
 
 /// Writes an enum of the words that files use in one place, with `Other` for the rest, so that the variants, their
 /// docs, `ALL`, `parse` and `as_str` all come from one list and cannot drift apart.
@@ -294,7 +292,8 @@ pub struct EdgeData {
     pub tail: Option<End>,
     /// What is drawn where it ends.
     pub head: Option<End>,
-    /// Points the line has to pass, in order, in the units of the smallest box that holds both ends.
+    /// Points the line has to pass, in order, in the units of the smallest box that holds both ends. Files give each as
+    /// `[x, y]`.
     pub via: Option<Arc<[Pt]>>,
     /// Arrow ends as files from version 0.1 give them.
     pub heads: Option<Heads>,

@@ -11,7 +11,7 @@ use common::Report;
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_draw::svg::SvgSurface;
 use infinigram_draw::{Pt, Rect, pt, rect};
-use infinigram_scene::{Camera, Drag, Layouter, Pull, Stroking, Theme, View};
+use infinigram_scene::{Camera, Drag, Guide, Layouter, Pull, Stroking, Theme, View};
 use serde_json::{Value, json};
 
 /// Takes the box with an id out of the tree.
@@ -256,12 +256,16 @@ fn attr<'a>(line: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// The guide lines in a recorded overlay.
-fn guides(svg: &str) -> Vec<[f64; 4]> {
+fn guides(svg: &str) -> Vec<Guide> {
     svg.lines()
         .filter(|l| attr(l, "stroke-width") == Some("1"))
         .map(|l| {
             let (_, n) = common::split_numbers(attr(l, "d").expect("a guide is a path"));
-            n.try_into().expect("a guide has two ends")
+            let [x1, y1, x2, y2] = n.try_into().expect("a guide has two ends");
+            Guide {
+                from: pt(x1, y1),
+                to: pt(x2, y2),
+            }
         })
         .collect()
 }

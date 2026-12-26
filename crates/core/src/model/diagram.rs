@@ -5,11 +5,12 @@ use std::ops::{Deref, Index};
 use std::sync::{Arc, OnceLock};
 
 use foldhash::{HashMap, HashMapExt};
+use infinigram_draw::{Pt, pt};
 
 use super::UNIT;
 use super::arena::{Arena, Handle};
 use super::codes::{BoxCode, EdgeCode};
-use super::data::{Assets, BoxData, EdgeData, Id, Kind, Pt, Tree};
+use super::data::{Assets, BoxData, EdgeData, Id, Kind, Tree};
 use super::op::{LoadError, Op, OpError};
 use super::patch::{BoxPatch, EdgeField, EdgePatch};
 
@@ -570,7 +571,7 @@ impl Diagram {
     }
 
     /// A point in the units of one box, in the units of another. Both boxes have to be in the diagram.
-    pub fn convert(&self, [mut x, mut y]: Pt, from: BoxId, to: BoxId) -> Pt {
+    pub fn convert(&self, Pt { mut x, mut y }: Pt, from: BoxId, to: BoxId) -> Pt {
         let top = self.shared(from, to);
         let mut box_id = from;
         while box_id != top {
@@ -588,7 +589,7 @@ impl Diagram {
             let b = &self[box_id];
             (x, y) = (((x - b.x) * UNIT) / b.w, ((y - b.y) * UNIT) / b.w);
         }
-        [x, y]
+        pt(x, y)
     }
 
     /// A box and all that is in it, each box before those in it, in the order of the file.

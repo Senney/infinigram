@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use infinigram_draw::Pt;
 use serde_json::Value;
 
 use super::codes::{BoxCode, EdgeCode, FieldCode};
 use super::data;
-use super::data::{BoxData, Color, EdgeData, End, Heads, Id, Kind, Pt, Shape};
+use super::data::{BoxData, Color, EdgeData, End, Heads, Id, Kind, Shape};
 use super::fields::{Record, drop_raw};
 
 /// One new value for a box, or `None` to take the field away.

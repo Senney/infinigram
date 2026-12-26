@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use infinigram_core::model::{
-    BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, Pt as Point, UNIT,
+    BoxData, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, End, Kind, Op, UNIT,
 };
 use infinigram_core::{kinds, library, links, tidy};
+use infinigram_draw::Pt;
 use infinigram_scene::{Camera, Space};
 
 use crate::{Align, Editor, make};
@@ -517,7 +518,7 @@ impl Editor {
         let via = data
             .via
             .as_deref()
-            .map(|patch| patch.iter().rev().copied().collect::<Vec<Point>>().into());
+            .map(|patch| patch.iter().rev().copied().collect::<Vec<Pt>>().into());
         let patch = EdgePatch::new()
             .from(Arc::clone(&data.to))
             .to(Arc::clone(&data.from))
@@ -528,15 +529,12 @@ impl Editor {
         self.set_arrow(None, patch);
     }
 
-    pub(crate) fn add_point(&mut self, i: usize, at: Point) {
+    pub(crate) fn add_point(&mut self, i: usize, at: Pt) {
         let Some(edge) = self.store.selected_edge() else {
             return;
         };
         let diagram = self.store.diagram();
-        let mut via = diagram[edge]
-            .via
-            .as_deref()
-            .map_or_default(<[Point]>::to_vec);
+        let mut via = diagram[edge].via.as_deref().map_or_default(<[Pt]>::to_vec);
         via.insert(i.min(via.len()), at);
         let op = infinigram_scene::set_via(diagram, edge, via);
         self.change(vec![op], None);

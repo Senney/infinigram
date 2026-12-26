@@ -5,6 +5,7 @@ use std::fs;
 
 use infinigram_core::links;
 use infinigram_core::model::{BoxId, Diagram, EdgeId, Op};
+use infinigram_draw::pt;
 use serde_json::{Value, json};
 
 fn cases(file: &str) -> (Value, Vec<Value>) {
@@ -213,8 +214,8 @@ fn questions() {
         };
         let num = |v: &Value, i: usize| v[i].as_f64().expect("a number");
         let (from, to) = (find("from"), find("to"));
-        let got = d.convert([num(&c["p"], 0), num(&c["p"], 1)], from, to);
-        for (i, got) in got.into_iter().enumerate() {
+        let got = d.convert(pt(num(&c["p"], 0), num(&c["p"], 1)), from, to);
+        for (i, got) in [got.x, got.y].into_iter().enumerate() {
             let want = num(&c["out"], i);
             assert!((got - want).abs() <= 1e-6 * want.abs().max(1.0), "{c}");
         }

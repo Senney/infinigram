@@ -214,7 +214,7 @@ impl Where {
         let space = self.space(diagram, top);
         diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
             via.iter()
-                .map(|&[x, y]| pt(space.x + x * space.k, space.y + y * space.k))
+                .map(|p| pt(space.x + p.x * space.k, space.y + p.y * space.k))
                 .collect()
         })
     }

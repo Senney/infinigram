@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use infinigram_draw::Pt;
+
 use crate::model::{BoxData, BoxId, Diagram, EdgeData, EdgeId, End, Heads, Kind, UNIT};
 use crate::{json, kinds, steer};
 
@@ -248,7 +250,7 @@ fn path_line(diagram: &Diagram, edge: EdgeId) -> String {
     if let (Some(via), Some(top)) = (&diagram[edge].via, diagram.edge_top(edge)) {
         let points: Vec<String> = via
             .iter()
-            .map(|&[x, y]| format!("({}, {})", whole(x), whole(y)))
+            .map(|&Pt { x, y }| format!("({}, {})", whole(x), whole(y)))
             .collect();
         out = format!(", path in {}: {}", tag(diagram, top), points.join(" "));
     }

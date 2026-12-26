@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
+use infinigram_draw::Pt;
 use infinigram_scene::Dot;
 
 use crate::edit::Stack;
@@ -167,7 +168,7 @@ pub enum Command {
         /// Where in its list of points.
         i: usize,
         /// The point, in the units it is kept in.
-        at: [f64; 2],
+        at: Pt,
     },
     /// Take one of its points out.
     RemovePoint(usize),

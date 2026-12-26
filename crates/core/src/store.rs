@@ -5,7 +5,9 @@ use std::error::Error;
 use std::sync::Arc;
 use std::{fmt, mem};
 
-use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError, Pt};
+use infinigram_draw::Pt;
+
+use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError};
 
 /// Most undo steps kept.
 pub const UNDO_LIMIT: usize = 500;

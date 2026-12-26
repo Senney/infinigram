@@ -3,6 +3,8 @@
 use std::mem;
 use std::sync::Arc;
 
+use infinigram_draw::Pt;
+
 use super::codes::BoxCode;
 use super::data::{Asset, Assets, BoxData, EdgeData, Id, Tree};
 use super::diagram::{BoxId, Builder, Diagram};
@@ -234,7 +236,7 @@ fn write_field(out: &mut String, value: FieldRef<'_>) {
         }
         FieldRef::Points(list) => {
             out.push('[');
-            for (i, &[x, y]) in list.iter().enumerate() {
+            for (i, &Pt { x, y }) in list.iter().enumerate() {
                 out.push_str(if i > 0 { ",[" } else { "[" });
                 json::write_number(out, x);
                 out.push(',');

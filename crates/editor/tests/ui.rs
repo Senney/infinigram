@@ -6,7 +6,7 @@ mod common;
 use common::App;
 use infinigram_core::model::{Diagram, End, Kind, Op};
 use infinigram_draw::svg::SvgSurface;
-use infinigram_draw::{Pt, Rect, Size};
+use infinigram_draw::{Pt, Rect, Size, pt};
 use infinigram_editor::{
     Align, Button, Command, Effect, Incoming, Item, Key, LibraryItem, OutlineRow, Panel, Theme,
     Wheel,
@@ -854,14 +854,14 @@ fn three() -> App {
     app
 }
 
-fn via(app: &App) -> Vec<[f64; 2]> {
+fn via(app: &App) -> Vec<Pt> {
     let diagram = app.editor.diagram();
     let e = diagram.find_edge("e").expect("the diagram has that arrow");
     diagram[e].via.as_deref().unwrap_or(&[]).to_vec()
 }
 
-fn near(a: [f64; 2], b: [f64; 2], within: f64) -> bool {
-    (a[0] - b[0]).abs() < within && (a[1] - b[1]).abs() < within
+fn near(a: Pt, b: Pt, within: f64) -> bool {
+    (a.x - b.x).abs() < within && (a.y - b.y).abs() < within
 }
 
 #[test]
@@ -886,25 +886,25 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     let from = dot(&mut app, false, 0);
     let to = spot(&app, 480.0, 450.0);
     app.drag(from, to);
-    assert!(via(&app).len() == 1 && near(via(&app)[0], [480.0, 450.0], 1.0));
+    assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 450.0), 1.0));
     app.wait(400.0);
     let from = dot(&mut app, true, 0);
     let to = spot(&app, 480.0, 550.0);
     app.drag(from, to);
-    assert!(via(&app).len() == 1 && near(via(&app)[0], [480.0, 550.0], 1.0));
+    assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 550.0), 1.0));
     // A second point, further along the line.
     app.wait(400.0);
     let (from, to) = (spot(&app, 700.0, 550.0), spot(&app, 700.0, 420.0));
     app.drag(from, to);
     let v = via(&app);
     assert!(
-        v.len() == 2 && near(v[0], [480.0, 550.0], 1.0) && near(v[1], [700.0, 420.0], 12.0),
+        v.len() == 2 && near(v[0], pt(480.0, 550.0), 1.0) && near(v[1], pt(700.0, 420.0), 12.0),
         "{v:?}"
     );
 
     // Both boxes move, and the points with them.
     let both = app.editor.to_json();
-    let [x2, y2] = v[1];
+    let Pt { x: x2, y: y2 } = v[1];
     app.select(&["left", "right"]);
     let l = app.middle("left");
     app.mods.alt = true;
@@ -913,20 +913,20 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     let k = rect(&app, "root").w / 1000.0;
     let v = via(&app);
     assert!(
-        near(v[0], [480.0 + 20.0 / k, 550.0 + 30.0 / k], 1.0)
-            && near(v[1], [x2 + 20.0 / k, y2 + 30.0 / k], 1.0),
+        near(v[0], pt(480.0 + 20.0 / k, 550.0 + 30.0 / k), 1.0)
+            && near(v[1], pt(x2 + 20.0 / k, y2 + 30.0 / k), 1.0),
         "{v:?}"
     );
     app.command('z');
     assert_eq!(app.editor.to_json(), both);
     app.command('d');
     let copy = arrows(&app).last().expect("there is an arrow")["via"][0].clone();
-    let copy = [
+    let copy = pt(
         copy[0].as_f64().expect("a number"),
         copy[1].as_f64().expect("a number"),
-    ];
+    );
     assert!(
-        near(copy, [480.0 + 18.0 / k, 550.0 + 18.0 / k], 1.0),
+        near(copy, pt(480.0 + 18.0 / k, 550.0 + 18.0 / k), 1.0),
         "{copy:?}"
     );
     app.command('z');
@@ -938,7 +938,7 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     app.click(at.0, at.1);
     app.click(at.0, at.1);
     let v = via(&app);
-    assert!(v.len() == 1 && near(v[0], [480.0, 550.0], 1.0), "{v:?}");
+    assert!(v.len() == 1 && near(v[0], pt(480.0, 550.0), 1.0), "{v:?}");
     assert_eq!(picked(&app)["id"], "e");
     assert!(
         app.editor
@@ -949,7 +949,7 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
             .steered
     );
     app.run(Command::AutomaticPath);
-    assert_eq!(via(&app), [] as [[f64; 2]; 0]);
+    assert_eq!(via(&app), []);
     assert!(
         !app.editor
             .properties()

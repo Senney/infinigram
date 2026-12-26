@@ -315,13 +315,10 @@ pub fn behind(diagram: &Diagram, edge_id: EdgeId) -> Vec<BoxId> {
     };
     let rects: Vec<Rect> = others.iter().map(|&kid| area(kid)).collect();
     let walls = Walls::new(&rects);
-    let via: Vec<Pt> = edge
-        .via
-        .as_deref()
-        .map_or_else(Vec::new, |v| v.iter().map(|&[x, y]| pt(x, y)).collect());
+    let via = edge.via.as_deref().unwrap_or(&[]);
     let none = [None, None];
     let (from, to) = (anchor(p), anchor(q));
-    let pts = steer(&from, &to, &via, &walls, none, gap)
+    let pts = steer(&from, &to, via, &walls, none, gap)
         .or_else(|| routes::route(&from, &to, &walls, none, gap, None));
     let Some(pts) = pts else {
         return Vec::new();

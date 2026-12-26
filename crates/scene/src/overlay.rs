@@ -193,9 +193,9 @@ pub fn paint_overlay<S: Surface + ?Sized>(
             stroke(around, width, None, Ends::Butt),
         );
     }
-    for &[x1, y1, x2, y2] in &overlay.guides {
+    for guide in &overlay.guides {
         surface.shape(
-            Shape::Path(&[Seg::Move(pt(x1, y1)), Seg::Line(pt(x2, y2))]),
+            Shape::Path(&[Seg::Move(guide.from), Seg::Line(guide.to)]),
             None,
             stroke(hot, 1.0, None, Ends::Butt),
         );

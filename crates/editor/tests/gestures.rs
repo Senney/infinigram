@@ -90,7 +90,7 @@ fn things(
         if let Some(via) = &a.via {
             let via: Vec<String> = via
                 .iter()
-                .map(|p| format!("{},{}", js(round(p[0])), js(round(p[1]))))
+                .map(|p| format!("{},{}", js(round(p.x)), js(round(p.y))))
                 .collect();
             write!(line, " through {}", via.join(" and "))
                 .expect("writing to a string cannot fail");

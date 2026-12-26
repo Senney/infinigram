@@ -3,11 +3,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use infinigram_draw::{Pt, pt};
 use serde_json::Value;
 
 use super::codes::{AssetCode, BoxCode, EdgeCode, FieldCode};
 use super::data;
-use super::data::{Asset, BoxData, Color, EdgeData, End, Extras, Heads, Id, Kind, Pt, Shape};
+use super::data::{Asset, BoxData, Color, EdgeData, End, Extras, Heads, Id, Kind, Shape};
 use super::order::{EXTRA, Order};
 use crate::json;
 
@@ -286,7 +287,7 @@ pub(crate) fn points(value: &Value) -> Option<Arc<[Pt]>> {
         .as_array()?
         .iter()
         .map(|p| match p.as_array()?.as_slice() {
-            [x, y] => Some([x.as_f64()?, y.as_f64()?]),
+            [x, y] => Some(pt(x.as_f64()?, y.as_f64()?)),
             _ => None,
         })
         .collect()

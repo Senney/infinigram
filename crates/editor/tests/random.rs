@@ -8,8 +8,8 @@ use std::thread;
 
 use common::App;
 use infinigram_core::model::{BoxId, Color, Diagram, End, Kind, Shape};
-use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
+use infinigram_draw::{Pt, pt};
 use infinigram_editor::{
     Align, Button, Command, ExportKind, Incoming, Item, Key, LibraryItem, Mods, OutlineRow,
     Pointer, PointerKind, Reply, Theme, Tool, Wheel,
@@ -164,7 +164,7 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         34 => Command::AutomaticPath,
         35 => Command::AddPoint {
             i: dice.below(3),
-            at: [dice.between(0.0, 1280.0), dice.between(0.0, 800.0)],
+            at: pt(dice.between(0.0, 1280.0), dice.between(0.0, 800.0)),
         },
         36 => Command::RemovePoint(dice.below(3)),
         37 => Command::Rename,

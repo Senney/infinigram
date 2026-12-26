@@ -12,7 +12,7 @@ mod order;
 mod patch;
 mod uid;
 
-pub use data::{Asset, Assets, BoxData, Color, EdgeData, End, Heads, Id, Kind, Pt, Shape, Tree};
+pub use data::{Asset, Assets, BoxData, Color, EdgeData, End, Heads, Id, Kind, Shape, Tree};
 pub use diagram::{Ancestors, BoxId, Diagram, Edge, EdgeId, Node, Walk};
 pub use file::Clip;
 pub use op::{LoadError, Op, OpError};

@@ -1,11 +1,14 @@
 //! Works out where the lines with a path go.
 
+use std::sync::Arc;
+
+use infinigram_draw::{Pt, pt};
+
 use super::refusal::{self, Refusal};
 use super::work::{PendingPath, Work};
 use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
 use crate::{ask, convert, kinds, steer};
-use std::sync::Arc;
 
 impl Work<'_> {
     /// Works out where the lines go, and notes what still passes behind something.
@@ -61,14 +64,14 @@ impl Work<'_> {
     }
 
     /// A place on the way of an arrow, in the units its points are in.
-    fn stop_at(&self, edge: EdgeId, stop: &Stop) -> Result<[f64; 2], Refusal> {
+    fn stop_at(&self, edge: EdgeId, stop: &Stop) -> Result<Pt, Refusal> {
         let top = self.diagram.edge_top(edge).ok_or(Refusal::ArrowLostAnEnd)?;
         let (beside, side) = match stop {
             Stop::At { x, y } => {
                 if !x.is_finite() || !y.is_finite() {
                     return Err(Refusal::BadPoint);
                 }
-                return Ok([*x, *y]);
+                return Ok(pt(*x, *y));
             }
             Stop::Beside { beside, side } => (beside, side),
         };
@@ -83,11 +86,11 @@ impl Work<'_> {
                 top: ask::tag(diagram, top),
             });
         };
-        let away: [f64; 2] = match side {
-            Side::Above => [0.0, -1.0],
-            Side::Below => [0.0, 1.0],
-            Side::Left => [-1.0, 0.0],
-            Side::Right => [1.0, 0.0],
+        let away = match side {
+            Side::Above => pt(0.0, -1.0),
+            Side::Below => pt(0.0, 1.0),
+            Side::Left => pt(-1.0, 0.0),
+            Side::Right => pt(1.0, 0.0),
             Side::Other(text) => {
                 return Err(Refusal::NotASide(text.clone()));
             }
@@ -100,9 +103,9 @@ impl Work<'_> {
             if kid == node || kinds::is_leaf(other.kind) {
                 continue;
             }
-            let (gap, apart) = if away[0] == 0.0 {
+            let (gap, apart) = if away.x == 0.0 {
                 (
-                    if away[1] > 0.0 {
+                    if away.y > 0.0 {
                         other.y - of.y - of.h
                     } else {
                         of.y - other.y - other.h
@@ -111,7 +114,7 @@ impl Work<'_> {
                 )
             } else {
                 (
-                    if away[0] > 0.0 {
+                    if away.x > 0.0 {
                         other.x - of.x - of.w
                     } else {
                         of.x - other.x - other.w
@@ -123,12 +126,11 @@ impl Work<'_> {
                 room = f64::min(room, gap / 2.0);
             }
         }
-        let at = [
-            of.x + of.w / 2.0 + away[0] * (of.w / 2.0 + room),
-            of.y + of.h / 2.0 + away[1] * (of.h / 2.0 + room),
-        ];
-        Ok(diagram
-            .convert(at, home, top)
-            .map(|v| convert::to_fixed(v, 3)))
+        let at = pt(
+            of.x + of.w / 2.0 + away.x * (of.w / 2.0 + room),
+            of.y + of.h / 2.0 + away.y * (of.h / 2.0 + room),
+        );
+        let Pt { x, y } = diagram.convert(at, home, top);
+        Ok(pt(convert::to_fixed(x, 3), convert::to_fixed(y, 3)))
     }
 }

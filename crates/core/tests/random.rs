@@ -4,6 +4,7 @@
 use infinigram_core::model::{
     Asset, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, Kind, Op, Tree,
 };
+use infinigram_draw::pt;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -123,7 +124,7 @@ impl Maker {
                 let e = &d[self.random.pick(edges)];
                 let via = self
                     .random
-                    .pick(&[None, Some([[1.0, 2.0], [30.5, 40.0]])])
+                    .pick(&[None, Some([pt(1.0, 2.0), pt(30.5, 40.0)])])
                     .map(|v| v.as_slice().into());
                 let v = EdgePatch::new().via(via).label(Some(self.id("label ")));
                 vec![Op::eset(Arc::clone(&e.id), v)]

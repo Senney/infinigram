@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
+use infinigram_draw::Pt;
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::codes::BoxCode;
-use super::data::{Asset, BoxData, EdgeData, Id, Pt, Tree};
+use super::data::{Asset, BoxData, EdgeData, Id, Tree};
 use super::fields::{FieldRef, Fields, Record};
 use super::op::Op;
 use super::patch::{BoxField, BoxPatch, EdgeField, EdgePatch};
@@ -37,7 +38,16 @@ struct Points<'a>(&'a [Pt]);
 
 impl Serialize for Points<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.iter().map(|p| Nums(p)))
+        serializer.collect_seq(self.0.iter().map(|&p| Point(p)))
+    }
+}
+
+/// A point as files write it, `[x, y]`.
+struct Point(Pt);
+
+impl Serialize for Point {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq([Num(self.0.x), Num(self.0.y)])
     }
 }
 

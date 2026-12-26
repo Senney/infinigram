@@ -1,12 +1,12 @@
 //! Copy, cut and paste, in the formats of the TypeScript app: copying between the two works. Sizes on the clipboard
 //! are screen pixels, so a paste looks the same size at any depth.
 
-use std::sync::Arc;
-
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use infinigram_core::model;
 use infinigram_core::model::{Assets, BoxId, Clip, EdgeData, EdgeId, Id, Op, Tree};
+use infinigram_draw::{Pt, pt};
 
 use crate::{Editor, Effect};
 
@@ -81,9 +81,9 @@ impl Editor {
             .into_iter()
             .map(|(edge, mut copy)| {
                 if bent.iter().any(|c| c.e == edge) {
-                    let via: Vec<[f64; 2]> = infinigram_scene::via_of(&self.view, diagram, edge)
+                    let via: Vec<Pt> = infinigram_scene::via_of(&self.view, diagram, edge)
                         .into_iter()
-                        .map(|p| [p.x - middle_x, p.y - middle_y])
+                        .map(|p| pt(p.x - middle_x, p.y - middle_y))
                         .collect();
                     copy.via = Some(via.into());
                 }
@@ -197,13 +197,13 @@ impl Editor {
             if of.get(&edge.from) != of.get(&edge.to)
                 && let Some(via) = &edge.via
             {
-                let via: Vec<[f64; 2]> = via
+                let via: Vec<Pt> = via
                     .iter()
-                    .map(|&[a, b]| {
-                        [
-                            (at.x + a - space.x) / space.k,
-                            (at.y + b - space.y) / space.k,
-                        ]
+                    .map(|p| {
+                        pt(
+                            (at.x + p.x - space.x) / space.k,
+                            (at.y + p.y - space.y) / space.k,
+                        )
                     })
                     .collect();
                 edge.via = Some(via.into());

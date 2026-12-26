@@ -36,19 +36,19 @@ pub fn via_of(view: &View, diagram: &Diagram, edge: EdgeId) -> Vec<Pt> {
     let space = view.space(diagram, top);
     diagram[edge].via.as_deref().map_or_else(Vec::new, |via| {
         via.iter()
-            .map(|&[x, y]| pt(space.x + x * space.k, space.y + y * space.k))
+            .map(|p| pt(space.x + p.x * space.k, space.y + p.y * space.k))
             .collect()
     })
 }
 
 /// A place on screen, in the units that the arrow's points are in.
-pub fn to_units(view: &View, diagram: &Diagram, edge: EdgeId, at: Pt) -> [f64; 2] {
+pub fn to_units(view: &View, diagram: &Diagram, edge: EdgeId, at: Pt) -> Pt {
     let top = diagram.edge_top(edge).unwrap_or_else(|| diagram.root());
     let space = view.space(diagram, top);
-    [
+    pt(
         tidy_number((at.x - space.x) / space.k),
         tidy_number((at.y - space.y) / space.k),
-    ]
+    )
 }
 
 /// The nearest place on a path, no earlier than a distance along it.
@@ -207,8 +207,14 @@ pub fn grab(
     })
 }
 
-/// A guide line, from one point to another: `[x1, y1, x2, y2]`.
-pub type Guide = [f64; 4];
+/// A guide line, from one point to another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Guide {
+    /// Where it starts.
+    pub from: Pt,
+    /// Where it ends.
+    pub to: Pt,
+}
 
 /// Lines a dragged point up with the points or boxes before and after it, so that the line stays straight there.
 pub fn straighten(
@@ -235,12 +241,18 @@ pub fn straighten(
         if (p.x - x).abs() < best_x {
             best_x = (p.x - x).abs();
             at.x = p.x;
-            guides[0] = Some([p.x, p.y, p.x, y]);
+            guides[0] = Some(Guide {
+                from: p,
+                to: pt(p.x, y),
+            });
         }
         if (p.y - y).abs() < best_y {
             best_y = (p.y - y).abs();
             at.y = p.y;
-            guides[1] = Some([p.x, p.y, x, p.y]);
+            guides[1] = Some(Guide {
+                from: p,
+                to: pt(x, p.y),
+            });
         }
     }
     (at, guides.into_iter().flatten().collect())
@@ -251,8 +263,8 @@ pub fn straighten(
 /// # Panics
 ///
 /// When the arrow is not in the diagram.
-pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<[f64; 2]>) -> Op {
-    let via: Option<Arc<[[f64; 2]]>> = (!via.is_empty()).then(|| via.into());
+pub fn set_via(diagram: &Diagram, edge: EdgeId, via: Vec<Pt>) -> Op {
+    let via: Option<Arc<[Pt]>> = (!via.is_empty()).then(|| via.into());
     Op::eset(
         Arc::clone(&diagram[edge].id),
         EdgePatch(vec![EdgeField::Via(via)]),
@@ -275,7 +287,7 @@ pub struct Carried {
     /// Which arrow.
     pub e: EdgeId,
     /// Its points before the move.
-    pub via: Arc<[[f64; 2]]>,
+    pub via: Arc<[Pt]>,
     /// Pixels per unit where they are.
     pub k: f64,
 }
@@ -302,6 +314,6 @@ pub fn carried(view: &View, diagram: &Diagram, ids: &[BoxId]) -> Vec<Carried> {
 
 /// Points moved by a distance on screen.
 #[must_use]
-pub fn shifted(via: &[[f64; 2]], dx: f64, dy: f64, k: f64) -> Vec<[f64; 2]> {
-    via.iter().map(|&[x, y]| [x + dx / k, y + dy / k]).collect()
+pub fn shifted(via: &[Pt], dx: f64, dy: f64, k: f64) -> Vec<Pt> {
+    via.iter().map(|p| pt(p.x + dx / k, p.y + dy / k)).collect()
 }
