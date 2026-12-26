@@ -6,13 +6,13 @@
 use std::sync::Arc;
 
 use infinigram_core::model::{
-    BoxId, BoxPatch, Diagram, EdgeId, EdgePatch, Id, Kind, Op, Pt as Point, Tree, UNIT,
+    BoxId, BoxPatch, Diagram, EdgeData, EdgeId, EdgePatch, Id, Kind, Op, Pt as Point, Tree, UNIT,
 };
-use infinigram_core::{kinds, shapes, util};
+use infinigram_core::{kinds, model, shapes, util};
 use infinigram_draw::{Pt, Rect, pt, rect};
 use infinigram_scene::{Carried, Dot, Guide, Overlay, Pull, Stroking, Theme, View};
 
-use crate::{Cursor, Editor, Effect, Tool, arrow, make, point};
+use crate::{Cursor, Editor, Effect, Tool, make};
 
 /// Where the pointer is now.
 #[derive(Clone, Copy)]
@@ -78,6 +78,16 @@ pub(crate) enum Gesture {
     Inking { p: BoxId, pts: Vec<Pt> },
     Linking { at: Pt, from: BoxId },
     Writing { at: Pt },
+}
+
+/// A new arrow with an empty label.
+fn arrow(from: &str, to: &str) -> EdgeData {
+    EdgeData::new(model::uid(), from, to).with_label("")
+}
+
+/// A point on screen as the diagram writes points.
+fn point(p: Pt) -> Point {
+    [p.x, p.y]
 }
 
 fn frame_between(a: Pt, b: Pt) -> Rect {
@@ -510,7 +520,7 @@ impl Editor {
             None
         };
         let kind = like.map_or_else(|| kinds::next_in(d[p].kind), |&k| d[k].kind);
-        let mut n = make(
+        let mut n = make::tree(
             kind,
             (b.x - s.x) / s.k,
             (b.y - s.y) / s.k,
@@ -550,7 +560,7 @@ impl Editor {
         }
         let w = (x1 - x0).max(4.0);
         let h = (y1 - y0).max(4.0);
-        let mut n = make(
+        let mut n = make::tree(
             Kind::Ink,
             (x0 - s.x) / s.k,
             (y0 - s.y) / s.k,
@@ -589,7 +599,7 @@ impl Editor {
             return;
         }
         let s = self.view.space(d, p);
-        let mut n = make(
+        let mut n = make::tree(
             first.kind,
             (at.x - s.x) / s.k - first.w / 2.0,
             (at.y - s.y) / s.k - first.h / 2.0,

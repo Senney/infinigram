@@ -6,8 +6,9 @@ use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, S
 use infinigram_scene::Dot;
 
 use crate::edit::Stack;
+use crate::editor::History;
 use crate::field::Typed;
-use crate::{Cursor, Editor, Effect, ExportKind, History, Panel, Tool};
+use crate::{Cursor, Editor, Effect, ExportKind, Panel, Tool};
 
 /// How much the zoom buttons zoom.
 pub const ZOOM_BUTTON: f64 = 1.6;

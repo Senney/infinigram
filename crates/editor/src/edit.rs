@@ -205,7 +205,7 @@ impl Editor {
             return self.ungroup(one);
         }
         let Around { x, y, w, h, fit } = around(d, &ns);
-        let mut new = make(Kind::Group, x, y, w, h);
+        let mut new = make::tree(Kind::Group, x, y, w, h);
         new.name = "New boundary".into();
         let id = new.id.clone();
         let mut ops = vec![Op::add(d[p].id.clone(), new)];
@@ -260,7 +260,7 @@ impl Editor {
         let Around { w, h, fit, .. } = around(d, &ns);
         let tall = d[root].interior_h();
         let k = (360.0 / w).min(tall * 0.5 / h);
-        let mut new = make(
+        let mut new = make::tree(
             Kind::System,
             (UNIT - w * k) / 2.0,
             (tall - h * k) / 2.0,

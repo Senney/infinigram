@@ -168,7 +168,7 @@ impl Editor {
     /// A new text with these words.
     pub(crate) fn text_box(&mut self, text: &str, x: f64, y: f64, fs: f64) -> Tree {
         let TextSize { w, h } = self.size_text(text, fs);
-        let mut n = make(Kind::Text, x, y, w, h);
+        let mut n = make::tree(Kind::Text, x, y, w, h);
         n.name = text.to_owned();
         n.fs = Some(fs);
         n

@@ -6,8 +6,9 @@ use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
 use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
 
+use crate::editor::BLOCKED;
 use crate::field::Typed;
-use crate::{BLOCKED, Editor, Effect, Panel, make};
+use crate::{Editor, Effect, Panel, make};
 
 /// A heading in the library with what is under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -235,7 +236,7 @@ impl Editor {
             .unwrap_or(170.0);
         let ph = pw * item.ratio.unwrap_or(0.76);
         let (w, h) = (pw / s.k, ph / s.k);
-        let mut n = make(
+        let mut n = make::tree(
             item.kind,
             (at.x - s.x) / s.k - w / 2.0,
             (at.y - s.y) / s.k - h / 2.0,
