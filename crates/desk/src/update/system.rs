@@ -20,8 +20,16 @@ pub struct Launch {
 /// What the updater asks of the system.
 pub trait System: Send + Sync {
     /// Runs a program and waits for it to succeed.
+    ///
+    /// # Errors
+    ///
+    /// What to log, if the program cannot be started or does not succeed.
     fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String>;
     /// Starts a program on its own, so that it outlives the app.
+    ///
+    /// # Errors
+    ///
+    /// What to log, if the program cannot be started.
     fn start(&self, launch: &Launch) -> Result<(), String>;
 }
 

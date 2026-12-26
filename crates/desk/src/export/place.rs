@@ -52,6 +52,11 @@ fn code(error: &io::Error) -> String {
 /// Returns the full path of the new file. Without a wanted path, picks a free name in `folder`, the Downloads one.
 /// What an AI app asks for can be steered by text in a diagram, so this only ever writes a web page, on this
 /// computer, and never over a file that is not an earlier export.
+///
+/// # Errors
+///
+/// What to tell the AI app: the path it wants cannot be used, something other than an export is there, `replace` was
+/// needed, or writing did not work.
 pub fn place_page(
     html: &str,
     name: &str,

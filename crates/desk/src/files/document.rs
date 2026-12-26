@@ -185,6 +185,10 @@ impl Document {
 }
 
 /// Reads a diagram file, of this or an earlier version. The errors are what the app says.
+///
+/// # Errors
+///
+/// What to say, if the file cannot be read or as [`parse`] says.
 pub fn read(path: &Path) -> Result<Diagram, String> {
     let name = session::base_name(path);
     let bytes = fs::read(path).map_err(|_| format!("{name} could not be found."))?;
@@ -192,6 +196,10 @@ pub fn read(path: &Path) -> Result<Diagram, String> {
 }
 
 /// The same for the contents of a file called `name`.
+///
+/// # Errors
+///
+/// What to say, if the text is not a diagram, or is one of a later version.
 pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
     Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|error| match error {
         LoadError::Json | LoadError::NotADiagram => format!("{name} is not a diagram file."),

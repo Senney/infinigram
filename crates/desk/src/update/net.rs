@@ -20,8 +20,16 @@ const REDIRECTS: usize = 10;
 /// What the updater asks of the outside world.
 pub trait Net: Send + Sync {
     /// The text of one page of the release list.
+    ///
+    /// # Errors
+    ///
+    /// What to log, if the address is not allowed, cannot be reached or does not answer with the list.
     fn list(&self, url: &str) -> Result<String, String>;
     /// The bytes of a release file. Reading fails when the download stalls.
+    ///
+    /// # Errors
+    ///
+    /// What to log, if the address is not allowed, cannot be reached or does not answer with the file.
     fn file(&self, url: &str) -> Result<Box<dyn Read>, String>;
 }
 

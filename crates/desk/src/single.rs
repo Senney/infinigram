@@ -99,6 +99,10 @@ pub fn file_from_args(args: &[OsString], cwd: &Path) -> Option<PathBuf> {
 
 /// Settles whether this is the only copy, and if not hands `files` (full paths) to the one that runs. `notify` is
 /// called from another thread when [`Single::next`] has something. On an error the app can run all the same.
+///
+/// # Errors
+///
+/// When the settings folder or the lock file cannot be used, or listening fails.
 pub fn start(
     settings: &Settings,
     files: &[PathBuf],

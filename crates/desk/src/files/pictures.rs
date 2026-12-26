@@ -160,6 +160,10 @@ fn icons(path: &Path) -> Result<Vec<Asset>, String> {
 }
 
 /// A picture file as an asset: an SVG made safe, or a pixel picture no longer than 1024 on a side.
+///
+/// # Errors
+///
+/// What to say, if the bytes are not a picture that can be read, or an SVG that cannot be made safe.
 pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
     use image::ImageDecoder as _;
 

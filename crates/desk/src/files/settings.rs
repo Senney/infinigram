@@ -62,6 +62,10 @@ impl Settings {
     }
 
     /// Makes the folder, for this person only.
+    ///
+    /// # Errors
+    ///
+    /// When the folder cannot be made.
     pub fn create(&self) -> io::Result<()> {
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
@@ -93,6 +97,10 @@ fn config_dir() -> Option<PathBuf> {
 
 /// Writes beside the target and then swaps, so a crash half-way never damages the old file. A file that was there
 /// keeps its permissions, and a link to a file stays a link.
+///
+/// # Errors
+///
+/// When the new file cannot be written or put in place of the old one, which is then left as it was.
 pub fn write_safely(to: &Path, data: &[u8]) -> io::Result<()> {
     use std::io::Write as _;
 
@@ -160,6 +168,10 @@ impl Prefs {
     }
 
     /// Keeps them.
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file cannot be written.
     pub fn save(&self, settings: &Settings) -> io::Result<()> {
         settings.create()?;
         write_safely(&settings.path(Self::FILE), &serde_json::to_vec(self)?)

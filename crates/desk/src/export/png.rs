@@ -13,6 +13,10 @@ pub const PICTURE: (f64, f64) = (1200.0, 800.0);
 pub const PNG_SCALE: f64 = 2.0;
 
 /// A drawn picture as the contents of a PNG file.
+///
+/// # Errors
+///
+/// What to tell the person, if the picture cannot be encoded.
 pub fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     use image::ImageEncoder as _;
 
@@ -38,11 +42,19 @@ fn render(scene: &Scene, style: &Style, on: &mut Offscreen, scale: f64) -> Resul
 }
 
 /// The view as PNG, without selection, at [`PNG_SCALE`] pixels to a point.
+///
+/// # Errors
+///
+/// What to tell the person, if the picture cannot be drawn or encoded, as when it is too large for the graphics card.
 pub fn png(scene: &Scene, style: &Style, on: &mut Offscreen) -> Result<Vec<u8>, String> {
     render(&scene.for_export(), style, on, PNG_SCALE)
 }
 
 /// One box, framed, as PNG, whatever is on screen. While a suggestion waits, give its diagram and marks.
+///
+/// # Errors
+///
+/// As [`png`].
 pub fn picture_of(
     diagram: &Diagram,
     id: BoxId,

@@ -110,6 +110,10 @@ fn truthy(value: &Value) -> bool {
 /// The newest release for this computer, of the same kind (stable or dev) as the `current` version. A release can have
 /// files for only one system, for a while or for good, and then it does not count on the other. Nothing is built for
 /// Linux, so there every release counts. Files are only accepted from addresses that start with `from`.
+///
+/// # Errors
+///
+/// What to log, if `data` is not a list of releases.
 pub fn newest(
     data: &Value,
     platform: Platform,
@@ -143,6 +147,10 @@ pub fn newest(
 }
 
 /// Reads one release. Files are only accepted from `from` (this repository unless said), and only with a checksum.
+///
+/// # Errors
+///
+/// What to log, if the release is not named after a version.
 pub fn read_release(
     entry: &Value,
     platform: Platform,

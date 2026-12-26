@@ -179,6 +179,10 @@ impl Files {
 
     /// Opens a file: from the Open window, the recent list, a double click or a second start. Ask about unsaved
     /// changes first. On an error nothing has changed, and the text says what to tell.
+    ///
+    /// # Errors
+    ///
+    /// As [`document::read`].
     pub fn open(&mut self, path: &Path) -> Result<Diagram, String> {
         let path = path::absolute(path).unwrap_or_else(|_| path.to_owned());
         let diagram = document::read(&path)?;
@@ -295,6 +299,10 @@ impl Files {
     }
 
     /// Makes sure the folder is there, for callers that write their own files in it.
+    ///
+    /// # Errors
+    ///
+    /// When the folder cannot be made.
     pub fn create_folder(&self) -> io::Result<()> {
         self.settings.create()
     }
