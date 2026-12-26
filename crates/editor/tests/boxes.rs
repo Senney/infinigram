@@ -70,14 +70,14 @@ fn rounded(v: f64) -> i64 {
 
 /// How many boxes there are and what is selected.
 fn state(app: &App) -> Value {
-    let d = app.e.diagram();
+    let diagram = app.editor.diagram();
     let chosen: Vec<Value> = app
-        .e
+        .editor
         .store()
         .selected()
         .iter()
         .map(|&n| {
-            let b = &d[n];
+            let b = &diagram[n];
             let mut v = json!({"kind": b.kind.as_str(), "name": b.name});
             if let Some(shape) = b.shape {
                 v["shape"] = shape.as_str().into();
@@ -89,18 +89,21 @@ fn state(app: &App) -> Value {
                 v["fs"] = rounded(fs).into();
             }
             v["size"] = json!([rounded(b.w), rounded(b.h)]);
-            v["in"] = d[d.up(n).expect("the box is not the outermost one")]
+            v["in"] = diagram[diagram.up(n).expect("the box is not the outermost one")]
                 .name
                 .as_str()
                 .into();
             v
         })
         .collect();
-    json!({"boxes": d.walk(d.root()).count(), "chosen": chosen})
+    json!({"boxes": diagram.walk(diagram.root()).count(), "chosen": chosen})
 }
 
 fn corner(app: &App) -> (f64, f64) {
-    let r = app.e.view().rect(app.e.diagram(), app.box_of("one"));
+    let r = app
+        .editor
+        .view()
+        .rect(app.editor.diagram(), app.box_of("one"));
     (r.right(), r.bottom())
 }
 
@@ -135,7 +138,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     let mut app = open(described());
     let (x, y) = spot(&app);
     app.click(x, y);
-    let properties = app.e.properties();
+    let properties = app.editor.properties();
     let mut panel = Vec::new();
     if let Some(p) = &properties {
         for (name, shown) in [
@@ -157,12 +160,12 @@ fn try_out(kind: &str, more: Value) -> Value {
         .map(|one| one.kind.as_str());
     got.insert(
         "click".into(),
-        json!({"chosen": app.e.store().selected().len(), "panel": panel, "type": shown_type}),
+        json!({"chosen": app.editor.store().selected().len(), "panel": panel, "type": shown_type}),
     );
     app.wait(400.0);
     let (x, y) = spot(&app);
     let menu: Vec<&str> = app
-        .e
+        .editor
         .context_menu(Pt { x, y })
         .iter()
         .filter_map(|item| match item {
@@ -193,29 +196,29 @@ fn try_out(kind: &str, more: Value) -> Value {
     app.select(&["one"]);
     let m = app.middle("one");
     app.drag((m.0 + w / 2.0 + 16.0, m.1), (m.0 + 330.0, m.1 + 4.0));
-    if app.e.text_field().is_some() {
+    if app.editor.text_field().is_some() {
         app.key(Key::Escape);
     }
     let mut pulled = state(&app);
-    pulled["arrows"] = app.e.diagram().edges().len().into();
+    pulled["arrows"] = app.editor.diagram().edges().len().into();
     got.insert("pulled".into(), pulled);
 
     let mut app = open(described());
     app.select(&["one"]);
     app.key(Key::F2);
-    let renames = app.e.text_field().is_some();
+    let renames = app.editor.text_field().is_some();
     got.insert("renames".into(), renames.into());
     if renames {
-        app.e.set_text("Now two");
+        app.editor.set_text("Now two");
         app.mods.shift = true;
         // Where Shift+Enter is not taken, the text field gets it and makes a new line.
         let taken = app.key(Key::Enter);
         app.mods.shift = false;
         if !taken {
-            app.e.set_text("Now two\nlines");
+            app.editor.set_text("Now two\nlines");
             app.key(Key::Enter);
         }
-        assert!(app.e.text_field().is_none());
+        assert!(app.editor.text_field().is_none());
         got.insert("renamed".into(), state(&app)["chosen"][0].clone());
     }
 
@@ -230,13 +233,13 @@ fn try_out(kind: &str, more: Value) -> Value {
     };
     app.click(x, y);
     app.click(x, y);
-    let double = if app.e.text_field().is_some() {
+    let double = if app.editor.text_field().is_some() {
         "renames".to_owned()
     } else {
         app.wait(2200.0);
         format!(
             "in {}",
-            app.e
+            app.editor
                 .breadcrumbs()
                 .last()
                 .expect("the way has at least the whole diagram")
@@ -254,7 +257,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     let mut app = open(vec![made(kind, [200.0, 150.0, 700.0, 480.0], &extra)]);
     app.ch('b');
     app.drag((480.0, 420.0), (620.0, 520.0));
-    if app.e.text_field().is_some() {
+    if app.editor.text_field().is_some() {
         app.key(Key::Enter);
     }
     got.insert("drawnInside".into(), state(&app)["chosen"].clone());
@@ -376,15 +379,15 @@ fn types_and_shapes_do_what_they_did() {
 fn everything_in_the_library_is_placed_as_before() {
     let was = recorded();
     let mut app = open(Vec::new());
-    let shelf = app.e.shelf("");
+    let shelf = app.editor.shelf("");
     assert!(shelf.add_own && shelf.prompt.is_none() && shelf.nothing.is_none());
     let mut placed = Map::new();
     let items: Vec<&LibraryItem> = shelf.sections.iter().flat_map(|s| &s.items).collect();
     for (i, item) in items.into_iter().enumerate() {
-        app.e.pick_item(item);
+        app.editor.pick_item(item);
         app.drain();
-        let d = app.e.diagram();
-        let b = &d[app.e.store().selected()[0]];
+        let diagram = app.editor.diagram();
+        let b = &diagram[app.editor.store().selected()[0]];
         let mut parts = vec![b.kind.as_str().to_owned()];
         parts.extend(b.shape.map(|s| s.as_str().to_owned()));
         parts.extend(b.icon.clone());
@@ -392,7 +395,7 @@ fn everything_in_the_library_is_placed_as_before() {
         parts.extend(b.color.map(|c| c.as_str().to_owned()));
         placed.insert(format!("{i} {}", item.name), parts.join(", ").into());
         app.command('z');
-        assert_eq!(app.e.diagram().len(), 1);
+        assert_eq!(app.editor.diagram().len(), 1);
     }
     check(&was, "library", placed.into());
 }
@@ -411,9 +414,12 @@ fn the_type_list_and_changing_a_type() {
     )]);
     app.select(&["one"]);
     app.run(Command::SetKind(Kind::Table));
-    assert_eq!(app.e.diagram()[app.box_of("one")].kind, Kind::Table);
+    assert_eq!(app.editor.diagram()[app.box_of("one")].kind, Kind::Table);
     app.run(Command::SetShape(Some(Shape::Pill)));
-    assert_eq!(app.e.diagram()[app.box_of("one")].shape, Some(Shape::Pill));
+    assert_eq!(
+        app.editor.diagram()[app.box_of("one")].shape,
+        Some(Shape::Pill)
+    );
 }
 
 fn all_kinds() -> App {
@@ -435,7 +441,7 @@ fn ink_text_and_notes_are_not_in_the_outline_but_can_be_found() {
     let was = recorded();
     let mut app = all_kinds();
     let rows: Vec<String> = app
-        .e
+        .editor
         .outline()
         .rows
         .iter()
@@ -446,7 +452,7 @@ fn ink_text_and_notes_are_not_in_the_outline_but_can_be_found() {
         .collect();
     check(&was, "outline", json!(rows));
     let found: Vec<String> = app
-        .e
+        .editor
         .find("my")
         .iter()
         .map(|f| format!("{}\n{}", f.name, f.about))
@@ -463,16 +469,20 @@ fn tidy_leaves_notes_beside_their_boxes_and_lays_rows_in_a_column() {
         let mut app = open(vec![outer]);
         app.run(Command::Tidy);
         // And again from inside it.
-        let r = app.e.view().frame(app.e.diagram(), app.box_of("host"));
-        app.e.look(r);
+        let r = app
+            .editor
+            .view()
+            .frame(app.editor.diagram(), app.box_of("host"));
+        app.editor.look(r);
         app.select(&[]);
         app.run(Command::Tidy);
-        let d = app.e.diagram();
+        let diagram = app.editor.diagram();
         json!(
-            d.kids(app.box_of("host"))
+            diagram
+                .kids(app.box_of("host"))
                 .iter()
                 .map(|&k| {
-                    let b = &d[k];
+                    let b = &diagram[k];
                     json!([
                         b.kind.as_str(),
                         rounded(b.x),
@@ -526,8 +536,8 @@ fn tidy_leaves_notes_beside_their_boxes_and_lays_rows_in_a_column() {
 #[test]
 fn a_diagram_can_be_empty() {
     let mut app = App::new(Diagram::blank(), 800.0, 600.0);
-    assert!(app.e.find("x").is_empty());
-    assert_eq!(app.e.breadcrumbs().len(), 1);
+    assert!(app.editor.find("x").is_empty());
+    assert_eq!(app.editor.breadcrumbs().len(), 1);
     app.run(Command::LevelAbove);
     assert_eq!(
         app.notices,

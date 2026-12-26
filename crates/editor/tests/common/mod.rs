@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 /// An editor in a window, with what it asked the window to do.
 pub struct App {
-    pub e: Editor,
+    pub editor: Editor,
     pub time: f64,
     pub mods: Mods,
     pub mouse: (f64, f64),
@@ -29,7 +29,7 @@ pub struct App {
 impl App {
     pub fn new(diagram: Diagram, w: f64, h: f64) -> App {
         App {
-            e: Editor::new(diagram, w, h, Box::new(scene_common::measured())),
+            editor: Editor::new(diagram, w, h, Box::new(scene_common::measured())),
             time: 1000.0,
             mods: Mods::default(),
             mouse: (w / 2.0, h / 2.0),
@@ -42,24 +42,24 @@ impl App {
 
     /// Does what a window would with what the editor asks for.
     pub fn drain(&mut self) {
-        for effect in self.e.take_effects() {
+        for effect in self.editor.take_effects() {
             match &effect {
                 Effect::Notice(text) => self.notices.push(text.clone()),
                 Effect::CopyText(text) => self.copied = Some(text.clone()),
                 Effect::FocusArrowLabel => {
                     self.field_focus = true;
-                    self.e.set_field_focus(true);
+                    self.editor.set_field_focus(true);
                 }
                 Effect::FocusCanvas => {
                     self.field_focus = false;
-                    self.e.set_field_focus(false);
+                    self.editor.set_field_focus(false);
                 }
                 _ => {}
             }
             self.effects.push(effect);
         }
         // As a window paints after each event, which also lays out arrows for the next one.
-        self.e.overlay(Theme::Light);
+        self.editor.overlay(Theme::Light);
     }
 
     fn pointer(&self, x: f64, y: f64, button: Button) -> Pointer {
@@ -74,21 +74,21 @@ impl App {
         self.mouse = (x, y);
         self.time += 1.0;
         let p = self.pointer(x, y, Button::Left);
-        self.e.pointer_move(p, &[]);
+        self.editor.pointer_move(p, &[]);
         self.drain();
     }
 
     pub fn down(&mut self, x: f64, y: f64, button: Button) {
         self.move_to(x, y);
         let p = self.pointer(x, y, button);
-        self.e.pointer_down(p);
+        self.editor.pointer_down(p);
         self.drain();
     }
 
     pub fn up(&mut self, button: Button) {
         self.time += 1.0;
         let p = self.pointer(self.mouse.0, self.mouse.1, button);
-        self.e.pointer_up(p);
+        self.editor.pointer_up(p);
         self.drain();
     }
 
@@ -111,7 +111,7 @@ impl App {
     }
 
     pub fn key(&mut self, key: Key) -> bool {
-        let used = self.e.key(key, self.mods);
+        let used = self.editor.key(key, self.mods);
         self.drain();
         used
     }
@@ -126,13 +126,13 @@ impl App {
             ctrl: true,
             ..self.mods
         };
-        let used = self.e.key(Key::Char(c), held);
+        let used = self.editor.key(Key::Char(c), held);
         self.drain();
         used
     }
 
     pub fn run(&mut self, command: Command) {
-        self.e.run(command);
+        self.editor.run(command);
         self.drain();
     }
 
@@ -141,7 +141,7 @@ impl App {
         let end = self.time + ms;
         while self.time < end {
             self.time = (self.time + 16.0).min(end);
-            self.e.tick(self.time);
+            self.editor.tick(self.time);
             self.drain();
         }
     }
@@ -149,11 +149,11 @@ impl App {
     /// Lets flights arrive.
     pub fn land(&mut self) {
         for _ in 0..2000 {
-            if !self.e.needs_frame() {
+            if !self.editor.needs_frame() {
                 return;
             }
             self.time += 16.0;
-            self.e.tick(self.time);
+            self.editor.tick(self.time);
             self.drain();
             if !self.flying() {
                 return;
@@ -164,17 +164,17 @@ impl App {
 
     /// Whether the view still moves. The first frame of each stage of a flight may stand still, so it takes two.
     fn flying(&mut self) -> bool {
-        let before = self.e.view().cam;
+        let before = self.editor.view().cam;
         for _ in 0..2 {
             self.time += 16.0;
-            self.e.tick(self.time);
+            self.editor.tick(self.time);
             self.drain();
         }
-        before != self.e.view().cam
+        before != self.editor.view().cam
     }
 
     pub fn box_of(&self, id: &str) -> BoxId {
-        self.e
+        self.editor
             .diagram()
             .find(id)
             .unwrap_or_else(|| panic!("no box {id}"))
@@ -182,44 +182,47 @@ impl App {
 
     pub fn select(&mut self, ids: &[&str]) {
         let boxes: Vec<BoxId> = ids.iter().map(|id| self.box_of(id)).collect();
-        self.e.select(&boxes, None);
+        self.editor.select(&boxes, None);
         self.drain();
     }
 
     pub fn pick(&mut self, edge: &str) {
-        let e = self.e.diagram().find_edge(edge);
-        self.e.select(&[], e);
+        let e = self.editor.diagram().find_edge(edge);
+        self.editor.select(&[], e);
         self.drain();
     }
 
     pub fn selected(&self) -> Vec<String> {
-        let d = self.e.diagram();
-        self.e
+        let diagram = self.editor.diagram();
+        self.editor
             .store()
             .selected()
             .iter()
-            .map(|&n| d[n].id.to_string())
+            .map(|&n| diagram[n].id.to_string())
             .collect()
     }
 
     /// Looks from here: a box and a camera in its units.
     pub fn look(&mut self, id: &str, x: f64, y: f64, k: f64) {
         let f = self.box_of(id);
-        self.e.look(Camera { f, x, y, k });
+        self.editor.look(Camera { f, x, y, k });
         self.drain();
     }
 
     /// The middle of a box on screen.
     pub fn middle(&self, id: &str) -> (f64, f64) {
-        let r = self.e.view().rect(self.e.diagram(), self.box_of(id));
+        let r = self
+            .editor
+            .view()
+            .rect(self.editor.diagram(), self.box_of(id));
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     }
 
     /// What is drawn, as SVG.
     pub fn picture(&mut self) -> String {
-        let (w, h) = (self.e.view().w, self.e.view().h);
+        let (w, h) = (self.editor.view().w, self.editor.view().h);
         let mut surface = SvgSurface::new(w, h, scene_common::measured());
-        self.e.paint(&mut surface, Theme::Light);
+        self.editor.paint(&mut surface, Theme::Light);
         surface.into_svg("")
     }
 }

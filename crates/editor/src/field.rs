@@ -41,7 +41,12 @@ enum Target {
     /// The name of a box, or the words of a text.
     Rename(BoxId),
     /// A text that does not exist yet, at a place in box `p`.
-    New { p: Id, x: f64, y: f64, fs: f64 },
+    New {
+        parent: Id,
+        x: f64,
+        y: f64,
+        font_size: f64,
+    },
 }
 
 pub(crate) struct Editing {
@@ -53,7 +58,7 @@ impl Editing {
     /// The box whose words are not to be drawn while they are typed over.
     pub fn hides(&self) -> Option<BoxId> {
         match self.target {
-            Target::Rename(n) => Some(n),
+            Target::Rename(node) => Some(node),
             Target::New { .. } => None,
         }
     }
@@ -66,14 +71,14 @@ fn tall(text: &str, px: f64) -> f64 {
 impl Editor {
     /// The text field that is open on the canvas.
     pub fn text_field(&self) -> Option<&TextField> {
-        self.field.as_ref().map(|e| &e.field)
+        self.field.as_ref().map(|editing| &editing.field)
     }
 
     /// Tells the editor what is in the text field now.
     pub fn set_text(&mut self, text: &str) {
-        if let Some(e) = &mut self.field {
-            text.clone_into(&mut e.field.text);
-            e.field.rect.h = tall(text, e.field.font_px);
+        if let Some(editing) = &mut self.field {
+            text.clone_into(&mut editing.field.text);
+            editing.field.rect.h = tall(text, editing.field.font_px);
         }
     }
 
@@ -109,106 +114,117 @@ impl Editor {
     }
 
     /// Opens the text field over a box's name. Ink has none.
-    pub(crate) fn rename(&mut self, n: BoxId) {
-        let d = self.store.diagram();
-        if !d.contains(n) || self.store.read_only() {
+    pub(crate) fn rename(&mut self, node: BoxId) {
+        let diagram = self.store.diagram();
+        if !diagram.contains(node) || self.store.read_only() {
             return;
         }
-        let r = self.view.rect(d, n);
+        let area = self.view.rect(diagram, node);
         let (view_w, view_h) = (self.view.w, self.view.h);
-        let x = util::clamp(r.x, 8.0, view_w - 140.0);
-        let b = &d[n];
-        let name = b.name.clone();
-        if kinds::is_words(b.kind) {
-            let px = util::clamp(b.fs.unwrap_or(18.0) * r.w / b.w, 14.0, 60.0);
-            let y = util::clamp(r.y, 64.0, view_h - 140.0) - 4.0;
-            let w = (r.w + px * 2.0).max(160.0);
-            self.open_edit(Target::Rename(n), x - 8.0, y, w, px, name);
-        } else if !kinds::is_ink(b.kind) {
-            let below = if kinds::kind_of(b.kind).leaf == Some(Leaf::Card) {
+        let x = util::clamp(area.x, 8.0, view_w - 140.0);
+        let data = &diagram[node];
+        let name = data.name.clone();
+        if kinds::is_words(data.kind) {
+            let px = util::clamp(data.fs.unwrap_or(18.0) * area.w / data.w, 14.0, 60.0);
+            let y = util::clamp(area.y, 64.0, view_h - 140.0) - 4.0;
+            let w = (area.w + px * 2.0).max(160.0);
+            self.open_edit(Target::Rename(node), x - 8.0, y, w, px, name);
+        } else if !kinds::is_ink(data.kind) {
+            let below = if kinds::kind_of(data.kind).leaf == Some(Leaf::Card) {
                 0.0
             } else {
-                (r.h * 0.2).min(60.0)
+                (area.h * 0.2).min(60.0)
             };
-            let y = util::clamp(r.y + below, 64.0, view_h - 140.0);
-            let w = util::clamp(r.w, 160.0, 420.0);
-            self.open_edit(Target::Rename(n), x, y, w, 16.0, name);
+            let y = util::clamp(area.y + below, 64.0, view_h - 140.0);
+            let w = util::clamp(area.w, 160.0, 420.0);
+            self.open_edit(Target::Rename(node), x, y, w, 16.0, name);
         }
     }
 
     /// Opens an empty text field for a new text in box `p`.
-    pub(crate) fn type_at(&mut self, p: BoxId, at: Pt) {
+    pub(crate) fn type_at(&mut self, parent: BoxId, at: Pt) {
         if self.store.read_only() {
             return;
         }
-        let d = self.store.diagram();
-        let s = self.view.space(d, p);
+        let diagram = self.store.diagram();
+        let space = self.view.space(diagram, parent);
         let target = Target::New {
-            p: d[p].id.clone(),
-            x: (at.x - s.x) / s.k,
-            y: (at.y - s.y) / s.k - 10.0 / s.k,
-            fs: 20.0 / s.k,
+            parent: diagram[parent].id.clone(),
+            x: (at.x - space.x) / space.k,
+            y: (at.y - space.y) / space.k - 10.0 / space.k,
+            font_size: 20.0 / space.k,
         };
         self.open_edit(target, at.x - 8.0, at.y - 16.0, 260.0, 20.0, String::new());
     }
 
     /// The width and height of a text of these words at text size `fs`, in the units it is in.
-    fn size_text(&mut self, text: &str, fs: f64) -> TextSize {
+    fn size_text(&mut self, text: &str, font_size: f64) -> TextSize {
         let (mut widest, mut lines) = (20f64, 0);
         for line in text.split('\n') {
             widest = widest.max(self.measure(line, 100.0));
             lines += 1;
         }
         TextSize {
-            w: widest / 100.0 * fs,
-            h: f64::from(lines) * 1.3 * fs,
+            w: widest / 100.0 * font_size,
+            h: f64::from(lines) * 1.3 * font_size,
         }
     }
 
     /// A new text with these words.
-    pub(crate) fn text_box(&mut self, text: &str, x: f64, y: f64, fs: f64) -> Tree {
-        let TextSize { w, h } = self.size_text(text, fs);
-        let mut n = make::tree(Kind::Text, x, y, w, h);
-        n.name = text.to_owned();
-        n.fs = Some(fs);
-        n
+    pub(crate) fn text_box(&mut self, text: &str, x: f64, y: f64, font_size: f64) -> Tree {
+        let TextSize { w, h } = self.size_text(text, font_size);
+        let mut node = make::tree(Kind::Text, x, y, w, h);
+        node.name = text.to_owned();
+        node.fs = Some(font_size);
+        node
     }
 
     pub(crate) fn close_edit(&mut self, typed: Typed) {
-        let Some(e) = self.field.take() else { return };
+        let Some(editing) = self.field.take() else {
+            return;
+        };
         self.effect(Effect::EndRename);
         self.redraw();
         if matches!(typed, Typed::Forget) {
             return;
         }
-        let t = e.field.text.trim_end();
-        match e.target {
-            Target::Rename(n) => {
-                let d = self.store.diagram();
-                if !d.contains(n) || t == d[n].name {
+        let typed_text = editing.field.text.trim_end();
+        match editing.target {
+            Target::Rename(node) => {
+                let diagram = self.store.diagram();
+                if !diagram.contains(node) || typed_text == diagram[node].name {
                     return;
                 }
-                let (words, fs, id) = (kinds::is_words(d[n].kind), d[n].fs, d[n].id.clone());
-                if t.is_empty() && words {
-                    self.select(&[n], None);
+                let (words, font_size, id) = (
+                    kinds::is_words(diagram[node].kind),
+                    diagram[node].fs,
+                    diagram[node].id.clone(),
+                );
+                if typed_text.is_empty() && words {
+                    self.select(&[node], None);
                     self.remove();
                     return;
                 }
-                let mut v = BoxPatch::new().name(t);
+                let mut patch = BoxPatch::new().name(typed_text);
                 if words {
-                    let fs = fs.unwrap_or(18.0);
-                    let TextSize { w, h } = self.size_text(t, fs);
-                    v = v.fs(Some(fs)).w(w).h(h);
+                    let font_size = font_size.unwrap_or(18.0);
+                    let TextSize { w, h } = self.size_text(typed_text, font_size);
+                    patch = patch.fs(Some(font_size)).w(w).h(h);
                 }
-                self.change(vec![Op::set(id, v)], None);
+                self.change(vec![Op::set(id, patch)], None);
             }
-            Target::New { p, x, y, fs } => {
-                if t.is_empty() || self.store.diagram().find(&p).is_none() {
+            Target::New {
+                parent,
+                x,
+                y,
+                font_size,
+            } => {
+                if typed_text.is_empty() || self.store.diagram().find(&parent).is_none() {
                     return;
                 }
-                let n = self.text_box(t, x, y, fs);
-                let id = n.id.clone();
-                self.change(vec![Op::add(p, n)], None);
+                let node = self.text_box(typed_text, x, y, font_size);
+                let id = node.id.clone();
+                self.change(vec![Op::add(parent, node)], None);
                 self.select_ids([&*id]);
             }
         }

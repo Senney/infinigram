@@ -110,18 +110,23 @@ impl Editor {
 
     /// The bar to show for a suggestion that is waiting.
     pub fn review_bar(&self) -> Option<ReviewBar> {
-        let s = self.review.waiting()?;
-        let n = s.plan.lines.len();
+        let suggestion = self.review.waiting()?;
+        let changes = suggestion.plan.lines.len();
         Some(ReviewBar {
-            title: format!("{} suggests changes", s.who),
-            why: s.why.chars().take(600).collect(),
-            count: if n == 1 {
+            title: format!("{} suggests changes", suggestion.who),
+            why: suggestion.why.chars().take(600).collect(),
+            count: if changes == 1 {
                 "1 change".into()
             } else {
-                format!("{n} changes")
+                format!("{changes} changes")
             },
-            lines: s.plan.lines.iter().map(|l| without_ids(l)).collect(),
-            next: s.plan.places.len() > 1,
+            lines: suggestion
+                .plan
+                .lines
+                .iter()
+                .map(|l| without_ids(l))
+                .collect(),
+            next: suggestion.plan.places.len() > 1,
             shown: self.store.suggesting(),
         })
     }
@@ -171,24 +176,24 @@ impl Editor {
     /// Works the suggestion out again if the diagram changed since. False when there is none left.
     fn current_plan(&mut self) -> bool {
         let rev = self.store.real().rev();
-        let Some(s) = self
+        let Some(suggestion) = self
             .review
             .last
             .as_mut()
-            .filter(|s| s.state == State::Waiting)
+            .filter(|suggestion| suggestion.state == State::Waiting)
         else {
             return false;
         };
-        if s.rev == rev {
+        if suggestion.rev == rev {
             return true;
         }
-        match propose::propose(self.store.real(), &s.edits, &mut s.ids) {
+        match propose::propose(self.store.real(), &suggestion.edits, &mut suggestion.ids) {
             Ok(plan) => {
-                (s.plan, s.rev) = (plan, rev);
+                (suggestion.plan, suggestion.rev) = (plan, rev);
                 true
             }
-            Err(e) => {
-                let why = format!("The diagram changed, and it no longer fits. {e}");
+            Err(error) => {
+                let why = format!("The diagram changed, and it no longer fits. {error}");
                 self.finish_review(State::Dropped, &why);
                 self.notice("That suggestion no longer fits the diagram, so it was removed.");
                 false
@@ -204,11 +209,11 @@ impl Editor {
         if self
             .drag
             .as_ref()
-            .is_some_and(|p| !matches!(p.gesture, Gesture::Panning { .. }))
+            .is_some_and(|press| !matches!(press.gesture, Gesture::Panning { .. }))
         {
             self.cancel_press();
         }
-        let Some(plan) = self.review.waiting().map(|s| &s.plan) else {
+        let Some(plan) = self.review.waiting().map(|suggestion| &suggestion.plan) else {
             if matches!(to, Onscreen::Suggestion) {
                 return;
             }
@@ -224,18 +229,20 @@ impl Editor {
     fn swap_to(&mut self, suggestion: Option<(Diagram, Marks)>) {
         let was = self.store.diagram();
         let to = match &suggestion {
-            Some((d, _)) => d,
+            Some((copy, _)) => copy,
             None => self.store.real(),
         };
-        let mut n = self.view.cam.f;
+        let mut node = self.view.cam.f;
         let mut kept = true;
         let same: BoxId = loop {
-            if let Some(same) = to.find(&was[n].id) {
+            if let Some(same) = to.find(&was[node].id) {
                 break same;
             }
             kept = false;
-            let Some(p) = was.up(n) else { break to.root() };
-            n = p;
+            let Some(parent) = was.up(node) else {
+                break to.root();
+            };
+            node = parent;
         };
         let cam = if kept {
             Camera {
@@ -252,9 +259,9 @@ impl Editor {
         };
         let lost = cam.k == 1.0 && cam.x == 0.0 && cam.y == 0.0;
         let event = match suggestion {
-            Some((d, marks)) => {
+            Some((copy, marks)) => {
                 self.review.shown = Some(marks);
-                Some(self.store.show(d))
+                Some(self.store.show(copy))
             }
             None => self.store.hide(),
         };
@@ -299,18 +306,18 @@ impl Editor {
         if !self.store.suggesting() {
             return;
         }
-        let Some(s) = self.review.waiting() else {
+        let Some(suggestion) = self.review.waiting() else {
             return;
         };
-        let places = &s.plan.places;
+        let places = &suggestion.plan.places;
         if places.is_empty() {
             return;
         }
         let place = self.review.place.map_or(0, |p| (p + 1) % places.len());
-        let n = self.store.diagram().find(&places[place]);
+        let node = self.store.diagram().find(&places[place]);
         self.review.place = Some(place);
-        if let Some(n) = n {
-            self.fly_to(n);
+        if let Some(node) = node {
+            self.fly_to(node);
         }
     }
 
@@ -319,9 +326,9 @@ impl Editor {
             return;
         }
         self.hide_suggestion();
-        if let Some(s) = &mut self.review.last {
-            s.state = state;
-            fate.clone_into(&mut s.fate);
+        if let Some(suggestion) = &mut self.review.last {
+            suggestion.state = state;
+            fate.clone_into(&mut suggestion.fate);
         }
         self.review.shown = None;
         self.view.foot = 0.0;
@@ -339,7 +346,11 @@ impl Editor {
         if !self.current_plan() {
             return;
         }
-        let Some(ops) = self.review.waiting().map(|s| s.plan.ops.clone()) else {
+        let Some(ops) = self
+            .review
+            .waiting()
+            .map(|suggestion| suggestion.plan.ops.clone())
+        else {
             return;
         };
         self.finish_review(State::Accepted, "");

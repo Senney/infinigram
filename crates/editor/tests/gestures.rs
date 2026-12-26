@@ -45,18 +45,20 @@ fn name(was: &HashMap<String, String>, ids: &mut Vec<(String, String)>, id: &str
 
 /// One line for each box and arrow, in the diagram's order.
 fn things(
-    d: &Diagram,
+    diagram: &Diagram,
     was: &HashMap<String, String>,
     ids: &mut Vec<(String, String)>,
 ) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    for n in d.walk(d.root()) {
-        let b = &d[n];
+    for n in diagram.walk(diagram.root()) {
+        let b = &diagram[n];
         let r: Vec<String> = [b.x, b.y, b.w, b.h]
             .iter()
             .map(|v| js(round(v * 10.0) / 10.0))
             .collect();
-        let parent = d.up(n).map_or("-".into(), |p| name(was, ids, &d[p].id));
+        let parent = diagram
+            .up(n)
+            .map_or("-".into(), |p| name(was, ids, &diagram[p].id));
         let mut line = format!(
             "{} \"{}\" in {parent} at {}",
             b.kind.as_str(),
@@ -76,8 +78,8 @@ fn things(
         }
         out.push((b.id.to_string(), line));
     }
-    for &e in d.edges() {
-        let a = &d[e];
+    for &e in diagram.edges() {
+        let a = &diagram[e];
         let mut line = format!(
             "arrow {} to {}",
             name(was, ids, &a.from),
@@ -96,8 +98,8 @@ fn things(
 }
 
 /// Every box, without its boxes but with where it is, and every arrow.
-fn flat(d: &Diagram) -> Map<String, Value> {
-    let file: Value = serde_json::from_str(&d.to_json()).expect("a saved diagram is JSON");
+fn flat(diagram: &Diagram) -> Map<String, Value> {
+    let file: Value = serde_json::from_str(&diagram.to_json()).expect("a saved diagram is JSON");
     let mut out = Map::new();
     let mut left = vec![(file["root"].clone(), Value::Null, 0)];
     while let Some((mut b, parent, index)) = left.pop() {
@@ -125,26 +127,26 @@ fn flat(d: &Diagram) -> Map<String, Value> {
     out
 }
 
-fn began(d: &Diagram) -> Began {
-    let mut was: HashMap<String, String> = d
-        .walk(d.root())
-        .map(|n| d[n].id.to_string())
-        .chain(d.edges().iter().map(|&e| d[e].id.to_string()))
+fn began(diagram: &Diagram) -> Began {
+    let mut was: HashMap<String, String> = diagram
+        .walk(diagram.root())
+        .map(|n| diagram[n].id.to_string())
+        .chain(diagram.edges().iter().map(|&e| diagram[e].id.to_string()))
         .map(|id| (id, String::new()))
         .collect();
-    let lines = things(d, &was, &mut Vec::new());
+    let lines = things(diagram, &was, &mut Vec::new());
     was.extend(lines);
     Began {
         was,
         ids: Vec::new(),
-        start: d.to_json(),
-        flat: flat(d),
+        start: diagram.to_json(),
+        flat: flat(diagram),
     }
 }
 
 fn state(app: &mut App, began: &mut Began) -> String {
-    let d = app.e.diagram();
-    let now = things(d, &began.was, &mut began.ids);
+    let diagram = app.editor.diagram();
+    let now = things(diagram, &began.was, &mut began.ids);
     let was = &began.was;
     let ids = &mut began.ids;
     let changed: Vec<String> = now
@@ -159,24 +161,24 @@ fn state(app: &mut App, began: &mut Began) -> String {
         .collect();
     gone.sort();
     let selected: Vec<String> = app
-        .e
+        .editor
         .store()
         .selected()
         .iter()
-        .map(|&n| name(was, ids, &d[n].id))
+        .map(|&n| name(was, ids, &diagram[n].id))
         .collect();
     let selected = if !selected.is_empty() {
         selected.join(" ")
-    } else if let Some(e) = app.e.store().selected_edge() {
-        format!("arrow {}", name(was, ids, &d[e].id))
+    } else if let Some(e) = app.editor.store().selected_edge() {
+        format!("arrow {}", name(was, ids, &diagram[e].id))
     } else {
         "nothing".into()
     };
-    let r = app.e.view().rect(d, d.root());
+    let r = app.editor.view().rect(diagram, diagram.root());
     let mut parts = vec![
         format!("selected {selected}"),
-        format!("cursor {}", app.e.cursor().css()),
-        format!("tool t{}", app.e.tool().key()),
+        format!("cursor {}", app.editor.cursor().css()),
+        format!("tool t{}", app.editor.tool().key()),
         format!(
             "root at {},{},{}",
             js(round(r.x)),
@@ -184,11 +186,14 @@ fn state(app: &mut App, began: &mut Began) -> String {
             js(round(r.w))
         ),
     ];
-    let held: BoxId = app.e.view().cam.f;
-    if held != d.root() {
-        parts.push(format!("view held in {}", name(was, ids, &d[held].id)));
+    let held: BoxId = app.editor.view().cam.f;
+    if held != diagram.root() {
+        parts.push(format!(
+            "view held in {}",
+            name(was, ids, &diagram[held].id)
+        ));
     }
-    if let Some(field) = app.e.text_field() {
+    if let Some(field) = app.editor.text_field() {
         parts.push(format!("typing \"{}\"", field.text));
     }
     if app.field_focus {
@@ -256,20 +261,20 @@ impl Play {
         if to.len() > was.len() {
             for (i, &at) in to.iter().enumerate().skip(was.len()) {
                 let p = self.finger(i, at);
-                self.app.e.pointer_down(p);
+                self.app.editor.pointer_down(p);
                 self.app.drain();
             }
         } else if to.len() < was.len() {
             for (i, &at) in was.iter().enumerate().skip(to.len()) {
                 let p = self.finger(i, at);
-                self.app.e.pointer_up(p);
+                self.app.editor.pointer_up(p);
                 self.app.drain();
             }
         } else {
             for (i, &at) in to.iter().enumerate() {
                 if at != was[i] {
                     let p = self.finger(i, at);
-                    self.app.e.pointer_move(p, &[]);
+                    self.app.editor.pointer_move(p, &[]);
                     self.app.drain();
                 }
             }
@@ -289,12 +294,12 @@ impl Play {
                     self.app.ch(' ');
                 }
                 ("-", "Space") => {
-                    self.app.e.key_up(Key::Char(' '));
+                    self.app.editor.key_up(Key::Char(' '));
                     self.app.drain();
                 }
                 _ if key == "cancel" => {
                     for i in 0..self.fingers.len() {
-                        self.app.e.pointer_cancel(10 + i as u64);
+                        self.app.editor.pointer_cancel(10 + i as u64);
                         self.app.drain();
                     }
                     self.fingers.clear();
@@ -335,17 +340,17 @@ impl Play {
             "dot" => {
                 let e = self
                     .app
-                    .e
+                    .editor
                     .diagram()
                     .find_edge(common::str(&a[1]))
                     .expect("the diagram has that arrow");
-                let view = self.app.e.view();
-                let d = self.app.e.diagram();
+                let view = self.app.editor.view();
+                let diagram = self.app.editor.diagram();
                 let mut layouter = Layouter::default();
-                let selected = self.app.e.store().selected_edge();
-                let scene = view.scene(d, &[], selected, None);
+                let selected = self.app.editor.store().selected_edge();
+                let scene = view.scene(diagram, &[], selected, None);
                 let layout = layouter.layout(&scene, &mut common::measured());
-                let dot = infinigram_scene::dots(view, d, layout, e)[at(2) as usize];
+                let dot = infinigram_scene::dots(view, diagram, layout, e)[at(2) as usize];
                 self.place = (dot.at.x, dot.at.y);
                 self.app.down(dot.at.x, dot.at.y, Button::Left);
             }
@@ -355,7 +360,7 @@ impl Play {
                 // The system asks for the menu as the right button goes down.
                 if pressed == Button::Right {
                     let (x, y) = self.app.mouse;
-                    self.menu = !self.app.e.context_menu(Pt { x, y }).is_empty();
+                    self.menu = !self.app.editor.context_menu(Pt { x, y }).is_empty();
                     self.app.drain();
                 }
             }
@@ -369,9 +374,9 @@ impl Play {
             "up" => self.app.up(button(1)),
             "click" => self.app.click(at(1), at(2)),
             "pan" => {
-                let mut cam = self.app.e.view().cam;
+                let mut cam = self.app.editor.view().cam;
                 cam.x += at(1);
-                self.app.e.look(cam);
+                self.app.editor.look(cam);
                 self.app.drain();
             }
             "wheel" => {
@@ -380,14 +385,14 @@ impl Play {
                     ..Wheel::default()
                 };
                 let (x, y) = self.app.mouse;
-                self.app.e.wheel(turn, Pt { x, y });
+                self.app.editor.wheel(turn, Pt { x, y });
                 self.app.drain();
             }
             "wait" => self.app.wait(at(1)),
             "suggest" => {
                 // The bar of the recording is this tall: where flights ended there tells it.
-                self.app.e.set_review_height(152.0);
-                let reply = self.app.e.answer(
+                self.app.editor.set_review_height(152.0);
+                let reply = self.app.editor.answer(
                     &json!({"tool": "suggest_changes", "client": "A test", "args": {
                         "summary": "To test",
                         "changes": [{"do": "set", "box": "#C", "name": "Archive"}],
@@ -477,13 +482,13 @@ fn gestures_do_what_they_did() {
         };
         play.app.look("root", 640.0, 400.0, 1.0);
         play.app.move_to(640.0, 720.0);
-        play.app.e.record_changes();
-        let mut began = began(play.app.e.diagram());
+        play.app.editor.record_changes();
+        let mut began = began(play.app.editor.diagram());
         let recorded = &recorded_list(&case["overlays"]);
         let before = (r.failed.len(), drawn.failed.len());
         let mut said = Vec::new();
         let see = |play: &mut Play, began: &mut Began, said: &mut Vec<String>, what: &str| {
-            let over = play.app.e.overlay(Theme::Light);
+            let over = play.app.editor.overlay(Theme::Light);
             let mut surface = SvgSurface::new(w, h, common::measured());
             paint_overlay(&mut surface, &over, Theme::Light, w, h);
             said.push(format!("{what}: {}", state(&mut play.app, began)));
@@ -498,10 +503,10 @@ fn gestures_do_what_they_did() {
             }
         }
         overlays.push(see(&mut play, &mut began, &mut said, "in the end"));
-        let ops = play.app.e.take_changes();
+        let ops = play.app.editor.take_changes();
 
         // What was changed, in full.
-        let now = flat(play.app.e.diagram());
+        let now = flat(play.app.editor.diagram());
         let changed: Map<String, Value> = now
             .iter()
             .filter(|(k, v)| began.flat.get(*k) != Some(*v))
@@ -514,19 +519,22 @@ fn gestures_do_what_they_did() {
             .collect();
 
         // Stop typing, then take back the one step that it made, if any.
-        play.app.e.commit_text();
+        play.app.editor.commit_text();
         play.app.drain();
-        if play.app.e.to_json() == began.start {
+        if play.app.editor.to_json() == began.start {
             said.push("nothing changed".into());
         } else {
             play.app.run(Command::Undo);
-            said.push(if play.app.e.to_json() == began.start {
+            said.push(if play.app.editor.to_json() == began.start {
                 "one undo takes it back".into()
             } else {
                 "one undo does not take all of it back".into()
             });
         }
-        said.push(format!("more to undo: {}", play.app.e.store().can_undo()));
+        said.push(format!(
+            "more to undo: {}",
+            play.app.editor.store().can_undo()
+        ));
 
         let theirs = recorded_list(&lines[title]);
         let theirs: Vec<&str> = theirs.iter().map(common::str).collect();

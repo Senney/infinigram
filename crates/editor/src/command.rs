@@ -333,9 +333,9 @@ pub const BINDINGS: &[(Chord, Command)] = &[
 
 /// What the shortcuts window lists: keys and what they do.
 pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
-    let m = if mac { "⌘" } else { "Ctrl+" };
+    let modifier = if mac { "⌘" } else { "Ctrl+" };
     let plain = |keys: &str, does| (keys.to_owned(), does);
-    let with = |key: &str, does| (format!("{m}{key}"), does);
+    let with = |key: &str, does| (format!("{modifier}{key}"), does);
     vec![
         plain("V B A T P", "Move, box, arrow, text, pen"),
         plain("Double-click", "Fly into a box"),
@@ -344,7 +344,7 @@ pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
         plain("F2", "Rename"),
         plain("Shift+T", "Tidy this level"),
         with("K", "Find"),
-        (format!("{m}Z / {m}Shift+Z"), "Undo / redo"),
+        (format!("{modifier}Z / {modifier}Shift+Z"), "Undo / redo"),
         with("C / X / V", "Copy, cut, paste"),
         with("D", "Duplicate"),
         with("G", "Wrap in a box"),
@@ -463,7 +463,7 @@ impl Editor {
     /// The one selected box.
     pub(crate) fn single_selected(&self) -> Option<BoxId> {
         match self.store.selected() {
-            &[n] => Some(n),
+            &[node] => Some(node),
             _ => None,
         }
     }
@@ -499,14 +499,14 @@ impl Editor {
             Command::Tidy => self.tidy(),
             Command::LevelAbove => self.level_above(),
             Command::Fit => self.fly_to(self.store.diagram().root()),
-            Command::FlyTo(n) => self.fly_to(n),
-            Command::FlyInto(n) => self.fly_into(n),
+            Command::FlyTo(node) => self.fly_to(node),
+            Command::FlyInto(node) => self.fly_into(node),
             Command::Enter => {
-                if let Some(n) = self.single_selected() {
-                    if kinds::is_leaf(self.store.diagram()[n].kind) {
-                        self.rename(n);
+                if let Some(node) = self.single_selected() {
+                    if kinds::is_leaf(self.store.diagram()[node].kind) {
+                        self.rename(node);
                     } else {
-                        self.fly_into(n);
+                        self.fly_into(node);
                     }
                 }
             }
@@ -522,17 +522,21 @@ impl Editor {
                 self.set_selected("kind", BoxPatch::new().kind(kind));
             }
             Command::SetShape(shape) => {
-                if let Some(n) = self.single_selected() {
-                    self.set_box(n, BoxPatch::new().shape(shape), None);
+                if let Some(node) = self.single_selected() {
+                    self.set_box(node, BoxPatch::new().shape(shape), None);
                 }
             }
-            Command::SetName(v) => self.set_selected("name", BoxPatch::new().name(v)),
-            Command::SetDescription(v) => self.set_selected("desc", BoxPatch::new().desc(v)),
-            Command::SetCode(v) => self.set_selected("code", BoxPatch::new().code(v)),
-            Command::SetLabel(v) => self.set_arrow(Some("l"), EdgePatch::new().label(Some(v))),
-            Command::SetDiagramName(v) => {
+            Command::SetName(name) => self.set_selected("name", BoxPatch::new().name(name)),
+            Command::SetDescription(words) => {
+                self.set_selected("desc", BoxPatch::new().desc(words))
+            }
+            Command::SetCode(code) => self.set_selected("code", BoxPatch::new().code(code)),
+            Command::SetLabel(label) => {
+                self.set_arrow(Some("l"), EdgePatch::new().label(Some(label)))
+            }
+            Command::SetDiagramName(name) => {
                 let root = self.store.diagram().root();
-                self.set_box(root, BoxPatch::new().name(v), Some("dname"));
+                self.set_box(root, BoxPatch::new().name(name), Some("dname"));
             }
             Command::SetDashed(on) => {
                 self.set_arrow(None, EdgePatch::new().dash(on.then_some(1.0)));
@@ -543,18 +547,18 @@ impl Editor {
             Command::AutomaticPath => self.set_arrow(None, EdgePatch::new().via(None)),
             Command::AddPoint { i, at } => self.add_point(i, at),
             Command::RemovePoint(i) => {
-                if let Some(e) = self.store.selected_edge() {
-                    self.remove_point(e, i);
+                if let Some(edge) = self.store.selected_edge() {
+                    self.remove_point(edge, i);
                 }
             }
             Command::Rename => {
-                if let Some(n) = self.single_selected() {
-                    self.rename(n);
+                if let Some(node) = self.single_selected() {
+                    self.rename(node);
                 }
             }
             Command::PickIcon => {
-                if let Some(n) = self.single_selected() {
-                    self.set_icon_for(Some(n));
+                if let Some(node) = self.single_selected() {
+                    self.set_icon_for(Some(node));
                 }
             }
             Command::RemoveIcon => self.remove_icon(),
@@ -579,7 +583,7 @@ impl Editor {
 
     /// Whether a command would do something now, for showing it greyed out.
     pub fn enabled(&self, command: &Command) -> bool {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let edit = !self.store.read_only();
         let boxes = !self.store.selected().is_empty();
         let edge = self.store.selected_edge();
@@ -597,9 +601,9 @@ impl Editor {
             Command::Paste | Command::Tidy | Command::LevelAbove | Command::SetDiagramName(_) => {
                 edit
             }
-            Command::FlyTo(n) | Command::FlyInto(n) => d.contains(*n),
+            Command::FlyTo(node) | Command::FlyInto(node) => diagram.contains(*node),
             Command::Enter => single.is_some(),
-            Command::StepOut => self.here() != d.root(),
+            Command::StepOut => self.here() != diagram.root(),
             Command::SetColor(_) => edit && (boxes || edge.is_some()),
             Command::SetKind(_)
             | Command::SetShape(_)
@@ -613,10 +617,14 @@ impl Editor {
             | Command::SwapDirection
             | Command::AddPoint { .. } => edit && edge.is_some(),
             Command::AutomaticPath | Command::RemovePoint(_) => {
-                edit && edge.is_some_and(|e| d[e].via.is_some())
+                edit && edge.is_some_and(|edge| diagram[edge].via.is_some())
             }
-            Command::Rename => edit && single.is_some_and(|n| !kinds::is_ink(d[n].kind)),
-            Command::PickIcon => edit && single.is_some_and(|n| !kinds::is_leaf(d[n].kind)),
+            Command::Rename => {
+                edit && single.is_some_and(|node| !kinds::is_ink(diagram[node].kind))
+            }
+            Command::PickIcon => {
+                edit && single.is_some_and(|node| !kinds::is_leaf(diagram[node].kind))
+            }
             Command::RemoveIcon => edit && self.icon_for.is_some(),
             Command::ShowSuggestion => self.waiting_suggestion() && !self.store.suggesting(),
             Command::HideSuggestion => self.store.suggesting(),
@@ -637,17 +645,17 @@ impl Editor {
         }
     }
 
-    fn fly_into(&mut self, n: BoxId) {
+    fn fly_into(&mut self, node: BoxId) {
         self.stop();
         self.select(&[], None);
-        self.fly_to(n);
+        self.fly_to(node);
     }
 
     fn step_out(&mut self) {
         let up = self.store.diagram().up(self.here());
         self.stop();
-        if let Some(p) = up {
-            self.fly_to(p);
+        if let Some(parent) = up {
+            self.fly_to(parent);
         }
     }
 
@@ -672,34 +680,44 @@ impl Editor {
             return;
         }
         let roots = self.roots();
-        let d = self.store.diagram();
-        let mut ops: Vec<Op> = infinigram_scene::carried(&self.view, d, &roots)
+        let diagram = self.store.diagram();
+        let mut ops: Vec<Op> = infinigram_scene::carried(&self.view, diagram, &roots)
             .into_iter()
             .map(|c| {
                 let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.k);
-                Op::eset(d[c.e].id.clone(), EdgePatch::new().via(Some(via.into())))
+                Op::eset(
+                    diagram[c.e].id.clone(),
+                    EdgePatch::new().via(Some(via.into())),
+                )
             })
             .collect();
-        for &q in &roots {
-            let Some(p) = d.up(q) else { continue };
-            let u = self.view.space(d, p).k;
-            let v = BoxPatch::new()
-                .x(d[q].x + dx * step / u)
-                .y(d[q].y + dy * step / u);
-            ops.push(Op::set(d[q].id.clone(), v));
+        for &node in &roots {
+            let Some(parent) = diagram.up(node) else {
+                continue;
+            };
+            let scale = self.view.space(diagram, parent).k;
+            let patch = BoxPatch::new()
+                .x(diagram[node].x + dx * step / scale)
+                .y(diagram[node].y + dy * step / scale);
+            ops.push(Op::set(diagram[node].id.clone(), patch));
         }
-        let ids: Vec<&str> = self.store.selected().iter().map(|&q| &*d[q].id).collect();
+        let ids: Vec<&str> = self
+            .store
+            .selected()
+            .iter()
+            .map(|&node| &*diagram[node].id)
+            .collect();
         let tag = format!("nudge{}", ids.join(","));
         self.change(ops, Some(&tag));
     }
 
     /// The entries of the right-click menu for what is selected. `dot` is the arrow dot under the pointer.
     pub(crate) fn menu_items(&self, dot: Option<Dot>) -> Vec<Item> {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let selected = self.store.selected();
         let edge = self.store.selected_edge();
-        let n = self.single_selected();
-        let m = if self.mac { "⌘" } else { "Ctrl+" };
+        let node = self.single_selected();
+        let modifier = if self.mac { "⌘" } else { "Ctrl+" };
         let entry = |text, keys: &str, command| Item::Entry {
             text,
             keys: keys.to_owned(),
@@ -707,18 +725,20 @@ impl Editor {
         };
         let cmd = |text, key: &str, command| Item::Entry {
             text,
-            keys: format!("{m}{key}"),
+            keys: format!("{modifier}{key}"),
             command,
         };
         let mut items = Vec::new();
-        if let Some(n) = n.filter(|&n| !kinds::is_leaf(d[n].kind)) {
-            items.push(entry("Zoom in", "Enter", Command::FlyInto(n)));
+        if let Some(node) = node.filter(|&node| !kinds::is_leaf(diagram[node].kind)) {
+            items.push(entry("Zoom in", "Enter", Command::FlyInto(node)));
         }
-        if n.is_some_and(|n| !kinds::is_ink(d[n].kind)) {
+        if node.is_some_and(|node| !kinds::is_ink(diagram[node].kind)) {
             items.push(entry("Rename", "F2", Command::Rename));
         }
         if !selected.is_empty() {
-            let boundary = n.is_some_and(|n| kinds::is_frame(d[n].kind) && !d.kids(n).is_empty());
+            let boundary = node.is_some_and(|node| {
+                kinds::is_frame(diagram[node].kind) && !diagram.kids(node).is_empty()
+            });
             let wrap = if boundary {
                 "Remove this boundary"
             } else {
@@ -733,7 +753,9 @@ impl Editor {
                 entry("Send to back", "[", Command::SendToBack),
             ]);
         }
-        if edge.is_none() && (selected.len() != 1 || n.is_some_and(|n| !d.kids(n).is_empty())) {
+        if edge.is_none()
+            && (selected.len() != 1 || node.is_some_and(|node| !diagram.kids(node).is_empty()))
+        {
             let text = if selected.len() > 1 {
                 "Tidy these"
             } else {
@@ -748,16 +770,16 @@ impl Editor {
                 entry("Add a level above", "", Command::LevelAbove),
             ]);
         }
-        if let Some(e) = edge {
+        if let Some(edge) = edge {
             if let Some(dot) = dot {
                 items.push(if dot.solid {
                     entry("Remove this point", "", Command::RemovePoint(dot.i))
                 } else {
-                    let at = infinigram_scene::to_units(&self.view, d, e, dot.at);
+                    let at = infinigram_scene::to_units(&self.view, diagram, edge, dot.at);
                     entry("Add a point here", "", Command::AddPoint { i: dot.i, at })
                 });
             }
-            if d[e].via.is_some() {
+            if diagram[edge].via.is_some() {
                 items.push(entry("Automatic path", "", Command::AutomaticPath));
             }
             items.push(entry("Swap direction", "", Command::SwapDirection));

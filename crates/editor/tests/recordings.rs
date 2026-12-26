@@ -14,12 +14,12 @@ fn cases(file: &str) -> Vec<Value> {
 }
 
 fn open(diagram: &Value) -> App {
-    let d = Diagram::from_json(&diagram.to_string()).expect("the test's diagram is sound");
-    App::new(d, 1280.0, 800.0)
+    let diagram = Diagram::from_json(&diagram.to_string()).expect("the test's diagram is sound");
+    App::new(diagram, 1280.0, 800.0)
 }
 
 fn now(app: &App) -> Value {
-    serde_json::from_str(&app.e.to_json()).expect("a saved diagram is JSON")
+    serde_json::from_str(&app.editor.to_json()).expect("a saved diagram is JSON")
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn every_recorded_change_is_one_step_to_undo_and_redo() {
             };
             let empty = ops.is_empty();
             app.notices.clear();
-            app.e.apply_for_tests(ops);
+            app.editor.apply_for_tests(ops);
             app.drain();
             steps += 1;
             if !step["error"].is_null() {
@@ -72,15 +72,19 @@ fn box_of(app: &App, id: &Value) -> BoxId {
 }
 
 fn edge_of(app: &App, id: &Value) -> EdgeId {
-    app.e
+    app.editor
         .diagram()
         .find_edge(id.as_str().expect("a string"))
         .expect("the diagram has that arrow")
 }
 
 fn arrow_ids(app: &App) -> Vec<String> {
-    let d = app.e.diagram();
-    d.edges().iter().map(|&e| d[e].id.to_string()).collect()
+    let diagram = app.editor.diagram();
+    diagram
+        .edges()
+        .iter()
+        .map(|&e| diagram[e].id.to_string())
+        .collect()
 }
 
 #[test]
@@ -92,10 +96,10 @@ fn the_links_list_the_arrow_ends_and_what_goes_with_a_deleted_box() {
 
         for pair in case["linksOf"].as_array().expect("a list") {
             let n = box_of(&app, &pair[0]);
-            app.e.select(&[n], None);
+            app.editor.select(&[n], None);
             // The outermost box has no list.
-            let Some(list) = app.e.links() else {
-                assert!(app.e.diagram().up(n).is_none(), "{name}");
+            let Some(list) = app.editor.links() else {
+                assert!(app.editor.diagram().up(n).is_none(), "{name}");
                 continue;
             };
             for way in [Way::In, Way::Out, Way::Both] {
@@ -123,9 +127,9 @@ fn the_links_list_the_arrow_ends_and_what_goes_with_a_deleted_box() {
 
         for triple in case["ends"].as_array().expect("a list") {
             let e = edge_of(&app, &triple[0]);
-            app.e.select(&[], Some(e));
+            app.editor.select(&[], Some(e));
             let arrow = app
-                .e
+                .editor
                 .properties()
                 .and_then(|p| p.arrow)
                 .expect("an arrow is selected");
@@ -144,14 +148,14 @@ fn the_links_list_the_arrow_ends_and_what_goes_with_a_deleted_box() {
                 .expect("the boxes are a list")
                 .iter()
                 .map(|id| box_of(&app, id))
-                .filter(|&n| app.e.diagram().up(n).is_some())
+                .filter(|&n| app.editor.diagram().up(n).is_some())
                 .collect();
             if boxes.len() != group["boxes"].as_array().expect("a list").len() {
                 continue;
             }
             let before = now(&app);
             let had = arrow_ids(&app);
-            app.e.select(&boxes, None);
+            app.editor.select(&boxes, None);
             app.run(Command::Delete);
             let kept = arrow_ids(&app);
             let mut gone: Vec<&String> = had.iter().filter(|e| !kept.contains(e)).collect();

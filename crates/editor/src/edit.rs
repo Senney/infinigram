@@ -10,35 +10,35 @@ use crate::{Align, Editor, make};
 
 /// A change of units, keeping the place on screen.
 pub(crate) struct Fit {
-    pub k: f64,
+    pub scale: f64,
     /// Added to a place after scaling it.
     pub x: f64,
     pub y: f64,
 }
 
 impl Fit {
-    pub fn x(&self, v: f64) -> f64 {
-        self.x + v * self.k
+    pub fn x(&self, value: f64) -> f64 {
+        self.x + value * self.scale
     }
 
-    pub fn y(&self, v: f64) -> f64 {
-        self.y + v * self.k
+    pub fn y(&self, value: f64) -> f64 {
+        self.y + value * self.scale
     }
 
     /// A box's position and size in the new units.
-    pub fn scaled(&self, b: &BoxData) -> BoxPatch {
-        let mut v = BoxPatch::new()
-            .x(self.x(b.x))
-            .y(self.y(b.y))
-            .w(b.w * self.k)
-            .h(b.h * self.k);
-        if let Some(fs) = b.fs.filter(|&fs| fs != 0.0) {
-            v = v.fs(Some(fs * self.k));
+    pub fn scaled(&self, data: &BoxData) -> BoxPatch {
+        let mut patch = BoxPatch::new()
+            .x(self.x(data.x))
+            .y(self.y(data.y))
+            .w(data.w * self.scale)
+            .h(data.h * self.scale);
+        if let Some(fs) = data.fs.filter(|&fs| fs != 0.0) {
+            patch = patch.fs(Some(fs * self.scale));
         }
-        if let Some(sw) = b.sw.filter(|&sw| sw != 0.0) {
-            v = v.sw(Some(sw * self.k));
+        if let Some(sw) = data.sw.filter(|&sw| sw != 0.0) {
+            patch = patch.sw(Some(sw * self.scale));
         }
-        v
+        patch
     }
 }
 
@@ -68,15 +68,15 @@ pub(crate) enum Stack {
     Back,
 }
 
-fn span(d: &Diagram, ns: &[BoxId]) -> Span {
+fn span(diagram: &Diagram, nodes: &[BoxId]) -> Span {
     let nothing = Span {
         x0: f64::INFINITY,
         y0: f64::INFINITY,
         x1: f64::NEG_INFINITY,
         y1: f64::NEG_INFINITY,
     };
-    ns.iter().fold(nothing, |span, &n| {
-        let b = &d[n];
+    nodes.iter().fold(nothing, |span, &node| {
+        let b = &diagram[node];
         Span {
             x0: span.x0.min(b.x),
             y0: span.y0.min(b.y),
@@ -87,54 +87,61 @@ fn span(d: &Diagram, ns: &[BoxId]) -> Span {
 }
 
 /// The box that would hold all of these with a margin and room for a title, and the change of units into it.
-fn around(d: &Diagram, ns: &[BoxId]) -> Around {
-    let Span { x0, y0, x1, y1 } = span(d, ns);
-    let m = (x1 - x0) * 0.08;
-    let w = x1 - x0 + 2.0 * m;
-    let k = UNIT / w;
-    let top = m + w * 0.06;
-    let (x, y) = (x0 - m, y0 - top);
+fn around(diagram: &Diagram, nodes: &[BoxId]) -> Around {
+    let Span { x0, y0, x1, y1 } = span(diagram, nodes);
+    let margin = (x1 - x0) * 0.08;
+    let w = x1 - x0 + 2.0 * margin;
+    let scale = UNIT / w;
+    let top = margin + w * 0.06;
+    let (x, y) = (x0 - margin, y0 - top);
     let fit = Fit {
-        k,
-        x: -x * k,
-        y: -y * k,
+        scale,
+        x: -x * scale,
+        y: -y * scale,
     };
     Around {
         x,
         y,
         w,
-        h: y1 - y0 + m + top,
+        h: y1 - y0 + margin + top,
         fit,
     }
 }
 
 /// The first box that all of these are in, when it is the same for all.
-fn level(d: &Diagram, ns: &[BoxId]) -> Option<BoxId> {
-    let p = d.up(*ns.first()?)?;
-    ns.iter().all(|&n| d.up(n) == Some(p)).then_some(p)
+fn level(diagram: &Diagram, nodes: &[BoxId]) -> Option<BoxId> {
+    let parent = diagram.up(*nodes.first()?)?;
+    nodes
+        .iter()
+        .all(|&n| diagram.up(n) == Some(parent))
+        .then_some(parent)
 }
 
 impl Editor {
     /// From the units of box `a` to those of box `b`, keeping the place on screen.
-    pub(crate) fn between(&self, a: BoxId, b: BoxId) -> Fit {
-        let d = self.store.diagram();
-        let p: Space = self.view.space(d, a);
-        let q: Space = self.view.space(d, b);
+    pub(crate) fn between(&self, from: BoxId, to: BoxId) -> Fit {
+        let diagram = self.store.diagram();
+        let source: Space = self.view.space(diagram, from);
+        let target: Space = self.view.space(diagram, to);
         Fit {
-            k: p.k / q.k,
-            x: (p.x - q.x) / q.k,
-            y: (p.y - q.y) / q.k,
+            scale: source.k / target.k,
+            x: (source.x - target.x) / target.k,
+            y: (source.y - target.y) / target.k,
         }
     }
 
     /// The selected boxes, without those inside another selected box.
     pub(crate) fn roots(&self) -> Vec<BoxId> {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let selected = self.store.selected();
         selected
             .iter()
             .copied()
-            .filter(|&n| !selected.iter().any(|&m| m != n && d.inside(n, m)))
+            .filter(|&node| {
+                !selected
+                    .iter()
+                    .any(|&m| m != node && diagram.inside(node, m))
+            })
             .collect()
     }
 
@@ -144,188 +151,206 @@ impl Editor {
     }
 
     pub(crate) fn remove(&mut self) {
-        let d = self.store.diagram();
-        if let Some(e) = self.store.selected_edge() {
-            let op = Op::edel(d[e].id.clone());
+        let diagram = self.store.diagram();
+        if let Some(edge) = self.store.selected_edge() {
+            let op = Op::edel(diagram[edge].id.clone());
             return self.change(vec![op], None);
         }
-        let ns = self.roots();
-        if ns.is_empty() {
+        let nodes = self.roots();
+        if nodes.is_empty() {
             return;
         }
-        let arrows = d.touching(&ns);
+        let arrows = diagram.touching(&nodes);
         let ops = arrows
             .iter()
-            .map(|&e| Op::edel(d[e].id.clone()))
-            .chain(ns.iter().map(|&n| Op::del(d[n].id.clone())))
+            .map(|&edge| Op::edel(diagram[edge].id.clone()))
+            .chain(nodes.iter().map(|&node| Op::del(diagram[node].id.clone())))
             .collect();
         self.change(ops, None);
     }
 
     pub(crate) fn duplicate(&mut self) {
-        let ns = self.roots();
-        if ns.is_empty() {
+        let nodes = self.roots();
+        if nodes.is_empty() {
             return;
         }
-        let d = self.store.diagram();
-        let loose = infinigram_scene::carried(&self.view, d, &ns);
-        let (mut boxes, mut edges) = self.copies(&ns);
-        for (e, copy) in &mut edges {
-            if let Some(c) = loose.iter().find(|c| c.e == *e) {
+        let diagram = self.store.diagram();
+        let loose = infinigram_scene::carried(&self.view, diagram, &nodes);
+        let (mut boxes, mut edges) = self.copies(&nodes);
+        for (edge, copy) in &mut edges {
+            if let Some(c) = loose.iter().find(|c| c.e == *edge) {
                 copy.via = Some(infinigram_scene::shifted(&c.via, 18.0, 18.0, c.k).into());
             }
         }
         let mut ops = Vec::new();
-        for (n, tree) in ns.iter().zip(&mut boxes) {
-            let Some(p) = d.up(*n) else { continue };
-            let by = 18.0 / self.view.space(d, p).k;
+        for (node, tree) in nodes.iter().zip(&mut boxes) {
+            let Some(parent) = diagram.up(*node) else {
+                continue;
+            };
+            let by = 18.0 / self.view.space(diagram, parent).k;
             tree.x += by;
             tree.y += by;
-            ops.push(Op::add(d[p].id.clone(), tree.clone()));
+            ops.push(Op::add(diagram[parent].id.clone(), tree.clone()));
         }
-        ops.extend(edges.into_iter().map(|(_, e)| Op::eadd(e)));
+        ops.extend(edges.into_iter().map(|(_, edge)| Op::eadd(edge)));
         let ids: Vec<_> = boxes.iter().map(|t| t.id.clone()).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
     }
 
     pub(crate) fn group(&mut self) {
-        let ns = self.roots();
-        if ns.is_empty() {
+        let nodes = self.roots();
+        if nodes.is_empty() {
             return;
         }
-        let d = self.store.diagram();
-        let Some(p) = level(d, &ns) else {
+        let diagram = self.store.diagram();
+        let Some(parent) = level(diagram, &nodes) else {
             return self.notice("Pick boxes that sit in the same box to wrap them together.");
         };
-        if let [one] = ns[..]
-            && !d.kids(one).is_empty()
-            && kinds::is_frame(d[one].kind)
+        if let [one] = nodes[..]
+            && !diagram.kids(one).is_empty()
+            && kinds::is_frame(diagram[one].kind)
         {
             return self.ungroup(one);
         }
-        let Around { x, y, w, h, fit } = around(d, &ns);
+        let Around { x, y, w, h, fit } = around(diagram, &nodes);
         let mut new = make::tree(Kind::Group, x, y, w, h);
         new.name = "New boundary".into();
         let id = new.id.clone();
-        let mut ops = vec![Op::add(d[p].id.clone(), new)];
-        ops.extend(
-            ns.iter()
-                .map(|&n| Op::mv(d[n].id.clone(), id.clone(), None, fit.scaled(&d[n]))),
-        );
+        let mut ops = vec![Op::add(diagram[parent].id.clone(), new)];
+        ops.extend(nodes.iter().map(|&node| {
+            Op::mv(
+                diagram[node].id.clone(),
+                id.clone(),
+                None,
+                fit.scaled(&diagram[node]),
+            )
+        }));
         self.change(ops, None);
-        let Some(n) = self.store.diagram().find(&id) else {
+        let Some(node) = self.store.diagram().find(&id) else {
             return;
         };
-        self.select(&[n], None);
-        self.rename(n);
+        self.select(&[node], None);
+        self.rename(node);
     }
 
-    fn ungroup(&mut self, n: BoxId) {
-        let d = self.store.diagram();
-        let Some(p) = d.up(n) else { return };
-        let b = &d[n];
-        let fit = Fit {
-            k: b.w / UNIT,
-            x: b.x,
-            y: b.y,
+    fn ungroup(&mut self, node: BoxId) {
+        let diagram = self.store.diagram();
+        let Some(parent) = diagram.up(node) else {
+            return;
         };
-        let kids = d.kids(n).to_vec();
-        let mut ops: Vec<Op> = d
+        let data = &diagram[node];
+        let fit = Fit {
+            scale: data.w / UNIT,
+            x: data.x,
+            y: data.y,
+        };
+        let kids = diagram.kids(node).to_vec();
+        let mut ops: Vec<Op> = diagram
             .edges()
             .iter()
-            .filter(|&&e| d[e].from == b.id || d[e].to == b.id)
-            .map(|&e| Op::edel(d[e].id.clone()))
+            .filter(|&&edge| diagram[edge].from == data.id || diagram[edge].to == data.id)
+            .map(|&edge| Op::edel(diagram[edge].id.clone()))
             .collect();
-        ops.extend(
-            kids.iter()
-                .map(|&k| Op::mv(d[k].id.clone(), d[p].id.clone(), None, fit.scaled(&d[k]))),
-        );
-        ops.push(Op::del(b.id.clone()));
-        let ids: Vec<_> = kids.iter().map(|&k| d[k].id.clone()).collect();
+        ops.extend(kids.iter().map(|&k| {
+            Op::mv(
+                diagram[k].id.clone(),
+                diagram[parent].id.clone(),
+                None,
+                fit.scaled(&diagram[k]),
+            )
+        }));
+        ops.push(Op::del(data.id.clone()));
+        let ids: Vec<_> = kids.iter().map(|&k| diagram[k].id.clone()).collect();
         self.change(ops, None);
         self.select_ids(ids.iter().map(|id| &**id));
     }
 
     /// Puts the whole diagram into one box, so there is room to draw what surrounds it.
     pub(crate) fn level_above(&mut self) {
-        let d = self.store.diagram();
-        let root = d.root();
-        let ns = d.kids(root).to_vec();
-        if ns.is_empty() {
+        let diagram = self.store.diagram();
+        let root = diagram.root();
+        let nodes = diagram.kids(root).to_vec();
+        if nodes.is_empty() {
             return self.notice("Draw something first. Then a level can go above it.");
         }
         self.stop();
-        let d = self.store.diagram();
-        let Around { w, h, fit, .. } = around(d, &ns);
-        let tall = d[root].interior_h();
-        let k = (360.0 / w).min(tall * 0.5 / h);
+        let diagram = self.store.diagram();
+        let Around { w, h, fit, .. } = around(diagram, &nodes);
+        let tall = diagram[root].interior_h();
+        let scale = (360.0 / w).min(tall * 0.5 / h);
         let mut new = make::tree(
             Kind::System,
-            (UNIT - w * k) / 2.0,
-            (tall - h * k) / 2.0,
-            w * k,
-            h * k,
+            (UNIT - w * scale) / 2.0,
+            (tall - h * scale) / 2.0,
+            w * scale,
+            h * scale,
         );
-        new.name = d[root].name.clone();
-        new.desc = d[root].desc.clone();
+        new.name = diagram[root].name.clone();
+        new.desc = diagram[root].desc.clone();
         let id = new.id.clone();
         let (middle_x, middle_y) = (new.x + new.w / 2.0, new.y + new.h / 2.0);
         let (new_w, new_h) = (new.w, new.h);
-        let mut ops = vec![Op::add(d[root].id.clone(), new)];
-        ops.extend(
-            ns.iter()
-                .map(|&n| Op::mv(d[n].id.clone(), id.clone(), None, fit.scaled(&d[n]))),
-        );
+        let mut ops = vec![Op::add(diagram[root].id.clone(), new)];
+        ops.extend(nodes.iter().map(|&node| {
+            Op::mv(
+                diagram[node].id.clone(),
+                id.clone(),
+                None,
+                fit.scaled(&diagram[node]),
+            )
+        }));
         ops.push(Op::set(
-            d[root].id.clone(),
+            diagram[root].id.clone(),
             BoxPatch::new().name("Landscape").desc(""),
         ));
         self.change(ops, None);
-        let d = self.store.diagram();
-        let Some(n) = d.find(&id) else { return };
-        self.select(&[n], None);
+        let diagram = self.store.diagram();
+        let Some(node) = diagram.find(&id) else {
+            return;
+        };
+        self.select(&[node], None);
         // Start with the new box filling the window, then pull back to show the space around it.
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let filling = (self.view.w / new_w).min(self.view.h / new_h);
-        let k = if filling > 0.0 {
+        let scale = if filling > 0.0 {
             filling
         } else {
-            self.view.w / infinigram_scene::extent(d, root).w
+            self.view.w / infinigram_scene::extent(diagram, root).w
         };
         self.view.cam = Camera {
             f: root,
             x: middle_x,
             y: middle_y,
-            k,
+            k: scale,
         };
-        self.view.rebase(d);
+        self.view.rebase(diagram);
         self.takeoff(root);
     }
 
     /// Tidies the selected boxes, or everything on the level you are looking at.
     pub(crate) fn tidy(&mut self) {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let mut chosen = self.roots();
-        chosen.retain(|&n| !kinds::is_leaf(d[n].kind));
+        chosen.retain(|&node| !kinds::is_leaf(diagram[node].kind));
         let some = chosen.len() > 1;
-        let p = if some {
-            d.up(chosen[0])
+        let parent = if some {
+            diagram.up(chosen[0])
         } else {
             match self.store.selected() {
-                &[n] if self.view.openness(d, n) > 0.5 => Some(n),
+                &[node] if self.view.openness(diagram, node) > 0.5 => Some(node),
                 _ => Some(self.here()),
             }
         };
-        let Some(p) = p else { return };
-        if some && chosen.iter().any(|&n| d.up(n) != Some(p)) {
+        let Some(parent) = parent else { return };
+        if some && chosen.iter().any(|&node| diagram.up(node) != Some(parent)) {
             return self.notice("Pick boxes that sit in the same box to tidy them together.");
         }
         if !some {
-            chosen = d.kids(p).to_vec();
-            chosen.retain(|&n| !kinds::is_leaf(d[n].kind));
+            chosen = diagram.kids(parent).to_vec();
+            chosen.retain(|&node| !kinds::is_leaf(diagram[node].kind));
         }
-        let ops = tidy::tidy_ops(d, p, &chosen, some);
+        let ops = tidy::tidy_ops(diagram, parent, &chosen, some);
         if ops.is_empty() {
             return self.notice(
                 "There is nothing to tidy here. Zoom into a box with something in it first.",
@@ -335,55 +360,68 @@ impl Editor {
         let blocked = self.store.suggesting();
         self.change(ops, None);
         if lines > 0 && !blocked {
-            let s = library::plural("line", lines);
+            let word = library::plural("line", lines);
             self.notice(format!(
-                "Tidied. {lines} steered {s} went back to an automatic path. Undo restores everything."
+                "Tidied. {lines} steered {word} went back to an automatic path. Undo restores everything."
             ));
         }
     }
 
     pub(crate) fn align(&mut self, how: Align) {
-        let ns = self.roots();
-        let d = self.store.diagram();
-        if ns.len() < 2 || level(d, &ns).is_none() {
+        let nodes = self.roots();
+        let diagram = self.store.diagram();
+        if nodes.len() < 2 || level(diagram, &nodes).is_none() {
             return self.notice("Pick boxes that sit in the same box to line them up.");
         }
-        let Span { x0, y0, x1, y1 } = span(d, &ns);
-        let set = |n: BoxId, v| Op::set(d[n].id.clone(), v);
+        let Span { x0, y0, x1, y1 } = span(diagram, &nodes);
+        let set = |node: BoxId, patch| Op::set(diagram[node].id.clone(), patch);
         let ops = if matches!(how, Align::Across | Align::Down) {
             let across = how == Align::Across;
             let (from, to) = if across { (x0, x1) } else { (y0, y1) };
-            let pos = |n: BoxId| if across { d[n].x } else { d[n].y };
-            let size = |n: BoxId| if across { d[n].w } else { d[n].h };
-            let mut list = ns.clone();
+            let pos = |node: BoxId| {
+                if across {
+                    diagram[node].x
+                } else {
+                    diagram[node].y
+                }
+            };
+            let size = |node: BoxId| {
+                if across {
+                    diagram[node].w
+                } else {
+                    diagram[node].h
+                }
+            };
+            let mut list = nodes.clone();
             list.sort_by(|&a, &b| pos(a).total_cmp(&pos(b)));
-            let gap =
-                (to - from - ns.iter().map(|&n| size(n)).sum::<f64>()) / (ns.len() - 1) as f64;
+            let gap = (to - from - nodes.iter().map(|&node| size(node)).sum::<f64>())
+                / (nodes.len() - 1) as f64;
             let mut at = from;
             list.into_iter()
-                .map(|n| {
-                    let v = if across {
+                .map(|node| {
+                    let patch = if across {
                         BoxPatch::new().x(at)
                     } else {
                         BoxPatch::new().y(at)
                     };
-                    at += size(n) + gap;
-                    set(n, v)
+                    at += size(node) + gap;
+                    set(node, patch)
                 })
                 .collect()
         } else {
-            ns.iter()
-                .map(|&n| {
-                    let (b, v) = (&d[n], BoxPatch::new());
+            nodes
+                .iter()
+                .map(|&node| {
+                    let (data, patch) = (&diagram[node], BoxPatch::new());
                     set(
-                        n,
+                        node,
                         match how {
-                            Align::Left => v.x(x0),
-                            Align::Right => v.x(x1 - b.w),
-                            Align::Center => v.x((x0 + x1 - b.w) / 2.0),
-                            Align::Top => v.y(y0),
-                            Align::Bottom => v.y(y1 - b.h),
-                            _ => v.y((y0 + y1 - b.h) / 2.0),
+                            Align::Left => patch.x(x0),
+                            Align::Right => patch.x(x1 - data.w),
+                            Align::Center => patch.x((x0 + x1 - data.w) / 2.0),
+                            Align::Top => patch.y(y0),
+                            Align::Bottom => patch.y(y1 - data.h),
+                            _ => patch.y((y0 + y1 - data.h) / 2.0),
                         },
                     )
                 })
@@ -393,22 +431,22 @@ impl Editor {
     }
 
     pub(crate) fn stack(&mut self, to: Stack) {
-        let mut ns = self.roots();
+        let mut nodes = self.roots();
         if matches!(to, Stack::Back) {
-            ns.reverse();
+            nodes.reverse();
         }
-        let d = self.store.diagram();
-        let ops = ns
+        let diagram = self.store.diagram();
+        let ops = nodes
             .iter()
-            .filter_map(|&n| {
-                let p = d.up(n)?;
+            .filter_map(|&node| {
+                let parent = diagram.up(node)?;
                 let i = match to {
-                    Stack::Front => d.kids(p).len() - 1,
+                    Stack::Front => diagram.kids(parent).len() - 1,
                     Stack::Back => 0,
                 };
                 Some(Op::mv(
-                    d[n].id.clone(),
-                    d[p].id.clone(),
+                    diagram[node].id.clone(),
+                    diagram[parent].id.clone(),
                     Some(i),
                     BoxPatch::new(),
                 ))
@@ -421,40 +459,40 @@ impl Editor {
         if self.store.selected_edge().is_some() {
             return self.set_arrow(None, EdgePatch::new().color(color));
         }
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let ops = self
             .store
             .selected()
             .iter()
-            .map(|&n| Op::set(d[n].id.clone(), BoxPatch::new().color(color)))
+            .map(|&node| Op::set(diagram[node].id.clone(), BoxPatch::new().color(color)))
             .collect();
         self.change(ops, None);
     }
 
     /// Changes a field of the one selected box, as typed in the panel.
-    pub(crate) fn set_selected(&mut self, field: &str, v: BoxPatch) {
-        if let Some(n) = self.single_selected() {
-            let tag = format!("{}{field}", self.store.diagram()[n].id);
-            self.set_box(n, v, Some(&tag));
+    pub(crate) fn set_selected(&mut self, field: &str, patch: BoxPatch) {
+        if let Some(node) = self.single_selected() {
+            let tag = format!("{}{field}", self.store.diagram()[node].id);
+            self.set_box(node, patch, Some(&tag));
         }
     }
 
     /// Changes the selected arrow. With a tag, changes to it undo as one step.
-    pub(crate) fn set_arrow(&mut self, tag: Option<&str>, v: EdgePatch) {
-        let Some(e) = self.store.selected_edge() else {
+    pub(crate) fn set_arrow(&mut self, tag: Option<&str>, patch: EdgePatch) {
+        let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let id = self.store.diagram()[e].id.clone();
+        let id = self.store.diagram()[edge].id.clone();
         let tag = tag.map(|t| format!("{id}{t}"));
-        self.change(vec![Op::eset(id, v)], tag.as_deref());
+        self.change(vec![Op::eset(id, patch)], tag.as_deref());
     }
 
     /// The ends of the selected arrow are set together, so that a file from version 0.1 becomes clear.
     pub(crate) fn set_ends(&mut self, tail: Option<End>, head: Option<End>) {
-        let Some(e) = self.store.selected_edge() else {
+        let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let (was_tail, was_head) = links::ends_of(&self.store.diagram()[e]);
+        let (was_tail, was_head) = links::ends_of(&self.store.diagram()[edge]);
         self.set_arrow(
             None,
             EdgePatch::new()
@@ -465,37 +503,37 @@ impl Editor {
     }
 
     pub(crate) fn swap_direction(&mut self) {
-        let Some(e) = self.store.selected_edge() else {
+        let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let data: &EdgeData = &self.store.diagram()[e];
+        let data: &EdgeData = &self.store.diagram()[edge];
         let (tail, head) = links::ends_of(data);
         let via = data
             .via
             .as_deref()
-            .map(|v| v.iter().rev().copied().collect::<Vec<Point>>().into());
-        let v = EdgePatch::new()
+            .map(|patch| patch.iter().rev().copied().collect::<Vec<Point>>().into());
+        let patch = EdgePatch::new()
             .from(data.to.clone())
             .to(data.from.clone())
             .tail(Some(tail))
             .head(Some(head))
             .heads(None)
             .via(via);
-        self.set_arrow(None, v);
+        self.set_arrow(None, patch);
     }
 
     pub(crate) fn add_point(&mut self, i: usize, at: Point) {
-        let Some(e) = self.store.selected_edge() else {
+        let Some(edge) = self.store.selected_edge() else {
             return;
         };
-        let d = self.store.diagram();
-        let mut via = d[e]
+        let diagram = self.store.diagram();
+        let mut via = diagram[edge]
             .via
             .as_deref()
             .map(<[Point]>::to_vec)
             .unwrap_or_default();
         via.insert(i.min(via.len()), at);
-        let op = infinigram_scene::set_via(d, e, via);
+        let op = infinigram_scene::set_via(diagram, edge, via);
         self.change(vec![op], None);
     }
 }

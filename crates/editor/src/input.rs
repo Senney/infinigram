@@ -121,33 +121,33 @@ impl Editor {
     /// The one selected box, when it can be moved.
     pub(crate) fn single(&self) -> Option<BoxId> {
         match self.store.selected() {
-            &[n] if self.view.movable(self.store.diagram(), n) => Some(n),
+            &[node] if self.view.movable(self.store.diagram(), node) => Some(node),
             _ => None,
         }
     }
 
     /// The single selected box, when one of its handles is near the point.
     fn on_handle(&self, at: Pt, near: f64) -> Option<BoxId> {
-        let n = self.single()?;
-        let d = self.store.diagram();
-        let hit = self.view.shows_handles(d, n)
+        let node = self.single()?;
+        let diagram = self.store.diagram();
+        let hit = self.view.shows_handles(diagram, node)
             && self
                 .view
-                .handles(d, n)
+                .handles(diagram, node)
                 .iter()
                 .any(|h| (h.x - at.x).hypot(h.y - at.y) < near);
-        hit.then_some(n)
+        hit.then_some(node)
     }
 
     /// The dot of the selected arrow near the point.
     fn grab_dot(&mut self, at: Pt, near: f64) -> Option<Dot> {
-        let e = self.store.selected_edge()?;
+        let edge = self.store.selected_edge()?;
         self.arrange();
         infinigram_scene::grab(
             &self.view,
             self.store.diagram(),
             self.painter.layout(),
-            e,
+            edge,
             at.x,
             at.y,
             near,
@@ -164,8 +164,8 @@ impl Editor {
     }
 
     /// A button went down, or a finger touched.
-    pub fn pointer_down(&mut self, p: Pointer) {
-        if matches!(p.button, Button::Right | Button::Other) {
+    pub fn pointer_down(&mut self, pointer: Pointer) {
+        if matches!(pointer.button, Button::Right | Button::Other) {
             return;
         }
         self.stop();
@@ -174,16 +174,19 @@ impl Editor {
         self.close_edit(Typed::Keep);
         self.in_field = false;
         self.effect(Effect::FocusCanvas);
-        self.pointer = p.at;
-        match self.touches.iter_mut().find(|t| t.id == p.id) {
-            Some(t) => t.at = p.at,
-            None => self.touches.push(Touch { id: p.id, at: p.at }),
+        self.pointer = pointer.at;
+        match self.touches.iter_mut().find(|touch| touch.id == pointer.id) {
+            Some(touch) => touch.at = pointer.at,
+            None => self.touches.push(Touch {
+                id: pointer.id,
+                at: pointer.at,
+            }),
         }
         if self.pinch.is_some() {
             return;
         }
         if self.touches.len() == 2 {
-            self.finish(Ending::Cancel, p.time);
+            self.finish(Ending::Cancel, pointer.time);
             self.pinch = Some(pair(&self.touches));
             return;
         }
@@ -191,29 +194,29 @@ impl Editor {
             return;
         }
         // Suggested changes can only be looked at, as can a diagram that is read only.
-        let looking = p.button == Button::Middle
+        let looking = pointer.button == Button::Middle
             || self.space
             || self.store.suggesting()
             || self.store.read_only();
         let gesture = if looking {
-            Gesture::panning(p.at)
+            Gesture::panning(pointer.at)
         } else {
-            self.start(p)
+            self.start(pointer)
         };
         self.drag = Some(Press {
-            id: p.id,
-            button: p.button,
+            id: pointer.id,
+            button: pointer.button,
             gesture,
-            from: p.at,
-            shift: p.mods.shift,
+            from: pointer.at,
+            shift: pointer.mods.shift,
             moved: false,
         });
         self.redraw();
     }
 
     /// What a press with the tool in hand starts.
-    fn start(&mut self, p: Pointer) -> Gesture {
-        let at = p.at;
+    fn start(&mut self, pointer: Pointer) -> Gesture {
+        let at = pointer.at;
         match self.tool {
             Tool::Box => Gesture::drawing(at),
             Tool::Pen => Gesture::inking(
@@ -222,74 +225,78 @@ impl Editor {
             ),
             Tool::Text => Gesture::Writing { at },
             Tool::Arrow => {
-                let n = self.box_at(at);
-                if self.store.diagram().up(n).is_some() {
-                    Gesture::Linking { at, from: n }
+                let node = self.box_at(at);
+                if self.store.diagram().up(node).is_some() {
+                    Gesture::Linking { at, from: node }
                 } else {
                     Gesture::panning(at)
                 }
             }
-            Tool::Move => self.start_move(p),
+            Tool::Move => self.start_move(pointer),
         }
     }
 
     /// With the pointer tool, it depends on what is there.
-    fn start_move(&mut self, p: Pointer) -> Gesture {
-        let at = p.at;
-        let touch = p.kind == PointerKind::Touch;
+    fn start_move(&mut self, pointer: Pointer) -> Gesture {
+        let at = pointer.at;
+        let touch = pointer.kind == PointerKind::Touch;
         let near = if touch { 24.0 } else { 13.0 };
         let dot = self.grab_dot(at, if touch { 24.0 } else { 10.0 });
-        if let (Some(dot), Some(e)) = (dot, self.store.selected_edge()) {
-            return Gesture::steering(at, self.store.diagram(), e, dot);
+        if let (Some(dot), Some(edge)) = (dot, self.store.selected_edge()) {
+            return Gesture::steering(at, self.store.diagram(), edge, dot);
         }
-        let n = self.box_at(at);
-        let d = self.store.diagram();
+        let node = self.box_at(at);
+        let diagram = self.store.diagram();
         if let Some(one) = self.single() {
-            let r = self.view.rect(d, one);
-            if !kinds::is_ink(d[one].kind) && (r.right() - at.x).hypot(r.bottom() - at.y) < near {
-                return Gesture::resizing(&self.view, d, at, one);
+            let area = self.view.rect(diagram, one);
+            if !kinds::is_ink(diagram[one].kind)
+                && (area.right() - at.x).hypot(area.bottom() - at.y) < near
+            {
+                return Gesture::resizing(&self.view, diagram, at, one);
             }
         }
         if let Some(from) = self.on_handle(at, near) {
             return Gesture::Linking { at, from };
         }
-        if p.mods.shift {
+        if pointer.mods.shift {
             return Gesture::framing(at);
         }
         let on_selection = self
             .store
             .selected()
             .iter()
-            .any(|&s| d.inside(n, s) && self.view.movable(d, s));
+            .any(|&s| diagram.inside(node, s) && self.view.movable(diagram, s));
         if on_selection {
-            return Gesture::moving(&self.view, d, at, self.roots(), None);
+            return Gesture::moving(&self.view, diagram, at, self.roots(), None);
         }
         // A closed box moves straight away. An open one pans until it is selected.
-        let closed = d.up(n).is_some() && self.view.openness(d, n) < 0.5 && self.view.movable(d, n);
+        let closed = diagram.up(node).is_some()
+            && self.view.openness(diagram, node) < 0.5
+            && self.view.movable(diagram, node);
         if closed && self.edge_at(at).is_none() {
-            return Gesture::moving(&self.view, self.store.diagram(), at, vec![n], Some(n));
+            return Gesture::moving(&self.view, self.store.diagram(), at, vec![node], Some(node));
         }
         Gesture::panning(at)
     }
 
     /// The pointer moved. `trail` holds the places it passed since the last call, the newest last, when the system
     /// gives more than one: drawing by hand uses them all. It can be empty.
-    pub fn pointer_move(&mut self, p: Pointer, trail: &[Pt]) {
-        self.pointer = p.at;
-        let Some(touch) = self.touches.iter_mut().find(|t| t.id == p.id) else {
-            self.hover(p.at);
+    pub fn pointer_move(&mut self, pointer: Pointer, trail: &[Pt]) {
+        self.pointer = pointer.at;
+        let Some(touch) = self.touches.iter_mut().find(|touch| touch.id == pointer.id) else {
+            self.hover(pointer.at);
             return;
         };
-        touch.at = p.at;
+        touch.at = pointer.at;
         if let Some(was) = self.pinch {
             if self.touches.len() >= 2 {
                 let now = pair(&self.touches);
-                let d = self.store.diagram();
+                let diagram = self.store.diagram();
                 self.view
-                    .pan(d, now.mid.x - was.mid.x, now.mid.y - was.mid.y);
+                    .pan(diagram, now.mid.x - was.mid.x, now.mid.y - was.mid.y);
                 if was.apart > 0.0 && now.apart > 0.0 {
                     self.view
-                        .zoom_at(d, now.mid.x, now.mid.y, now.apart / was.apart);
+                        .zoom_at(diagram, now.mid.x, now.mid.y, now.apart / was.apart);
                 }
                 self.pinch = Some(now);
                 self.redraw();
@@ -297,11 +304,11 @@ impl Editor {
             return;
         }
         let Some(press) = &self.drag else { return };
-        if press.id != p.id {
+        if press.id != pointer.id {
             return;
         }
         // The first few pixels do not count, so that a click is not a move.
-        if !press.moved && (p.at.x - press.from.x).hypot(p.at.y - press.from.y) < 4.0 {
+        if !press.moved && (pointer.at.x - press.from.x).hypot(pointer.at.y - press.from.y) < 4.0 {
             return;
         }
         self.arrange();
@@ -309,12 +316,12 @@ impl Editor {
             return;
         };
         press.moved = true;
-        let one = [p.at];
+        let one = [pointer.at];
         let to = To {
-            at: p.at,
+            at: pointer.at,
             trail: if trail.is_empty() { &one } else { trail },
-            shift: p.mods.shift,
-            alt: p.mods.alt,
+            shift: pointer.mods.shift,
+            alt: pointer.mods.alt,
         };
         self.move_gesture(&mut press.gesture, to);
         if let Some(cursor) = press.gesture.cursor() {
@@ -341,15 +348,15 @@ impl Editor {
     }
 
     /// A button came up, or a finger left.
-    pub fn pointer_up(&mut self, p: Pointer) {
-        let Some(i) = self.touches.iter().position(|t| t.id == p.id) else {
+    pub fn pointer_up(&mut self, pointer: Pointer) {
+        let Some(i) = self.touches.iter().position(|touch| touch.id == pointer.id) else {
             return;
         };
         // Another button than the one that is dragging.
         if self
             .drag
             .as_ref()
-            .is_some_and(|d| d.id == p.id && d.button != p.button)
+            .is_some_and(|press| press.id == pointer.id && press.button != pointer.button)
         {
             return;
         }
@@ -361,7 +368,7 @@ impl Editor {
             }
             return;
         }
-        self.finish(Ending::Drop, p.time);
+        self.finish(Ending::Drop, pointer.time);
     }
 
     /// The system took the pointer away.
@@ -417,47 +424,46 @@ impl Editor {
 
     /// Whether a click here follows another one closely enough to make a double-click.
     fn doubled(&mut self, at: Pt, time: f64) -> bool {
-        let again = self
-            .tap
-            .as_ref()
-            .is_some_and(|t| time - t.time < 380.0 && (at.x - t.at.x).hypot(at.y - t.at.y) < 24.0);
+        let again = self.tap.as_ref().is_some_and(|last| {
+            time - last.time < 380.0 && (at.x - last.at.x).hypot(at.y - last.at.y) < 24.0
+        });
         self.tap = (!again).then_some(Tap { time, at });
         again
     }
 
     fn clicked(&mut self, at: Pt, shift: bool, again: bool) {
-        let n = self.box_at(at);
-        let d = self.store.diagram();
-        let root = n == d.root();
-        let leaf = kinds::is_leaf(d[n].kind);
-        let child = d.up(n).is_some();
-        let movable = self.view.movable(d, n);
-        let edge = if root || self.view.openness(d, n) >= 0.5 {
+        let node = self.box_at(at);
+        let diagram = self.store.diagram();
+        let root = node == diagram.root();
+        let leaf = kinds::is_leaf(diagram[node].kind);
+        let child = diagram.up(node).is_some();
+        let movable = self.view.movable(diagram, node);
+        let edge = if root || self.view.openness(diagram, node) >= 0.5 {
             self.edge_at(at)
         } else {
             None
         };
         if again && leaf {
             if !self.store.suggesting() {
-                self.select(&[n], None);
-                self.rename(n);
+                self.select(&[node], None);
+                self.rename(node);
             }
         } else if again {
             self.select(&[], None);
-            self.fly_to(n);
+            self.fly_to(node);
         } else if shift && child {
             let mut picked = self.store.selected().to_vec();
-            match picked.iter().position(|&q| q == n) {
+            match picked.iter().position(|&q| q == node) {
                 Some(i) => {
                     picked.remove(i);
                 }
-                None => picked.push(n),
+                None => picked.push(node),
             }
             self.select(&picked, None);
         } else if edge.is_some() {
             self.select(&[], edge);
         } else if movable {
-            self.select(&[n], None);
+            self.select(&[node], None);
         } else {
             self.select(&[], None);
         }
@@ -469,21 +475,26 @@ impl Editor {
         self.close_edit(Typed::Keep);
         self.stop();
         self.pointer = at;
-        let n = self.box_at(at);
+        let node = self.box_at(at);
         let dot = self.grab_dot(at, 10.0);
         let edge = if dot.is_some() {
             self.store.selected_edge()
-        } else if self.view.openness(self.store.diagram(), n) >= 0.5 {
+        } else if self.view.openness(self.store.diagram(), node) >= 0.5 {
             self.edge_at(at)
         } else {
             None
         };
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         if edge.is_some() {
             self.select(&[], edge);
-        } else if !self.store.selected().iter().any(|&s| d.inside(n, s)) {
-            if n != self.here() && self.view.movable(d, n) {
-                self.select(&[n], None);
+        } else if !self
+            .store
+            .selected()
+            .iter()
+            .any(|&s| diagram.inside(node, s))
+        {
+            if node != self.here() && self.view.movable(diagram, node) {
+                self.select(&[node], None);
             } else {
                 self.select(&[], None);
             }

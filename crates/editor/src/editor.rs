@@ -220,9 +220,9 @@ impl Editor {
                 self.load_ends_review();
             }
             Event::Edit | Event::Swap => {
-                let d = self.store.diagram();
-                if !d.contains(self.view.cam.f) {
-                    self.view.cam = self.view.frame(d, d.root());
+                let diagram = self.store.diagram();
+                if !diagram.contains(self.view.cam.f) {
+                    self.view.cam = self.view.frame(diagram, diagram.root());
                 }
             }
             Event::Select => {}
@@ -247,7 +247,7 @@ impl Editor {
             Ok(None) => {}
             Err(EditError::Blocked) => self.notice(BLOCKED),
             // Every change is made from what is there, so this would be a fault here. Nothing was changed.
-            Err(EditError::Op(e)) => self.notice(e.to_string()),
+            Err(EditError::Op(error)) => self.notice(error.to_string()),
         }
     }
 
@@ -261,27 +261,31 @@ impl Editor {
             Ok(Some(event)) => self.changed(event),
             Ok(None) => {}
             Err(EditError::Blocked) => self.notice(BLOCKED),
-            Err(EditError::Op(e)) => self.notice(e.to_string()),
+            Err(EditError::Op(error)) => self.notice(error.to_string()),
         }
     }
 
     /// Selects boxes and, or, an arrow.
     pub fn select(&mut self, boxes: &[BoxId], edge: Option<EdgeId>) {
-        let d = self.store.diagram();
-        let boxes: Vec<BoxId> = boxes.iter().copied().filter(|&n| d.contains(n)).collect();
+        let diagram = self.store.diagram();
+        let boxes: Vec<BoxId> = boxes
+            .iter()
+            .copied()
+            .filter(|&node| diagram.contains(node))
+            .collect();
         if let Some(event) = self.store.select(&boxes, edge) {
             self.changed(event);
         }
     }
 
     /// The box that was added with this file id.
-    fn id_of(&self, n: BoxId) -> Option<Id> {
-        self.store.diagram().get(n).map(|b| b.id.clone())
+    fn id_of(&self, node: BoxId) -> Option<Id> {
+        self.store.diagram().get(node).map(|b| b.id.clone())
     }
 
     pub(crate) fn select_ids<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
-        let d = self.store.diagram();
-        let boxes: Vec<BoxId> = ids.into_iter().filter_map(|id| d.find(id)).collect();
+        let diagram = self.store.diagram();
+        let boxes: Vec<BoxId> = ids.into_iter().filter_map(|id| diagram.find(id)).collect();
         self.select(&boxes, None);
     }
 
@@ -307,25 +311,25 @@ impl Editor {
     }
 
     /// Changes one box's fields as one step.
-    pub(crate) fn set_box(&mut self, n: BoxId, v: BoxPatch, tag: Option<&str>) {
-        if let Some(id) = self.id_of(n) {
-            self.change(vec![Op::set(id, v)], tag);
+    pub(crate) fn set_box(&mut self, node: BoxId, patch: BoxPatch, tag: Option<&str>) {
+        if let Some(id) = self.id_of(node) {
+            self.change(vec![Op::set(id, patch)], tag);
         }
     }
 
     // ---------- the camera ----------
 
     /// Flies to a box. A row or other leaf is shown in the box around it.
-    pub fn fly_to(&mut self, n: BoxId) {
+    pub fn fly_to(&mut self, node: BoxId) {
         self.stop();
-        self.takeoff(n);
+        self.takeoff(node);
     }
 
-    pub(crate) fn takeoff(&mut self, n: BoxId) {
-        if !self.store.diagram().contains(n) {
+    pub(crate) fn takeoff(&mut self, node: BoxId) {
+        if !self.store.diagram().contains(node) {
             return;
         }
-        let flight = Flight::new(self.store.diagram(), &mut self.view, n, self.calm);
+        let flight = Flight::new(self.store.diagram(), &mut self.view, node, self.calm);
         self.flight = (!flight.done()).then_some(flight);
         self.redraw();
     }
@@ -337,10 +341,11 @@ impl Editor {
     }
 
     /// Zooms by `z` with the middle of the window staying put.
-    pub(crate) fn zoom(&mut self, z: f64) {
+    pub(crate) fn zoom(&mut self, factor: f64) {
         self.stop();
         let (w, h) = (self.view.w, self.view.h);
-        self.view.zoom_at(self.store.diagram(), w / 2.0, h / 2.0, z);
+        self.view
+            .zoom_at(self.store.diagram(), w / 2.0, h / 2.0, factor);
         self.redraw();
     }
 
@@ -366,17 +371,17 @@ impl Editor {
     /// Gives the canvas a new size, and says how much of its left side a panel covers. Narrow windows have the
     /// panel over everything, so it counts for nothing there.
     pub fn resize(&mut self, w: f64, h: f64, inset: f64) {
-        let d = self.store.diagram();
-        let fitted = self.view.is_fitted(d);
+        let diagram = self.store.diagram();
+        let fitted = self.view.is_fitted(diagram);
         let inset = if w > 900.0 { inset } else { 0.0 };
         if (w, h, inset) == (self.view.w, self.view.h, self.view.inset) {
             return;
         }
         (self.view.w, self.view.h, self.view.inset) = (w, h, inset);
         if fitted {
-            self.view.cam = self.view.frame(d, d.root());
+            self.view.cam = self.view.frame(diagram, diagram.root());
         }
-        self.view.rebase(d);
+        self.view.rebase(diagram);
         self.redraw();
     }
 
@@ -444,7 +449,7 @@ impl Editor {
     }
 
     /// Draws the diagram, the marks on what is selected and what the gesture under way shows.
-    pub fn paint<S: Surface + ?Sized>(&mut self, g: &mut S, theme: Theme) {
+    pub fn paint<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
         let style = Style {
             typing: Typing {
                 n: self.field.as_ref().and_then(field::Editing::hides),
@@ -459,10 +464,10 @@ impl Editor {
             self.store.selected_edge(),
             self.review.marks(&self.store),
         );
-        self.painter.paint(g, &scene, &style);
+        self.painter.paint(surface, &scene, &style);
         self.stale = false;
         let over = self.marks(theme);
-        infinigram_scene::paint_overlay(g, &over, theme, self.view.w, self.view.h);
+        infinigram_scene::paint_overlay(surface, &over, theme, self.view.w, self.view.h);
         self.dirty = false;
     }
 
@@ -473,20 +478,20 @@ impl Editor {
     }
 
     fn marks(&self, theme: Theme) -> Overlay {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let drag = self.drag.as_ref().map(|press| Drag {
             moved: press.moved,
             keeps_dots: press.gesture.keeps_dots(),
         });
         let mut over = self.view.marks(
-            d,
+            diagram,
             self.painter.layout(),
             self.store.selected(),
             self.store.selected_edge(),
             drag,
         );
         if let Some(press) = &self.drag {
-            press.gesture.draw(&self.view, d, theme, &mut over);
+            press.gesture.draw(&self.view, diagram, theme, &mut over);
         }
         over
     }

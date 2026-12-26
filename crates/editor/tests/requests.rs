@@ -15,7 +15,7 @@ fn shop() -> App {
 
 fn ask(app: &mut App, tool: &str, args: Value) -> Reply {
     let request = json!({"tool": tool, "args": args, "client": "claude-code"});
-    let reply = app.e.answer(&request, app.time);
+    let reply = app.editor.answer(&request, app.time);
     app.drain();
     reply
 }
@@ -76,7 +76,7 @@ fn every_request_is_answered_as_the_app_does() {
     );
     app.wait(3000.0);
     assert_eq!(
-        app.e
+        app.editor
             .breadcrumbs()
             .last()
             .expect("the way has at least the whole diagram")
@@ -102,7 +102,7 @@ fn every_request_is_answered_as_the_app_does() {
         (job.who.as_str(), job.path.as_str(), job.replace),
         ("Claude Code", "/tmp/x.html", true)
     );
-    let done = app.e.exported(&job, Ok("/tmp/x.html"));
+    let done = app.editor.exported(&job, Ok("/tmp/x.html"));
     app.drain();
     assert_eq!(
         done.text,
@@ -112,16 +112,16 @@ fn every_request_is_answered_as_the_app_does() {
         app.notices,
         ["Claude Code saved this diagram as /tmp/x.html"]
     );
-    assert!(app.e.exported(&job, Err("No such folder.")).error);
+    assert!(app.editor.exported(&job, Err("No such folder.")).error);
 
-    app.e.set_dialog_open(true);
+    app.editor.set_dialog_open(true);
     assert!(now(&mut app, "show", json!({})).error);
 }
 
 #[test]
 fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
     let mut app = shop();
-    let was = app.e.to_json();
+    let was = app.editor.to_json();
     assert!(now(&mut app, "suggest_changes", json!({"changes": []})).error);
     let first = now(&mut app, "suggest_changes", rename_stripe("Payments"));
     assert!(
@@ -132,8 +132,8 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
         first.text
     );
     // Shown, but the diagram has not changed.
-    assert_eq!(app.e.to_json(), was);
-    let bar = app.e.review_bar().expect("a suggestion is waiting");
+    assert_eq!(app.editor.to_json(), was);
+    let bar = app.editor.review_bar().expect("a suggestion is waiting");
     assert_eq!(bar.title, "Claude Code suggests changes");
     assert_eq!(
         (bar.why.as_str(), bar.count.as_str()),
@@ -154,14 +154,14 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
             .expect("something was said")
             .contains("press Hide")
     );
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 
     // Asked to wait, the answer comes when the person decides.
     let Reply::Later(ticket) = ask(&mut app, "suggestion_status", json!({"wait_seconds": 30}))
     else {
         panic!("answered at once");
     };
-    assert!(app.e.next_wake().is_some());
+    assert!(app.editor.next_wake().is_some());
     app.wait(1000.0);
     assert!(answered(&app).is_empty());
     app.run(Command::Accept);
@@ -172,10 +172,10 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
             "Suggestion 1 was accepted. The diagram now has those changes.".to_owned()
         )]
     );
-    assert!(app.e.review_bar().is_none());
-    assert_eq!(app.e.diagram()[app.box_of("stripe")].name, "Payments");
+    assert!(app.editor.review_bar().is_none());
+    assert_eq!(app.editor.diagram()[app.box_of("stripe")].name, "Payments");
     app.run(Command::Undo);
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 
     // Or when the time is up.
     now(&mut app, "suggest_changes", rename_stripe("Cards"));
@@ -201,7 +201,7 @@ fn a_suggestion_waits_for_the_person_and_tells_who_asked() {
 
     // Opening another diagram drops it.
     now(&mut app, "suggest_changes", rename_stripe("Cards"));
-    app.e.open(Diagram::blank(), false);
+    app.editor.open(Diagram::blank(), false);
     app.drain();
     assert!(
         now(&mut app, "suggestion_status", json!({}))
@@ -215,13 +215,23 @@ fn a_suggestion_is_worked_out_again_after_the_person_edits() {
     let mut app = shop();
     now(&mut app, "suggest_changes", rename_stripe("Cards"));
     app.run(Command::HideSuggestion);
-    assert!(!app.e.review_bar().expect("a suggestion is waiting").shown);
+    assert!(
+        !app.editor
+            .review_bar()
+            .expect("a suggestion is waiting")
+            .shown
+    );
     app.select(&["stripe"]);
     app.run(Command::SetDescription("Mine".into()));
     app.run(Command::ShowSuggestion);
-    assert!(app.e.review_bar().expect("a suggestion is waiting").shown);
+    assert!(
+        app.editor
+            .review_bar()
+            .expect("a suggestion is waiting")
+            .shown
+    );
     app.run(Command::Accept);
-    let stripe = &app.e.diagram()[app.box_of("stripe")];
+    let stripe = &app.editor.diagram()[app.box_of("stripe")];
     assert_eq!(
         (stripe.name.as_str(), stripe.desc.as_str()),
         ("Cards", "Mine")
@@ -233,7 +243,7 @@ fn a_suggestion_is_worked_out_again_after_the_person_edits() {
     app.select(&["stripe"]);
     app.run(Command::Delete);
     app.run(Command::Accept);
-    assert!(app.e.review_bar().is_none());
+    assert!(app.editor.review_bar().is_none());
     assert!(
         now(&mut app, "suggestion_status", json!({}))
             .text
@@ -252,28 +262,28 @@ fn copying_and_pasting_work_between_windows() {
         "{clip:.80}"
     );
     let mut to = App::new(Diagram::blank(), 1280.0, 800.0);
-    to.e.paste_text(&clip);
+    to.editor.paste_text(&clip);
     to.drain();
-    assert_eq!(to.e.store().selected().len(), 2);
-    let d = to.e.diagram();
-    assert!(d.len() > 10);
-    assert!(!d.edges().is_empty());
+    assert_eq!(to.editor.store().selected().len(), 2);
+    let diagram = to.editor.diagram();
+    assert!(diagram.len() > 10);
+    assert!(!diagram.edges().is_empty());
     // New ids, so that pasting twice gives two of everything.
-    assert!(d.find("orders").is_none());
-    let len = d.len();
-    to.e.paste_text(&clip);
-    assert_eq!(to.e.diagram().len(), 2 * len - 1);
+    assert!(diagram.find("orders").is_none());
+    let len = diagram.len();
+    to.editor.paste_text(&clip);
+    assert_eq!(to.editor.diagram().len(), 2 * len - 1);
 
     // What the app of today writes.
     let theirs = r#"{"zoomDiagramClip":{"boxes":[{"id":"a","kind":"service","name":"A","desc":"","code":"",
         "x":-80,"y":-60,"w":160,"h":120,"kids":[]}],"edges":[],"assets":{}}}"#;
-    to.e.paste_text(theirs);
-    let n = to.e.store().selected()[0];
-    assert_eq!(to.e.diagram()[n].name, "A");
-    let before = to.e.to_json();
-    to.e.paste_text("{\"zoomDiagramClip\":7}");
+    to.editor.paste_text(theirs);
+    let n = to.editor.store().selected()[0];
+    assert_eq!(to.editor.diagram()[n].name, "A");
+    let before = to.editor.to_json();
+    to.editor.paste_text("{\"zoomDiagramClip\":7}");
     to.drain();
-    assert_eq!(to.e.to_json(), before);
+    assert_eq!(to.editor.to_json(), before);
     assert_eq!(to.notices, ["That copied content could not be pasted."]);
 }
 
@@ -281,12 +291,12 @@ fn copying_and_pasting_work_between_windows() {
 fn plain_text_becomes_a_text_box() {
     let mut app = App::new(Diagram::blank(), 800.0, 600.0);
     app.move_to(300.0, 200.0);
-    app.e.paste_text("one\r\ntwo");
-    let n = app.e.store().selected()[0];
-    assert_eq!(app.e.diagram()[n].name, "one\ntwo");
-    app.e.paste_text(&"a".repeat(9000));
-    let n = app.e.store().selected()[0];
-    assert_eq!(app.e.diagram()[n].name.len(), 5000);
+    app.editor.paste_text("one\r\ntwo");
+    let n = app.editor.store().selected()[0];
+    assert_eq!(app.editor.diagram()[n].name, "one\ntwo");
+    app.editor.paste_text(&"a".repeat(9000));
+    let n = app.editor.store().selected()[0];
+    assert_eq!(app.editor.diagram()[n].name.len(), 5000);
     app.run(Command::Paste);
     assert!(app.effects.contains(&Effect::RequestPaste));
 }
@@ -311,14 +321,14 @@ fn a_very_deep_selection_survives_the_clipboard() {
         800.0,
     );
     app.select(&["d1"]);
-    let clip = app.e.clip_text().expect("a box is selected");
-    app.e.open(Diagram::blank(), false);
-    app.e.paste_text(&clip);
+    let clip = app.editor.clip_text().expect("a box is selected");
+    app.editor.open(Diagram::blank(), false);
+    app.editor.paste_text(&clip);
     app.drain();
     assert!(app.notices.is_empty(), "{:?}", app.notices);
-    assert_eq!(app.e.diagram().len(), DEEP + 1);
+    assert_eq!(app.editor.diagram().len(), DEEP + 1);
     app.run(Command::Undo);
-    assert_eq!(app.e.diagram().len(), 1);
+    assert_eq!(app.editor.diagram().len(), 1);
     app.run(Command::Redo);
-    assert_eq!(app.e.diagram().len(), DEEP + 1);
+    assert_eq!(app.editor.diagram().len(), DEEP + 1);
 }

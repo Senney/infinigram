@@ -25,7 +25,7 @@ impl Editor {
                 tour.at = None;
                 match tour.stops.pop() {
                     Some(id) => match self.store.diagram().find(&id) {
-                        Some(n) => self.takeoff(n),
+                        Some(node) => self.takeoff(node),
                         None => self.tour = None,
                     },
                     None => self.tour = None,
@@ -52,32 +52,33 @@ impl Editor {
         ];
         self.stop();
         self.select(&[], None);
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let mut stops: Vec<String> = SAMPLE
             .iter()
-            .filter(|id| d.find(id).is_some())
+            .filter(|id| diagram.find(id).is_some())
             .map(|&id| id.to_owned())
             .collect();
         if stops.len() < SAMPLE.len() {
-            let id = |n: BoxId| d[n].id.to_string();
-            stops = vec![id(d.root())];
-            let mut n = d.root();
+            let id = |node: BoxId| diagram[node].id.to_string();
+            stops = vec![id(diagram.root())];
+            let mut node = diagram.root();
             loop {
                 let mut busiest: Option<BoxId> = None;
-                for &k in d.kids(n) {
-                    let wider = busiest.is_none_or(|b| d.kids(k).len() > d.kids(b).len());
-                    if !kinds::is_leaf(d[k].kind) && wider {
+                for &k in diagram.kids(node) {
+                    let wider =
+                        busiest.is_none_or(|b| diagram.kids(k).len() > diagram.kids(b).len());
+                    if !kinds::is_leaf(diagram[k].kind) && wider {
                         busiest = Some(k);
                     }
                 }
                 let Some(k) = busiest else { break };
-                n = k;
-                stops.push(id(n));
+                node = k;
+                stops.push(id(node));
             }
-            stops.push(id(d.root()));
+            stops.push(id(diagram.root()));
         }
         stops.reverse();
-        let Some(first) = stops.pop().and_then(|id| d.find(&id)) else {
+        let Some(first) = stops.pop().and_then(|id| diagram.find(&id)) else {
             return;
         };
         self.takeoff(first);

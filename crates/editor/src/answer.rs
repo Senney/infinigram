@@ -93,14 +93,14 @@ impl Answer {
 
     /// The form that the MCP server reads.
     pub fn to_value(&self) -> Value {
-        let mut v = json!({ "text": self.text });
+        let mut value = json!({ "text": self.text });
         if let Some(image) = &self.image {
-            v["image"] = image.as_str().into();
+            value["image"] = image.as_str().into();
         }
         if self.error {
-            v["error"] = true.into();
+            value["error"] = true.into();
         }
-        v
+        value
     }
 }
 
@@ -168,22 +168,22 @@ fn who(client: &str) -> String {
 }
 
 /// A value as JavaScript's `Number` reads it.
-fn number(v: &Value) -> f64 {
-    match v {
+fn number(value: &Value) -> f64 {
+    match value {
         Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-        Value::String(s) if s.trim().is_empty() => 0.0,
-        Value::String(s) => s.trim().parse().unwrap_or(f64::NAN),
-        Value::Bool(b) => f64::from(u8::from(*b)),
+        Value::String(words) if words.trim().is_empty() => 0.0,
+        Value::String(words) => words.trim().parse().unwrap_or(f64::NAN),
+        Value::Bool(flag) => f64::from(u8::from(*flag)),
         Value::Null | Value::Array(_) | Value::Object(_) => f64::NAN,
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v {
+fn truthy(value: &Value) -> bool {
+    match value {
         Value::Null => false,
-        Value::Bool(b) => *b,
+        Value::Bool(flag) => *flag,
         Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
+        Value::String(words) => !words.is_empty(),
         Value::Array(_) | Value::Object(_) => true,
     }
 }
@@ -193,12 +193,12 @@ fn text(v: &Value) -> &str {
 }
 
 /// The box a request means, or the outermost one when it names none.
-fn at(d: &Diagram, v: &Value) -> Result<BoxId, String> {
-    let name = text(v);
+fn at(diagram: &Diagram, value: &Value) -> Result<BoxId, String> {
+    let name = text(value);
     if name.trim().is_empty() {
-        Ok(d.root())
+        Ok(diagram.root())
     } else {
-        ask::locate(d, name)
+        ask::locate(diagram, name)
     }
 }
 
@@ -219,7 +219,7 @@ impl Editor {
         client: &str,
         now: f64,
     ) -> Result<Reply, Refusal> {
-        let d = self.store.real();
+        let diagram = self.store.real();
         let said = |text: String| Ok(Reply::Now(Answer::text(text)));
         match tool {
             "outline" => {
@@ -230,34 +230,34 @@ impl Editor {
                     depth
                 };
                 let depth = depth.clamp(1.0, 6.0).ceil() as usize;
-                said(ask::outline(d, at(d, &args["box"])?, depth))
+                said(ask::outline(diagram, at(diagram, &args["box"])?, depth))
             }
-            "find" => said(ask::find(d, text(&args["text"]), text(&args["type"]))),
-            "read" => said(ask::read(d, at(d, &args["box"])?)),
+            "find" => said(ask::find(diagram, text(&args["text"]), text(&args["type"]))),
+            "read" => said(ask::read(diagram, at(diagram, &args["box"])?)),
             "picture" => {
-                let plan = self.review.waiting().map(|s| &s.plan);
-                let shown = plan.map_or(d, |p| &p.diagram);
-                let n = at(shown, &args["box"])?;
-                let mut about = ask::path_of(shown, n);
+                let plan = self.review.waiting().map(|suggestion| &suggestion.plan);
+                let shown = plan.map_or(diagram, |p| &p.diagram);
+                let node = at(shown, &args["box"])?;
+                let mut about = ask::path_of(shown, node);
                 about.push_str(if plan.is_some() {
                     ". This includes the suggestion that is waiting, marked + ~ → and ×."
                 } else {
                     "."
                 });
                 Ok(Reply::Picture(PictureJob {
-                    of: shown[n].id.clone(),
+                    of: shown[node].id.clone(),
                     suggested: plan.is_some(),
                     text: about,
                 }))
             }
             "show" => {
-                let n = at(d, &args["box"])?;
+                let node = at(diagram, &args["box"])?;
                 if self.drag.is_some() || self.dialog {
                     return Err(Refusal::Busy);
                 }
                 let shown = self.store.diagram();
-                let seen = shown.find(&d[n].id).unwrap_or(shown.root());
-                let reply = format!("The app now shows {}.", ask::tag(d, n));
+                let seen = shown.find(&diagram[node].id).unwrap_or(shown.root());
+                let reply = format!("The app now shows {}.", ask::tag(diagram, node));
                 self.fly_to(seen);
                 said(reply)
             }
@@ -271,14 +271,24 @@ impl Editor {
                 }
                 let edits = propose::parse_edits(changes)?;
                 self.suggest(edits, text(&args["summary"]), &who(client))?;
-                let Some(s) = &self.review.last else {
+                let Some(suggestion) = &self.review.last else {
                     return Err(Refusal::Lost);
                 };
-                let lines: Vec<String> = s.plan.lines.iter().map(|l| format!("- {l}")).collect();
-                let notes: String = s.plan.notes.iter().map(|l| format!("{l}\n")).collect();
+                let lines: Vec<String> = suggestion
+                    .plan
+                    .lines
+                    .iter()
+                    .map(|l| format!("- {l}"))
+                    .collect();
+                let notes: String = suggestion
+                    .plan
+                    .notes
+                    .iter()
+                    .map(|l| format!("{l}\n"))
+                    .collect();
                 said(format!(
                     "Suggestion {} is now shown in the app. The diagram has not changed: the person has to accept it.\n{}\n{notes}\nUse picture to check how it looks, and suggestion_status to see what the person decides.",
-                    s.id,
+                    suggestion.id,
                     lines.join("\n")
                 ))
             }
@@ -308,16 +318,16 @@ impl Editor {
 
     /// What became of the last suggestion.
     fn status(&self) -> String {
-        let Some(s) = &self.review.last else {
+        let Some(suggestion) = &self.review.last else {
             return "Nothing has been suggested since the app was opened.".into();
         };
-        let what = match s.state {
+        let what = match suggestion.state {
             State::Waiting => "is waiting for the person to accept or reject it in the app. The diagram has not changed.".into(),
             State::Accepted => "was accepted. The diagram now has those changes.".into(),
             State::Rejected => "was rejected. The diagram did not change. Ask the person what they would like instead.".into(),
-            State::Dropped => format!("is gone, and the diagram did not change. {}", s.fate),
+            State::Dropped => format!("is gone, and the diagram did not change. {}", suggestion.fate),
         };
-        format!("Suggestion {} {what}", s.id)
+        format!("Suggestion {} {what}", suggestion.id)
     }
 
     fn send_status(&mut self, ticket: u64) {
@@ -327,15 +337,15 @@ impl Editor {
 
     /// The person decided: whoever waits for that hears it.
     pub(crate) fn answer_decided(&mut self) {
-        for w in std::mem::take(&mut self.waiting) {
-            self.send_status(w.ticket);
+        for waiting in std::mem::take(&mut self.waiting) {
+            self.send_status(waiting.ticket);
         }
     }
 
     pub(crate) fn answer_due(&mut self, now: f64) {
-        while let Some(i) = self.waiting.iter().position(|w| now >= w.until) {
-            let w = self.waiting.remove(i);
-            self.send_status(w.ticket);
+        while let Some(i) = self.waiting.iter().position(|waiting| now >= waiting.until) {
+            let waiting = self.waiting.remove(i);
+            self.send_status(waiting.ticket);
         }
     }
 
@@ -362,7 +372,7 @@ impl Editor {
     pub fn paint_picture<S: Surface + ?Sized>(
         &mut self,
         job: &PictureJob,
-        g: &mut S,
+        surface: &mut S,
         theme: Theme,
     ) {
         let plan = self
@@ -370,12 +380,17 @@ impl Editor {
             .waiting()
             .map(|s| &s.plan)
             .filter(|_| job.suggested);
-        let d = plan.map_or(self.store.real(), |p| &p.diagram);
-        let n = d.find(&job.of).unwrap_or(d.root());
+        let diagram = plan.map_or(self.store.real(), |p| &p.diagram);
+        let node = diagram.find(&job.of).unwrap_or(diagram.root());
         let (w, h) = PictureJob::SIZE;
-        let mut scene = Scene::new(d, infinigram_scene::picture_camera(d, n, w, h), w, h);
+        let mut scene = Scene::new(
+            diagram,
+            infinigram_scene::picture_camera(diagram, node, w, h),
+            w,
+            h,
+        );
         scene.marks = plan.map(|p| &p.marks);
-        Painter::default().paint(g, &scene, &Style::new(theme));
+        Painter::default().paint(surface, &scene, &Style::new(theme));
     }
 
     /// The width and height of an SVG or PNG of what is on screen.
@@ -384,11 +399,11 @@ impl Editor {
     }
 
     /// Draws what is on screen for a picture file: without the selection or anything else of the editor's.
-    pub fn paint_export<S: Surface + ?Sized>(&mut self, g: &mut S, theme: Theme) {
-        let d = self.store.diagram();
+    pub fn paint_export<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
+        let diagram = self.store.diagram();
         let (w, h) = self.export_size();
-        let mut scene = Scene::new(d, self.view.cam, w, h);
+        let mut scene = Scene::new(diagram, self.view.cam, w, h);
         scene.marks = self.review.marks(&self.store);
-        Painter::default().paint(g, &scene, &Style::new(theme));
+        Painter::default().paint(surface, &scene, &Style::new(theme));
     }
 }
