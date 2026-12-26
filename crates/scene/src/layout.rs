@@ -67,12 +67,33 @@ impl<'a> Scene<'a> {
     }
 }
 
+/// Where the points of one path are in a list of points.
+#[derive(Clone, Copy, Debug, Default)]
+struct Points {
+    start: u32,
+    len: u32,
+}
+
+impl Points {
+    fn range(self) -> Range<usize> {
+        self.start as usize..(self.start + self.len) as usize
+    }
+}
+
+/// A level piece or an upright one of an arrow, on screen.
+#[derive(Clone, Copy)]
+struct Piece {
+    edge: EdgeId,
+    from: Pt,
+    to: Pt,
+}
+
 /// An arrow as it shows inside one box.
 #[derive(Clone, Copy, Debug)]
 pub struct Arrow {
     /// Which arrow.
     pub e: EdgeId,
-    points: (u32, u32),
+    points: Points,
     /// How big its line and ends are. 1 is full size.
     pub size: f64,
     /// How it runs for the selected boxes, if it touches them.
@@ -142,8 +163,7 @@ pub struct Path<'a> {
 /// What a path was found for, this frame.
 #[derive(Clone, Copy, Default)]
 struct Found {
-    start: u32,
-    len: u32,
+    points: Points,
     top: Option<BoxId>,
     wide: f64,
     spot: Option<Spot>,
@@ -172,20 +192,16 @@ impl Layout {
 
     /// The path of an arrow that was needed, unless it has none.
     pub fn path(&self, e: EdgeId) -> Option<Path<'_>> {
-        let f = self.found.get(e).filter(|f| f.len > 0)?;
+        let f = self.found.get(e).filter(|f| f.points.len > 0)?;
         Some(Path {
-            pts: self.range((f.start, f.len)),
+            pts: &self.points[f.points.range()],
             spot: f.spot,
         })
     }
 
     /// The points of an arrow of [`Layout::arrows`].
     pub fn points(&self, a: &Arrow) -> &[Pt] {
-        self.range(a.points)
-    }
-
-    fn range(&self, (start, len): (u32, u32)) -> &[Pt] {
-        &self.points[start as usize..(start + len) as usize]
+        &self.points[a.points.range()]
     }
 }
 
@@ -212,7 +228,7 @@ struct Level {
     at: Pt,
     /// Tells a box of a newly loaded diagram from one of the last.
     of: usize,
-    edges: Vec<(EdgeId, u32, u32)>,
+    edges: Vec<(EdgeId, Points)>,
     pts: Vec<Pt>,
     used: u64,
 }
@@ -238,7 +254,7 @@ struct Room {
 struct Scratch {
     chosen: HashSet<BoxId>,
     /// All arrow pieces so far that are on screen.
-    pieces: Vec<(EdgeId, Pt, Pt)>,
+    pieces: Vec<Piece>,
     /// How many of them are in the grid.
     indexed: usize,
     piece_grid: Grid,
@@ -446,7 +462,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
                 self.l.out.found.get(e)
             }
         };
-        found.filter(|f| f.len > 0)
+        found.filter(|f| f.points.len > 0)
     }
 
     /// The paths of all the arrows on a level, from those kept or worked out together, so that none hides another.
@@ -479,9 +495,9 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         let wide = UNIT * origin.k;
         // Exactly zero for paths just found, which are then used to the last bit.
         let (dx, dy) = (origin.x - level.at.x, origin.y - level.at.y);
-        for &(e, start, len) in &level.edges {
+        for &(e, kept) in &level.edges {
             let at = out.points.len() as u32;
-            let pts = &level.pts[start as usize..(start + len) as usize];
+            let pts = &level.pts[kept.range()];
             out.points.extend(pts.iter().map(|p| {
                 pt(
                     util::clamp(p.x + dx, -FAR, w + FAR),
@@ -491,8 +507,10 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             out.found.set(
                 e,
                 Found {
-                    start: at,
-                    len,
+                    points: Points {
+                        start: at,
+                        len: kept.len,
+                    },
                     top: Some(top),
                     wide,
                     spot: None,
@@ -509,7 +527,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
         for &e in d.edges_in(n) {
             let Some(f) = self.path_of(e) else { continue };
             let out = &mut self.l.out;
-            let pts = &out.points[f.start as usize..(f.start + f.len) as usize];
+            let pts = &out.points[f.points.range()];
             let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
             let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
             for p in pts {
@@ -529,7 +547,7 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
             let arrow = out.arrows.len() as u32;
             out.arrows.push(Arrow {
                 e,
-                points: (f.start, f.len),
+                points: f.points,
                 size: util::clamp((if top { r.w } else { f.wide }) / 900.0, 0.25, 1.0),
                 way,
                 on: scene.edge == Some(e) || way.is_some(),
@@ -537,7 +555,8 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
                 clipped: !top && clip.is_some(),
             });
             let first = tmp.pieces.len() as u32;
-            for i in (f.start + 1)..(f.start + f.len) {
+            let Points { start, len } = f.points;
+            for i in (start + 1)..(start + len) {
                 let (p, q) = (out.points[i as usize - 1], out.points[i as usize]);
                 if p.x.max(q.x) < 0.0 || p.x.min(q.x) > w || p.y.max(q.y) < 0.0 || p.y.min(q.y) > h
                 {
@@ -546,7 +565,11 @@ impl<R: Ruler + ?Sized> Pass<'_, '_, R> {
                 if top || f.spot.is_none() {
                     out.hits.push((e, p, q));
                 }
-                tmp.pieces.push((e, p, q));
+                tmp.pieces.push(Piece {
+                    edge: e,
+                    from: p,
+                    to: q,
+                });
             }
             let edge = &d[e];
             let labelled = edge.label.as_deref().is_some_and(|l| !l.is_empty());
@@ -717,7 +740,7 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
                     via: if is_given { via_of(e) } else { Vec::new() },
                 });
             }
-            None => level.edges.push((e, 0, 0)),
+            None => level.edges.push((e, Points::default())),
         }
     }
     if strands.is_empty() {
@@ -727,7 +750,8 @@ fn route_level(d: &Diagram, at: &mut Where, top: BoxId, level: &mut Level) {
     for (e, pts) in edges.into_iter().zip(apart) {
         let start = level.pts.len() as u32;
         level.pts.extend_from_slice(&pts);
-        level.edges.push((e, start, pts.len() as u32));
+        let len = pts.len() as u32;
+        level.edges.push((e, Points { start, len }));
     }
 }
 
@@ -750,7 +774,7 @@ fn place(
 
     // Only now are the pieces put in the grid, so that a picture without labels pays nothing for it.
     while tmp.indexed < tmp.pieces.len() {
-        let (_, p, q) = tmp.pieces[tmp.indexed];
+        let Piece { from: p, to: q, .. } = tmp.pieces[tmp.indexed];
         let r = rect(
             p.x.min(q.x),
             p.y.min(q.y),
@@ -762,7 +786,9 @@ fn place(
     }
 
     tmp.mine.clear();
-    for &(_, p, q) in &tmp.pieces[of.pieces.start as usize..of.pieces.end as usize] {
+    for &Piece { from: p, to: q, .. } in
+        &tmp.pieces[of.pieces.start as usize..of.pieces.end as usize]
+    {
         let (far_x, far_y) = (left.max(right), top.max(bottom));
         let x0 = util::clamp(p.x.min(q.x), left, far_x);
         let x1 = util::clamp(p.x.max(q.x), left, far_x);
@@ -836,7 +862,11 @@ fn place(
                 let mut crossed = false;
                 // It would sit on an arrow beside this one, and look like that one's label.
                 let covers = tmp.piece_grid.any(s, |i| {
-                    let (o, p, q) = tmp.pieces[i as usize];
+                    let Piece {
+                        edge: o,
+                        from: p,
+                        to: q,
+                    } = tmp.pieces[i as usize];
                     if o == e
                         || p.x.max(q.x) <= s.x
                         || p.x.min(q.x) >= s.x + s.w

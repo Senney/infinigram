@@ -94,6 +94,20 @@ fn opacity(out: &mut String, alpha: f64) {
     }
 }
 
+/// Which of the two arcs between two points, as SVG's large-arc flag says it.
+#[derive(Clone, Copy)]
+enum ArcSize {
+    Small,
+    Large,
+}
+
+/// Which way round an arc goes on screen, as SVG's sweep flag says it.
+#[derive(Clone, Copy)]
+enum Sweep {
+    Counterclockwise,
+    Clockwise,
+}
+
 /// The path being put together.
 #[derive(Default)]
 struct PathData {
@@ -124,10 +138,10 @@ impl PathData {
         self.at = p;
     }
 
-    fn arc(&mut self, radii: Pt, large: bool, sweep: u8, to: Pt) {
+    fn arc(&mut self, radii: Pt, size: ArcSize, sweep: Sweep, to: Pt) {
         self.d.push('A');
         ns(&mut self.d, &[radii.x, radii.y]);
-        let _ = write!(self.d, " 0 {} {sweep} ", u8::from(large));
+        let _ = write!(self.d, " 0 {} {} ", size as u8, sweep as u8);
         ns(&mut self.d, &[to.x, to.y]);
     }
 
@@ -145,10 +159,13 @@ impl PathData {
             x: at.x + ((towards.x - at.x) / b) * r,
             y: at.y + ((towards.y - at.y) / b) * r,
         };
-        let turn = u8::from(
-            (at.x - from.x) * (towards.y - at.y) - (at.y - from.y) * (towards.x - at.x) > 0.0,
-        );
-        self.arc(Pt { x: r, y: r }, false, turn, end);
+        let turn =
+            if (at.x - from.x) * (towards.y - at.y) - (at.y - from.y) * (towards.x - at.x) > 0.0 {
+                Sweep::Clockwise
+            } else {
+                Sweep::Counterclockwise
+            };
+        self.arc(Pt { x: r, y: r }, ArcSize::Small, turn, end);
         self.at = end;
     }
 
@@ -159,13 +176,18 @@ impl PathData {
         let to = |x: f64, y: f64| Pt { x, y };
         self.command('M', &[x + r, y]);
         self.command('H', &[x + w - r]);
-        self.arc(radii, false, 1, to(x + w, y + r));
+        self.arc(radii, ArcSize::Small, Sweep::Clockwise, to(x + w, y + r));
         self.command('V', &[y + h - r]);
-        self.arc(radii, false, 1, to(x + w - r, y + h));
+        self.arc(
+            radii,
+            ArcSize::Small,
+            Sweep::Clockwise,
+            to(x + w - r, y + h),
+        );
         self.command('H', &[x + r]);
-        self.arc(radii, false, 1, to(x, y + h - r));
+        self.arc(radii, ArcSize::Small, Sweep::Clockwise, to(x, y + h - r));
         self.command('V', &[y + r]);
-        self.arc(radii, false, 1, to(x + r, y));
+        self.arc(radii, ArcSize::Small, Sweep::Clockwise, to(x + r, y));
         self.d.push('Z');
     }
 
@@ -190,7 +212,12 @@ impl PathData {
                 x: (r.x - by).max(0.0),
                 y: (r.y - by).max(0.0),
             };
-            p.arc(r, b - a > PI + 1e-6, 1, on(b));
+            let size = if b - a > PI + 1e-6 {
+                ArcSize::Large
+            } else {
+                ArcSize::Small
+            };
+            p.arc(r, size, Sweep::Clockwise, on(b));
         };
         if to - from >= 2.0 * PI - 1e-6 {
             arc(self, from, from + PI);

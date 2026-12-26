@@ -190,13 +190,21 @@ fn grid(n: usize) -> Diagram {
     Diagram::from_json(&text).expect("the grid is a valid diagram")
 }
 
-/// Frames of one level, after a few to warm up, and the screen they were drawn with.
-fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> (Vec<Times>, Screen, f64) {
+/// Frames of one level, and what drew them.
+struct Level {
+    frames: Vec<Times>,
+    screen: Screen,
+    /// Milliseconds that the very first frame took.
+    first: f64,
+}
+
+/// Frames of one level, after a few to warm up.
+fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> Level {
     let mut screen = Screen::new(gpu);
     let mut view = View::new(d, w, h);
     view.look(d, view.frame(d, d.root()));
     let home = view.cam;
-    let start = screen.frame(gpu, d, &view, false).total;
+    let first = screen.frame(gpu, d, &view, false).total;
     let mut all = Vec::new();
     for i in 0..FRAMES + 3 {
         match what {
@@ -212,7 +220,11 @@ fn level(gpu: &Gpu, d: &Diagram, w: f64, h: f64, what: &str) -> (Vec<Times>, Scr
             all.push(t);
         }
     }
-    (all, screen, start)
+    Level {
+        frames: all,
+        screen,
+        first,
+    }
 }
 
 /// One line for each case, and whether every one is within its target.
@@ -241,7 +253,7 @@ fn lines(gpu: &Gpu) -> bool {
     for n in [100, 1_000, 3_000, 10_000] {
         let d = grid(n);
         for what in ["panning", "zooming"] {
-            let (all, ..) = level(gpu, &d, 1920.0, 1200.0, what);
+            let all = level(gpu, &d, 1920.0, 1200.0, what).frames;
             let most = (n == 10_000).then_some((8.0, f64::INFINITY));
             line(format!("{n} boxes and arrows, {what}"), &all, most);
         }
@@ -267,7 +279,7 @@ fn held(when: &str) {
 /// What the graphics driver takes by itself: a device, one pipeline as plain as can be, one frame and its read back.
 fn driver_alone() -> Result<(), Box<dyn Error>> {
     held("start");
-    let gpu = open()?.0;
+    let gpu = open()?;
     held("device");
     let shader = gpu
         .device
@@ -408,7 +420,7 @@ fn sample_once() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn open() -> Result<(Gpu, String), Box<dyn Error>> {
+fn open() -> Result<Gpu, Box<dyn Error>> {
     let instance = infinigram_gpu::instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     // Ask for as little as `Offscreen` does.
@@ -417,7 +429,7 @@ fn open() -> Result<(Gpu, String), Box<dyn Error>> {
         required_limits: limits,
         ..Default::default()
     }))?;
-    Ok((Gpu { device, queue }, adapter.get_info().name))
+    Ok(Gpu { device, queue })
 }
 
 fn grids(gpu: &Gpu) {
@@ -429,12 +441,16 @@ fn grids(gpu: &Gpu) {
             println!("\n{n} boxes, {w} x {h}");
             heading();
             for what in ["fresh", "panning", "zooming"] {
-                let (all, screen, start) = level(gpu, &d, w, h, what);
-                row(what, &all);
+                let Level {
+                    frames,
+                    screen,
+                    first,
+                } = level(gpu, &d, w, h, what);
+                row(what, &frames);
                 if what == "fresh" {
                     let layout = screen.alone.last();
                     println!(
-                        "{:<22} {} boxes, {} arrows, {} drawn things; first frame {start:.1} ms",
+                        "{:<22} {} boxes, {} arrows, {} drawn things; first frame {first:.1} ms",
                         "",
                         layout.seen.len(),
                         layout.arrows.len(),

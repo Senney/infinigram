@@ -40,8 +40,8 @@ impl Span {
 }
 
 /// Measures, and notes what range of rooms would have answered the same.
-struct Fits<'a, R: Ruler + ?Sized> {
-    ruler: &'a mut R,
+struct Fits<'ruler, R: Ruler + ?Sized> {
+    ruler: &'ruler mut R,
     face: Face,
     px: f64,
     width: f64,
@@ -165,14 +165,35 @@ fn cut<R: Ruler + ?Sized>(text: &str, m: &mut Fits<R>) -> Option<String> {
     Some(format!("{}…", head(a)))
 }
 
+/// A face at a size.
+#[derive(Clone, Copy)]
+pub(crate) struct Font {
+    pub(crate) face: Face,
+    pub(crate) px: f64,
+}
+
+/// The lines of one text, kept with what they hold for.
+struct Wrapped {
+    /// The most lines asked for.
+    max: usize,
+    span: Span,
+    lines: Lines,
+}
+
+/// How one text was cut short, and for what rooms. `None` when all of it fits.
+struct Cut {
+    span: Span,
+    short: Option<Arc<str>>,
+}
+
 /// Answers kept for one face, by text.
 type ByText<T> = HashMap<Box<str>, Vec<T>>;
 
 /// Answers kept by text and face.
 #[derive(Default)]
 pub(crate) struct TextCache {
-    wraps: [ByText<(usize, Span, Lines)>; 5],
-    cuts: [ByText<(Span, Option<Arc<str>>)>; 5],
+    wraps: [ByText<Wrapped>; 5],
+    cuts: [ByText<Cut>; 5],
     size: usize,
 }
 
@@ -209,7 +230,7 @@ impl TextCache {
         &mut self,
         ruler: &mut R,
         text: &str,
-        (face, px): (Face, f64),
+        Font { face, px }: Font,
         width: f64,
         max: usize,
     ) -> Lines {
@@ -217,9 +238,9 @@ impl TextCache {
         let ratio = width / px;
         if let Some(found) = self.wraps[i].get(text).and_then(|list| {
             list.iter()
-                .find(|(m, span, _)| *m == max && span.holds(ratio))
+                .find(|kept| kept.max == max && kept.span.holds(ratio))
         }) {
-            return found.2.clone();
+            return Arc::clone(&found.lines);
         }
         let mut m = Fits {
             ruler,
@@ -235,7 +256,11 @@ impl TextCache {
         if list.len() >= EACH {
             list.remove(0);
         }
-        list.push((max, span, lines.clone()));
+        list.push(Wrapped {
+            max,
+            span,
+            lines: Arc::clone(&lines),
+        });
         lines
     }
 
@@ -244,16 +269,16 @@ impl TextCache {
         &mut self,
         ruler: &mut R,
         text: &str,
-        (face, px): (Face, f64),
+        Font { face, px }: Font,
         width: f64,
     ) -> Option<Arc<str>> {
         let i = face_index(face);
         let ratio = width / px;
         if let Some(found) = self.cuts[i]
             .get(text)
-            .and_then(|list| list.iter().find(|(span, _)| span.holds(ratio)))
+            .and_then(|list| list.iter().find(|kept| kept.span.holds(ratio)))
         {
-            return found.1.clone();
+            return found.short.clone();
         }
         let mut m = Fits {
             ruler,
@@ -269,7 +294,10 @@ impl TextCache {
         if list.len() >= EACH {
             list.remove(0);
         }
-        list.push((span, short.clone()));
+        list.push(Cut {
+            span,
+            short: short.clone(),
+        });
         short
     }
 }

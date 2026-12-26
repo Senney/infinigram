@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 
 use infinigram_core::kinds::Tone;
 use infinigram_core::links::Way;
-use infinigram_core::model::{BoxId, Diagram, End, Kind, Node, UNIT};
+use infinigram_core::model::{BoxId, Color as Pick, Diagram, End, Kind, Node, UNIT};
 use infinigram_core::propose::Mark;
 use infinigram_core::shapes::Outline;
 use infinigram_core::{icons, kinds, library, links, shapes, util};
@@ -14,7 +14,7 @@ use infinigram_draw::{
 };
 
 use crate::layout::{Arrow, Label, Layout, Layouter, Scene};
-use crate::text::TextCache;
+use crate::text::{Font, TextCache};
 use crate::theme::{Look, Theme};
 use crate::{text, theme};
 
@@ -143,29 +143,51 @@ impl Words {
         g.width(text, self.face, self.px)
     }
 
-    fn font(self) -> (Face, f64) {
-        (self.face, self.px)
+    fn font(self) -> Font {
+        Font {
+            face: self.face,
+            px: self.px,
+        }
     }
 }
 
-fn mark_sign(m: Mark) -> (infinigram_core::model::Color, &'static str) {
-    use infinigram_core::model::Color as C;
-    match m {
-        Mark::Add => (C::Green, "+"),
-        Mark::Change => (C::Blue, "~"),
-        Mark::Move => (C::Blue, "→"),
-        Mark::Delete => (C::Red, "×"),
-    }
+/// How a suggested change is pointed out.
+struct Sign {
+    color: Pick,
+    text: &'static str,
+}
+
+fn mark_sign(m: Mark) -> Sign {
+    let (color, text) = match m {
+        Mark::Add => (Pick::Green, "+"),
+        Mark::Change => (Pick::Blue, "~"),
+        Mark::Move => (Pick::Blue, "→"),
+        Mark::Delete => (Pick::Red, "×"),
+    };
+    Sign { color, text }
 }
 
 fn mark_color(theme: Theme, m: Mark) -> Color {
-    theme.pen(mark_sign(m).0).unwrap_or(Color(0, 0, 0))
+    theme.pen(mark_sign(m).color).unwrap_or(Color(0, 0, 0))
 }
 
 /// Such as "4 components inside".
 fn contents(d: &Diagram, n: &Node) -> Option<String> {
+    /// The boxes of one type.
+    #[derive(Clone, Copy)]
+    struct Tally<'diagram> {
+        kind: Kind,
+        /// What the file calls a type that this version does not know.
+        other: &'diagram str,
+        many: usize,
+    }
     const MOST: usize = 24;
-    let mut count = [(Kind::Other, "", 0usize); MOST];
+    let none = Tally {
+        kind: Kind::Other,
+        other: "",
+        many: 0,
+    };
+    let mut count = [none; MOST];
     let mut used = 0;
     for &q in n.kids() {
         let q = &d[q];
@@ -180,24 +202,28 @@ fn contents(d: &Diagram, n: &Node) -> Option<String> {
         };
         match count[..used]
             .iter_mut()
-            .find(|(k, o, _)| *k == q.kind && *o == other)
+            .find(|t| t.kind == q.kind && t.other == other)
         {
-            Some(found) => found.2 += 1,
+            Some(found) => found.many += 1,
             None if used < MOST => {
-                count[used] = (q.kind, other, 1);
+                count[used] = Tally {
+                    kind: q.kind,
+                    other,
+                    many: 1,
+                };
                 used += 1;
             }
             None => {}
         }
     }
     // The most, and of equals the one that came first.
-    let mut top: Option<(Kind, &str, usize)> = None;
-    for &c in &count[..used] {
-        if top.is_none_or(|t| c.2 > t.2) {
-            top = Some(c);
+    let mut top: Option<Tally> = None;
+    for &tally in &count[..used] {
+        if top.is_none_or(|t| tally.many > t.many) {
+            top = Some(tally);
         }
     }
-    let (kind, other, many) = top?;
+    let Tally { kind, other, many } = top?;
     let label = if kind == Kind::Other {
         other
     } else {
@@ -786,7 +812,7 @@ impl<'a, S: Surface + ?Sized> Draw<'a, '_, S> {
         );
         Words::new(Face::SansBold, 15.0, self.tone(Tone::Bg), ga)
             .align(Align::Center)
-            .put(self.g, mark_sign(m).1, r.x + r.w, r.y + 1.0);
+            .put(self.g, mark_sign(m).text, r.x + r.w, r.y + 1.0);
     }
 }
 
