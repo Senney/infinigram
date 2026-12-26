@@ -228,14 +228,24 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
             }
             "pick" => picked = true,
             "select" => picked = false,
-            "dot" => now.press = Some(press(pt(0.0, 0.0), tool, shift, false, true)),
+            "dot" => {
+                now.press = Some(press(
+                    pt(0.0, 0.0),
+                    tool,
+                    shift,
+                    /* pans */ false,
+                    /* steers */ true,
+                ));
+            }
             "touch" => {
                 let down = a.len() - 1;
                 if down == 0 || down > 1 {
                     now = Pointer::default();
                 } else if fingers == 0 {
                     let at = place(&a[1][0], &a[1][1]);
-                    now.press = Some(press(at, tool, false, false, picked));
+                    now.press = Some(press(
+                        at, tool, false, /* pans */ false, /* steers */ picked,
+                    ));
                     now.line = vec![at];
                 } else if fingers == 1 {
                     go(&mut now, place(&a[1][0], &a[1][1]));

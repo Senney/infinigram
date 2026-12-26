@@ -74,7 +74,7 @@ impl Ui {
         let missing = symbols::Missing::default();
         ctx.set_fonts(kit::fonts(&[]));
         symbols::install(ctx, &missing);
-        kit::style(ctx, Palette::new(false));
+        kit::style(ctx, Palette::new(/* dark */ false));
         Self {
             ctx: ctx.clone(),
             kit: Kit::new(icons::Icons::new(ctx)),

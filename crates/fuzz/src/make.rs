@@ -163,7 +163,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
     match dice.below(14) {
         0 => shape(Form::Rect(area(dice, w, h)), Some(paint(dice)), None),
         1..=3 => {
-            let (at, (fill, pen)) = (area(dice, w, h), look(dice, true));
+            let (at, (fill, pen)) = (area(dice, w, h), look(dice, /* dashes */ true));
             let radius = match dice.below(4) {
                 0 => at[2].min(at[3]) / 2.0,
                 1 => dice.of(&[0.0, 0.2, 3.0]),
@@ -172,7 +172,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
             shape(Form::Round(at, radius), fill, pen)
         }
         4 => {
-            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, false));
+            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, /* dashes */ false));
             shape(
                 Form::Ellipse([x + rw / 2.0, y + rh / 2.0], [rw / 2.0, rh / 2.0]),
                 fill,
@@ -181,7 +181,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
         }
         5 => {
             // The slanted outlines.
-            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, true));
+            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, /* dashes */ true));
             let s = (rw * 0.16).min(rh * 0.4);
             let pts: Vec<Point> = match dice.below(3) {
                 0 => vec![
@@ -209,12 +209,12 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
         }
         6 => {
             // A cylinder, or only its lid.
-            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, true));
+            let ([x, y, rw, rh], (fill, pen)) = (area(dice, w, h), look(dice, /* dashes */ true));
             let (c, radii) = ([x + rw / 2.0, y + rh * 0.09], [rw / 2.0, rh * 0.09]);
             if dice.chance(3) {
                 let steps = vec![Step::Arc(c, radii, 0.0, PI)];
                 // Made even if it is not needed, so that a number goes on making the same case.
-                let spare = self::pen(dice, false);
+                let spare = self::pen(dice, /* dashes */ false);
                 return shape(Form::Path(steps), None, pen.or(Some(spare)));
             }
             let below = [c[0], y + rh * 0.91];
@@ -227,7 +227,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
             shape(Form::Path(steps), fill, pen)
         }
         7 | 8 => {
-            let mut pen = pen(dice, true);
+            let mut pen = pen(dice, /* dashes */ true);
             pen.width = dice.of(&[0.4, 1.6, 2.5]);
             shape(Form::Path(arrow(dice, w, h)), None, Some(pen))
         }
@@ -248,7 +248,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
                 at = next;
             }
             steps.push(Step::Line(at));
-            let mut pen = pen(dice, false);
+            let mut pen = pen(dice, /* dashes */ false);
             pen.round = true;
             shape(Form::Path(steps), None, Some(pen))
         }
@@ -284,7 +284,7 @@ fn call(dice: &mut Dice, w: f64, h: f64) -> Call {
                 ],
             };
             let open = !matches!(steps.last(), Some(Step::Close));
-            let mut pen = pen(dice, false);
+            let mut pen = pen(dice, /* dashes */ false);
             pen.width = 1.6 * size;
             let fill = (!open && dice.chance(2)).then(|| paint(dice));
             shape(Form::Path(steps), fill, Some(pen))

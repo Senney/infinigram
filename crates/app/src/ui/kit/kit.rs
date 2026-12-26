@@ -99,7 +99,7 @@ impl Kit {
 
     pub(crate) fn new(icons: Icons) -> Self {
         Self {
-            palette: Palette::new(false),
+            palette: Palette::new(/* dark */ false),
             now: 0.0,
             keyboard: true,
             covered: Vec::new(),

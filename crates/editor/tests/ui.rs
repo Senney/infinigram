@@ -886,12 +886,12 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     };
     let was = app.editor.to_json();
 
-    let from = dot(&mut app, false, 0);
+    let from = dot(&mut app, /* solid */ false, 0);
     let to = spot(&app, 480.0, 450.0);
     app.drag(from, to);
     assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 450.0), 1.0));
     app.wait(400.0);
-    let from = dot(&mut app, true, 0);
+    let from = dot(&mut app, /* solid */ true, 0);
     let to = spot(&app, 480.0, 550.0);
     app.drag(from, to);
     assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 550.0), 1.0));
@@ -937,7 +937,7 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     // A double-click on a dot takes it out, and "Automatic path" takes out the rest.
     app.pick("e");
     app.wait(400.0);
-    let at = dot(&mut app, true, 1);
+    let at = dot(&mut app, /* solid */ true, 1);
     app.click(at.0, at.1);
     app.click(at.0, at.1);
     let v = via(&app);

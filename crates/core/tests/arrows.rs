@@ -727,7 +727,7 @@ fn time(name: &str, boxes: &[Rect], pairs: &[(usize, usize)], walled: bool) -> f
 #[test]
 #[ignore = "a measurement, for release builds"]
 fn speed() {
-    let boxes = field(100, 100, false);
+    let boxes = field(100, 100, /* loose */ false);
     // Each to the one on its right, and down the first column.
     let mut near: Vec<(usize, usize)> = (0..10_000)
         .filter(|k| k % 100 != 99)
@@ -735,22 +735,42 @@ fn speed() {
         .collect();
     near.extend((0..100).map(|k| (k * 100, ((k + 1) % 100) * 100)));
     assert_eq!(near.len(), 10_000);
-    time("grid, no walls", &boxes, &near, false);
-    time("grid, all walls", &boxes, &near, true);
-    time("loose grid, all walls", &field(100, 100, true), &near, true);
+    time("grid, no walls", &boxes, &near, /* walled */ false);
+    time("grid, all walls", &boxes, &near, /* walled */ true);
+    time(
+        "loose grid, all walls",
+        &field(100, 100, /* loose */ true),
+        &near,
+        /* walled */ true,
+    );
 
     let mut rnd = Numbers(5);
     let long: Vec<(usize, usize)> = (0..2000)
         .map(|_| (rnd.next(10_000.0) as usize, rnd.next(10_000.0) as usize))
         .filter(|(i, j)| i != j)
         .collect();
-    time("2,000 long, no walls", &boxes, &long, false);
-    time("2,000 long, all walls", &boxes, &long, true);
+    time(
+        "2,000 long, no walls",
+        &boxes,
+        &long,
+        /* walled */ false,
+    );
+    time(
+        "2,000 long, all walls",
+        &boxes,
+        &long,
+        /* walled */ true,
+    );
 
     // Each two along, so that all of them have to go around a box.
     let around: Vec<(usize, usize)> = (0..10_000)
         .filter(|k| k % 100 < 98)
         .map(|k| (k, k + 2))
         .collect();
-    time("9,800 going around, all walls", &boxes, &around, true);
+    time(
+        "9,800 going around, all walls",
+        &boxes,
+        &around,
+        /* walled */ true,
+    );
 }

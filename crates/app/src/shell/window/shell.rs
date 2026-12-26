@@ -535,8 +535,8 @@ impl Shell {
             MenuAction::Cut => events.push(egui::Event::Cut),
             MenuAction::Copy => events.push(egui::Event::Copy),
             MenuAction::Paste => events.extend(text.map(egui::Event::Paste)),
-            MenuAction::Undo => events.push(undo(false)),
-            MenuAction::Redo => events.push(undo(true)),
+            MenuAction::Undo => events.push(undo(/* shift */ false)),
+            MenuAction::Redo => events.push(undo(/* shift */ true)),
             _ => return,
         }
         self.app.handle(Event::Redraw, 0.0);
