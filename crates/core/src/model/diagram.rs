@@ -8,8 +8,9 @@ use foldhash::{HashMap, HashMapExt};
 
 use super::UNIT;
 use super::arena::{Arena, Handle};
+use super::codes::{BoxCode, EdgeCode};
 use super::data::{Assets, BoxData, EdgeData, Id, Kind, Pt, Tree};
-use super::fields::{BoxPatch, EdgeField, EdgePatch, box_code, edge_code};
+use super::fields::{BoxPatch, EdgeField, EdgePatch};
 use super::op::{LoadError, Op, OpError};
 
 /// The number of a box. It stays the same through undo and redo, and a number kept after its box was deleted
@@ -274,7 +275,7 @@ impl Builder {
             let (Some(&a), Some(&b)) = (d.ids.get(&data.from), d.ids.get(&data.to)) else {
                 continue;
             };
-            let named = data.order.has(edge_code::FROM) && data.order.has(edge_code::TO);
+            let named = data.order.has(EdgeCode::From) && data.order.has(EdgeCode::To);
             if data.from == data.to || !named {
                 continue;
             }
@@ -296,8 +297,8 @@ fn usable(n: &BoxData) -> Result<(), LoadError> {
         && n.h > 0.0
         && n.x.is_finite()
         && n.y.is_finite()
-        && n.order.has(box_code::X)
-        && n.order.has(box_code::Y)
+        && n.order.has(BoxCode::X)
+        && n.order.has(BoxCode::Y)
     {
         Ok(())
     } else {
@@ -306,7 +307,7 @@ fn usable(n: &BoxData) -> Result<(), LoadError> {
 }
 
 fn shared_id(n: &BoxData) -> LoadError {
-    LoadError::SharedId(if n.order.has(box_code::ID) {
+    LoadError::SharedId(if n.order.has(BoxCode::Id) {
         n.id.to_string()
     } else {
         "undefined".into()
@@ -951,7 +952,7 @@ impl Diagram {
                 data.forget(key);
             }
         }
-        for code in [box_code::X, box_code::Y, box_code::W, box_code::H] {
+        for code in [BoxCode::X, BoxCode::Y, BoxCode::W, BoxCode::H] {
             data.order.push(code);
         }
         self.rev += 1;

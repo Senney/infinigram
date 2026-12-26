@@ -8,7 +8,8 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::UNIT;
-use super::fields::{Order, asset_code, box_code, edge_code};
+use super::codes::{AssetCode, BoxCode, EdgeCode};
+use super::order::Order;
 
 /// The id of a box, arrow or picture as files, AI apps and undo steps know it.
 pub type Id = Arc<str>;
@@ -16,6 +17,8 @@ pub type Id = Arc<str>;
 /// A point, `[x, y]`.
 pub type Pt = [f64; 2];
 
+/// Writes an enum of the words that files use in one place, with `Other` for the rest, so that the variants, their
+/// docs, `ALL`, `parse` and `as_str` all come from one list and cannot drift apart.
 macro_rules! names {
     ($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal),+ $(,)? }) => {
         $(#[$doc])*
@@ -170,8 +173,18 @@ impl BoxData {
         let mut data = BoxData::blank(id.into());
         data.kind = kind;
         (data.x, data.y, data.w, data.h) = (x, y, w, h);
-        use box_code::{CODE, DESC, H, ID, KIDS, KIND, NAME, W, X, Y};
-        for code in [ID, KIND, NAME, DESC, CODE, KIDS, X, Y, W, H] {
+        for code in [
+            BoxCode::Id,
+            BoxCode::Kind,
+            BoxCode::Name,
+            BoxCode::Desc,
+            BoxCode::Code,
+            BoxCode::Kids,
+            BoxCode::X,
+            BoxCode::Y,
+            BoxCode::W,
+            BoxCode::H,
+        ] {
             data.order.push(code);
         }
         data
@@ -232,8 +245,8 @@ pub struct Tree {
 impl Tree {
     /// Writes `kids` after the size, as new files and suggested boxes have it.
     pub fn kids_last(mut self) -> Self {
-        self.data.order.remove(box_code::KIDS);
-        self.data.order.push(box_code::KIDS);
+        self.data.order.remove(BoxCode::Kids);
+        self.data.order.push(BoxCode::Kids);
         self
     }
 
@@ -292,7 +305,7 @@ impl EdgeData {
         let mut e = EdgeData::blank(id.into());
         e.from = from.into();
         e.to = to.into();
-        for code in [edge_code::ID, edge_code::FROM, edge_code::TO] {
+        for code in [EdgeCode::Id, EdgeCode::From, EdgeCode::To] {
             e.order.push(code);
         }
         e
@@ -343,10 +356,10 @@ impl Asset {
         a.name = name.into();
         a.src = src.into();
         a.ratio = ratio;
-        a.order.push(asset_code::NAME);
-        a.order.push(asset_code::SRC);
+        a.order.push(AssetCode::Name);
+        a.order.push(AssetCode::Src);
         if ratio.is_some() {
-            a.order.push(asset_code::RATIO);
+            a.order.push(AssetCode::Ratio);
         }
         a
     }
@@ -421,7 +434,7 @@ impl EdgeData {
     /// The arrow with words on it. Unlike setting `label`, this also fixes where they come in the file.
     pub fn with_label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
-        self.order.push(edge_code::LABEL);
+        self.order.push(EdgeCode::Label);
         self
     }
 }

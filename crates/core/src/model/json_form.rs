@@ -6,8 +6,9 @@ use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::codes::BoxCode;
 use super::data::{Asset, BoxData, EdgeData, Id, Pt, Tree};
-use super::fields::{BoxField, BoxPatch, EdgeField, EdgePatch, FieldRef, Fields, Record, box_code};
+use super::fields::{BoxField, BoxPatch, EdgeField, EdgePatch, FieldRef, Fields, Record};
 use super::op::Op;
 use crate::json;
 
@@ -106,7 +107,7 @@ fn tree(v: Value, empty: &Id) -> Result<Tree, String> {
             t.data.read(&key, v);
             continue;
         }
-        t.data.order.push(box_code::KIDS);
+        t.data.order.push(BoxCode::Kids);
         match v {
             Value::Array(list) => {
                 t.kids = list
@@ -309,6 +310,7 @@ fn op(v: Value) -> Result<Op, String> {
     })
 }
 
+/// Implements `Deserialize` by reading a JSON value first, then taking it apart with the given function.
 macro_rules! from_value {
     ($($type:ty: $read:expr;)+) => {
         $(

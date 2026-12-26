@@ -1,117 +1,15 @@
 //! The fields of boxes, arrows and pictures by name: their order in the file, reading them, writing them, changing them.
 
 use std::borrow::Cow;
-use std::iter;
 use std::sync::Arc;
 
 use serde_json::Value;
 
+use super::codes::{AssetCode, BoxCode, EdgeCode, FieldCode};
 use super::data;
 use super::data::{Asset, BoxData, Color, EdgeData, End, Extras, Heads, Id, Kind, Pt, Shape};
+use super::order::{EXTRA, Order};
 use crate::json;
-
-/// Five bits for each field that is present, in the order the file has them, so that saving keeps that order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Order(u128);
-
-/// Stands for the next field this version does not know.
-pub(crate) const EXTRA: u8 = 31;
-const SLOTS: u32 = 25;
-/// Leaves room for every known field.
-const EXTRA_SLOTS: usize = 8;
-
-impl Order {
-    fn len(self) -> u32 {
-        (128 - self.0.leading_zeros()).div_ceil(5)
-    }
-
-    pub fn codes(self) -> impl Iterator<Item = u8> {
-        let mut rest = self.0;
-        iter::from_fn(move || {
-            (rest != 0).then(|| {
-                let code = (rest & 31) as u8;
-                rest >>= 5;
-                code
-            })
-        })
-    }
-
-    pub fn has(self, code: u8) -> bool {
-        // All 25 slots are compared at once: a slot equal to `code` becomes zero.
-        const ONES: u128 = {
-            let mut v = 0;
-            let mut i = 0;
-            while i < SLOTS {
-                v |= 1 << (i * 5);
-                i += 1;
-            }
-            v
-        };
-        let x = self.0 ^ (ONES * u128::from(code));
-        x.wrapping_sub(ONES) & !x & (ONES << 4) != 0
-    }
-
-    /// Adds a field at the end, unless it is there already.
-    pub fn push(&mut self, code: u8) {
-        let full = match code {
-            EXTRA => self.codes().filter(|&c| c == EXTRA).count() >= EXTRA_SLOTS,
-            _ => self.has(code),
-        };
-        if !full && self.len() < SLOTS {
-            self.0 |= u128::from(code) << (self.len() * 5);
-        }
-    }
-
-    fn remove_slot(&mut self, at: usize) {
-        let below = (1u128 << (at * 5)) - 1;
-        self.0 = (self.0 & below) | ((self.0 >> 5) & !below);
-    }
-
-    pub fn remove(&mut self, code: u8) {
-        if let Some(at) = self.codes().position(|c| c == code) {
-            self.remove_slot(at);
-        }
-    }
-
-    /// Removes the place of the nth unknown field.
-    fn remove_extra(&mut self, nth: usize) {
-        let at = self
-            .codes()
-            .enumerate()
-            .filter(|(_, c)| *c == EXTRA)
-            .nth(nth);
-        if let Some((at, _)) = at {
-            self.remove_slot(at);
-        }
-    }
-}
-
-macro_rules! codes {
-    ($module:ident: $($name:ident = $code:literal $text:literal),+ $(,)?) => {
-        pub(crate) mod $module {
-            $(pub const $name: u8 = $code;)+
-            pub const NAMES: &[&str] = &[$($text),+];
-
-            pub fn of(key: &str) -> Option<u8> {
-                match key {
-                    $($text => Some($code),)+
-                    _ => None,
-                }
-            }
-
-            pub fn name(code: u8) -> &'static str {
-                NAMES[code as usize - 1]
-            }
-        }
-    };
-}
-
-codes!(box_code: ID = 1 "id", KIND = 2 "kind", NAME = 3 "name", DESC = 4 "desc", CODE = 5 "code", X = 6 "x", Y = 7 "y",
-    W = 8 "w", H = 9 "h", KIDS = 10 "kids", SHAPE = 11 "shape", ICON = 12 "icon", IMG = 13 "img", COLOR = 14 "color",
-    FS = 15 "fs", SW = 16 "sw", PTS = 17 "pts");
-codes!(edge_code: ID = 1 "id", FROM = 2 "from", TO = 3 "to", LABEL = 4 "label", DASH = 5 "dash", COLOR = 6 "color",
-    TAIL = 7 "tail", HEAD = 8 "head", VIA = 9 "via", HEADS = 10 "heads");
-codes!(asset_code: NAME = 1 "name", SRC = 2 "src", RATIO = 3 "ratio");
 
 /// One field's value, borrowed for writing.
 pub(crate) enum FieldRef<'a> {
@@ -126,140 +24,111 @@ pub(crate) enum FieldRef<'a> {
 
 /// Something with named fields.
 pub(crate) trait Record {
-    /// Number of known fields. Their codes run from 1.
-    const KNOWN: u8;
+    /// The known fields.
+    type Code: FieldCode;
     fn order(&self) -> Order;
     fn extras(&self) -> &Extras;
-    fn key(code: u8) -> &'static str;
-    fn code_of(key: &str) -> Option<u8>;
     /// The typed value of a known field, if it has one.
-    fn typed(&self, code: u8) -> Option<FieldRef<'_>>;
+    fn typed(&self, code: Self::Code) -> Option<FieldRef<'_>>;
     /// Whether a field that the file did not mention has been given a value.
-    fn set_since(&self, code: u8) -> bool;
+    fn set_since(&self, code: Self::Code) -> bool;
 }
 
 impl Record for BoxData {
-    const KNOWN: u8 = box_code::PTS;
+    type Code = BoxCode;
     fn order(&self) -> Order {
         self.order
     }
     fn extras(&self) -> &Extras {
         &self.extra
     }
-    fn key(code: u8) -> &'static str {
-        box_code::name(code)
-    }
-    fn code_of(key: &str) -> Option<u8> {
-        box_code::of(key)
-    }
-    fn typed(&self, code: u8) -> Option<FieldRef<'_>> {
+    fn typed(&self, code: BoxCode) -> Option<FieldRef<'_>> {
         use FieldRef::{Num, Str};
-        use box_code::{
-            CODE, COLOR, DESC, FS, H, ICON, ID, IMG, KIDS, KIND, NAME, PTS, SHAPE, SW, W, X, Y,
-        };
         match code {
-            ID => Some(Str(&self.id)),
-            KIND => Some(Str(self.kind.as_str())),
-            NAME => Some(Str(&self.name)),
-            DESC => Some(Str(&self.desc)),
-            CODE => Some(Str(&self.code)),
-            X => Some(Num(self.x)),
-            Y => Some(Num(self.y)),
-            W => Some(Num(self.w)),
-            H => Some(Num(self.h)),
-            KIDS => Some(FieldRef::Kids),
-            SHAPE => self.shape.map(|v| Str(v.as_str())),
-            ICON => self.icon.as_deref().map(Str),
-            IMG => self.img.as_deref().map(Str),
-            COLOR => self.color.map(|v| Str(v.as_str())),
-            FS => self.fs.map(Num),
-            SW => self.sw.map(Num),
-            PTS => self.pts.as_deref().map(FieldRef::Nums),
-            _ => None,
+            BoxCode::Id => Some(Str(&self.id)),
+            BoxCode::Kind => Some(Str(self.kind.as_str())),
+            BoxCode::Name => Some(Str(&self.name)),
+            BoxCode::Desc => Some(Str(&self.desc)),
+            BoxCode::Code => Some(Str(&self.code)),
+            BoxCode::X => Some(Num(self.x)),
+            BoxCode::Y => Some(Num(self.y)),
+            BoxCode::W => Some(Num(self.w)),
+            BoxCode::H => Some(Num(self.h)),
+            BoxCode::Kids => Some(FieldRef::Kids),
+            BoxCode::Shape => self.shape.map(|v| Str(v.as_str())),
+            BoxCode::Icon => self.icon.as_deref().map(Str),
+            BoxCode::Img => self.img.as_deref().map(Str),
+            BoxCode::Color => self.color.map(|v| Str(v.as_str())),
+            BoxCode::Fs => self.fs.map(Num),
+            BoxCode::Sw => self.sw.map(Num),
+            BoxCode::Pts => self.pts.as_deref().map(FieldRef::Nums),
         }
     }
-    fn set_since(&self, code: u8) -> bool {
-        use box_code::{CODE, DESC, H, ID, KIDS, KIND, NAME, W, X, Y};
+    fn set_since(&self, code: BoxCode) -> bool {
         match code {
-            ID => !self.id.is_empty(),
-            KIND => self.kind != Kind::Other,
-            NAME => !self.name.is_empty(),
-            DESC => !self.desc.is_empty(),
-            CODE => !self.code.is_empty(),
-            X => self.x != 0.0,
-            Y => self.y != 0.0,
-            W => self.w != 0.0,
-            H => self.h != 0.0,
-            KIDS => false,
+            BoxCode::Id => !self.id.is_empty(),
+            BoxCode::Kind => self.kind != Kind::Other,
+            BoxCode::Name => !self.name.is_empty(),
+            BoxCode::Desc => !self.desc.is_empty(),
+            BoxCode::Code => !self.code.is_empty(),
+            BoxCode::X => self.x != 0.0,
+            BoxCode::Y => self.y != 0.0,
+            BoxCode::W => self.w != 0.0,
+            BoxCode::H => self.h != 0.0,
+            BoxCode::Kids => false,
             _ => self.typed(code).is_some(),
         }
     }
 }
 
 impl Record for EdgeData {
-    const KNOWN: u8 = edge_code::HEADS;
+    type Code = EdgeCode;
     fn order(&self) -> Order {
         self.order
     }
     fn extras(&self) -> &Extras {
         &self.extra
     }
-    fn key(code: u8) -> &'static str {
-        edge_code::name(code)
-    }
-    fn code_of(key: &str) -> Option<u8> {
-        edge_code::of(key)
-    }
-    fn typed(&self, code: u8) -> Option<FieldRef<'_>> {
+    fn typed(&self, code: EdgeCode) -> Option<FieldRef<'_>> {
         use FieldRef::Str;
-        use edge_code::{COLOR, DASH, FROM, HEAD, HEADS, ID, LABEL, TAIL, TO, VIA};
         match code {
-            ID => Some(Str(&self.id)),
-            FROM => Some(Str(&self.from)),
-            TO => Some(Str(&self.to)),
-            LABEL => self.label.as_deref().map(Str),
-            DASH => self.dash.map(FieldRef::Num),
-            COLOR => self.color.map(|v| Str(v.as_str())),
-            TAIL => self.tail.map(|v| Str(v.as_str())),
-            HEAD => self.head.map(|v| Str(v.as_str())),
-            VIA => self.via.as_deref().map(FieldRef::Points),
-            HEADS => self.heads.map(|v| Str(v.as_str())),
-            _ => None,
+            EdgeCode::Id => Some(Str(&self.id)),
+            EdgeCode::From => Some(Str(&self.from)),
+            EdgeCode::To => Some(Str(&self.to)),
+            EdgeCode::Label => self.label.as_deref().map(Str),
+            EdgeCode::Dash => self.dash.map(FieldRef::Num),
+            EdgeCode::Color => self.color.map(|v| Str(v.as_str())),
+            EdgeCode::Tail => self.tail.map(|v| Str(v.as_str())),
+            EdgeCode::Head => self.head.map(|v| Str(v.as_str())),
+            EdgeCode::Via => self.via.as_deref().map(FieldRef::Points),
+            EdgeCode::Heads => self.heads.map(|v| Str(v.as_str())),
         }
     }
-    fn set_since(&self, code: u8) -> bool {
-        code > edge_code::TO && self.typed(code).is_some()
+    fn set_since(&self, code: EdgeCode) -> bool {
+        !matches!(code, EdgeCode::Id | EdgeCode::From | EdgeCode::To) && self.typed(code).is_some()
     }
 }
 
 impl Record for Asset {
-    const KNOWN: u8 = asset_code::RATIO;
+    type Code = AssetCode;
     fn order(&self) -> Order {
         self.order
     }
     fn extras(&self) -> &Extras {
         &self.extra
     }
-    fn key(code: u8) -> &'static str {
-        asset_code::name(code)
-    }
-    fn code_of(key: &str) -> Option<u8> {
-        asset_code::of(key)
-    }
-    fn typed(&self, code: u8) -> Option<FieldRef<'_>> {
-        use asset_code::{NAME, RATIO, SRC};
+    fn typed(&self, code: AssetCode) -> Option<FieldRef<'_>> {
         match code {
-            NAME => Some(FieldRef::Str(&self.name)),
-            SRC => Some(FieldRef::Str(&self.src)),
-            RATIO => self.ratio.map(FieldRef::Num),
-            _ => None,
+            AssetCode::Name => Some(FieldRef::Str(&self.name)),
+            AssetCode::Src => Some(FieldRef::Str(&self.src)),
+            AssetCode::Ratio => self.ratio.map(FieldRef::Num),
         }
     }
-    fn set_since(&self, code: u8) -> bool {
+    fn set_since(&self, code: AssetCode) -> bool {
         match code {
-            asset_code::NAME => !self.name.is_empty(),
-            asset_code::SRC => !self.src.is_empty(),
-            _ => self.ratio.is_some(),
+            AssetCode::Name => !self.name.is_empty(),
+            AssetCode::Src => !self.src.is_empty(),
+            AssetCode::Ratio => self.ratio.is_some(),
         }
     }
 }
@@ -282,9 +151,10 @@ impl<'a, R: Record> Fields<'a, R> {
             present |= 1 << c;
         }
         let mut added = 0;
-        for code in 1..=R::KNOWN {
-            if present & (1 << code) == 0 && of.set_since(code) {
-                added |= 1 << code;
+        for &code in R::Code::ALL {
+            let bit = 1 << code.number();
+            if present & bit == 0 && of.set_since(code) {
+                added |= bit;
             }
         }
         Fields {
@@ -295,8 +165,9 @@ impl<'a, R: Record> Fields<'a, R> {
         }
     }
 
-    fn known(&self, code: u8) -> Option<(&'a str, FieldRef<'a>)> {
-        let key = R::key(code);
+    fn known(&self, number: u8) -> Option<(&'a str, FieldRef<'a>)> {
+        let code = R::Code::from_number(number)?;
+        let key = code.name();
         match data::raw(self.of.extras(), key) {
             Some(v) => Some((key, FieldRef::Json(v))),
             None => self.of.typed(code).map(|v| (key, v)),
@@ -307,7 +178,7 @@ impl<'a, R: Record> Fields<'a, R> {
         let list = self.of.extras().as_ref()?;
         while let Some((k, v)) = list.get(self.extra) {
             self.extra += 1;
-            if R::code_of(k).is_none() {
+            if R::Code::of(k).is_none() {
                 return Some((k, FieldRef::Json(v)));
             }
         }
@@ -342,14 +213,14 @@ impl<'a, R: Record> Iterator for Fields<'a, R> {
     }
 }
 
-fn set_raw(extra: &mut Extras, order: &mut Order, code: Option<u8>, key: &str, value: Value) {
+fn set_raw(extra: &mut Extras, order: &mut Order, known: bool, key: &str, value: Value) {
     let list = extra.get_or_insert_default();
     match list.iter_mut().find(|(k, _)| k == key) {
         Some(found) => found.1 = value,
         None => {
             list.push((key.to_owned(), value));
-            if code.is_none() {
-                order.push(EXTRA);
+            if !known {
+                order.push_extra();
             }
         }
     }
@@ -360,10 +231,10 @@ fn drop_raw<R: Record>(extra: &mut Extras, order: &mut Order, key: &str) {
     let Some(at) = list.iter().position(|(k, _)| k == key) else {
         return;
     };
-    if R::code_of(key).is_none() {
+    if R::Code::of(key).is_none() {
         let nth = list[..at]
             .iter()
-            .filter(|(k, _)| R::code_of(k).is_none())
+            .filter(|(k, _)| R::Code::of(k).is_none())
             .count();
         order.remove_extra(nth);
     }
@@ -406,10 +277,6 @@ fn text(v: Value) -> Result<String, Value> {
     }
 }
 
-fn number(v: &Value) -> Option<f64> {
-    v.as_f64()
-}
-
 fn numbers(v: &Value) -> Option<Arc<[f64]>> {
     v.as_array()?.iter().map(Value::as_f64).collect()
 }
@@ -424,15 +291,6 @@ pub(crate) fn points(v: &Value) -> Option<Arc<[Pt]>> {
         .collect()
 }
 
-macro_rules! named {
-    ($v:ident, $kind:ident) => {
-        match $v.as_str() {
-            Some(s) => Some($kind::parse(s)),
-            None => None,
-        }
-    };
-}
-
 impl BoxData {
     /// Forgets how the file had a field, because it has a new value.
     pub(crate) fn forget(&mut self, key: &str) {
@@ -441,39 +299,38 @@ impl BoxData {
 
     /// `read` for a number, without making a value of it first.
     pub(crate) fn read_num(&mut self, key: &str, v: f64) {
-        use box_code::{H, W, X, Y};
-        let code = box_code::of(key);
-        let field = match code {
-            Some(X) => &mut self.x,
-            Some(Y) => &mut self.y,
-            Some(W) => &mut self.w,
-            Some(H) => &mut self.h,
+        let (code, field) = match BoxCode::of(key) {
+            Some(code @ BoxCode::X) => (code, &mut self.x),
+            Some(code @ BoxCode::Y) => (code, &mut self.y),
+            Some(code @ BoxCode::W) => (code, &mut self.w),
+            Some(code @ BoxCode::H) => (code, &mut self.h),
             _ => return self.read(key, json::number(v)),
         };
         if !v.is_finite() {
             return self.read(key, Value::Null);
         }
         *field = v;
-        self.known(key, code.unwrap_or_default());
+        self.known(key, code);
     }
 
     /// `read` for a string.
     pub(crate) fn read_str(&mut self, key: &str, v: Cow<str>) {
-        use box_code::{CODE, DESC, ID, KIND, NAME};
-        let code = box_code::of(key);
+        let Some(code) = BoxCode::of(key) else {
+            return self.read(key, Value::String(v.into_owned()));
+        };
         match code {
-            Some(ID) => self.id = Arc::from(&*v),
-            Some(NAME) => self.name = v.into_owned(),
-            Some(DESC) => self.desc = v.into_owned(),
-            Some(CODE) => self.code = v.into_owned(),
-            Some(KIND) if Kind::parse(&v) != Kind::Other => self.kind = Kind::parse(&v),
+            BoxCode::Id => self.id = Arc::from(&*v),
+            BoxCode::Name => self.name = v.into_owned(),
+            BoxCode::Desc => self.desc = v.into_owned(),
+            BoxCode::Code => self.code = v.into_owned(),
+            BoxCode::Kind if Kind::parse(&v) != Kind::Other => self.kind = Kind::parse(&v),
             _ => return self.read(key, Value::String(v.into_owned())),
         }
-        self.known(key, code.unwrap_or_default());
+        self.known(key, code);
     }
 
     /// A known field now has a value of the right type.
-    fn known(&mut self, key: &str, code: u8) {
+    fn known(&mut self, key: &str, code: BoxCode) {
         self.order.push(code);
         if self.extra.is_some() {
             drop_raw::<BoxData>(&mut self.extra, &mut self.order, key);
@@ -482,11 +339,8 @@ impl BoxData {
 
     /// Takes a field as a file gives it. `kids` is handled by the caller.
     pub(crate) fn read(&mut self, key: &str, v: Value) {
-        use box_code::{
-            CODE, COLOR, DESC, FS, H, ICON, ID, IMG, KIND, NAME, PTS, SHAPE, SW, W, X, Y,
-        };
-        let Some(code) = box_code::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, None, key, v);
+        let Some(code) = BoxCode::of(key) else {
+            set_raw(&mut self.extra, &mut self.order, false, key, v);
             return;
         };
         self.order.push(code);
@@ -496,21 +350,21 @@ impl BoxData {
         // Set when the value has to be written back as it came.
         let mut keep = None;
         match code {
-            ID => match text(v) {
+            BoxCode::Id => match text(v) {
                 Ok(s) => self.id = s.into(),
                 Err(v) => {
                     self.id = to_text(&v).into();
                     keep = Some(v);
                 }
             },
-            KIND => {
-                let kind = named!(v, Kind);
+            BoxCode::Kind => {
+                let kind = v.as_str().map(Kind::parse);
                 self.kind = kind.unwrap_or(Kind::Other);
                 if self.kind == Kind::Other {
                     keep = Some(v);
                 }
             }
-            NAME | DESC | CODE => {
+            BoxCode::Name | BoxCode::Desc | BoxCode::Code => {
                 let s = match text(v) {
                     Ok(s) => s,
                     Err(Value::Null) => String::new(),
@@ -521,72 +375,71 @@ impl BoxData {
                     }
                 };
                 match code {
-                    NAME => self.name = s,
-                    DESC => self.desc = s,
+                    BoxCode::Name => self.name = s,
+                    BoxCode::Desc => self.desc = s,
                     _ => self.code = s,
                 }
             }
-            X | Y | W | H => {
-                let n = number(&v).unwrap_or_else(|| {
+            BoxCode::X | BoxCode::Y | BoxCode::W | BoxCode::H => {
+                let n = v.as_f64().unwrap_or_else(|| {
                     let n = to_number(&v);
                     keep = Some(v);
                     n
                 });
                 match code {
-                    X => self.x = n,
-                    Y => self.y = n,
-                    W => self.w = n,
+                    BoxCode::X => self.x = n,
+                    BoxCode::Y => self.y = n,
+                    BoxCode::W => self.w = n,
                     _ => self.h = n,
                 }
             }
-            SHAPE => {
-                self.shape = named!(v, Shape);
+            BoxCode::Shape => {
+                self.shape = v.as_str().map(Shape::parse);
                 if matches!(self.shape, None | Some(Shape::Other)) {
                     keep = Some(v);
                 }
             }
-            COLOR => {
-                self.color = named!(v, Color);
+            BoxCode::Color => {
+                self.color = v.as_str().map(Color::parse);
                 if matches!(self.color, None | Some(Color::Other)) {
                     keep = Some(v);
                 }
             }
-            ICON | IMG => {
+            BoxCode::Icon | BoxCode::Img => {
                 let s = text(v).map_err(|v| keep = Some(v)).ok();
-                if code == ICON {
+                if code == BoxCode::Icon {
                     self.icon = s;
                 } else {
                     self.img = s;
                 }
             }
-            FS | SW => {
-                let n = number(&v);
+            BoxCode::Fs | BoxCode::Sw => {
+                let n = v.as_f64();
                 if n.is_none() {
                     keep = Some(v);
                 }
-                if code == FS {
+                if code == BoxCode::Fs {
                     self.fs = n;
                 } else {
                     self.sw = n;
                 }
             }
-            PTS => {
+            BoxCode::Pts => {
                 self.pts = numbers(&v);
                 if self.pts.is_none() {
                     keep = Some(v);
                 }
             }
-            _ => keep = Some(v),
+            BoxCode::Kids => keep = Some(v),
         }
         if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, Some(code), key, v);
+            set_raw(&mut self.extra, &mut self.order, true, key, v);
         }
     }
 
     /// Adds what every box has, when a file left it out.
     pub(crate) fn defaults(&mut self) {
-        use box_code::{CODE, DESC, KIDS, NAME};
-        for code in [KIDS, NAME, DESC, CODE] {
+        for code in [BoxCode::Kids, BoxCode::Name, BoxCode::Desc, BoxCode::Code] {
             self.order.push(code);
         }
     }
@@ -594,9 +447,8 @@ impl BoxData {
 
 impl EdgeData {
     pub(crate) fn read(&mut self, key: &str, v: Value) {
-        use edge_code::{COLOR, DASH, FROM, HEAD, HEADS, ID, LABEL, TAIL, TO, VIA};
-        let Some(code) = edge_code::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, None, key, v);
+        let Some(code) = EdgeCode::of(key) else {
+            set_raw(&mut self.extra, &mut self.order, false, key, v);
             return;
         };
         self.order.push(code);
@@ -605,7 +457,7 @@ impl EdgeData {
         }
         let mut keep = None;
         match code {
-            ID | FROM | TO => {
+            EdgeCode::Id | EdgeCode::From | EdgeCode::To => {
                 let s: Id = match text(v) {
                     Ok(s) => s.into(),
                     Err(v) => {
@@ -615,53 +467,52 @@ impl EdgeData {
                     }
                 };
                 match code {
-                    ID => self.id = s,
-                    FROM => self.from = s,
+                    EdgeCode::Id => self.id = s,
+                    EdgeCode::From => self.from = s,
                     _ => self.to = s,
                 }
             }
-            LABEL => self.label = text(v).map_err(|v| keep = Some(v)).ok(),
-            DASH => {
-                self.dash = number(&v);
+            EdgeCode::Label => self.label = text(v).map_err(|v| keep = Some(v)).ok(),
+            EdgeCode::Dash => {
+                self.dash = v.as_f64();
                 if self.dash.is_none() {
                     keep = Some(v);
                 }
             }
-            COLOR => {
-                self.color = named!(v, Color);
+            EdgeCode::Color => {
+                self.color = v.as_str().map(Color::parse);
                 if matches!(self.color, None | Some(Color::Other)) {
                     keep = Some(v);
                 }
             }
-            TAIL | HEAD => {
-                let end = named!(v, End);
+            EdgeCode::Tail | EdgeCode::Head => {
+                let end = v.as_str().map(End::parse);
                 // Null counts as missing. Anything else that is not known is still something drawn there.
                 let end = end.or((!v.is_null()).then_some(End::Other));
                 if matches!(end, None | Some(End::Other)) {
                     keep = Some(v);
                 }
-                if code == TAIL {
+                if code == EdgeCode::Tail {
                     self.tail = end;
                 } else {
                     self.head = end;
                 }
             }
-            VIA => {
+            EdgeCode::Via => {
                 self.via = points(&v);
                 if self.via.is_none() {
                     keep = Some(v);
                 }
             }
-            HEADS => {
-                self.heads = named!(v, Heads);
+            EdgeCode::Heads => {
+                self.heads = v.as_str().map(Heads::parse);
                 if matches!(self.heads, None | Some(Heads::Other)) {
                     keep = Some(v);
                 }
             }
-            _ => keep = Some(v),
         }
         if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, Some(code), key, v);
+            set_raw(&mut self.extra, &mut self.order, true, key, v);
         }
     }
 
@@ -683,7 +534,7 @@ impl EdgeData {
 
     pub(crate) fn remove_key(&mut self, key: &str) {
         drop_raw::<EdgeData>(&mut self.extra, &mut self.order, key);
-        if let Some(code) = edge_code::of(key) {
+        if let Some(code) = EdgeCode::of(key) {
             self.order.remove(code);
         }
     }
@@ -691,28 +542,27 @@ impl EdgeData {
 
 impl Asset {
     pub(crate) fn read(&mut self, key: &str, v: Value) {
-        use asset_code::{NAME, SRC};
-        let Some(code) = asset_code::of(key) else {
-            set_raw(&mut self.extra, &mut self.order, None, key, v);
+        let Some(code) = AssetCode::of(key) else {
+            set_raw(&mut self.extra, &mut self.order, false, key, v);
             return;
         };
         self.order.push(code);
         let mut keep = None;
         match code {
-            NAME => self.name = text(v).map_err(|v| keep = Some(v)).unwrap_or_default(),
-            SRC => match text(v) {
+            AssetCode::Name => self.name = text(v).map_err(|v| keep = Some(v)).unwrap_or_default(),
+            AssetCode::Src => match text(v) {
                 Ok(s) => self.src = s.into(),
                 Err(v) => keep = Some(v),
             },
-            _ => {
-                self.ratio = number(&v);
+            AssetCode::Ratio => {
+                self.ratio = v.as_f64();
                 if self.ratio.is_none() {
                     keep = Some(v);
                 }
             }
         }
         if let Some(v) = keep {
-            set_raw(&mut self.extra, &mut self.order, Some(code), key, v);
+            set_raw(&mut self.extra, &mut self.order, true, key, v);
         }
     }
 
@@ -796,6 +646,8 @@ pub struct BoxPatch(pub Vec<BoxField>);
 #[derive(Clone, Debug, Default)]
 pub struct EdgePatch(pub Vec<EdgeField>);
 
+/// Gives a patch `new`, `with`, `is_empty` and one method for each field, so that the list of methods of each patch
+/// is just the list of its fields.
 macro_rules! builders {
     ($patch:ident, $field:ident, $($(#[$doc:meta])* $method:ident($type:ty) = $variant:ident;)+) => {
         impl $patch {
@@ -891,26 +743,25 @@ impl BoxPatch {
 impl BoxField {
     /// The name of the field in files.
     pub fn key(&self) -> &str {
-        use box_code::{CODE, COLOR, DESC, FS, H, ICON, IMG, KIND, NAME, PTS, SHAPE, SW, W, X, Y};
         let code = match self {
-            BoxField::Kind(_) => KIND,
-            BoxField::Name(_) => NAME,
-            BoxField::Desc(_) => DESC,
-            BoxField::Code(_) => CODE,
-            BoxField::X(_) => X,
-            BoxField::Y(_) => Y,
-            BoxField::W(_) => W,
-            BoxField::H(_) => H,
-            BoxField::Shape(_) => SHAPE,
-            BoxField::Icon(_) => ICON,
-            BoxField::Img(_) => IMG,
-            BoxField::Color(_) => COLOR,
-            BoxField::Fs(_) => FS,
-            BoxField::Sw(_) => SW,
-            BoxField::Pts(_) => PTS,
+            BoxField::Kind(_) => BoxCode::Kind,
+            BoxField::Name(_) => BoxCode::Name,
+            BoxField::Desc(_) => BoxCode::Desc,
+            BoxField::Code(_) => BoxCode::Code,
+            BoxField::X(_) => BoxCode::X,
+            BoxField::Y(_) => BoxCode::Y,
+            BoxField::W(_) => BoxCode::W,
+            BoxField::H(_) => BoxCode::H,
+            BoxField::Shape(_) => BoxCode::Shape,
+            BoxField::Icon(_) => BoxCode::Icon,
+            BoxField::Img(_) => BoxCode::Img,
+            BoxField::Color(_) => BoxCode::Color,
+            BoxField::Fs(_) => BoxCode::Fs,
+            BoxField::Sw(_) => BoxCode::Sw,
+            BoxField::Pts(_) => BoxCode::Pts,
             BoxField::Other(key, _) => return key,
         };
-        box_code::name(code)
+        code.name()
     }
 
     /// Reads one entry of a change. Null takes the field away.
@@ -920,8 +771,8 @@ impl BoxField {
         if !gone {
             probe.read(key, v.clone());
         }
-        match box_code::of(key) {
-            Some(code) if (code != box_code::ID && code != box_code::KIDS) => {
+        match BoxCode::of(key) {
+            Some(code) if (code != BoxCode::Id && code != BoxCode::Kids) => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
                     BoxField::Other(key.into(), Some(v))
                 } else {
@@ -936,20 +787,19 @@ impl BoxField {
 impl EdgeField {
     /// The name of the field in files.
     pub fn key(&self) -> &str {
-        use edge_code::{COLOR, DASH, FROM, HEAD, HEADS, LABEL, TAIL, TO, VIA};
         let code = match self {
-            EdgeField::From(_) => FROM,
-            EdgeField::To(_) => TO,
-            EdgeField::Label(_) => LABEL,
-            EdgeField::Dash(_) => DASH,
-            EdgeField::Color(_) => COLOR,
-            EdgeField::Tail(_) => TAIL,
-            EdgeField::Head(_) => HEAD,
-            EdgeField::Via(_) => VIA,
-            EdgeField::Heads(_) => HEADS,
+            EdgeField::From(_) => EdgeCode::From,
+            EdgeField::To(_) => EdgeCode::To,
+            EdgeField::Label(_) => EdgeCode::Label,
+            EdgeField::Dash(_) => EdgeCode::Dash,
+            EdgeField::Color(_) => EdgeCode::Color,
+            EdgeField::Tail(_) => EdgeCode::Tail,
+            EdgeField::Head(_) => EdgeCode::Head,
+            EdgeField::Via(_) => EdgeCode::Via,
+            EdgeField::Heads(_) => EdgeCode::Heads,
             EdgeField::Other(key, _) => return key,
         };
-        edge_code::name(code)
+        code.name()
     }
 
     pub(crate) fn from_json(key: &str, v: Value) -> EdgeField {
@@ -958,11 +808,11 @@ impl EdgeField {
         if !gone {
             probe.read(key, v.clone());
         }
-        match edge_code::of(key) {
-            Some(code) if code != edge_code::ID => {
+        match EdgeCode::of(key) {
+            Some(code) if code != EdgeCode::Id => {
                 if !gone && data::raw(&probe.extra, key).is_some() {
                     EdgeField::Other(key.into(), Some(v))
-                } else if gone && (code == edge_code::FROM || code == edge_code::TO) {
+                } else if gone && (code == EdgeCode::From || code == EdgeCode::To) {
                     EdgeField::Other(key.into(), None)
                 } else {
                     probe.field(key, !gone)
@@ -976,25 +826,24 @@ impl EdgeField {
 impl BoxData {
     /// The field with this name as a change would set it. `present` says whether to give its value or take it away.
     fn field(&self, key: &str, present: bool) -> BoxField {
-        use box_code::{CODE, COLOR, DESC, FS, H, ICON, IMG, KIND, NAME, PTS, SHAPE, SW, W, X, Y};
         let some = |s: &String| present.then(|| s.clone());
         let n = |v: f64| present.then_some(v);
-        match box_code::of(key) {
-            Some(KIND) => BoxField::Kind(present.then_some(self.kind)),
-            Some(NAME) => BoxField::Name(some(&self.name)),
-            Some(DESC) => BoxField::Desc(some(&self.desc)),
-            Some(CODE) => BoxField::Code(some(&self.code)),
-            Some(X) => BoxField::X(n(self.x)),
-            Some(Y) => BoxField::Y(n(self.y)),
-            Some(W) => BoxField::W(n(self.w)),
-            Some(H) => BoxField::H(n(self.h)),
-            Some(SHAPE) => BoxField::Shape(self.shape.filter(|_| present)),
-            Some(ICON) => BoxField::Icon(self.icon.clone().filter(|_| present)),
-            Some(IMG) => BoxField::Img(self.img.clone().filter(|_| present)),
-            Some(COLOR) => BoxField::Color(self.color.filter(|_| present)),
-            Some(FS) => BoxField::Fs(self.fs.filter(|_| present)),
-            Some(SW) => BoxField::Sw(self.sw.filter(|_| present)),
-            Some(PTS) => BoxField::Pts(self.pts.clone().filter(|_| present)),
+        match BoxCode::of(key) {
+            Some(BoxCode::Kind) => BoxField::Kind(present.then_some(self.kind)),
+            Some(BoxCode::Name) => BoxField::Name(some(&self.name)),
+            Some(BoxCode::Desc) => BoxField::Desc(some(&self.desc)),
+            Some(BoxCode::Code) => BoxField::Code(some(&self.code)),
+            Some(BoxCode::X) => BoxField::X(n(self.x)),
+            Some(BoxCode::Y) => BoxField::Y(n(self.y)),
+            Some(BoxCode::W) => BoxField::W(n(self.w)),
+            Some(BoxCode::H) => BoxField::H(n(self.h)),
+            Some(BoxCode::Shape) => BoxField::Shape(self.shape.filter(|_| present)),
+            Some(BoxCode::Icon) => BoxField::Icon(self.icon.clone().filter(|_| present)),
+            Some(BoxCode::Img) => BoxField::Img(self.img.clone().filter(|_| present)),
+            Some(BoxCode::Color) => BoxField::Color(self.color.filter(|_| present)),
+            Some(BoxCode::Fs) => BoxField::Fs(self.fs.filter(|_| present)),
+            Some(BoxCode::Sw) => BoxField::Sw(self.sw.filter(|_| present)),
+            Some(BoxCode::Pts) => BoxField::Pts(self.pts.clone().filter(|_| present)),
             _ => BoxField::Other(key.into(), None),
         }
     }
@@ -1004,13 +853,12 @@ impl BoxData {
         if let Some(v) = data::raw(&self.extra, key) {
             return BoxField::Other(key.into(), Some(v.clone()));
         }
-        let present = box_code::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
+        let present = BoxCode::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
         self.field(key, present)
     }
 
     fn put(&mut self, field: BoxField) {
-        use box_code::KIDS;
-        let code = box_code::of(field.key());
+        let code = BoxCode::of(field.key());
         let gone = match &field {
             BoxField::Kind(v) => v.is_none(),
             BoxField::Name(v) | BoxField::Desc(v) | BoxField::Code(v) => v.is_none(),
@@ -1051,7 +899,7 @@ impl BoxData {
             BoxField::Pts(v) => self.pts = v,
             BoxField::Other(..) => {}
         }
-        if let Some(code) = code.filter(|&c| c != KIDS) {
+        if let Some(code) = code.filter(|&c| c != BoxCode::Kids) {
             if gone {
                 self.order.remove(code);
             } else {
@@ -1061,8 +909,8 @@ impl BoxData {
     }
 
     /// The change that takes a known field away.
-    fn empty(&self, code: u8) -> BoxField {
-        self.field(box_code::name(code), false)
+    fn empty(&self, code: BoxCode) -> BoxField {
+        self.field(code.name(), false)
     }
 
     /// Applies the changes. Gives back the changes that undo them, in the same order.
@@ -1084,17 +932,16 @@ impl BoxData {
 
 impl EdgeData {
     fn field(&self, key: &str, present: bool) -> EdgeField {
-        use edge_code::{COLOR, DASH, FROM, HEAD, HEADS, LABEL, TAIL, TO, VIA};
-        match edge_code::of(key) {
-            Some(FROM) => EdgeField::From(self.from.clone()),
-            Some(TO) => EdgeField::To(self.to.clone()),
-            Some(LABEL) => EdgeField::Label(self.label.clone().filter(|_| present)),
-            Some(DASH) => EdgeField::Dash(self.dash.filter(|_| present)),
-            Some(COLOR) => EdgeField::Color(self.color.filter(|_| present)),
-            Some(TAIL) => EdgeField::Tail(self.tail.filter(|_| present)),
-            Some(HEAD) => EdgeField::Head(self.head.filter(|_| present)),
-            Some(VIA) => EdgeField::Via(self.via.clone().filter(|_| present)),
-            Some(HEADS) => EdgeField::Heads(self.heads.filter(|_| present)),
+        match EdgeCode::of(key) {
+            Some(EdgeCode::From) => EdgeField::From(self.from.clone()),
+            Some(EdgeCode::To) => EdgeField::To(self.to.clone()),
+            Some(EdgeCode::Label) => EdgeField::Label(self.label.clone().filter(|_| present)),
+            Some(EdgeCode::Dash) => EdgeField::Dash(self.dash.filter(|_| present)),
+            Some(EdgeCode::Color) => EdgeField::Color(self.color.filter(|_| present)),
+            Some(EdgeCode::Tail) => EdgeField::Tail(self.tail.filter(|_| present)),
+            Some(EdgeCode::Head) => EdgeField::Head(self.head.filter(|_| present)),
+            Some(EdgeCode::Via) => EdgeField::Via(self.via.clone().filter(|_| present)),
+            Some(EdgeCode::Heads) => EdgeField::Heads(self.heads.filter(|_| present)),
             _ => EdgeField::Other(key.into(), None),
         }
     }
@@ -1103,12 +950,12 @@ impl EdgeData {
         if let Some(v) = data::raw(&self.extra, key) {
             return EdgeField::Other(key.into(), Some(v.clone()));
         }
-        let present = edge_code::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
+        let present = EdgeCode::of(key).is_some_and(|c| self.order.has(c) || self.set_since(c));
         self.field(key, present)
     }
 
     fn put(&mut self, field: EdgeField) {
-        let code = edge_code::of(field.key());
+        let code = EdgeCode::of(field.key());
         if let EdgeField::Other(key, value) = field {
             match value {
                 Some(v) => self.read(&key, v),
@@ -1156,16 +1003,15 @@ impl EdgeData {
         }
     }
 
-    fn clear(&mut self, code: u8) {
-        use edge_code::{COLOR, DASH, HEAD, HEADS, LABEL, TAIL, VIA};
+    fn clear(&mut self, code: EdgeCode) {
         match code {
-            LABEL => self.label = None,
-            DASH => self.dash = None,
-            COLOR => self.color = None,
-            TAIL => self.tail = None,
-            HEAD => self.head = None,
-            VIA => self.via = None,
-            HEADS => self.heads = None,
+            EdgeCode::Label => self.label = None,
+            EdgeCode::Dash => self.dash = None,
+            EdgeCode::Color => self.color = None,
+            EdgeCode::Tail => self.tail = None,
+            EdgeCode::Head => self.head = None,
+            EdgeCode::Via => self.via = None,
+            EdgeCode::Heads => self.heads = None,
             _ => {}
         }
     }

@@ -3,9 +3,10 @@
 use std::mem;
 use std::sync::Arc;
 
+use super::codes::BoxCode;
 use super::data::{Asset, Assets, BoxData, EdgeData, Id, Tree};
 use super::diagram::{BoxId, Builder, Diagram};
-use super::fields::{FieldRef, Fields, Record, box_code};
+use super::fields::{FieldRef, Fields, Record};
 use super::op::LoadError;
 use crate::json::{self, Parser, Read, Syntax};
 
@@ -79,7 +80,7 @@ fn read_boxes(p: &mut Parser, b: &mut Builder, empty: &Id, odd: &mut bool) -> Re
             continue;
         }
         let node = b.node(n);
-        node.data.order.push(box_code::KIDS);
+        node.data.order.push(BoxCode::Kids);
         node.kids.clear();
         let list = p.peek() == b'[';
         if n == root {
