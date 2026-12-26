@@ -1,17 +1,39 @@
 //! Adding things: from the library of shapes and icons, pictures and icon libraries, and tables from SQL. Ported
 //! from the panel on the left in `src/panels.ts` and from `src/edit.ts`.
 
+use std::error::Error;
+use std::fmt;
 use std::sync::Arc;
 
 use infinigram_core::library::{Category, LIBRARY, LibraryItem};
 use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
-use infinigram_core::schema::SchemaBox;
+use infinigram_core::schema::{NoTables, SchemaBox};
 use infinigram_core::{convert, icons, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
 
 use crate::editor::BLOCKED;
 use crate::field::Typed;
 use crate::{Editor, Effect, Panel, make};
+
+/// Why some SQL was not added. The message is what to say in the window that asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ImportError {
+    /// Suggested changes are on screen.
+    Suggesting,
+    /// There is no table to read.
+    NoTables(NoTables),
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Suggesting => f.write_str("Accept or reject the suggested changes first."),
+            Self::NoTables(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for ImportError {}
 
 /// A heading in the library with what is under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -341,7 +363,7 @@ impl Editor {
                                     .collect();
                                 self.change(ops, None);
                             }
-                            Err(error) => self.notice(error),
+                            Err(error) => self.notice(error.to_string()),
                         }
                         continue;
                     }
@@ -359,7 +381,7 @@ impl Editor {
                     match convert::clean_svg(&text) {
                         Ok(svg) => Asset::new(Self::picture_name(&file), svg.src, Some(svg.ratio)),
                         Err(error) => {
-                            self.notice(error);
+                            self.notice(error.to_string());
                             continue;
                         }
                     }
@@ -399,18 +421,18 @@ impl Editor {
     ///
     /// # Errors
     ///
-    /// When suggested changes are on screen, or there is no table to read. The words are what to say in the window
-    /// that asked.
-    pub fn import_sql(&mut self, sql: &str, name: &str) -> Result<(), String> {
+    /// When suggested changes are on screen, or there is no table to read.
+    pub fn import_sql(&mut self, sql: &str, name: &str) -> Result<(), ImportError> {
         if self.store.suggesting() {
-            return Err("Accept or reject the suggested changes first.".into());
+            return Err(ImportError::Suggesting);
         }
         self.close_edit(Typed::Keep);
         let name = match name.trim() {
             "" => "Database",
             name => name,
         };
-        let SchemaBox { mut tree, edges } = schema::schema_to_box(&sql::parse_sql(sql), name)?;
+        let SchemaBox { mut tree, edges } =
+            schema::schema_to_box(&sql::parse_sql(sql), name).map_err(ImportError::NoTables)?;
         let diagram = self.store.diagram();
         let parent = self.here();
         let root = parent == diagram.root();

@@ -694,7 +694,7 @@ fn pressed(ui: &mut Ui, editor: &mut Editor, facts: &Facts, dialog: Dialog, pres
             };
             match editor.import_sql(&ui.dialogs.sql, name) {
                 Ok(()) => ui.dialogs.close(Dialog::Sql, &mut ui.kit),
-                Err(error) => ui.dialogs.error = error,
+                Err(error) => ui.dialogs.error = error.to_string(),
             }
         }
         Press::Discard => answer(ui, Unsaved::Discard),

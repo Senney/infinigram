@@ -22,7 +22,7 @@ fn recorded_libraries() {
             (Ok(list), None) => compare_json::differ(&json!(list), &c["assets"], "assets"),
             // The text is not JSON, and the words were the JSON reader's own.
             (Err(_), Some(Value::Null)) => None,
-            (Err(e), Some(want)) => compare_json::differ(&json!(e), want, "error"),
+            (Err(e), Some(want)) => compare_json::differ(&json!(e.to_string()), want, "error"),
             _ => Some(format!("{got:?} instead of {:?}", c.get("error"))),
         };
         if let Some(d) = same {
@@ -73,7 +73,7 @@ fn svg_size() {
         "nothing",
     ] {
         assert_eq!(
-            convert::clean_svg(bad),
+            convert::clean_svg(bad).map_err(|error| error.to_string()),
             Err("That SVG could not be read.".into()),
             "{bad}"
         );

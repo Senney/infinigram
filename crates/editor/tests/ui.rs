@@ -766,7 +766,7 @@ fn sql_a_small_window_and_the_export() {
         .editor
         .import_sql("nothing here", "")
         .expect_err("there is no table in it");
-    assert!(error.contains("No CREATE TABLE"), "{error}");
+    assert!(error.to_string().contains("No CREATE TABLE"), "{error}");
     app.editor
         .import_sql(&sql, "Warehouse")
         .expect("the SQL has tables");

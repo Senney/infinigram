@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use infinigram_draw::{Pt, pt};
 
-use super::refusal::{self, Refusal};
+use super::refusal::{ProposeError, Refusal};
 use super::work::{PendingPath, Work};
 use super::{Edit, Side, Stop};
 use crate::model::{EdgeId, EdgePatch, Op, UNIT};
@@ -12,7 +12,7 @@ use crate::{ask, convert, steer};
 
 impl Work<'_> {
     /// Works out where the lines go, and notes what still passes behind something.
-    pub(super) fn route_lines(&mut self, edits: &[Edit]) -> Result<Vec<String>, String> {
+    pub(super) fn route_lines(&mut self, edits: &[Edit]) -> Result<Vec<String>, ProposeError> {
         let mut notes = Vec::new();
         for PendingPath {
             edge: id,
@@ -45,7 +45,7 @@ impl Work<'_> {
                     let v = EdgePatch::new().via(Some(via.into()));
                     self.run(vec![Op::eset(Arc::clone(&id), v)])
                 })
-                .map_err(|why| refusal::refused(change, edits[change].action(), &why))?;
+                .map_err(|why| ProposeError::change(change, edits[change].action(), why))?;
             let over: Vec<String> = steer::behind(&self.diagram, edge)
                 .into_iter()
                 .filter(|node| !self.gone.has.contains(node))

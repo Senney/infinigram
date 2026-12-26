@@ -2,7 +2,7 @@
 //! of names are in `infinigram_core::place`.
 
 use crate::files::settings;
-use infinigram_core::place;
+use infinigram_core::place::{self, PathError};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
@@ -68,7 +68,7 @@ pub enum PlaceError {
         folder: PathBuf,
     },
     /// The wanted path is not one that may be written.
-    Wanted(String),
+    Wanted(PathError),
     /// The wanted path is in this folder, which is not there.
     NoFolder(PathBuf),
     /// Something other than an earlier export is at this path.
@@ -91,7 +91,7 @@ impl fmt::Display for PlaceError {
                 "There are too many files called {name} in {}.",
                 folder.display()
             ),
-            Self::Wanted(why) => f.write_str(why),
+            Self::Wanted(error) => error.fmt(f),
             Self::NoFolder(folder) => write!(f, "There is no folder {}.", folder.display()),
             Self::NotAnExport(to) => write!(
                 f,
@@ -111,6 +111,8 @@ impl Error for PlaceError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Write { error, .. } => Some(error),
+            // Its text is this one's.
+            Self::Wanted(error) => error.source(),
             _ => None,
         }
     }

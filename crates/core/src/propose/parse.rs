@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use super::refusal::{self, Refusal};
+use super::refusal::{ProposeError, Refusal};
 use super::{Edit, Side, Stop};
 
 struct Fields<'json>(&'json Map<String, Value>);
@@ -135,19 +135,17 @@ pub(super) fn edit(map: &Map<String, Value>) -> Result<Edit, Refusal> {
 /// # Errors
 ///
 /// When `v` is not a list, or one of the changes in it cannot be read.
-pub fn parse_edits(v: &Value) -> Result<Vec<Edit>, String> {
-    let list = v
-        .as_array()
-        .ok_or_else(|| Refusal::ChangesNotAList.to_string())?;
+pub fn parse_edits(v: &Value) -> Result<Vec<Edit>, ProposeError> {
+    let list = v.as_array().ok_or(Refusal::ChangesNotAList)?;
     list.iter()
         .enumerate()
         .map(|(i, v)| {
             let map = v
                 .as_object()
-                .ok_or_else(|| refusal::refused(i, "?", &Refusal::ChangeNotAnObject))?;
+                .ok_or_else(|| ProposeError::change(i, "?", Refusal::ChangeNotAnObject))?;
             edit(map).map_err(|why| {
                 let action = map.get("do").and_then(Value::as_str).unwrap_or("?");
-                refusal::refused(i, action, &why)
+                ProposeError::change(i, action, why)
             })
         })
         .collect()

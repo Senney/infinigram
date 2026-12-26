@@ -4,7 +4,9 @@
 //! An imported SVG may come from anywhere, so scripts, event handlers and everything that reaches outside the file
 //! are taken out of it.
 
+use std::error::Error;
 use std::f64::consts::PI;
+use std::fmt;
 
 use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use serde_json::Value;
@@ -99,8 +101,32 @@ fn data_svg(s: &str) -> String {
 
 // ---------- SVG ----------
 
-fn unreadable<E>(_: E) -> String {
-    "That SVG could not be read.".to_owned()
+/// Why an SVG is not taken. The message is for the person.
+#[derive(Debug)]
+pub enum SvgError {
+    /// Its entities would grow too large.
+    Entities,
+    /// It is not XML.
+    Xml(roxmltree::Error),
+    /// The outermost element is not a plain `svg`.
+    NotSvg,
+    /// It has no size that can be worked with.
+    NoSize,
+}
+
+impl fmt::Display for SvgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("That SVG could not be read.")
+    }
+}
+
+impl Error for SvgError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Xml(error) => Some(error),
+            Self::Entities | Self::NotSvg | Self::NoSize => None,
+        }
+    }
 }
 
 /// Entities are expanded while reading, so long ones used often could fill the memory.
@@ -344,25 +370,25 @@ fn string_number(s: &str) -> f64 {
 ///
 /// # Errors
 ///
-/// A message for the person when the text is not an SVG that can be read and given a size.
-pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
+/// When the text is not an SVG that can be read and given a size.
+pub fn clean_svg(text: &str) -> Result<CleanSvg, SvgError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if entities_too_big(text) {
-        return Err(unreadable(()));
+        return Err(SvgError::Entities);
     }
     let options = ParsingOptions {
         allow_dtd: true,
         nodes_limit: MAX_NODES,
         ..ParsingOptions::default()
     };
-    let doc = Document::parse_with_options(text, options).map_err(unreadable)?;
+    let doc = Document::parse_with_options(text, options).map_err(SvgError::Xml)?;
     let root = doc.root_element();
     let tag = root.tag_name();
     let prefixed = text[root.range().start..]
         .get(1..)
         .is_none_or(|t| !t.starts_with("svg"));
     if tag.name() != "svg" || !matches!(tag.namespace(), None | Some(SVG)) || prefixed {
-        return Err(unreadable(()));
+        return Err(SvgError::NotSvg);
     }
     let view: Vec<f64> = {
         let v = ask::js_trim(root.attribute("viewBox").unwrap_or(""));
@@ -393,7 +419,7 @@ pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
     let k = 256.0 / w.max(h);
     let ratio = h / w;
     if !(ratio.is_finite() && (w * k).is_finite() && (h * k).is_finite()) {
-        return Err(unreadable(()));
+        return Err(SvgError::NoSize);
     }
     let mut top: Vec<(String, String)> = attributes(root).map(|(k, v)| (k, v.to_owned())).collect();
     let mut put = |key: &str, value: String| match top.iter_mut().find(|(k, _)| k == key) {
@@ -413,9 +439,25 @@ pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
 
 // ---------- Excalidraw ----------
 
-fn not_a_library() -> String {
-    "That is not an Excalidraw library.".to_owned()
+/// Why an Excalidraw library is not taken. The message is for the person.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LibraryError {
+    /// The text is not such a library.
+    NotALibrary,
+    /// It draws too much.
+    TooLarge,
 }
+
+impl fmt::Display for LibraryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotALibrary => "That is not an Excalidraw library.",
+            Self::TooLarge => "That library is too large.",
+        })
+    }
+}
+
+impl Error for LibraryError {}
 
 /// A value as `Number()` reads it. A missing one is `NaN`.
 fn number(v: Option<&Value>) -> f64 {
@@ -499,7 +541,7 @@ fn max(a: f64, b: f64) -> f64 {
 }
 
 /// Draws the elements of one item. `None` when there is nothing to draw.
-fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
+fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, LibraryError> {
     use std::fmt::Write as _;
 
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
@@ -507,7 +549,7 @@ fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
     let mut out = String::new();
     for element in elements {
         if element.is_null() {
-            return Err(not_a_library());
+            return Err(LibraryError::NotALibrary);
         }
         let get = |key: &str| element.get(key);
         let num = |key: &str| number(element.get(key));
@@ -517,13 +559,13 @@ fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
         let points: Vec<[f64; 2]> = match get("points") {
             Some(v) if truthy(Some(v)) => v
                 .as_array()
-                .ok_or_else(not_a_library)?
+                .ok_or(LibraryError::NotALibrary)?
                 .iter()
                 .map(|p| {
-                    let p = p.as_array().ok_or_else(not_a_library)?;
+                    let p = p.as_array().ok_or(LibraryError::NotALibrary)?;
                     Ok([num("x") + number(p.first()), num("y") + number(p.get(1))])
                 })
-                .collect::<Result<_, String>>()?,
+                .collect::<Result<_, LibraryError>>()?,
             _ => Vec::new(),
         };
         let corners = [
@@ -588,7 +630,7 @@ fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
         let kind = get("type").and_then(Value::as_str);
         // The longest piece one element can add at a time is its look, so checking here bounds the whole.
         if out.len() > MAX_DRAWING {
-            return Err("That library is too large.".to_owned());
+            return Err(LibraryError::TooLarge);
         }
         match kind {
             Some("rectangle") => {
@@ -688,7 +730,7 @@ fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, String> {
                 let fill = escaped(get("strokeColor"));
                 for (i, line) in text.split('\n').enumerate() {
                     if out.len() > MAX_DRAWING {
-                        return Err("That library is too large.".to_owned());
+                        return Err(LibraryError::TooLarge);
                     }
                     let _ = write!(
                         out,
@@ -739,13 +781,13 @@ struct Item<'library> {
 ///
 /// # Errors
 ///
-/// A message for the person when the text is not an Excalidraw library, or draws too much.
-pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
-    let library = json_value(text).ok_or_else(not_a_library)?;
+/// When the text is not an Excalidraw library, or draws too much.
+pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, LibraryError> {
+    let library = json_value(text).ok_or(LibraryError::NotALibrary)?;
     let list = |key: &str| match library.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(list)) => Ok(Some(list)),
-        Some(_) => Err(not_a_library()),
+        Some(_) => Err(LibraryError::NotALibrary),
     };
     let items: Vec<Item<'_>> = match list("libraryItems")? {
         Some(items) => items
@@ -756,7 +798,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
             })
             .collect(),
         None => list("library")?
-            .ok_or_else(not_a_library)?
+            .ok_or(LibraryError::NotALibrary)?
             .iter()
             .map(|elements| Item {
                 name: None,
@@ -768,7 +810,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
     for (i, Item { name, elements }) in items.into_iter().enumerate() {
         let elements = elements
             .and_then(Value::as_array)
-            .ok_or_else(not_a_library)?;
+            .ok_or(LibraryError::NotALibrary)?;
         let name = if let Some(name) = name.filter(|v| truthy(Some(v))) {
             string(Some(name))
         } else {
@@ -780,7 +822,7 @@ pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
             let first = match words {
                 Some(t) => t
                     .as_str()
-                    .ok_or_else(not_a_library)?
+                    .ok_or(LibraryError::NotALibrary)?
                     .split('\n')
                     .next()
                     .unwrap_or(""),

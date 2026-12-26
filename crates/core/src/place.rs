@@ -2,6 +2,8 @@
 //! gets. What an AI app asks for can be steered by text in a diagram, so only a web page on this computer is allowed.
 //! Writing the file is done elsewhere.
 
+use std::error::Error;
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::{ask, sql};
@@ -21,18 +23,41 @@ pub fn is_export(start: &[u8]) -> bool {
         .any(|w| w == EXPORT_MARK.as_bytes())
 }
 
+/// Why the path an AI app asked for is not written to. The message is for the AI app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PathError {
+    /// It is on another computer.
+    Network,
+    /// It does not start from a drive or a root.
+    NotFull,
+    /// It does not name a web page.
+    NotAPage,
+}
+
+impl fmt::Display for PathError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Network => "The file has to be on this computer, not on a network path.",
+            Self::NotFull => "Give the full path of the file, starting from the drive or root.",
+            Self::NotAPage => "The file name has to end in .html.",
+        })
+    }
+}
+
+impl Error for PathError {}
+
 /// Checks the path an AI app asked for, and tidies it.
 ///
 /// # Errors
 ///
-/// A message for the AI app when the path is on the network, is not a full path, or does not name a web page.
-pub fn wanted_path(wanted: &str) -> Result<PathBuf, String> {
+/// When the path is on the network, is not a full path, or does not name a web page.
+pub fn wanted_path(wanted: &str) -> Result<PathBuf, PathError> {
     if matches!(wanted.as_bytes(), [b'\\' | b'/', b'\\' | b'/', ..]) {
-        return Err("The file has to be on this computer, not on a network path.".into());
+        return Err(PathError::Network);
     }
     let path = Path::new(wanted);
     if !(path.is_absolute() || path.has_root()) {
-        return Err("Give the full path of the file, starting from the drive or root.".into());
+        return Err(PathError::NotFull);
     }
     let mut to = PathBuf::new();
     for part in path.components() {
@@ -51,7 +76,7 @@ pub fn wanted_path(wanted: &str) -> Result<PathBuf, String> {
     )]
     let web_page = name.ends_with(".html") || name.ends_with(".htm");
     if !web_page {
-        return Err("The file name has to end in .html.".into());
+        return Err(PathError::NotAPage);
     }
     Ok(to)
 }

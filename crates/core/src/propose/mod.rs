@@ -16,3 +16,4 @@ pub use edit::{Edit, Side, Stop};
 pub use marks::{Mark, Marks};
 pub use parse::parse_edits;
 pub use proposal::{Proposal, propose};
+pub use refusal::ProposeError;

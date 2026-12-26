@@ -2,7 +2,8 @@
 //! `takeFiles`.
 
 use super::session;
-use infinigram_core::{convert, library, model, util};
+use infinigram_core::convert::{self, LibraryError, SvgError};
+use infinigram_core::{library, model, util};
 use std::error::Error;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ pub enum AssetError {
     /// The picture could not be written anew.
     Encode,
     /// An SVG that cannot be made safe.
-    Svg(String),
+    Svg(SvgError),
 }
 
 impl fmt::Display for AssetError {
@@ -44,7 +45,7 @@ impl fmt::Display for AssetError {
                 f.write_str("That picture could not be read.")
             }
             Self::Encode => f.write_str("The picture could not be made."),
-            Self::Svg(why) => f.write_str(why),
+            Self::Svg(error) => error.fmt(f),
         }
     }
 }
@@ -54,6 +55,8 @@ impl Error for AssetError {
         match self {
             Self::Guess(error) => Some(error),
             Self::Decode(error) => Some(error),
+            // Its text is this one's.
+            Self::Svg(error) => error.source(),
             _ => None,
         }
     }
@@ -68,7 +71,7 @@ enum IconsError {
         name: String,
         error: io::Error,
     },
-    Library(String),
+    Library(LibraryError),
     Picture(AssetError),
 }
 
@@ -80,7 +83,7 @@ impl fmt::Display for IconsError {
                 "{name} is not a picture, an icon library, a database schema or a diagram."
             ),
             Self::NotFound { name, .. } => write!(f, "{name} could not be found."),
-            Self::Library(why) => f.write_str(why),
+            Self::Library(error) => error.fmt(f),
             Self::Picture(error) => error.fmt(f),
         }
     }
@@ -92,7 +95,9 @@ impl Error for IconsError {
             Self::NotFound { error, .. } => Some(error),
             // Its text is this one's.
             Self::Picture(error) => error.source(),
-            Self::NotSupported(_) | Self::Library(_) => None,
+            // Its text is this one's.
+            Self::Library(error) => error.source(),
+            Self::NotSupported(_) => None,
         }
     }
 }

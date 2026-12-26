@@ -3,6 +3,7 @@
 use std::error::Error;
 use std::fmt;
 
+use crate::ask::LocateError;
 use crate::model::{LoadError, OpError};
 
 /// Why one change, or all of them, cannot be made. Boxes are held as the words that name them.
@@ -30,7 +31,7 @@ pub(super) enum Refusal {
         known: String,
     },
     /// What looking up a box or an arrow said.
-    Lookup(String),
+    Lookup(LocateError),
     BeingDeleted(String),
     CannotHold {
         name: String,
@@ -107,7 +108,7 @@ impl fmt::Display for Refusal {
             Self::UnknownEnd { given, known } => {
                 write!(f, "\"{given}\" is not an arrow end. Use {known}.")
             }
-            Self::Lookup(why) => f.write_str(why),
+            Self::Lookup(error) => error.fmt(f),
             Self::BeingDeleted(name) => {
                 write!(f, "{name} is being deleted, so nothing else can use it.")
             }
@@ -153,6 +154,7 @@ impl fmt::Display for Refusal {
 impl Error for Refusal {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Lookup(error) => Some(error),
             Self::NotApplied(error) => Some(error),
             Self::NotCopied(error) => Some(error),
             _ => None,
@@ -160,10 +162,46 @@ impl Error for Refusal {
     }
 }
 
-/// The message for a whole suggestion, when the change at `index`, counting from 0, is why it fails.
-pub(super) fn refused(index: usize, action: &str, why: &Refusal) -> String {
-    format!(
-        "Change {} ({action}) does not work, so nothing was suggested. {why}",
-        index + 1
-    )
+/// Why nothing was suggested. The message says what a model can do about it.
+#[derive(Debug)]
+pub struct ProposeError {
+    /// The change that does not work, counting from 0, and what it was to do. `None` when it is no one change.
+    change: Option<(usize, String)>,
+    why: Refusal,
+}
+
+impl ProposeError {
+    /// For a whole suggestion, when the change at `index`, counting from 0, is why it fails.
+    pub(super) fn change(index: usize, action: &str, why: Refusal) -> Self {
+        Self {
+            change: Some((index, action.to_owned())),
+            why,
+        }
+    }
+}
+
+impl From<Refusal> for ProposeError {
+    fn from(why: Refusal) -> Self {
+        Self { change: None, why }
+    }
+}
+
+impl fmt::Display for ProposeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some((index, action)) = &self.change {
+            write!(
+                f,
+                "Change {} ({action}) does not work, so nothing was suggested. ",
+                index + 1
+            )?;
+        }
+        self.why.fmt(f)
+    }
+}
+
+impl Error for ProposeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The reason is part of the text, so the chain goes on from it.
+        self.why.source()
+    }
 }

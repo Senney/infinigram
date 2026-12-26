@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::error::Error;
 use std::fmt;
 
+use infinigram_core::ask::{self, LocateError};
 use infinigram_core::model::{BoxId, Diagram, Id};
-use infinigram_core::{ask, propose};
+use infinigram_core::propose::{self, ProposeError};
 use infinigram_draw::{Size, Surface};
 use infinigram_scene::{Painter, Scene, Style, Theme};
 use serde_json::{Value, json};
@@ -31,13 +32,17 @@ enum Refusal {
     Unknown,
     /// The suggestion was taken and then was not there. This would be a fault here.
     Lost,
-    /// The request does not fit the diagram. The words are those of `core`.
-    Unfit(String),
+    /// The box a request names was not found.
+    NotFound(LocateError),
+    /// The suggested changes cannot be read or made.
+    Unfit(ProposeError),
 }
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::NotFound(error) => return error.fmt(f),
+            Self::Unfit(error) => return error.fmt(f),
             Self::Busy => "The person is in the middle of something in the app. Try again later.",
             Self::StillWaiting => {
                 "A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer."
@@ -47,16 +52,30 @@ impl fmt::Display for Refusal {
                 "This version of the app does not know that request. Update the app or the MCP server."
             }
             Self::Lost => FAILED,
-            Self::Unfit(why) => why,
         })
     }
 }
 
-impl Error for Refusal {}
+impl Error for Refusal {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The text of what is held is this one's, so the chain goes on from there.
+        match self {
+            Self::NotFound(error) => error.source(),
+            Self::Unfit(error) => error.source(),
+            _ => None,
+        }
+    }
+}
 
-impl From<String> for Refusal {
-    fn from(why: String) -> Self {
-        Self::Unfit(why)
+impl From<LocateError> for Refusal {
+    fn from(error: LocateError) -> Self {
+        Self::NotFound(error)
+    }
+}
+
+impl From<ProposeError> for Refusal {
+    fn from(error: ProposeError) -> Self {
+        Self::Unfit(error)
     }
 }
 
@@ -200,7 +219,7 @@ fn text(v: &Value) -> &str {
 }
 
 /// The box a request means, or the outermost one when it names none.
-fn at(diagram: &Diagram, value: &Value) -> Result<BoxId, String> {
+fn at(diagram: &Diagram, value: &Value) -> Result<BoxId, LocateError> {
     let name = text(value);
     if name.trim().is_empty() {
         Ok(diagram.root())

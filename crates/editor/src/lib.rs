@@ -40,7 +40,7 @@ pub use field::TextField;
 pub use infinigram_core::library::LibraryItem;
 pub use infinigram_scene::{Camera, Theme, Wheel};
 pub use input::{Button, Pointer, PointerKind};
-pub use library::{Incoming, Section, Shelf};
+pub use library::{ImportError, Incoming, Section, Shelf};
 pub use panel::Panel;
 pub use panels::{
     ArrowProps, BoxProps, Crumb, END_NAMES, EndName, Found, LinkGroup, LinkList, LinkRow, Outline,

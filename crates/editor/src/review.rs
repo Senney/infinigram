@@ -3,7 +3,7 @@
 
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_core::propose;
-use infinigram_core::propose::{Edit, Marks, Proposal};
+use infinigram_core::propose::{Edit, Marks, Proposal, ProposeError};
 use infinigram_core::store::Store;
 use infinigram_scene::Camera;
 
@@ -144,7 +144,12 @@ impl Editor {
     }
 
     /// Offers changes for the person to accept. An error leaves everything as it is.
-    pub(crate) fn suggest(&mut self, edits: Vec<Edit>, why: &str, who: &str) -> Result<(), String> {
+    pub(crate) fn suggest(
+        &mut self,
+        edits: Vec<Edit>,
+        why: &str,
+        who: &str,
+    ) -> Result<(), ProposeError> {
         let mut ids = Vec::new();
         let plan = propose::propose(self.store.real(), &edits, &mut ids)?;
         if self.waiting_suggestion() {

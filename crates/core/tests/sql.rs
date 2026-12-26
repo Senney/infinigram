@@ -36,7 +36,8 @@ fn rename(n: &mut Value, ids: &mut HashMap<String, String>) {
 }
 
 fn boxes(schema: &Schema, name: &str) -> Result<(Value, Value), String> {
-    let SchemaBox { tree: db, edges } = schema::schema_to_box(schema, name)?;
+    let SchemaBox { tree: db, edges } =
+        schema::schema_to_box(schema, name).map_err(|error| error.to_string())?;
     let mut db = serde_json::to_value(&db).expect("it can be written as JSON");
     let mut ids = HashMap::new();
     rename(&mut db, &mut ids);

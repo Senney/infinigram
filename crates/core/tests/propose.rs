@@ -8,7 +8,8 @@ use infinigram_core::propose;
 use serde_json::{Map, Value, json};
 
 fn worked(d: &Diagram, edits: &Value, ids: &mut Vec<String>) -> Result<Value, String> {
-    let p = propose::propose(d, &propose::parse_edits(edits)?, ids)?;
+    let edits = propose::parse_edits(edits).map_err(|error| error.to_string())?;
+    let p = propose::propose(d, &edits, ids).map_err(|error| error.to_string())?;
     Ok(json!({
         "ops": p.ops,
         "lines": p.lines,

@@ -1,6 +1,8 @@
 //! Turns a schema into boxes.
 
 use std::collections::{HashMap, HashSet};
+use std::error::Error;
+use std::fmt;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -13,6 +15,18 @@ use infinigram_draw::Size;
 
 const ROW_H: f64 = 72.0;
 const HEAD: f64 = 84.0;
+
+/// The text had no tables in it. The message is for the person.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NoTables;
+
+impl fmt::Display for NoTables {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("No CREATE TABLE statements were found in that.")
+    }
+}
+
+impl Error for NoTables {}
 
 /// How the column of a foreign key limits the arrow that starts at it.
 struct KeyColumn {
@@ -40,11 +54,11 @@ pub struct SchemaBox {
 ///
 /// # Errors
 ///
-/// A message for the person when the schema has no tables.
-pub fn schema_to_box(schema: &Schema, name: &str) -> Result<SchemaBox, String> {
+/// When the schema has no tables.
+pub fn schema_to_box(schema: &Schema, name: &str) -> Result<SchemaBox, NoTables> {
     let Schema { tables, keys } = schema;
     if tables.is_empty() {
-        return Err("No CREATE TABLE statements were found in that.".into());
+        return Err(NoTables);
     }
     let foreign: HashSet<(&str, &str)> = keys
         .iter()

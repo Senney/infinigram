@@ -1,6 +1,8 @@
 //! What a model can read: the diagram as text, one level at a time.
 
 use std::collections::HashSet;
+use std::error::Error;
+use std::fmt;
 
 use infinigram_draw::Pt;
 
@@ -121,17 +123,63 @@ pub fn path_of(diagram: &Diagram, id: BoxId) -> String {
     names.join(" / ")
 }
 
+/// Why a box or an arrow was not found. The message says what a model can do about it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LocateError {
+    /// No box has this id, which is written with its `#`.
+    NoBoxId(String),
+    /// No box has this name.
+    NoBoxName(String),
+    /// Several boxes have the name.
+    Ambiguous {
+        /// How many.
+        count: usize,
+        /// The name.
+        name: String,
+        /// A line for each of the first of them, with its path and id.
+        some: Vec<String>,
+    },
+    /// No arrow has this id.
+    NoArrow(String),
+}
+
+impl fmt::Display for LocateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoBoxId(id) => write!(
+                f,
+                "There is no box {id}. Use find or outline to look up its id."
+            ),
+            Self::NoBoxName(name) => write!(
+                f,
+                "There is no box called \"{name}\". Use find or outline to see what is there."
+            ),
+            Self::Ambiguous { count, name, some } => write!(
+                f,
+                "{count} boxes are called \"{name}\". Say which one by its id:\n{}",
+                some.join("\n")
+            ),
+            Self::NoArrow(id) => write!(
+                f,
+                "There is no arrow {id}. Use read on one of its boxes to see arrow ids."
+            ),
+        }
+    }
+}
+
+impl Error for LocateError {}
+
 /// Finds the box a model means: "#id", a name, or the end of a path such as "Orders service / Checkout".
 ///
 /// # Errors
 ///
-/// When there is no such box, or more than one has that name. The message says what a model can do about it.
-pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
+/// When there is no such box, or more than one has that name.
+pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, LocateError> {
     let want = js_trim(reference);
     if let Some(id) = want.strip_prefix('#') {
-        return diagram.find(id).ok_or_else(|| {
-            format!("There is no box {want}. Use find or outline to look up its id.")
-        });
+        return diagram
+            .find(id)
+            .ok_or_else(|| LocateError::NoBoxId(want.to_owned()));
     }
     let low = want.to_lowercase();
     let slashed = format!("/ {low}");
@@ -149,23 +197,20 @@ pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
     }
     match found.len() {
         1 => Ok(found[0]),
-        0 => diagram.find(want).ok_or_else(|| {
-            format!(
-                "There is no box called \"{}\". Use find or outline to see what is there.",
-                flat(want)
-            )
-        }),
+        0 => diagram
+            .find(want)
+            .ok_or_else(|| LocateError::NoBoxName(flat(want))),
         count => {
             let some: Vec<String> = found
                 .iter()
                 .take(8)
                 .map(|&id| format!("  {} #{}", path_of(diagram, id), diagram[id].id))
                 .collect();
-            Err(format!(
-                "{count} boxes are called \"{}\". Say which one by its id:\n{}",
-                flat(want),
-                some.join("\n")
-            ))
+            Err(LocateError::Ambiguous {
+                count,
+                name: flat(want),
+                some,
+            })
         }
     }
 }
@@ -175,16 +220,11 @@ pub fn locate(diagram: &Diagram, reference: &str) -> Result<BoxId, String> {
 /// # Errors
 ///
 /// When there is no arrow with this id.
-pub fn locate_arrow(diagram: &Diagram, reference: &str) -> Result<EdgeId, String> {
+pub fn locate_arrow(diagram: &Diagram, reference: &str) -> Result<EdgeId, LocateError> {
     let want = js_trim(reference);
     diagram
         .find_edge(want.strip_prefix('#').unwrap_or(want))
-        .ok_or_else(|| {
-            format!(
-                "There is no arrow {}. Use read on one of its boxes to see arrow ids.",
-                flat(reference)
-            )
-        })
+        .ok_or_else(|| LocateError::NoArrow(flat(reference)))
 }
 
 /// What the file says an end of an arrow is. `None` when it says nothing.
