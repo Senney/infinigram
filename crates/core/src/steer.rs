@@ -51,19 +51,43 @@ fn leave(a: &Anchor, p: Pt, gap: f64) -> Leaves {
 
 const NONE: u32 = u32::MAX;
 
+/// The way a piece runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Heading {
+    Right,
+    Down,
+    Left,
+    Up,
+}
+
+impl Heading {
+    fn is_flat(self) -> bool {
+        matches!(self, Self::Right | Self::Left)
+    }
+}
+
+/// A path as far as it has got.
 #[derive(Clone, Copy)]
-struct Way {
+struct Partial {
     /// Its last point, by place in `Walk::points`.
     end: u32,
     cost: f64,
-    /// The way it is heading: 0 right, 1 down, 2 left, 3 up, -1 nowhere yet.
-    dir: i8,
+    /// The way it is heading. `None` when nowhere yet.
+    heading: Option<Heading>,
+}
+
+/// A point of a path.
+#[derive(Clone, Copy)]
+struct Node {
+    at: Pt,
+    /// The place of the point before it.
+    before: u32,
 }
 
 /// What all ways share.
 struct Walk<'a> {
-    /// The points of all ways, each with the place of the one before it.
-    points: SmallVec<[(Pt, u32); 64]>,
+    /// The points of all ways.
+    points: SmallVec<[Node; 64]>,
     walls: &'a Walls,
     skip: [Option<usize>; 2],
     ends: [Rect; 2],
@@ -72,8 +96,8 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn last(&self, w: Way) -> Pt {
-        self.points[w.end as usize].0
+    fn last(&self, w: Partial) -> Pt {
+        self.points[w.end as usize].at
     }
 
     /// How many boxes a piece runs through, those at its ends included.
@@ -82,11 +106,14 @@ impl Walk<'_> {
             + routes::crossings(&piece, &self.ends)
     }
 
-    fn walk(&mut self, mut w: Way, pts: impl IntoIterator<Item = Pt>) -> Way {
+    fn walk(&mut self, mut w: Partial, pts: impl IntoIterator<Item = Pt>) -> Partial {
         for to in pts {
             if w.end == NONE {
                 w.end = self.points.len() as u32;
-                self.points.push((to, NONE));
+                self.points.push(Node {
+                    at: to,
+                    before: NONE,
+                });
                 continue;
             }
             let p = self.last(w);
@@ -96,24 +123,31 @@ impl Walk<'_> {
             }
             let flat = dx.abs() > dy.abs();
             let now = if flat {
-                if dx > 0.0 { 0 } else { 2 }
+                if dx > 0.0 {
+                    Heading::Right
+                } else {
+                    Heading::Left
+                }
             } else if dy > 0.0 {
-                1
+                Heading::Down
             } else {
-                3
+                Heading::Up
             };
             let q = if flat { pt(to.x, p.y) } else { pt(p.x, to.y) };
             w.cost += dx.abs() + dy.abs() + self.through([p, q]) as f64 * self.bend * 1e3;
-            if w.dir >= 0 && w.dir != now {
+            if let Some(was) = w.heading.filter(|&was| was != now) {
                 // Doubling back hides a piece.
-                w.cost += if (w.dir + now) % 2 != 0 {
+                w.cost += if was.is_flat() != now.is_flat() {
                     self.bend
                 } else {
                     self.bend * 100.0
                 };
             }
-            w.dir = now;
-            self.points.push((q, w.end));
+            w.heading = Some(now);
+            self.points.push(Node {
+                at: q,
+                before: w.end,
+            });
             w.end = self.points.len() as u32 - 1;
         }
         w
@@ -122,12 +156,12 @@ impl Walk<'_> {
 
 /// Only the best way to be heading in each direction can be part of the best path. Earlier ones win ties.
 #[derive(Default)]
-struct Best([Option<Way>; 5]);
+struct Best([Option<Partial>; 5]);
 
 impl Best {
-    fn add(&mut self, w: Way) {
-        // In the order 0, 1, 2, 3, -1.
-        let slot = &mut self.0[if w.dir < 0 { 4 } else { w.dir as usize }];
+    fn add(&mut self, w: Partial) {
+        // One slot for each heading, in their order, and the last for none.
+        let slot = &mut self.0[w.heading.map_or(4, |heading| heading as usize)];
         if slot.is_none_or(|a| w.cost < a.cost) {
             *slot = Some(w);
         }
@@ -176,10 +210,10 @@ pub fn steer(
     let start = plain.as_ref().map(|p| (p[0], p[1]));
     let mut ways = Best::default();
     for pts in leave(a, first, gap) {
-        let way = Way {
+        let way = Partial {
             end: NONE,
             cost: taste(&pts, start),
-            dir: -1,
+            heading: None,
         };
         ways.add(walk.walk(way, pts.iter().copied()));
     }
@@ -194,7 +228,7 @@ pub fn steer(
     }
     let ends = leave(b, last, gap);
     let arrive = plain.as_ref().map(|p| (p[p.len() - 1], p[p.len() - 2]));
-    let mut best: Option<Way> = None;
+    let mut best: Option<Partial> = None;
     for mut w in ways.0.into_iter().flatten() {
         let so_far = w.cost;
         for pts in &ends {
@@ -208,7 +242,7 @@ pub fn steer(
     let mut pts: SmallVec<[Pt; 16]> = SmallVec::new();
     let mut at = best?.end;
     while at != NONE {
-        let (p, before) = walk.points[at as usize];
+        let Node { at: p, before } = walk.points[at as usize];
         pts.push(p);
         at = before;
     }

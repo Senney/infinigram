@@ -29,6 +29,32 @@ const FEW: usize = 24;
 const WIDE: usize = 16;
 const NONE: u32 = u32::MAX;
 
+/// A stretch along one direction, or across it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Span {
+    pub(crate) min: f64,
+    pub(crate) max: f64,
+}
+
+/// The cells a box is in: columns and rows, both ends included.
+#[derive(Clone, Copy)]
+struct Cover {
+    left: usize,
+    right: usize,
+    top: usize,
+    bottom: usize,
+}
+
+impl Cover {
+    /// The one that is in no cell.
+    const NOTHING: Self = Self {
+        left: 1,
+        right: 0,
+        top: 1,
+        bottom: 0,
+    };
+}
+
 /// Which boxes are in which part of the plane.
 struct Grid {
     x0: f64,
@@ -91,22 +117,28 @@ impl Grid {
             big: Vec::new(),
         };
         let mut count = vec![0u32; g.nx * g.ny + 1];
-        let mut spans: Vec<[usize; 4]> = Vec::with_capacity(boxes.len());
+        let mut covers: Vec<Cover> = Vec::with_capacity(boxes.len());
         for (k, r) in boxes.iter().enumerate() {
-            let s = [g.col(r.x), g.col(r.x + r.w), g.row(r.y), g.row(r.y + r.h)];
-            let wide = !finite(r) || (s[1] + 1 - s[0]) * (s[3] + 1 - s[2]) > WIDE;
+            let cover = Cover {
+                left: g.col(r.x),
+                right: g.col(r.x + r.w),
+                top: g.row(r.y),
+                bottom: g.row(r.y + r.h),
+            };
+            let wide = !finite(r)
+                || (cover.right + 1 - cover.left) * (cover.bottom + 1 - cover.top) > WIDE;
             if wide {
                 g.big.push(k as u32);
-                spans.push([1, 0, 1, 0]);
+                covers.push(Cover::NOTHING);
                 continue;
             }
-            g.from[k] = [s[0] as u32, s[2] as u32];
-            for y in s[2]..=s[3] {
-                for x in s[0]..=s[1] {
+            g.from[k] = [cover.left as u32, cover.top as u32];
+            for y in cover.top..=cover.bottom {
+                for x in cover.left..=cover.right {
                     count[y * g.nx + x] += 1;
                 }
             }
-            spans.push(s);
+            covers.push(cover);
         }
         let mut sum = 0;
         for c in &mut count {
@@ -116,9 +148,9 @@ impl Grid {
         }
         g.items = vec![0; sum as usize];
         let mut next = count.clone();
-        for (k, s) in spans.iter().enumerate() {
-            for y in s[2]..=s[3] {
-                for x in s[0]..=s[1] {
+        for (k, cover) in covers.iter().enumerate() {
+            for y in cover.top..=cover.bottom {
+                for x in cover.left..=cover.right {
                     let at = &mut next[y * g.nx + x];
                     g.items[*at as usize] = k as u32;
                     *at += 1;
@@ -144,17 +176,36 @@ impl Grid {
     }
 }
 
-/// A side that a path can turn beside: left, right, top or bottom of some boxes.
+/// Which side of a box, in the order they are tried.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum BoxSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// A side that a path can turn beside, of some boxes.
 struct Side {
     at: f64,
-    /// 0 left, 1 right, 2 top, 3 bottom.
-    slot: u8,
+    side: BoxSide,
     /// The first three boxes that have it. Two can be left out, so one of these remains if any does.
     by: [u32; 3],
 }
 
-fn sides_of(r: &Rect) -> [f64; 4] {
-    [r.x, r.x + r.w, r.y, r.y + r.h]
+/// A side whose turn comes later, at the box with this number.
+struct Late {
+    box_and_side: (u32, BoxSide),
+    at: f64,
+}
+
+fn sides_of(r: &Rect) -> [(BoxSide, f64); 4] {
+    [
+        (BoxSide::Left, r.x),
+        (BoxSide::Right, r.x + r.w),
+        (BoxSide::Top, r.y),
+        (BoxSide::Bottom, r.y + r.h),
+    ]
 }
 
 /// Boxes to keep clear of, with a quick way to find those near a path.
@@ -266,9 +317,9 @@ impl Walls {
     pub(crate) fn nearest(
         &self,
         flat: bool,
-        (lo, hi): (f64, f64),
+        Span { min: lo, max: hi }: Span,
         c: f64,
-        mut f: impl FnMut(&Rect) -> (f64, f64),
+        mut f: impl FnMut(&Rect) -> Span,
     ) {
         let Some(g) = &self.grid else {
             for r in &self.boxes {
@@ -281,7 +332,10 @@ impl Walls {
         let (from, to) = (along(lo), along(hi));
         let start = across(c);
         let rows = if flat { g.ny } else { g.nx };
-        let mut near = (f64::NEG_INFINITY, f64::INFINITY);
+        let mut near = Span {
+            min: f64::NEG_INFINITY,
+            max: f64::INFINITY,
+        };
         for &k in &g.big {
             near = f(&self.boxes[k as usize]);
         }
@@ -305,9 +359,9 @@ impl Walls {
                 }
                 // Towards lower numbers, a box not seen yet ends before this row. Towards higher ones, it starts after it.
                 let done = if down {
-                    r == 0 || (near.0.is_finite() && across(near.0) >= r)
+                    r == 0 || (near.min.is_finite() && across(near.min) >= r)
                 } else {
-                    r + 1 == rows || (near.1.is_finite() && across(near.1) <= r)
+                    r + 1 == rows || (near.max.is_finite() && across(near.max) <= r)
                 };
                 if done {
                     break;
@@ -317,15 +371,15 @@ impl Walls {
         }
     }
 
-    /// Calls `f` with the sides that a path can turn beside, as `(slot, where)`, in the order of the boxes that are not
+    /// Calls `f` with the sides that a path can turn beside, and where each is, in the order of the boxes that are not
     /// left out. A side that several boxes share may come once only: trying it again changes nothing.
-    fn sides(&self, skip: [Option<usize>; 2], mut f: impl FnMut(u8, f64)) {
+    fn sides(&self, skip: [Option<usize>; 2], mut f: impl FnMut(BoxSide, f64)) {
         let skipped = |k: usize| skip[0] == Some(k) || skip[1] == Some(k);
         if self.boxes.len() <= FEW {
             for (k, r) in self.boxes.iter().enumerate() {
                 if !skipped(k) {
-                    for (slot, at) in sides_of(r).into_iter().enumerate() {
-                        f(slot as u8, at);
+                    for (side, at) in sides_of(r) {
+                        f(side, at);
                     }
                 }
             }
@@ -333,14 +387,13 @@ impl Walls {
         }
         let all = self.sides.get_or_init(|| {
             let mut all: Vec<Side> = Vec::new();
-            let mut seen: HashMap<(u64, u8), u32> = HashMap::default();
+            let mut seen: HashMap<(u64, BoxSide), u32> = HashMap::default();
             for (k, r) in self.boxes.iter().enumerate() {
-                for (slot, at) in sides_of(r).into_iter().enumerate() {
-                    let slot = slot as u8;
-                    let i = *seen.entry((at.to_bits(), slot)).or_insert_with(|| {
+                for (side, at) in sides_of(r) {
+                    let i = *seen.entry((at.to_bits(), side)).or_insert_with(|| {
                         all.push(Side {
                             at,
-                            slot,
+                            side,
                             by: [NONE; 3],
                         });
                         all.len() as u32 - 1
@@ -353,28 +406,34 @@ impl Walls {
             all
         });
         // Sides whose first box is left out come later, at the next box that has them.
-        let mut late: SmallVec<[((u32, u8), f64); 8]> = SmallVec::new();
+        let mut late: SmallVec<[Late; 8]> = SmallVec::new();
         for s in all {
-            while let Some(&((k, slot), at)) = late.first() {
-                if (k, slot) > (s.by[0], s.slot) {
+            while let Some(&Late { box_and_side, at }) = late.first() {
+                if box_and_side > (s.by[0], s.side) {
                     break;
                 }
                 late.remove(0);
-                f(slot, at);
+                f(box_and_side.1, at);
             }
             if !skipped(s.by[0] as usize) {
-                f(s.slot, s.at);
+                f(s.side, s.at);
             } else if let Some(&k) = s.by[1..]
                 .iter()
                 .find(|&&k| k != NONE && !skipped(k as usize))
             {
-                let key = (k, s.slot);
-                let i = late.partition_point(|&(other, _)| other < key);
-                late.insert(i, (key, s.at));
+                let box_and_side = (k, s.side);
+                let i = late.partition_point(|other| other.box_and_side < box_and_side);
+                late.insert(
+                    i,
+                    Late {
+                        box_and_side,
+                        at: s.at,
+                    },
+                );
             }
         }
-        for ((_, slot), at) in late {
-            f(slot, at);
+        for Late { box_and_side, at } in late {
+            f(box_and_side.1, at);
         }
     }
 }
@@ -518,9 +577,12 @@ fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
     let by = rb.y + rb.h / 2.0;
     let side_x = |r: Rect, x: f64| side(r.x, r.w, x, gap);
     let side_y = |r: Rect, y: f64| side(r.y, r.h, y, gap);
-    let turn = |slot: u8, at: f64, pick: &mut Pick| {
-        let at = if slot & 1 == 0 { at - gap } else { at + gap };
-        if slot < 2 {
+    let turn = |side: BoxSide, at: f64, pick: &mut Pick| {
+        let at = match side {
+            BoxSide::Left | BoxSide::Top => at - gap,
+            BoxSide::Right | BoxSide::Bottom => at + gap,
+        };
+        if matches!(side, BoxSide::Left | BoxSide::Right) {
             if let (Some(p), Some(q)) = (side_x(ra, at), side_x(rb, at)) {
                 pick.consider(&[pt(p, ay), pt(at, ay), pt(at, by), pt(q, by)]);
             }
@@ -529,10 +591,10 @@ fn detours(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
         }
     };
     let (walls, skip) = (pick.walls, pick.skip);
-    walls.sides(skip, |slot, at| turn(slot, at, pick));
+    walls.sides(skip, |side, at| turn(side, at, pick));
     for r in [ra, rb] {
-        for (slot, at) in sides_of(&r).into_iter().enumerate() {
-            turn(slot as u8, at, pick);
+        for (side, at) in sides_of(&r) {
+            turn(side, at, pick);
         }
     }
     if let (Some(px), Some(qy)) = (side_x(ra, bx), side_y(rb, ay)) {
@@ -576,10 +638,10 @@ fn sideways(a: &Anchor, b: &Anchor, gap: f64, pick: &mut Pick) {
     add((ra.x + ra.w).max(rb.x + rb.w) + gap, pick);
     add(ra.x.min(rb.x) - gap, pick);
     let (walls, skip) = (pick.walls, pick.skip);
-    walls.sides(skip, |slot, at| match slot {
-        0 => add(at - gap, pick),
-        1 => add(at + gap, pick),
-        _ => {}
+    walls.sides(skip, |side, at| match side {
+        BoxSide::Left => add(at - gap, pick),
+        BoxSide::Right => add(at + gap, pick),
+        BoxSide::Top | BoxSide::Bottom => {}
     });
 }
 

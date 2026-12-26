@@ -4,27 +4,52 @@ use super::Strand;
 use super::piece::{self, Piece};
 use infinigram_draw::Pt;
 
-/// Follows two paths that run together until they part. Returns 1 or -1 for the side of `q` that `p` has to be on so
-/// they do not cross there, seen in the direction of travel, or 0 if they never part. `i` and `j` are the points they
-/// are heading for, and `di` and `dj` are 1 or -1 for the way along each path.
-fn parting(p: &[Pt], mut i: isize, di: isize, q: &[Pt], mut j: isize, dj: isize, eps: f64) -> i32 {
-    /// Which way a path turns at a point: 1, -1, or 0 at its end.
-    fn turn(t: &[Pt], k: isize, d: isize) -> i32 {
-        let Some(&c) = t.get((k + d) as usize) else {
+/// Where a walk along a path is, and which way it goes.
+#[derive(Clone, Copy)]
+struct Cursor<'path> {
+    points: &'path [Pt],
+    /// The point it is heading for. A step back before the start wraps to a number far past the end.
+    next: usize,
+    /// 1 or -1.
+    step: isize,
+}
+
+impl Cursor<'_> {
+    /// The point it is heading for. `None` past either end.
+    fn ahead(&self) -> Option<Pt> {
+        self.points.get(self.next).copied()
+    }
+
+    /// The point it comes from.
+    fn behind(&self) -> Pt {
+        self.points[self.next.wrapping_add_signed(-self.step)]
+    }
+
+    /// Which way the path turns at the point ahead: 1, -1, or 0 at its end.
+    fn turn(&self) -> i32 {
+        let Some(&c) = self.points.get(self.next.wrapping_add_signed(self.step)) else {
             return 0;
         };
-        let (a, b) = (t[(k - d) as usize], t[k as usize]);
+        let (a, b) = (self.behind(), self.points[self.next]);
         piece::sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) as i32
     }
-    // An index before the start is turned into one far past the end.
-    while let (Some(&b), Some(&other)) = (p.get(i as usize), q.get(j as usize)) {
-        let a = p[(i - di) as usize];
+
+    fn advance(&mut self) {
+        self.next = self.next.wrapping_add_signed(self.step);
+    }
+}
+
+/// Follows two paths that run together until they part. Returns 1 or -1 for the side of `q` that `p` has to be on so
+/// they do not cross there, seen in the direction of travel, or 0 if they never part.
+fn parting(mut p: Cursor<'_>, mut q: Cursor<'_>, eps: f64) -> i32 {
+    while let (Some(b), Some(other)) = (p.ahead(), q.ahead()) {
+        let a = p.behind();
         let ahead = if (b.x - a.x).abs() > (b.y - a.y).abs() {
             (b.x - other.x) * piece::sign(b.x - a.x)
         } else {
             (b.y - other.y) * piece::sign(b.y - a.y)
         };
-        let (tp, tq) = (turn(p, i, di), turn(q, j, dj));
+        let (tp, tq) = (p.turn(), q.turn());
         if ahead < -eps {
             return tp;
         }
@@ -37,25 +62,34 @@ fn parting(p: &[Pt], mut i: isize, di: isize, q: &[Pt], mut j: isize, dj: isize,
         if tp == 0 {
             return 0;
         }
-        i += di;
-        j += dj;
+        p.advance();
+        q.advance();
     }
     0
 }
 
 /// Negative when `p` should come before `q` (above it, or left of it) where both lie on the same line.
 pub(super) fn order(strands: &[Strand], p: &Piece, q: &Piece, flat: bool, eps: f64) -> i32 {
-    if p.s > q.s {
+    if p.strand > q.strand {
         return -order(strands, q, p, flat, eps);
     }
-    let a = &strands[p.s as usize].pts;
-    let b = &strands[q.s as usize].pts;
+    let a = &strands[p.strand as usize].pts;
+    let b = &strands[q.strand as usize].pts;
     let dir = piece::sign(p.to - p.from);
     let same = dir == piece::sign(q.to - q.from);
-    let (pi, qi) = (p.i as isize, q.i as isize);
+    let (pi, qi) = (p.index as usize, q.index as usize);
     let step = if same { 1 } else { -1 };
-    let on = parting(a, pi, 1, b, if same { qi } else { qi - 1 }, step, eps);
-    let back = -parting(a, pi - 1, -1, b, if same { qi - 1 } else { qi }, -step, eps);
+    let cursor = |points, next, step| Cursor { points, next, step };
+    let on = parting(
+        cursor(a, pi, 1),
+        cursor(b, if same { qi } else { qi - 1 }, step),
+        eps,
+    );
+    let back = -parting(
+        cursor(a, pi - 1, -1),
+        cursor(b, if same { qi - 1 } else { qi }, -step),
+        eps,
+    );
     // If they have to cross somewhere, or never part, any fixed side will do as long as it is the same all the way.
     let way = if on != 0 {
         on

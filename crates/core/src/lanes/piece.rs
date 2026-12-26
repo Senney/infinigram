@@ -4,16 +4,17 @@ use infinigram_draw::Pt;
 
 /// One straight piece of a path.
 pub(super) struct Piece {
-    /// Which strand, and which piece of it.
-    pub(super) s: u32,
-    pub(super) i: u32,
+    /// Which strand it is part of.
+    pub(super) strand: u32,
+    /// Which piece of that strand: it ends at the point with this number.
+    pub(super) index: u32,
     /// Where it is across its direction: y for level pieces, x for upright ones.
-    pub(super) c: f64,
+    pub(super) across: f64,
     /// Where it starts and ends along its direction.
     pub(super) from: f64,
     pub(super) to: f64,
-    /// Where it has been moved to.
-    pub(super) x: f64,
+    /// Where across it has been moved to.
+    pub(super) moved: f64,
     pub(super) held: bool,
 }
 
@@ -27,7 +28,7 @@ impl Piece {
 }
 
 pub(super) fn together(p: &Piece, q: &Piece, eps: f64) -> bool {
-    p.s != q.s && p.hi().min(q.hi()) - p.lo().max(q.lo()) > eps
+    p.strand != q.strand && p.hi().min(q.hi()) - p.lo().max(q.lo()) > eps
 }
 
 /// Like `Math.sign`: zero gives zero.

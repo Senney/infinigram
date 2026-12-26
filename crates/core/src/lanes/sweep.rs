@@ -21,8 +21,8 @@ pub(super) fn sweep_sorted(items: &[Item], live: &mut Vec<Item>, sets: &mut Sets
         }
         live.retain(|p| p.hi - q.lo > eps);
         for p in live.iter() {
-            if p.s != q.s {
-                sets.join(p.p as usize, q.p as usize);
+            if p.strand != q.strand {
+                sets.join(p.piece as usize, q.piece as usize);
             }
         }
         live.push(q);
@@ -36,7 +36,7 @@ pub(super) fn sweep_sorted(items: &[Item], live: &mut Vec<Item>, sets: &mut Sets
             }
             let mut other: Option<Item> = None;
             for p in live.iter() {
-                if p.s != best.s && other.is_none_or(|o| p.hi > o.hi) {
+                if p.strand != best.strand && other.is_none_or(|o| p.hi > o.hi) {
                     other = Some(*p);
                 }
             }
@@ -65,18 +65,20 @@ fn sweep_wide(items: &mut [Item], near: f64, sets: &mut Sets, eps: f64) {
         if q.hi - q.lo <= eps {
             continue;
         }
-        for &(k, i) in open.range((key(q.x - reach), 0)..=(key(q.x + reach), usize::MAX)) {
+        for &(k, i) in open.range((key(q.across - reach), 0)..=(key(q.across + reach), usize::MAX))
+        {
             let p = &items[i];
             if p.hi - q.lo <= eps {
                 gone.push((k, i));
-            } else if p.s != q.s && p.x.max(q.x) - p.x.min(q.x) < near {
-                sets.join(p.p as usize, q.p as usize);
+            } else if p.strand != q.strand && p.across.max(q.across) - p.across.min(q.across) < near
+            {
+                sets.join(p.piece as usize, q.piece as usize);
             }
         }
         for g in gone.drain(..) {
             open.remove(&g);
         }
-        open.insert((key(q.x), at));
+        open.insert((key(q.across), at));
     }
 }
 
@@ -108,8 +110,8 @@ impl Packed {
         first.clear();
         first.resize(self.group.len(), END);
         self.along.iter().all(|q| {
-            let root = sets.find(q.p as usize) as u32;
-            let first = &mut first[self.group[q.p as usize] as usize];
+            let root = sets.find(q.piece as usize) as u32;
+            let first = &mut first[self.group[q.piece as usize] as usize];
             if *first == END {
                 *first = root;
             }
@@ -123,11 +125,11 @@ pub(super) fn crowded(items: &[Item], near: f64) -> bool {
     let mut start = 0.0;
     let mut last = f64::NEG_INFINITY;
     items.iter().any(|q| {
-        if q.x - last < near {
-            last = q.x;
-            q.x - start >= near
+        if q.across - last < near {
+            last = q.across;
+            q.across - start >= near
         } else {
-            (start, last) = (q.x, q.x);
+            (start, last) = (q.across, q.across);
             false
         }
     })
@@ -157,8 +159,8 @@ pub(super) fn sweep_cells(
 ) -> bool {
     let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
     for q in items {
-        min = min.min(q.x);
-        max = max.max(q.x);
+        min = min.min(q.across);
+        max = max.max(q.across);
     }
     // A little wider than `near`, so that rounding never puts two that touch two cells apart.
     let per = 1.0 / (near * 1.001);
@@ -173,7 +175,7 @@ pub(super) fn sweep_cells(
         cells.held.resize(n, [Item::default(); CELL]);
     }
     for q in items {
-        let at = (((q.x - min) * per) as usize).min(n - 1);
+        let at = (((q.across - min) * per) as usize).min(n - 1);
         for c in at.saturating_sub(1)..(at + 2).min(n) {
             let open = &mut cells.held[c];
             let mut len = usize::from(cells.len[c]);
@@ -185,8 +187,8 @@ pub(super) fn sweep_cells(
                     open[i] = open[len];
                     continue;
                 }
-                if p.s != q.s && (p.x - q.x).abs() < near {
-                    sets.join(p.p as usize, q.p as usize);
+                if p.strand != q.strand && (p.across - q.across).abs() < near {
+                    sets.join(p.piece as usize, q.piece as usize);
                 }
                 i += 1;
             }
@@ -210,18 +212,18 @@ pub(super) fn sweep_runs(
     sets: &mut Sets,
     eps: f64,
 ) {
-    items.sort_unstable_by(|a, b| a.x.total_cmp(&b.x));
+    items.sort_unstable_by(|a, b| a.across.total_cmp(&b.across));
     // Pieces further apart across than `near` cannot touch, which splits them into runs.
     let n = items.len();
     let mut i = 0;
     while i < n {
         let mut j = i + 1;
-        while j < n && items[j].x - items[j - 1].x < near {
+        while j < n && items[j].across - items[j - 1].across < near {
             j += 1;
         }
         if j - i > 1 {
             let part = &mut items[i..j];
-            if part[part.len() - 1].x - part[0].x < near {
+            if part[part.len() - 1].across - part[0].across < near {
                 sweep(part, live, sets, eps);
             } else {
                 sweep_wide(part, near, sets, eps);
@@ -253,11 +255,11 @@ mod tests {
                 .map(|p| {
                     let lo = next(100) as f64;
                     Item {
-                        x: next(across) as f64,
+                        across: next(across) as f64,
                         lo,
                         hi: lo + next(30) as f64,
-                        s: next(n as u64) as u32,
-                        p,
+                        strand: next(n as u64) as u32,
+                        piece: p,
                     }
                 })
                 .filter(|q| q.hi - q.lo > 0.5)

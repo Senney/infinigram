@@ -38,9 +38,10 @@ impl Sets {
 /// A piece in the order of one round, with what the search needs beside it.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Item {
-    pub(super) x: f64,
+    /// Where it is across.
+    pub(super) across: f64,
     pub(super) lo: f64,
     pub(super) hi: f64,
-    pub(super) s: u32,
-    pub(super) p: u32,
+    pub(super) strand: u32,
+    pub(super) piece: u32,
 }

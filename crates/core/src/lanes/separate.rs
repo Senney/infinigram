@@ -44,12 +44,12 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
                         && along < from.max(to) + eps
                 });
                 let piece = Piece {
-                    s: s as u32,
-                    i: i as u32,
-                    c,
+                    strand: s as u32,
+                    index: i as u32,
+                    across: c,
                     from,
                     to,
-                    x: c,
+                    moved: c,
                     held,
                 };
                 if flat {
@@ -74,13 +74,13 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
     }
     for (pieces, flat) in [(&level, true), (&upright, false)] {
         for p in pieces {
-            if p.x != p.c {
-                let pts = &mut strands[p.s as usize].pts;
-                for k in [p.i as usize - 1, p.i as usize] {
+            if p.moved != p.across {
+                let pts = &mut strands[p.strand as usize].pts;
+                for k in [p.index as usize - 1, p.index as usize] {
                     if flat {
-                        pts[k].y = p.x;
+                        pts[k].y = p.moved;
                     } else {
-                        pts[k].x = p.x;
+                        pts[k].x = p.moved;
                     }
                 }
             }
