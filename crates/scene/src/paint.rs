@@ -10,7 +10,8 @@ use infinigram_core::propose::Mark;
 use infinigram_core::shapes::Outline;
 use infinigram_core::{icons, kinds, library, links, shapes, util};
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt,
+    rect,
 };
 
 use crate::layout::{Arrow, Label, Layout, Layouter, Scene};
@@ -103,8 +104,14 @@ fn draw_outline<S: Surface + ?Sized>(
     stroke: Option<Stroke>,
 ) {
     let shape = match outline {
-        Outline::Round(r, radius) => Shape::Round(*r, *radius),
-        Outline::Ellipse(c, r) => Shape::Ellipse(*c, *r),
+        Outline::Round(r, radius) => Shape::Round {
+            rect: *r,
+            radius: *radius,
+        },
+        Outline::Ellipse(c, r) => Shape::Ellipse {
+            center: *c,
+            radii: *r,
+        },
         Outline::Path(segs) => Shape::Path(segs),
     };
     surface.shape(shape, fill, stroke);
@@ -178,7 +185,9 @@ fn mark_sign(mark: Mark) -> Sign {
 }
 
 fn mark_color(theme: Theme, mark: Mark) -> Color {
-    theme.pen(mark_sign(mark).color).unwrap_or(Color(0, 0, 0))
+    theme
+        .pen(mark_sign(mark).color)
+        .unwrap_or(Color { r: 0, g: 0, b: 0 })
 }
 
 /// Such as "4 components inside".
@@ -269,7 +278,7 @@ struct Draw<'diagram, 'frame, S: Surface + ?Sized> {
     /// in between are rounded too, as they are in the first app and its recordings.
     ends: Ends,
     /// Picture ids already looked up this frame.
-    picture_sizes: HashMap<&'diagram str, Option<(f64, f64)>>,
+    picture_sizes: HashMap<&'diagram str, Option<Size>>,
 }
 
 impl<S: Surface + ?Sized> Draw<'_, '_, S> {
@@ -299,7 +308,7 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             .picture_sizes
             .entry(key)
             .or_insert_with(|| self.surface.picture_size(key, &asset.src));
-        let Some((w, h)) = size.filter(|s| s.0 > 0.0) else {
+        let Some(Size { w, h }) = size.filter(|s| s.w > 0.0) else {
             return;
         };
         let scale = (bounds.w / w).min(bounds.h / h);
@@ -411,7 +420,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
                 } else {
                     1.0
                 });
-            let to = Shape::Round(self.cut(bounds), 10f64.min(bounds.w * 0.03));
+            let to = Shape::Round {
+                rect: self.cut(bounds),
+                radius: 10f64.min(bounds.w * 0.03),
+            };
             let mut fill = None;
             if !look.clear {
                 fill = solid(look.fill, opacity);
@@ -501,7 +513,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         }
         let ground = self.cut(rect(bounds.x + pad, top, width, height));
         self.surface.shape(
-            Shape::Round(ground, 8.0),
+            Shape::Round {
+                rect: ground,
+                radius: 8.0,
+            },
             solid(self.tone(Tone::Code), alpha),
             None,
         );
@@ -744,7 +759,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let mut i = 2;
         while i + 2 < places.len() {
             let (a, b) = (at(i), at(i + 2));
-            path.push(Seg::Quad(a, pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)));
+            path.push(Seg::Quad {
+                control: a,
+                to: pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+            });
             i += 2;
         }
         path.push(Seg::Line(at((places.len() - 2) & !1)));
@@ -790,13 +808,22 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
         let look = theme::look(theme, diagram, id);
         let shadow = self.cut(rect(bounds.x + 2.0, bounds.y + 3.0, bounds.w, bounds.h));
         self.surface.shape(
-            Shape::Round(shadow, 3.0),
-            solid(Color(0, 0, 0), alpha * 0.13),
+            Shape::Round {
+                rect: shadow,
+                radius: 3.0,
+            },
+            solid(Color { r: 0, g: 0, b: 0 }, alpha * 0.13),
             None,
         );
         let card = self.cut(bounds);
-        self.surface
-            .shape(Shape::Round(card, 3.0), solid(look.fill, alpha), None);
+        self.surface.shape(
+            Shape::Round {
+                rect: card,
+                radius: 3.0,
+            },
+            solid(look.fill, alpha),
+            None,
+        );
         let mut px = bounds.w * 0.095;
         if px < 3.0 || typed {
             return;
@@ -903,8 +930,14 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             self.surface.clip(to);
         }
         if let Some(back) = label.spot.back {
-            self.surface
-                .shape(Shape::Round(back, 4.0), solid(look.fill, alpha), None);
+            self.surface.shape(
+                Shape::Round {
+                    rect: back,
+                    radius: 4.0,
+                },
+                solid(look.fill, alpha),
+                None,
+            );
         }
         let at = label.spot.rect.center();
         let words = Words::new(Face::SansMedium, label.px, color, alpha);
@@ -934,7 +967,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             bounds.h + 8.0,
         ));
         self.surface.shape(
-            Shape::Round(around, 12f64.min(bounds.w * 0.05 + 3.0)),
+            Shape::Round {
+                rect: around,
+                radius: 12f64.min(bounds.w * 0.05 + 3.0),
+            },
             None,
             self.held(line(color, 2.5, opacity, Some([8.0, 5.0]))),
         );
@@ -942,7 +978,10 @@ impl<S: Surface + ?Sized> Draw<'_, '_, S> {
             return;
         }
         self.surface.shape(
-            Shape::Ellipse(pt(bounds.x + bounds.w, bounds.y), pt(10.0, 10.0)),
+            Shape::Ellipse {
+                center: pt(bounds.x + bounds.w, bounds.y),
+                radii: pt(10.0, 10.0),
+            },
             solid(color, opacity),
             None,
         );

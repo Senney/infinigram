@@ -4,8 +4,8 @@
 mod common;
 
 use common::{App, Report};
-use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
+use infinigram_draw::{Pt, Size};
 use infinigram_editor::{Command, PictureJob, Reply, Theme, Wheel};
 use infinigram_scene::Layouter;
 use serde_json::{Value, json};
@@ -35,7 +35,7 @@ fn stand(app: &mut App, id: &str, closer: f64) {
 }
 
 fn export(app: &mut App) -> String {
-    let (w, h) = app.editor.export_size();
+    let Size { w, h } = app.editor.export_size();
     let mut surface = SvgSurface::new(w, h, common::measured());
     app.editor.paint_export(&mut surface, Theme::Light);
     surface.into_svg("")
@@ -238,7 +238,7 @@ fn a_picture_for_an_ai_app_leaves_the_view_and_the_selection_alone() {
         let Reply::Picture(job) = ask(app, "picture", json!({"box": "zone"})) else {
             panic!("no picture");
         };
-        let (w, h) = PictureJob::SIZE;
+        let Size { w, h } = PictureJob::SIZE;
         let mut surface = SvgSurface::new(w, h, common::measured());
         app.editor.paint_picture(&job, &mut surface, Theme::Light);
         surface.into_svg("")

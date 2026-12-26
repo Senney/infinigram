@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use crate::{Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text};
+use crate::{
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text,
+};
 
 /// `v.toFixed(places)`: the nearest number with that many decimals, a tie going away from zero.
 fn to_fixed(value: f64, places: i32) -> String {
@@ -69,10 +71,10 @@ fn escape(out: &mut String, text: &str) {
 
 fn color(out: &mut String, color: Color) {
     // Black is only used for the shadow of a card, which the TypeScript app writes short.
-    if color == Color(0, 0, 0) {
+    if color == Color::hex(0x000000) {
         out.push_str("#000");
     } else {
-        let _ = write!(out, "#{:02x}{:02x}{:02x}", color.0, color.1, color.2);
+        let _ = write!(out, "#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
     }
 }
 
@@ -257,14 +259,17 @@ impl PathData {
                 });
                 self.d.push('Z');
             }
-            Shape::Round(r, radius) => self.round_rect(r, radius),
-            Shape::Ellipse(c, r) => self.ellipse(c, r, 0.0, 2.0 * PI),
+            Shape::Round { rect: r, radius } => self.round_rect(r, radius),
+            Shape::Ellipse {
+                center: c,
+                radii: r,
+            } => self.ellipse(c, r, 0.0, 2.0 * PI),
             Shape::Path(segs) => {
                 for &seg in segs {
                     match seg {
                         Seg::Move(p) => self.move_to(p),
                         Seg::Line(p) => self.line_to(p),
-                        Seg::Quad(c, p) => {
+                        Seg::Quad { control: c, to: p } => {
                             self.command('Q', &[c.x, c.y, p.x, p.y]);
                             self.at = p;
                         }
@@ -295,7 +300,7 @@ pub struct SvgSurface<R: Ruler> {
     out: String,
     path: PathData,
     clips: u32,
-    pictures: HashMap<String, (f64, f64)>,
+    pictures: HashMap<String, Size>,
 }
 
 impl<R: Ruler> SvgSurface<R> {
@@ -313,8 +318,8 @@ impl<R: Ruler> SvgSurface<R> {
     }
 
     /// The natural size of an imported picture, which decides how it is placed. A picture without one is left out.
-    pub fn set_picture_size(&mut self, id: impl Into<String>, w: f64, h: f64) {
-        self.pictures.insert(id.into(), (w, h));
+    pub fn set_picture_size(&mut self, id: impl Into<String>, size: Size) {
+        self.pictures.insert(id.into(), size);
     }
 
     /// The finished file, with `style` in a style block when it is not empty. See [`font_css`].
@@ -493,7 +498,7 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         self.out.push_str("/>\n");
     }
 
-    fn picture_size(&mut self, id: &str, _src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, _src: &str) -> Option<Size> {
         self.pictures.get(id).copied()
     }
 
@@ -510,7 +515,10 @@ impl<R: Ruler> Surface for SvgSurface<R> {
     fn clip(&mut self, to: Rect) {
         self.clips += 1;
         let id = self.clips;
-        self.path.set(Shape::Round(to, 0.0));
+        self.path.set(Shape::Round {
+            rect: to,
+            radius: 0.0,
+        });
         let _ = writeln!(
             self.out,
             "<clipPath id=\"clip{id}\"><path d=\"{}\"/></clipPath><g clip-path=\"url(#clip{id})\">",

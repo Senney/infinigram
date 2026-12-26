@@ -1,10 +1,10 @@
 //! Imported pictures: read from their data addresses on another thread, so that a frame never waits for one.
 
-use std::mem;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::{mem, thread};
 
+use infinigram_draw::Size;
 use resvg::{tiny_skia, usvg};
 use rustc_hash::FxHashMap;
 
@@ -56,14 +56,14 @@ struct Done {
 
 struct Made {
     /// Width and height as the file gives them.
-    size: (f64, f64),
+    size: Size,
     levels: Vec<Level>,
     tree: Option<Arc<usvg::Tree>>,
 }
 
 pub(crate) struct Picture {
     signature: u64,
-    pub size: Option<(f64, f64)>,
+    pub size: Option<Size>,
     tree: Option<Arc<usvg::Tree>>,
     /// The largest size made, or being made.
     asked: (u32, u32),
@@ -232,7 +232,7 @@ impl Pictures {
     pub(crate) fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
         let max = self.max.min(MAX_SVG);
         let picture = &mut self.slots[slot as usize];
-        let (Some(tree), Some((tw, th))) = (picture.tree.clone(), picture.size) else {
+        let (Some(tree), Some(Size { w: tw, h: th })) = (picture.tree.clone(), picture.size) else {
             return;
         };
         if picture.drawing
@@ -431,7 +431,10 @@ fn read(src: &str, max: u32) -> Option<Made> {
     if let Some(o) = turned {
         img.apply_orientation(o);
     }
-    let size = (f64::from(img.width()), f64::from(img.height()));
+    let size = Size {
+        w: f64::from(img.width()),
+        h: f64::from(img.height()),
+    };
     if img.width() > max || img.height() > max {
         img = img.resize(max, max, image::imageops::FilterType::Triangle);
     }
@@ -470,8 +473,8 @@ fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
     };
     let tree = Arc::new(usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers).ok()?);
     let size = size_of(&tree);
-    let k = (f64::from(max.min(MAX_SVG)) / size.0.max(size.1)).min(1.0);
-    let (w, h) = ((size.0 * k).ceil() as u32, (size.1 * k).ceil() as u32);
+    let k = (f64::from(max.min(MAX_SVG)) / size.w.max(size.h)).min(1.0);
+    let (w, h) = ((size.w * k).ceil() as u32, (size.h * k).ceil() as u32);
     Some(Made {
         size,
         levels: draw(&tree, w.max(1), h.max(1), max)?,
@@ -479,17 +482,17 @@ fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
     })
 }
 
-fn size_of(tree: &usvg::Tree) -> (f64, f64) {
-    (
-        f64::from(tree.size().width()),
-        f64::from(tree.size().height()),
-    )
+fn size_of(tree: &usvg::Tree) -> Size {
+    Size {
+        w: f64::from(tree.size().width()),
+        h: f64::from(tree.size().height()),
+    }
 }
 
 fn draw(tree: &usvg::Tree, w: u32, h: u32, max: u32) -> Option<Vec<Level>> {
     let (w, h) = (w.min(max), h.min(max));
     let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
-    let (tw, th) = size_of(tree);
+    let Size { w: tw, h: th } = size_of(tree);
     let fit = tiny_skia::Transform::from_scale(w as f32 / tw as f32, h as f32 / th as f32);
     resvg::render(tree, fit, &mut pixmap.as_mut());
     Some(with_smaller(Level {
@@ -557,7 +560,11 @@ mod tests {
                 thread::sleep(Duration::from_millis(1));
                 pictures.collect();
             }
-            assert_eq!(pictures.get(good).size, Some((30.0, 20.0)), "{blocking}");
+            assert_eq!(
+                pictures.get(good).size,
+                Some(Size { w: 30.0, h: 20.0 }),
+                "{blocking}"
+            );
             assert_eq!(pictures.get(bad).size, None, "{blocking}");
             assert_eq!(pictures.blocking, blocking);
         }
@@ -579,7 +586,7 @@ mod tests {
         let src =
             "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
         let made = read(src, 4096).expect("a picture");
-        assert_eq!(made.size, (30.0, 20.0));
+        assert_eq!(made.size, Size { w: 30.0, h: 20.0 });
         assert_eq!((made.levels[0].w, made.levels[0].h), (30, 20));
         assert_eq!(made.levels.len(), 5);
     }

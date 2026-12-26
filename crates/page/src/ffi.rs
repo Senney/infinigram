@@ -14,7 +14,7 @@ use std::ptr;
 
 use infinigram_core::icons::{self, Icon};
 use infinigram_core::model::Diagram;
-use infinigram_draw::Face;
+use infinigram_draw::{Face, Size};
 use infinigram_scene::Wheel;
 
 use crate::canvas_surface::{self, Host};
@@ -66,12 +66,15 @@ impl Host for Browser {
         measure(text, canvas_surface::face_number(face))
     }
 
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size> {
         if self.pictures.insert(id.to_owned()) {
             load_picture(id, src);
         }
         let width = picture_width(id);
-        (width > 0.0).then(|| (width, picture_height(id)))
+        (width > 0.0).then(|| Size {
+            w: width,
+            h: picture_height(id),
+        })
     }
 }
 

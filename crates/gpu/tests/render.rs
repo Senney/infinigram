@@ -4,13 +4,17 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
+    Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt, rect,
 };
 use infinigram_gpu::{Canvas, Error, Image, Offscreen};
 
-const BLACK: Color = Color(0, 0, 0);
-const WHITE: Color = Color(255, 255, 255);
-const RED: Color = Color(255, 0, 0);
+const BLACK: Color = Color { r: 0, g: 0, b: 0 };
+const WHITE: Color = Color {
+    r: 255,
+    g: 255,
+    b: 255,
+};
+const RED: Color = Color { r: 255, g: 0, b: 0 };
 
 fn open() -> Offscreen {
     Offscreen::shared().expect("an adapter, if only a software one")
@@ -110,7 +114,10 @@ fn fill_and_one_pixel_outline_are_exact() {
     for radius in [0.0, 6.0] {
         let p = draw(60.0, 50.0, |c| {
             c.shape(
-                Shape::Round(rect(10.5, 10.5, 40.0, 30.0), radius),
+                Shape::Round {
+                    rect: rect(10.5, 10.5, 40.0, 30.0),
+                    radius,
+                },
                 solid(WHITE),
                 Some(pen(1.0)),
             );
@@ -130,7 +137,10 @@ fn fill_and_one_pixel_outline_are_exact() {
 fn ellipse_covers_its_inside_only() {
     let p = draw(60.0, 40.0, |c| {
         c.shape(
-            Shape::Ellipse(pt(30.0, 20.0), pt(20.0, 10.0)),
+            Shape::Ellipse {
+                center: pt(30.0, 20.0),
+                radii: pt(20.0, 10.0),
+            },
             solid(RED),
             None,
         );
@@ -241,8 +251,14 @@ fn large_see_through_lines_are_no_darker_where_they_cross() {
             let at = |x: f64, y: f64| pt(x * k, y * k);
             let path = [
                 Seg::Move(at(50.0, 50.0)),
-                Seg::Quad(at(450.0, 450.0), at(450.0, 250.0)),
-                Seg::Quad(at(450.0, 50.0), at(50.0, 450.0)),
+                Seg::Quad {
+                    control: at(450.0, 450.0),
+                    to: at(450.0, 250.0),
+                },
+                Seg::Quad {
+                    control: at(450.0, 50.0),
+                    to: at(50.0, 450.0),
+                },
             ];
             let st = Stroke {
                 alpha: 0.5,
@@ -468,8 +484,8 @@ const SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' 
 #[test]
 fn pictures_show_their_pixels() {
     let p = draw(80.0, 40.0, |c| {
-        assert_eq!(c.picture_size("a", PNG), Some((2.0, 2.0)));
-        assert_eq!(c.picture_size("b", SVG), Some((30.0, 20.0)));
+        assert_eq!(c.picture_size("a", PNG), Some(Size { w: 2.0, h: 2.0 }));
+        assert_eq!(c.picture_size("b", SVG), Some(Size { w: 30.0, h: 20.0 }));
         assert_eq!(c.picture_size("c", "data:image/png;base64,AAAA"), None);
         assert_eq!(c.picture_size("d", "not a data address"), None);
         c.picture("a", PNG, rect(4.0, 4.0, 20.0, 20.0), 1.0);
@@ -507,7 +523,7 @@ fn a_picture_is_read_elsewhere_and_announced() {
     rx.recv_timeout(Duration::from_secs(20))
         .expect("told that it arrived");
     c.begin(100.0, 100.0, 1.0, false);
-    assert_eq!(c.picture_size("a", SVG), Some((30.0, 20.0)));
+    assert_eq!(c.picture_size("a", SVG), Some(Size { w: 30.0, h: 20.0 }));
     c.finish();
 }
 
@@ -583,12 +599,18 @@ fn odd_numbers_and_empty_things_are_harmless() {
         for v in odd {
             c.shape(Shape::Rect(rect(v, 1.0, v, v)), solid(RED), Some(pen(v)));
             c.shape(
-                Shape::Round(rect(1.0, v, 9.0, 9.0), v),
+                Shape::Round {
+                    rect: rect(1.0, v, 9.0, 9.0),
+                    radius: v,
+                },
                 solid(RED),
                 Some(pen(1.0)),
             );
             c.shape(
-                Shape::Ellipse(pt(v, v), pt(v, 3.0)),
+                Shape::Ellipse {
+                    center: pt(v, v),
+                    radii: pt(v, 3.0),
+                },
                 solid(RED),
                 Some(pen(1.0)),
             );

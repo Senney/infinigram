@@ -8,7 +8,7 @@ use infinigram_desk::export::{self, PNG_SCALE};
 use infinigram_desk::files::document::{self, CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING};
 use infinigram_desk::files::pictures::{self, FileKind};
 use infinigram_desk::files::{self, Event as Written, SaveStep, session};
-use infinigram_draw::Pt;
+use infinigram_draw::{Pt, Size};
 use infinigram_editor::{Editor, ExportKind, Incoming};
 use infinigram_gpu::{Canvas, Image, Offscreen};
 
@@ -276,7 +276,7 @@ impl<H: Host> App<H> {
 
     fn svg(&mut self) -> Result<Vec<u8>, String> {
         let theme = self.theme();
-        let (w, h) = self.editor.export_size();
+        let Size { w, h } = self.editor.export_size();
         self.offscreen()?;
         let Some(Pictures { device, .. }) = &mut self.offscreen else {
             return Err("The picture could not be made.".to_owned());
@@ -309,7 +309,7 @@ impl<H: Host> App<H> {
             ExportKind::Svg => ("svg", self.svg()),
             ExportKind::Png => {
                 let theme = self.theme();
-                let (w, h) = self.editor.export_size();
+                let Size { w, h } = self.editor.export_size();
                 let data = self.png(w, h, PNG_SCALE, |editor, g| editor.paint_export(g, theme));
                 ("png", data)
             }

@@ -9,7 +9,7 @@ use std::fmt;
 
 use infinigram_core::model::{BoxId, Diagram, Id};
 use infinigram_core::{ask, propose};
-use infinigram_draw::Surface;
+use infinigram_draw::{Size, Surface};
 use infinigram_scene::{Painter, Scene, Style, Theme};
 use serde_json::{Value, json};
 
@@ -119,7 +119,10 @@ pub struct PictureJob {
 
 impl PictureJob {
     /// The width and height of the picture.
-    pub const SIZE: (f64, f64) = (1200.0, 800.0);
+    pub const SIZE: Size = Size {
+        w: 1200.0,
+        h: 800.0,
+    };
 
     /// The answer, with the PNG in base64.
     #[must_use]
@@ -388,7 +391,7 @@ impl Editor {
             .filter(|_| job.suggested);
         let diagram = plan.map_or_else(|| self.store.real(), |p| &p.diagram);
         let node = diagram.find(&job.of).unwrap_or_else(|| diagram.root());
-        let (w, h) = PictureJob::SIZE;
+        let Size { w, h } = PictureJob::SIZE;
         let mut scene = Scene::new(
             diagram,
             infinigram_scene::picture_camera(diagram, node, w, h),
@@ -400,14 +403,17 @@ impl Editor {
     }
 
     /// The width and height of an SVG or PNG of what is on screen.
-    pub fn export_size(&self) -> (f64, f64) {
-        (self.view.w.round(), self.view.h.round())
+    pub fn export_size(&self) -> Size {
+        Size {
+            w: self.view.w.round(),
+            h: self.view.h.round(),
+        }
     }
 
     /// Draws what is on screen for a picture file: without the selection or anything else of the editor's.
     pub fn paint_export<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
         let diagram = self.store.diagram();
-        let (w, h) = self.export_size();
+        let Size { w, h } = self.export_size();
         let mut scene = Scene::new(diagram, self.view.cam, w, h);
         scene.marks = self.review.marks(&self.store);
         Painter::default().paint(surface, &scene, &Style::new(theme));

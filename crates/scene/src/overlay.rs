@@ -147,7 +147,10 @@ pub fn paint_overlay<S: Surface + ?Sized>(
             h,
         );
         surface.shape(
-            Shape::Round(around, 12f64.min(bounds.w * 0.2 + margin)),
+            Shape::Round {
+                rect: around,
+                radius: 12f64.min(bounds.w * 0.2 + margin),
+            },
             None,
             stroke(hot, width, None, Ends::Butt),
         );
@@ -165,7 +168,14 @@ pub fn paint_overlay<S: Surface + ?Sized>(
         surface.shape(Shape::Rect(to), fill(hot), None);
     }
     for p in overlay.handles.iter().flatten() {
-        surface.shape(Shape::Ellipse(*p, pt(5.0, 5.0)), fill(hot), None);
+        surface.shape(
+            Shape::Ellipse {
+                center: *p,
+                radii: pt(5.0, 5.0),
+            },
+            fill(hot),
+            None,
+        );
     }
     for dot in &overlay.dots {
         let size = if dot.solid { 6.0 } else { 4.5 };
@@ -175,7 +185,10 @@ pub fn paint_overlay<S: Surface + ?Sized>(
             (white, hot, 1.75)
         };
         surface.shape(
-            Shape::Ellipse(dot.at, pt(size, size)),
+            Shape::Ellipse {
+                center: dot.at,
+                radii: pt(size, size),
+            },
             fill(inside),
             stroke(around, width, None, Ends::Butt),
         );

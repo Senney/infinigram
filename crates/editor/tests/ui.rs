@@ -6,7 +6,7 @@ mod common;
 use common::App;
 use infinigram_core::model::{Diagram, End, Kind, Op};
 use infinigram_draw::svg::SvgSurface;
-use infinigram_draw::{Pt, Rect};
+use infinigram_draw::{Pt, Rect, Size};
 use infinigram_editor::{
     Align, Button, Command, Effect, Incoming, Item, Key, LibraryItem, OutlineRow, Panel, Theme,
     Wheel,
@@ -121,7 +121,7 @@ fn texts(svg: &str) -> Vec<(String, f64, f64)> {
 }
 
 fn export(app: &mut App) -> String {
-    let (w, h) = app.editor.export_size();
+    let Size { w, h } = app.editor.export_size();
     let mut surface = SvgSurface::new(w, h, common::measured());
     app.editor.paint_export(&mut surface, Theme::Light);
     surface.into_svg("")

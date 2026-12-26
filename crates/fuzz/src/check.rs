@@ -4,8 +4,7 @@ use std::cell::OnceCell;
 use std::error::Error;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Once};
-use std::thread;
-use std::{fmt, panic};
+use std::{fmt, panic, thread};
 
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
 use infinigram_core::{kinds, shapes};
@@ -457,7 +456,7 @@ fn svg_of(measure: &mut Canvas, w: f64, h: f64, calls: &[Call]) -> String {
         .collect();
     let mut svg = SvgSurface::new(w, h, measure);
     for (id, size) in sizes {
-        svg.set_picture_size(id, size.0, size.1);
+        svg.set_picture_size(id, size);
     }
     call::replay(calls, &mut svg);
     svg.into_svg("")

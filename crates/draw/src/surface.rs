@@ -1,4 +1,4 @@
-use crate::{Color, Fill, Pt, Rect, Ruler, Shape, Stroke, Text};
+use crate::{Color, Fill, Pt, Rect, Ruler, Shape, Size, Stroke, Text};
 
 /// What a diagram is drawn on. Coordinates are in window units, and what comes later covers what came before.
 pub trait Surface: Ruler {
@@ -8,8 +8,8 @@ pub trait Surface: Ruler {
     fn text(&mut self, text: Text<'_>);
     /// A built-in icon: SVG path data on a 24 by 24 grid, drawn as round-ended lines 1.75 wide on that grid.
     fn icon(&mut self, path: &'static str, at: Pt, size: f64, color: Color, alpha: f64);
-    /// Width and height of an imported picture, once it is ready. `src` is its data address, and `id` its name in the diagram.
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)>;
+    /// The size of an imported picture, once it is ready. `src` is its data address, and `id` its name in the diagram.
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size>;
     /// Draws an imported picture, stretched to `at`.
     fn picture(&mut self, id: &str, src: &str, at: Rect, alpha: f64);
     /// Until the matching `unclip`, nothing shows outside this rectangle, or outside those around it.

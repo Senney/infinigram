@@ -3,9 +3,8 @@
 use std::cmp::Ordering;
 use std::iter;
 
-use super::Strand;
-use super::order;
 use super::piece::{self, Piece};
+use super::{Strand, order};
 use crate::routes::{Span, Walls};
 use infinigram_draw::Rect;
 

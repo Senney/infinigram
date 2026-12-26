@@ -1,7 +1,7 @@
 //! The page's logic and the files it is put into, without a browser.
 
 use infinigram_core::model::Diagram;
-use infinigram_draw::Face;
+use infinigram_draw::{Face, Size};
 use infinigram_page::{Host, Page, PageParts, op};
 
 /// Every character is half as wide as the text is high.
@@ -11,7 +11,7 @@ impl Host for Fixed {
     fn measure(&mut self, text: &str, _face: Face) -> f64 {
         50.0 * text.chars().count() as f64
     }
-    fn picture_size(&mut self, _id: &str, _src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, _id: &str, _src: &str) -> Option<Size> {
         None
     }
 }

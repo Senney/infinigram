@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cosmic_text::{Command as Outline, SwashContent};
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text,
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text,
 };
 use rustc_hash::{FxHashMap, FxHasher};
 use zeno::{Command, Vector};
@@ -303,7 +303,7 @@ impl Canvas {
     // ---------- shapes ----------
 
     fn pen(&self, stroke: Stroke) -> Option<Pen> {
-        let color = recorder::rgba(stroke.color.0, stroke.color.1, stroke.color.2, stroke.alpha);
+        let color = recorder::rgba(stroke.color.r, stroke.color.g, stroke.color.b, stroke.alpha);
         let half = (stroke.width * f64::from(self.scale) / 2.0) as f32;
         (half > 0.0 && recorder::alpha_of(color) > 0).then(|| Pen {
             color,
@@ -1057,7 +1057,7 @@ impl Canvas {
     }
 
     fn draw_text(&mut self, t: Text<'_>) {
-        let color = recorder::rgba(t.fill.color.0, t.fill.color.1, t.fill.color.2, t.fill.alpha);
+        let color = recorder::rgba(t.fill.color.r, t.fill.color.g, t.fill.color.b, t.fill.alpha);
         let px = (t.px * f64::from(self.scale)) as f32;
         if recorder::alpha_of(color) == 0 || !px.is_finite() || px < 0.5 || t.text.is_empty() {
             return;
@@ -1284,7 +1284,7 @@ fn to_commands(segs: &[Seg], scale: f64, out: &mut Vec<Command>) {
                 }
                 at = p;
             }
-            Seg::Quad(c, p) => {
+            Seg::Quad { control: c, to: p } => {
                 if !drawing {
                     out.push(Command::MoveTo(v(c.x, c.y)));
                     start = c;
@@ -1364,7 +1364,7 @@ impl Ruler for Canvas {
 impl Surface for Canvas {
     fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         let fill = fill.map_or(0, |f| {
-            let c = recorder::rgba(f.color.0, f.color.1, f.color.2, f.alpha);
+            let c = recorder::rgba(f.color.r, f.color.g, f.color.b, f.alpha);
             if recorder::alpha_of(c) == 0 { 0 } else { c }
         });
         let pen = stroke.and_then(|scale| self.pen(scale));
@@ -1374,8 +1374,11 @@ impl Surface for Canvas {
         let scale = f64::from(self.scale);
         match shape {
             Shape::Rect(r) => self.rounded(r, 0.0, fill, pen),
-            Shape::Round(r, radius) => self.rounded(r, radius, fill, pen),
-            Shape::Ellipse(c, r) => self.ellipse(p32(c, scale), p32(r, scale), fill, pen),
+            Shape::Round { rect: r, radius } => self.rounded(r, radius, fill, pen),
+            Shape::Ellipse {
+                center: c,
+                radii: r,
+            } => self.ellipse(p32(c, scale), p32(r, scale), fill, pen),
             Shape::Path(segs) => self.path(segs, fill, pen),
         }
     }
@@ -1386,11 +1389,11 @@ impl Surface for Canvas {
 
     fn icon(&mut self, path: &'static str, at: Pt, size: f64, color: Color, alpha: f64) {
         let scale = f64::from(self.scale);
-        let color = recorder::rgba(color.0, color.1, color.2, alpha);
+        let color = recorder::rgba(color.r, color.g, color.b, alpha);
         self.draw_icon(path, p32(at, scale), (size * scale) as f32, color);
     }
 
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size> {
         let slot = self.pictures.slot(id, src);
         self.pictures.get(slot).size
     }

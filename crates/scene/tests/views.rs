@@ -5,8 +5,8 @@ mod common;
 use common::view::{self, Setup};
 use common::{FACES, Report, TestRuler};
 use infinigram_core::model::BoxId;
-use infinigram_draw::Ruler;
 use infinigram_draw::svg::SvgSurface;
+use infinigram_draw::{Ruler, Size};
 use infinigram_scene::{Painter, Scene};
 use serde_json::{Value, json};
 
@@ -21,7 +21,11 @@ fn draw(c: &Value, s: &Setup, ruler: TestRuler) -> (String, Painter) {
     let mut surface = SvgSurface::new(s.view.w.round(), s.view.h.round(), ruler);
     if let Some(pictures) = c["pictures"].as_object() {
         for (id, size) in pictures {
-            surface.set_picture_size(id.as_str(), common::num(&size[0]), common::num(&size[1]));
+            let size = Size {
+                w: common::num(&size[0]),
+                h: common::num(&size[1]),
+            };
+            surface.set_picture_size(id.as_str(), size);
         }
     }
     let mut painter = Painter::default();

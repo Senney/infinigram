@@ -276,7 +276,7 @@ impl Shell {
         self.app.paint(&mut open.screen.canvas);
         open.screen.canvas.finish();
         let ground = self.app.theme().tone(Tone::Bg);
-        let ground = [ground.0, ground.1, ground.2].map(|c| f64::from(c) / 255.0);
+        let ground = [ground.r, ground.g, ground.b].map(|c| f64::from(c) / 255.0);
         let written = open
             .screen
             .picture(gpu, &panels, scale, ground)
@@ -334,7 +334,7 @@ impl Shell {
             self.trace.mark("first frame recorded");
         }
         let ground = self.app.theme().tone(Tone::Bg);
-        let ground = [ground.0, ground.1, ground.2].map(|c| f64::from(c) / 255.0);
+        let ground = [ground.r, ground.g, ground.b].map(|c| f64::from(c) / 255.0);
         match shown
             .screen
             .draw(gpu, &shown.window, &panels, out.pixels_per_point, ground)

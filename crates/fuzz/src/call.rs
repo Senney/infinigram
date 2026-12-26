@@ -2,7 +2,8 @@
 
 use infinigram_core::icons;
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt,
+    rect,
 };
 use serde::{Deserialize, Serialize};
 
@@ -168,14 +169,18 @@ fn to_rect(v: Area) -> Rect {
 }
 fn paint(c: Color, alpha: f64) -> Paint {
     Paint {
-        red: c.0,
-        green: c.1,
-        blue: c.2,
+        red: c.r,
+        green: c.g,
+        blue: c.b,
         alpha,
     }
 }
 fn color(p: Paint) -> Color {
-    Color(p.red, p.green, p.blue)
+    Color {
+        r: p.red,
+        g: p.green,
+        b: p.blue,
+    }
 }
 
 /// Makes the calls on a surface.
@@ -197,15 +202,24 @@ pub(crate) fn replay<S: Surface + ?Sized>(calls: &[Call], surface: &mut S) {
                 let segs: Vec<Seg>;
                 let shape = match form {
                     Form::Rect(at) => Shape::Rect(to_rect(*at)),
-                    Form::Round(at, radius) => Shape::Round(to_rect(*at), *radius),
-                    Form::Ellipse(c, radii) => Shape::Ellipse(to_pt(*c), to_pt(*radii)),
+                    Form::Round(at, radius) => Shape::Round {
+                        rect: to_rect(*at),
+                        radius: *radius,
+                    },
+                    Form::Ellipse(c, radii) => Shape::Ellipse {
+                        center: to_pt(*c),
+                        radii: to_pt(*radii),
+                    },
                     Form::Path(steps) => {
                         segs = steps
                             .iter()
                             .map(|s| match *s {
                                 Step::Move(a) => Seg::Move(to_pt(a)),
                                 Step::Line(a) => Seg::Line(to_pt(a)),
-                                Step::Quad(a, b) => Seg::Quad(to_pt(a), to_pt(b)),
+                                Step::Quad(a, b) => Seg::Quad {
+                                    control: to_pt(a),
+                                    to: to_pt(b),
+                                },
                                 Step::Arc(center, radii, from, to) => Seg::Arc {
                                     center: to_pt(center),
                                     radii: to_pt(radii),
@@ -286,14 +300,14 @@ impl<S: Surface> Surface for Notes<'_, S> {
     fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         let form = match shape {
             Shape::Rect(at) => Form::Rect(from_rect(at)),
-            Shape::Round(at, radius) => Form::Round(from_rect(at), radius),
-            Shape::Ellipse(c, radii) => Form::Ellipse(from_pt(c), from_pt(radii)),
+            Shape::Round { rect: at, radius } => Form::Round(from_rect(at), radius),
+            Shape::Ellipse { center: c, radii } => Form::Ellipse(from_pt(c), from_pt(radii)),
             Shape::Path(segs) => Form::Path(
                 segs.iter()
                     .map(|s| match *s {
                         Seg::Move(a) => Step::Move(from_pt(a)),
                         Seg::Line(a) => Step::Line(from_pt(a)),
-                        Seg::Quad(a, b) => Step::Quad(from_pt(a), from_pt(b)),
+                        Seg::Quad { control: a, to: b } => Step::Quad(from_pt(a), from_pt(b)),
                         Seg::Arc {
                             center,
                             radii,
@@ -348,7 +362,7 @@ impl<S: Surface> Surface for Notes<'_, S> {
         });
     }
 
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size> {
         self.measure.picture_size(id, src)
     }
 

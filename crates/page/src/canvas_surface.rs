@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text,
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text,
 };
 
 /// What the browser has to answer.
@@ -12,7 +12,7 @@ pub trait Host {
     /// The canvas width of a text in a face at 100 pixels.
     fn measure(&mut self, text: &str, face: Face) -> f64;
     /// Width and height of a picture, once it has loaded. The first question about one starts loading it.
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)>;
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size>;
 }
 
 /// The numbers that stand for each call. `web/main.js` has the same ones.
@@ -69,7 +69,7 @@ pub(crate) fn face_number(face: Face) -> u32 {
 }
 
 fn rgb(c: Color) -> f64 {
-    f64::from(u32::from(c.0) << 16 | u32::from(c.1) << 8 | u32::from(c.2))
+    f64::from(u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b))
 }
 
 impl<H: Host> CanvasSurface<H> {
@@ -126,7 +126,7 @@ impl<H: Host> CanvasSurface<H> {
         match seg {
             Seg::Move(p) => self.put(&[op::MOVE, p.x, p.y]),
             Seg::Line(p) => self.put(&[op::LINE, p.x, p.y]),
-            Seg::Quad(c, p) => self.put(&[op::QUAD, c.x, c.y, p.x, p.y]),
+            Seg::Quad { control: c, to: p } => self.put(&[op::QUAD, c.x, c.y, p.x, p.y]),
             Seg::Arc {
                 center: c,
                 radii: r,
@@ -176,10 +176,13 @@ impl<H: Host> Surface for CanvasSurface<H> {
         self.put(&[op::BEGIN]);
         match shape {
             Shape::Rect(r) => self.put(&[op::ROUND, r.x, r.y, r.w, r.h, 0.0]),
-            Shape::Round(r, radius) => {
+            Shape::Round { rect: r, radius } => {
                 self.put(&[op::ROUND, r.x, r.y, r.w, r.h, radius.max(0.0)]);
             }
-            Shape::Ellipse(c, r) => self.put(&[op::ELLIPSE, c.x, c.y, r.x, r.y]),
+            Shape::Ellipse {
+                center: c,
+                radii: r,
+            } => self.put(&[op::ELLIPSE, c.x, c.y, r.x, r.y]),
             Shape::Path(segs) => {
                 for &seg in segs {
                     self.segment(seg);
@@ -222,7 +225,7 @@ impl<H: Host> Surface for CanvasSurface<H> {
         self.put(&[op::ICON, s, at.x, at.y, size, rgb(color), alpha]);
     }
 
-    fn picture_size(&mut self, id: &str, src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, src: &str) -> Option<Size> {
         self.host.picture_size(id, src)
     }
 

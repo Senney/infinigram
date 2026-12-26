@@ -2,7 +2,7 @@
 
 use infinigram_core::model::Diagram;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_draw::{Surface, svg};
+use infinigram_draw::{Size, Surface, svg};
 use infinigram_scene::{Painter, Scene, Style};
 
 /// The view as SVG, with the fonts inside and without selection. `measure` is the window's canvas, or one without a
@@ -28,9 +28,15 @@ pub fn svg_with<M: Surface>(
         .filter_map(|(id, asset)| Some((id.to_owned(), measure.picture_size(id, &asset.src)?)))
         .collect();
     let mut surface = SvgSurface::new(w.round(), h.round(), measure);
-    for (id, (w, h)) in sizes {
+    for (id, Size { w, h }) in sizes {
         // A browser places a picture by whole numbers.
-        surface.set_picture_size(id, w.round(), h.round());
+        surface.set_picture_size(
+            id,
+            Size {
+                w: w.round(),
+                h: h.round(),
+            },
+        );
     }
     paint(&mut surface);
     surface.into_svg(&svg::font_css())

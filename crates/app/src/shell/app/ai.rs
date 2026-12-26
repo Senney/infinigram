@@ -11,6 +11,7 @@ use infinigram_core::place;
 use infinigram_desk::connect::Setup;
 use infinigram_desk::export;
 use infinigram_desk::link::{self, Link, Request, Responder};
+use infinigram_draw::Size;
 use infinigram_editor::{Answer, PictureJob, Reply};
 
 use super::App;
@@ -144,7 +145,7 @@ impl<H: Host> App<H> {
         use base64::Engine as _;
 
         let theme = self.theme();
-        let (w, h) = PictureJob::SIZE;
+        let Size { w, h } = PictureJob::SIZE;
         match self.png(w, h, 1.0, |editor, canvas| {
             editor.paint_picture(job, canvas, theme);
         }) {
