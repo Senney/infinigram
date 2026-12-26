@@ -378,7 +378,12 @@ impl Editor {
         self.redraw();
     }
 
-    /// Adds the tables of some SQL as a database box. The error is what to say in the window that asked.
+    /// Adds the tables of some SQL as a database box.
+    ///
+    /// # Errors
+    ///
+    /// When suggested changes are on screen, or there is no table to read. The words are what to say in the window
+    /// that asked.
     pub fn import_sql(&mut self, sql: &str, name: &str) -> Result<(), String> {
         if self.store.suggesting() {
             return Err("Accept or reject the suggested changes first.".into());
