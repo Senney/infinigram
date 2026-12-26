@@ -59,7 +59,12 @@ pub(super) fn image_path(process: &OwnedHandle) -> Option<PathBuf> {
     // SAFETY: the handle is open, and the buffer is as long as `length` says, which the call brings down to what it
     // wrote.
     let ok = unsafe {
-        QueryFullProcessImageNameW(process.as_raw_handle(), 0, name.as_mut_ptr(), &mut length)
+        QueryFullProcessImageNameW(
+            process.as_raw_handle(),
+            0,
+            name.as_mut_ptr(),
+            &raw mut length,
+        )
     };
     (ok != 0).then(|| OsString::from_wide(&name[..length as usize]).into())
 }
@@ -70,7 +75,7 @@ pub(super) fn process_ids() -> Vec<u32> {
     let size = size_of_val(ids.as_slice()) as u32;
     let mut used = 0;
     // SAFETY: the pointer and the size in bytes are those of `ids`, and `used` is a place for one number.
-    let ok = unsafe { K32EnumProcesses(ids.as_mut_ptr(), size, &mut used) };
+    let ok = unsafe { K32EnumProcesses(ids.as_mut_ptr(), size, &raw mut used) };
     ids.truncate(if ok == 0 {
         0
     } else {

@@ -66,9 +66,9 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    pub fn new(notify: Notify) -> Writer {
+    pub(crate) fn new(notify: Notify) -> Self {
         let (report, done) = channel();
-        let mut writer = Writer {
+        let mut writer = Self {
             jobs: None,
             done,
             thread: None,
@@ -76,7 +76,7 @@ impl Writer {
             notify,
         };
         let (jobs, todo) = channel::<Job>();
-        let (report, notify) = (writer.report.clone(), writer.notify.clone());
+        let (report, notify) = (writer.report.clone(), Arc::clone(&writer.notify));
         let thread = thread::Builder::new().name("writer".into()).spawn(move || {
             for job in todo {
                 if let Some(done) = run(job) {
@@ -93,7 +93,7 @@ impl Writer {
         writer
     }
 
-    pub fn put(&self, job: Job) {
+    pub(crate) fn put(&self, job: Job) {
         let job = match &self.jobs {
             Some(jobs) => match jobs.send(job) {
                 Ok(()) => return,
@@ -107,12 +107,12 @@ impl Writer {
         }
     }
 
-    pub fn take(&self) -> Option<Done> {
+    pub(crate) fn take(&self) -> Option<Done> {
         self.done.try_recv().ok()
     }
 
     /// Waits until everything asked for is written.
-    pub fn flush(&self) {
+    pub(crate) fn flush(&self) {
         let (answer, answered) = channel();
         self.put(Job::Flush(answer));
         let _ = answered.recv();

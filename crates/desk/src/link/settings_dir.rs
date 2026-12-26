@@ -5,6 +5,7 @@ use std::env;
 use std::path::PathBuf;
 
 /// Where the app keeps its settings, which is where `link.json` goes.
+#[must_use]
 pub fn settings_dir() -> Option<PathBuf> {
     let var = |name: &str| {
         env::var_os(name)

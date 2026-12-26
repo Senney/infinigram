@@ -163,7 +163,7 @@ fn svg_is_the_drawing_that_to_svg_gives() {
             assert!(out.starts_with("<svg xmlns=") && out.contains("@font-face"));
             let style = out.find("<style>").expect("it is there")
                 ..out.find("</style>").expect("it is there") + 8;
-            let mut plain = out.clone();
+            let mut plain = out;
             plain.replace_range(style, "");
             let diff = differences(
                 &plain,

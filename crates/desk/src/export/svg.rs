@@ -7,7 +7,7 @@ use infinigram_scene::{Painter, Scene, Style};
 
 /// The view as SVG, with the fonts inside and without selection. `measure` is the window's canvas, or one without a
 /// window: it gives the widths of texts and the sizes of pictures.
-pub fn svg<M: Surface>(scene: &Scene, style: &Style, measure: &mut M) -> String {
+pub fn svg<M: Surface>(scene: &Scene<'_>, style: &Style, measure: &mut M) -> String {
     let scene = scene.for_export();
     svg_with(scene.d, scene.w, scene.h, measure, |surface| {
         Painter::default().paint(surface, &scene, style);

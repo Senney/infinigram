@@ -54,6 +54,7 @@ pub enum SaveStep {
 }
 
 /// When a file was last changed, in milliseconds since 1970, as Node gives it.
+#[must_use]
 pub fn modified(path: &Path) -> Option<f64> {
     let time = fs::metadata(path).ok()?.modified().ok()?;
     let since = time.duration_since(UNIX_EPOCH).ok()?;
@@ -81,16 +82,19 @@ pub struct Mark {
 
 impl Document {
     /// The file, if the diagram belongs to one.
+    #[must_use]
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
 
     /// When the file was last written by us or read.
+    #[must_use]
     pub fn stamp(&self) -> f64 {
         self.stamp
     }
 
     /// Whether there are changes that are not in the file.
+    #[must_use]
     pub fn is_dirty(&self) -> bool {
         self.dirty
     }
@@ -103,6 +107,7 @@ impl Document {
     }
 
     /// The window's title.
+    #[must_use]
     pub fn title(&self) -> String {
         let dot = if self.dirty { "• " } else { "" };
         format!("{dot}{} - Infinigram", self.name())
@@ -116,9 +121,9 @@ impl Document {
 
     /// Another diagram takes this one's place, and it belongs to no file: new, the sample, or a dropped file.
     pub fn forget(&mut self) {
-        *self = Document {
+        *self = Self {
             generation: self.generation + 1,
-            ..Document::default()
+            ..Self::default()
         };
     }
 
@@ -141,6 +146,7 @@ impl Document {
     }
 
     /// Whether another program has written the file since we read or wrote it.
+    #[must_use]
     pub fn changed_elsewhere(&self) -> bool {
         self.path
             .as_deref()
@@ -148,6 +154,7 @@ impl Document {
     }
 
     /// What Save (or, with `save_as`, Save as) has to do. `name` is the file name offered for a new one.
+    #[must_use]
     pub fn save_step(&self, save_as: bool, name: &str) -> SaveStep {
         match &self.path {
             Some(path) if !save_as && self.changed_elsewhere() => SaveStep::ChangedElsewhere {
@@ -163,6 +170,7 @@ impl Document {
     }
 
     /// To be kept while a save runs.
+    #[must_use]
     pub fn mark(&self) -> Mark {
         Mark {
             edits: self.edits,
@@ -208,6 +216,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
 }
 
 /// A new, empty diagram. Your icons come along from the one before.
+#[must_use]
 pub fn blank(before: Option<&Diagram>) -> Diagram {
     let mut diagram = Diagram::blank();
     if let Some(before) = before {
@@ -223,6 +232,7 @@ pub fn blank(before: Option<&Diagram>) -> Diagram {
 }
 
 /// The sample that the first launch shows.
+#[must_use]
 pub fn sample() -> Diagram {
     // It is part of the program, and core's tests read it.
     Diagram::from_json(infinigram_core::sample()).unwrap_or_else(|_| Diagram::blank())

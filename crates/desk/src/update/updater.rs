@@ -13,7 +13,7 @@ use super::{Net, Phase, REPO, Release, Setup, Status, System};
 /// After launch, so that it does not slow the start down.
 const FIRST: Duration = Duration::from_secs(10);
 
-const EVERY: Duration = Duration::from_secs(4 * 3600);
+const EVERY: Duration = Duration::from_hours(4);
 
 const TRIES: u32 = 3;
 
@@ -102,6 +102,7 @@ impl Updater {
     }
 
     /// Where things stand.
+    #[must_use]
     pub fn status(&self) -> Status {
         self.status_of(&lock(&self.0.state))
     }
@@ -118,7 +119,7 @@ impl Updater {
             phase,
             version: ready
                 .map(|update| &update.version)
-                .or(state.found.as_ref().map(|release| &release.version))
+                .or_else(|| state.found.as_ref().map(|release| &release.version))
                 .unwrap_or(current)
                 .clone(),
             current: current.clone(),
@@ -127,11 +128,13 @@ impl Updater {
     }
 
     /// Where to download the version that the notice is about.
+    #[must_use]
     pub fn page(&self) -> String {
         format!("{REPO}/releases/tag/v{}", self.status().version)
     }
 
     /// Why the last look failed, for a log.
+    #[must_use]
     pub fn error(&self) -> Option<String> {
         lock(&self.0.state).error.clone()
     }
@@ -178,6 +181,10 @@ impl Updater {
 
     /// Looks for a newer version and fetches it, waiting until that is done. Never fails: what went wrong shows in the
     /// phase. A call made while another runs waits for that one instead.
+    #[expect(
+        clippy::must_use_candidate,
+        reason = "called for the looking; the result may be dropped"
+    )]
     pub fn check(&self) -> Status {
         let seen = self.0.looks.load(Ordering::SeqCst);
         // Looking calls the listener, the net and the system, which may panic. The lock guards no data, and the result
@@ -196,6 +203,10 @@ impl Updater {
     }
 
     /// [`Updater::check`] on its own thread. The receiver gets the status once it is over.
+    #[expect(
+        clippy::must_use_candidate,
+        reason = "called for the looking; the result may be dropped"
+    )]
     pub fn check_in_background(&self) -> Receiver<Status> {
         let (send, receive) = mpsc::channel();
         let updater = self.clone();
@@ -208,6 +219,7 @@ impl Updater {
 
     /// For "Restart now". If it returns true, close the app; the new version opens afterwards. The person may still
     /// choose to stay, because of unsaved changes: then call [`Updater::stay`].
+    #[must_use]
     pub fn restart(&self) -> bool {
         let ready = self.status().phase == Phase::Ready;
         if ready {
@@ -217,6 +229,7 @@ impl Updater {
     }
 
     /// Whether the app is closing in order to restart. A Mac app has to quit then, not only close its window.
+    #[must_use]
     pub fn is_restarting(&self) -> bool {
         lock(&self.0.state).restarting
     }

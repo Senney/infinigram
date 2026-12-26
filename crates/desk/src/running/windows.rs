@@ -7,9 +7,9 @@ use std::{fs, process};
 
 use super::{MCP_MUTEX, win32};
 
-pub type Handle = OwnedHandle;
+pub(super) type Handle = OwnedHandle;
 
-pub fn create(name: &str) -> Option<Handle> {
+pub(super) fn create(name: &str) -> Option<Handle> {
     win32::create_mutex(name)
 }
 
@@ -21,7 +21,7 @@ fn settled(path: &Path) -> PathBuf {
     }
 }
 
-pub fn stop_mcp(program: &Path) -> usize {
+pub(super) fn stop_mcp(program: &Path) -> usize {
     let program = settled(program);
     let mut ended = 0;
     for id in win32::process_ids() {

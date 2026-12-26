@@ -25,7 +25,7 @@ struct Client {
 }
 
 impl Client {
-    fn new(settings: &Path) -> Client {
+    fn new(settings: &Path) -> Self {
         let (input, to) = io::pipe().expect("pipe");
         let (out, output) = io::pipe().expect("pipe");
         let config = mcp::Config {
@@ -39,7 +39,7 @@ impl Client {
                 let _ = send.send(serde_json::from_str(&line).expect("one message to a line"));
             }
         });
-        Client { to, from }
+        Self { to, from }
     }
 
     fn send(&mut self, line: &str) {
@@ -52,6 +52,10 @@ impl Client {
             .expect("an answer")
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the values are written where they are passed"
+    )]
     fn call(&mut self, method: &str, params: Value) -> Value {
         self.send(
             &json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }).to_string(),
@@ -59,6 +63,10 @@ impl Client {
         self.next()
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the values are written where they are passed"
+    )]
     fn tool(&mut self, name: &str, args: Value) -> (String, bool) {
         let response = self.call("tools/call", json!({ "name": name, "arguments": args }));
         let result = &response["result"];

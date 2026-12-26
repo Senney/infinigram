@@ -17,11 +17,11 @@ use infinigram_desk::files::{Event, Files, Prefs, Restored, SaveStep, Settings, 
 struct Temp(PathBuf);
 
 impl Temp {
-    fn new(name: &str) -> Temp {
+    fn new(name: &str) -> Self {
         let dir = env::temp_dir().join(format!("desk-{name}-{}", process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("a folder is made");
-        Temp(dir)
+        Self(dir)
     }
     fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
@@ -471,7 +471,12 @@ fn how_long_a_copy_of_a_big_diagram_takes() {
             let took = temp.elapsed();
             hint::black_box(&copy);
             drop(copy);
-            (took, temp.elapsed() - took)
+            (
+                took,
+                temp.elapsed()
+                    .checked_sub(took)
+                    .expect("no less than before"),
+            )
         })
         .collect();
     times.sort();

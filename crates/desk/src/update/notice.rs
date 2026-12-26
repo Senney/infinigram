@@ -21,17 +21,20 @@ pub const AUTOMATIC: &str = "Update automatically";
 pub const LOOKING: &str = "Looking for a newer version…";
 
 /// Said when the menu entry is used while a download runs.
+#[must_use]
 pub fn downloading(version: &str) -> String {
     format!("Version {version} is downloading.")
 }
 
 /// Said once, when a check asked for from the menu turns into a download.
+#[must_use]
 pub fn downloading_keep_working(version: &str) -> String {
     format!("Version {version} is downloading. You can keep working.")
 }
 
 impl Status {
     /// The notice to show, if any. Its button restarts when the phase is [`Phase::Ready`], else opens the download page.
+    #[must_use]
     pub fn notice(&self) -> Option<Notice> {
         let ready = self.phase == Phase::Ready;
         (ready || self.phase == Phase::Manual).then(|| Notice {
@@ -54,6 +57,7 @@ impl Status {
     }
 
     /// The label of the update entry in the menu.
+    #[must_use]
     pub fn menu_label(&self) -> String {
         if self.phase == Phase::Ready {
             format!("Restart to update to {}", self.version)
@@ -63,6 +67,7 @@ impl Status {
     }
 
     /// What to say once a check asked for from the menu is over. `downloaded` is whether it got as far as downloading.
+    #[must_use]
     pub fn answer(&self, downloaded: bool) -> Option<String> {
         match self.phase {
             Phase::Newest => Some(format!("You have the newest version, {}.", self.current)),

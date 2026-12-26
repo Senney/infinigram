@@ -42,7 +42,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if line.trim() == "restart" {
-        updater.restart();
+        let _restarting = updater.restart();
     }
     updater.install();
     match updater.error() {

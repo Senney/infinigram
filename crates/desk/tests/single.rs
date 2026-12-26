@@ -40,7 +40,7 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) {
 fn hands_over_in(dir: &Path) {
     let settings = Settings::at(dir);
     let told = Arc::new(AtomicUsize::new(0));
-    let one = first(&settings, told.clone());
+    let one = first(&settings, Arc::clone(&told));
     let files = vec![dir.join("a b.izd")];
     hand_over(&settings, &files);
     assert_eq!(

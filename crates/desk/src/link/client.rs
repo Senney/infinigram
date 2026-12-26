@@ -58,6 +58,7 @@ impl Pending {
 }
 
 /// Asks the running app, whose line is described in `dir`, and waits for its answer. Every failure is an answer too.
+#[must_use]
 pub fn ask(dir: &Path, tool: &str, args: &Value, client: &str) -> Answer {
     match open(dir, tool, args, client) {
         Ok(pending) => pending.wait(),

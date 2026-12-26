@@ -39,6 +39,7 @@ fn user_dir(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
 
 /// The person's Downloads folder, wherever Windows has it.
 #[cfg(windows)]
+#[must_use]
 pub fn downloads() -> Option<PathBuf> {
     super::known_folder::downloads_folder()
 }

@@ -73,6 +73,7 @@ pub enum Place {
 
 /// Decides for a program at `here`. `os` is as `std::env::consts::OS`; `appimage` is the `APPIMAGE` variable;
 /// `uninstaller` says whether `Uninstall.exe` lies beside the program, as after an installation on Windows.
+#[must_use]
 pub fn place(here: &Path, os: &str, appimage: Option<&OsStr>, uninstaller: bool) -> Place {
     let text = here.to_string_lossy();
     let stays = match os {
@@ -145,6 +146,7 @@ pub fn keep_copy(from: &Path, settings: &Path) -> io::Result<PathBuf> {
 }
 
 /// The command that adds the server to Claude Code.
+#[must_use]
 pub fn command_line(program: &Path) -> String {
     let path = program.to_string_lossy();
     // Within double quotes a shell still reads these; a Windows path cannot hold a double quote.
@@ -157,12 +159,14 @@ pub fn command_line(program: &Path) -> String {
 }
 
 /// The same for an AI app that is set up in a JSON file.
+#[must_use]
 pub fn config_json(program: &Path) -> String {
     let config = json!({ "mcpServers": { (SERVER): { "command": program.to_string_lossy(), "args": ["mcp"] } } });
     format!("{config:#}")
 }
 
 /// The manifest of the extension: today's, naming the program on this computer instead of a script run by Node.js.
+#[must_use]
 pub fn manifest(program: &Path, version: &str) -> Value {
     let mut manifest: Value =
         serde_json::from_str(include_str!("../../../assets/extension-manifest.json"))
@@ -190,6 +194,7 @@ pub fn manifest(program: &Path, version: &str) -> Value {
 const ENTRY: &str = "server.txt";
 
 /// The extension file for Claude Desktop, a zip.
+#[must_use]
 pub fn extension(program: &Path, version: &str) -> Vec<u8> {
     let manifest = format!("{:#}", manifest(program, version));
     let note = format!(

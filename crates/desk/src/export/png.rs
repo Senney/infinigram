@@ -32,7 +32,12 @@ pub fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn render(scene: &Scene, style: &Style, on: &mut Offscreen, scale: f64) -> Result<Vec<u8>, String> {
+fn render(
+    scene: &Scene<'_>,
+    style: &Style,
+    on: &mut Offscreen,
+    scale: f64,
+) -> Result<Vec<u8>, String> {
     let image = on
         .render(scene.w, scene.h, scale, |canvas| {
             Painter::default().paint(canvas, scene, style);
@@ -46,7 +51,7 @@ fn render(scene: &Scene, style: &Style, on: &mut Offscreen, scale: f64) -> Resul
 /// # Errors
 ///
 /// What to tell the person, if the picture cannot be drawn or encoded, as when it is too large for the graphics card.
-pub fn png(scene: &Scene, style: &Style, on: &mut Offscreen) -> Result<Vec<u8>, String> {
+pub fn png(scene: &Scene<'_>, style: &Style, on: &mut Offscreen) -> Result<Vec<u8>, String> {
     render(&scene.for_export(), style, on, PNG_SCALE)
 }
 

@@ -1,7 +1,7 @@
 //! The calls to Windows that named pipes need, each behind a safe function.
 
 use crate::win32_text;
-use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle as _, OwnedHandle};
 use std::ptr::{null, null_mut};
 use std::{io, mem};
 
@@ -60,7 +60,7 @@ fn process_token() -> io::Result<OwnedHandle> {
     let process = unsafe { GetCurrentProcess() };
     let mut token: HANDLE = null_mut();
     // SAFETY: `token` is a place for one handle.
-    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) } == 0 {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: the call succeeded, so `token` is a new handle that is ours to close.
@@ -80,7 +80,7 @@ fn user_sid() -> io::Result<String> {
             TokenUser,
             buffer.as_mut_ptr().cast(),
             size_of_val(&buffer) as u32,
-            &mut used,
+            &raw mut used,
         )
     };
     if ok == 0 {
@@ -90,7 +90,7 @@ fn user_sid() -> io::Result<String> {
     let sid: PSID = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
     let mut text: *mut u16 = null_mut();
     // SAFETY: `sid` points into `buffer`, which is still there, and `text` is a place for one pointer.
-    let ok = unsafe { ConvertSidToStringSidW(sid, &mut text) };
+    let ok = unsafe { ConvertSidToStringSidW(sid, &raw mut text) };
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -114,14 +114,14 @@ impl PrivateDescriptor {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 sddl.as_ptr(),
                 SDDL_REVISION_1,
-                &mut descriptor,
+                &raw mut descriptor,
                 null_mut(),
             )
         };
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(PrivateDescriptor(descriptor))
+        Ok(Self(descriptor))
     }
 }
 
@@ -159,7 +159,7 @@ pub(super) fn pipe_instance(name: &[u16], first: bool) -> io::Result<OwnedHandle
             64 * 1024,
             64 * 1024,
             0,
-            &attributes,
+            &raw const attributes,
         )
     };
     // SAFETY: a new handle from `CreateNamedPipeW`, or `INVALID_HANDLE_VALUE`.
@@ -234,7 +234,7 @@ unsafe fn overlapped(
     // SAFETY: OVERLAPPED is plain numbers and a handle, for which all zero is a value.
     let mut state: OVERLAPPED = unsafe { mem::zeroed() };
     state.hEvent = done.as_raw_handle();
-    if start(handle, &mut state) == 0 {
+    if start(handle, &raw mut state) == 0 {
         let error = io::Error::last_os_error();
         match error.raw_os_error().map(|c| c as u32) {
             Some(ERROR_IO_PENDING) => {}
@@ -245,7 +245,7 @@ unsafe fn overlapped(
     }
     let events = [
         done.as_raw_handle(),
-        stop.map_or(null_mut(), |event| event.as_raw_handle()),
+        stop.map_or(null_mut(), AsRawHandle::as_raw_handle),
     ];
     let count = if stop.is_some() { 2 } else { 1 };
     // SAFETY: the first `count` handles of the array are open, as they are borrowed from their owners.
@@ -253,14 +253,14 @@ unsafe fn overlapped(
     let mut moved = 0;
     if waited != WAIT_OBJECT_0 {
         // SAFETY: the handle is open and `state` is that of the call on it.
-        unsafe { CancelIoEx(handle, &state) };
+        unsafe { CancelIoEx(handle, &raw const state) };
         // Cancelling only asks. Until the call has ended, Windows may still write to `state` and the buffer.
         // SAFETY: as above, and `moved` is a place for one number. The 1 waits for the end.
-        unsafe { GetOverlappedResult(handle, &state, &mut moved, 1) };
+        unsafe { GetOverlappedResult(handle, &raw const state, &raw mut moved, 1) };
         return Err(io::ErrorKind::TimedOut.into());
     }
     // SAFETY: as above. The event is set, so the call has ended and there is nothing to wait for.
-    if unsafe { GetOverlappedResult(handle, &state, &mut moved, 0) } == 0 {
+    if unsafe { GetOverlappedResult(handle, &raw const state, &raw mut moved, 0) } == 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(moved)

@@ -28,6 +28,10 @@ pub fn is_the_program(program: &Path, other: &Path) -> bool {
 
 /// Ends the MCP servers that run `program`, from its own file or from one renamed aside, and waits for them to be gone.
 /// Other processes, and other programs, are left alone. Returns how many were ended.
+#[expect(
+    clippy::must_use_candidate,
+    reason = "called to stop them; the count may be dropped"
+)]
 pub fn stop_mcp(program: &Path) -> usize {
     sys::stop_mcp(program)
 }

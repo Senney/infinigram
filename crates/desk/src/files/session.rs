@@ -35,7 +35,7 @@ pub struct Session {
 
 impl Default for Session {
     fn default() -> Self {
-        Session {
+        Self {
             file: None,
             stamp: 0.0,
             dirty: false,
@@ -56,6 +56,7 @@ pub struct Recent {
 }
 
 /// The name of a file without its folders.
+#[must_use]
 pub fn base_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
@@ -68,11 +69,13 @@ impl Session {
     pub const FILE: &str = "session.json";
 
     /// What was remembered. `None` on the first launch, or when it cannot be read.
-    pub fn load(settings: &Settings) -> Option<Session> {
+    #[must_use]
+    pub fn load(settings: &Settings) -> Option<Self> {
         serde_json::from_slice(&fs::read(settings.path(Self::FILE)).ok()?).ok()
     }
 
     /// The text of the file.
+    #[must_use]
     pub fn to_json(&self) -> Vec<u8> {
         serde_json::to_vec(self).unwrap_or_default()
     }

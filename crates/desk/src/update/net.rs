@@ -34,6 +34,7 @@ pub trait Net: Send + Sync {
 }
 
 /// GitHub and the servers it sends downloads on to, over HTTPS, and `test` (an origin ending in "/") if given.
+#[must_use]
 pub fn allowed(url: &str, test: Option<&str>) -> bool {
     if test.is_some_and(|origin| url.starts_with(origin)) {
         return true;
@@ -50,6 +51,7 @@ pub fn allowed(url: &str, test: Option<&str>) -> bool {
 }
 
 /// The HTTPS proxy that `scutil --proxy` reports, as Mac settings have it. Automatic (PAC) setups are not read.
+#[must_use]
 pub fn mac_proxy(scutil: &str) -> Option<String> {
     let value = |key: &str| {
         scutil.lines().find_map(|line| {
@@ -74,16 +76,21 @@ pub struct Http {
 }
 
 impl Http {
-    /// `test` is the one other origin that may be asked, such as "http://127.0.0.1:1234/".
+    /// `test` is the one other origin that may be asked, such as "<http://127.0.0.1:1234>/".
+    #[must_use]
     pub fn new(test: Option<String>) -> Self {
         Self::with_stall(test, STALLED)
     }
 
     /// As [`Http::new`], with another patience for silent servers.
+    #[must_use]
     pub fn with_stall(test: Option<String>, stalled: Duration) -> Self {
         // Marked old for lacking post-quantum keys, which GitHub does not ask for. It builds everywhere without the
         // extra tools that the other one needs.
-        #[allow(deprecated)]
+        #[expect(
+            deprecated,
+            reason = "the other provider needs extra build tools, see above"
+        )]
         let provider = ring::default_provider();
         let tls = TlsConfig::builder()
             .root_certs(RootCerts::PlatformVerifier)

@@ -25,11 +25,13 @@ pub struct Held {
 }
 
 /// Says that the window app is running.
+#[must_use]
 pub fn hold_app() -> Option<Held> {
     sys::create(APP_MUTEX).map(|handle| Held { _handle: handle })
 }
 
 /// Says that this process is an MCP server.
+#[must_use]
 pub fn hold_mcp() -> Option<Held> {
     sys::create(&format!("{MCP_MUTEX}{}", process::id())).map(|handle| Held { _handle: handle })
 }

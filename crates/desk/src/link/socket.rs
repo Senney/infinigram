@@ -8,34 +8,39 @@ use std::time::{Duration, Instant};
 
 use super::client::CLIENT_WAIT;
 
-pub fn address(dir: &Path) -> io::Result<String> {
+pub(super) fn address(dir: &Path) -> io::Result<String> {
     dir.join("link.sock")
         .into_os_string()
         .into_string()
         .map_err(|_| io::Error::other("The settings folder's name is not text."))
 }
 
-pub fn forget(address: &str) {
+pub(super) fn forget(address: &str) {
     let _ = fs::remove_file(address);
 }
 
-pub struct Listener(UnixListener);
+pub(super) struct Listener(UnixListener);
 
 impl Listener {
-    pub fn bind(address: &str) -> io::Result<Self> {
+    pub(super) fn bind(address: &str) -> io::Result<Self> {
         use std::os::unix::fs::PermissionsExt as _;
 
         let _ = fs::remove_file(address);
         let listener = UnixListener::bind(address)?;
         fs::set_permissions(address, fs::Permissions::from_mode(0o600))?;
-        Ok(Listener(listener))
+        Ok(Self(listener))
     }
 
-    pub fn stopper(&self) -> io::Result<Stopper> {
+    #[expect(
+        clippy::unused_self,
+        clippy::unnecessary_wraps,
+        reason = "as the pipe half needs"
+    )]
+    pub(super) fn stopper(&self) -> io::Result<Stopper> {
         Ok(Stopper)
     }
 
-    pub fn accept(&mut self) -> io::Result<Conn> {
+    pub(super) fn accept(&mut self) -> io::Result<Conn> {
         let (stream, _) = self.0.accept()?;
         Ok(Conn {
             stream,
@@ -45,23 +50,24 @@ impl Listener {
 }
 
 #[derive(Debug)]
-pub struct Stopper;
+pub(super) struct Stopper;
 
 impl Stopper {
     /// A connection of our own gets the listener out of its wait.
-    pub fn stop(&self, address: &str) {
+    #[expect(clippy::unused_self, reason = "as the pipe half needs")]
+    pub(super) fn stop(&self, address: &str) {
         let _ = UnixStream::connect(address);
     }
 }
 
 /// A connection on which reads and writes give up at a set moment.
-pub struct Conn {
+pub(super) struct Conn {
     stream: UnixStream,
     until: Option<Instant>,
 }
 
 impl Conn {
-    pub fn set_deadline(&mut self, until: Instant) {
+    pub(super) fn set_deadline(&mut self, until: Instant) {
         self.until = Some(until);
     }
 
@@ -96,23 +102,23 @@ impl Write for Conn {
     }
 }
 
-pub struct Client(Conn);
+pub(super) struct Client(Conn);
 
 impl Client {
-    pub fn connect(address: &str) -> io::Result<Self> {
-        Ok(Client(Conn {
+    pub(super) fn connect(address: &str) -> io::Result<Self> {
+        Ok(Self(Conn {
             stream: UnixStream::connect(address)?,
             until: None,
         }))
     }
 
-    pub fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+    pub(super) fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.0.set_deadline(Instant::now() + CLIENT_WAIT);
         self.0.write_all(bytes)
     }
 
     /// Everything until the other side closes.
-    pub fn receive(mut self, wait: Duration, limit: usize) -> io::Result<Vec<u8>> {
+    pub(super) fn receive(mut self, wait: Duration, limit: usize) -> io::Result<Vec<u8>> {
         self.0.set_deadline(Instant::now() + wait);
         let mut got = Vec::new();
         (&mut self.0).take(limit as u64).read_to_end(&mut got)?;

@@ -12,6 +12,7 @@ pub fn suggested_name(diagram: &Diagram, ending: &str) -> String {
 }
 
 /// What the save window calls a file of this ending.
+#[must_use]
 pub fn kind_name(ending: &str) -> String {
     match ending {
         "html" => "Web page".into(),

@@ -34,6 +34,7 @@ pub struct Setup {
 
 impl Setup {
     /// This process. `packaged` must be true only for a build that was made to be installed.
+    #[must_use]
     pub fn here(version: &str, data: PathBuf, packaged: bool) -> Self {
         Self {
             platform: Platform::here(),
@@ -54,6 +55,7 @@ impl Setup {
     }
 
     /// The origin of the test feed, with its "/". [`Http::new`] takes it.
+    #[must_use]
     pub fn test_origin(&self) -> Option<String> {
         let feed = self.feed()?;
         let host = feed.find("://")? + 3;

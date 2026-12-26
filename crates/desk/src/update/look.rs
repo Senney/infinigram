@@ -84,7 +84,7 @@ impl Updater {
             self.set(Phase::Checking);
         }
         let found = self.latest()?;
-        updater::lock(&self.0.state).found = found.clone();
+        updater::lock(&self.0.state).found.clone_from(&found);
         let than = waiting.as_ref().unwrap_or(&setup.version);
         let Some(found) = found.filter(|release| release::newer(&release.version, than)) else {
             self.set(if waiting.is_some() {

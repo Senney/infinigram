@@ -17,35 +17,36 @@ use windows_sys::Win32::System::Threading::INFINITE;
 
 use super::win32;
 
-pub fn address(_dir: &Path) -> io::Result<String> {
+pub(super) fn address(_dir: &Path) -> io::Result<String> {
     Ok(format!(r"\\.\pipe\infinigram-{}", random::hex(12)?))
 }
 
 /// A pipe goes away with its last handle.
-pub fn forget(_address: &str) {}
+pub(super) fn forget(_address: &str) {}
 
-pub struct Listener {
+pub(super) struct Listener {
     name: Vec<u16>,
     next: Option<OwnedHandle>,
     stop: Arc<OwnedHandle>,
 }
 
 impl Listener {
-    pub fn bind(address: &str) -> io::Result<Self> {
+    pub(super) fn bind(address: &str) -> io::Result<Self> {
         let name = win32_text::wide(address);
         let first = win32::pipe_instance(&name, true)?;
-        Ok(Listener {
+        Ok(Self {
             name,
             next: Some(first),
             stop: Arc::new(win32::event()?),
         })
     }
 
-    pub fn stopper(&self) -> io::Result<Stopper> {
-        Ok(Stopper(self.stop.clone()))
+    #[expect(clippy::unnecessary_wraps, reason = "as the socket half needs")]
+    pub(super) fn stopper(&self) -> io::Result<Stopper> {
+        Ok(Stopper(Arc::clone(&self.stop)))
     }
 
-    pub fn accept(&mut self) -> io::Result<Conn> {
+    pub(super) fn accept(&mut self) -> io::Result<Conn> {
         let pipe = match self.next.take() {
             Some(pipe) => pipe,
             None => win32::pipe_instance(&self.name, false)?,
@@ -63,23 +64,23 @@ impl Listener {
 }
 
 #[derive(Debug)]
-pub struct Stopper(Arc<OwnedHandle>);
+pub(super) struct Stopper(Arc<OwnedHandle>);
 
 impl Stopper {
-    pub fn stop(&self, _address: &str) {
+    pub(super) fn stop(&self, _address: &str) {
         win32::set_event(&self.0);
     }
 }
 
 /// A connection on which reads and writes give up at a set moment. Closing it leaves what was written to be read.
-pub struct Conn {
+pub(super) struct Conn {
     pipe: OwnedHandle,
     done: OwnedHandle,
     until: Option<Instant>,
 }
 
 impl Conn {
-    pub fn set_deadline(&mut self, until: Instant) {
+    pub(super) fn set_deadline(&mut self, until: Instant) {
         self.until = Some(until);
     }
 
@@ -109,10 +110,10 @@ impl Write for Conn {
     }
 }
 
-pub struct Client(File);
+pub(super) struct Client(File);
 
 impl Client {
-    pub fn connect(address: &str) -> io::Result<Self> {
+    pub(super) fn connect(address: &str) -> io::Result<Self> {
         use std::os::windows::fs::OpenOptionsExt as _;
 
         let until = Instant::now() + Duration::from_secs(5);
@@ -135,12 +136,12 @@ impl Client {
         }
     }
 
-    pub fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+    pub(super) fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.0.write_all(bytes)
     }
 
     /// Everything until the other side closes. A read cannot be given a time limit here, so it has its own thread.
-    pub fn receive(self, wait: Duration, limit: usize) -> io::Result<Vec<u8>> {
+    pub(super) fn receive(self, wait: Duration, limit: usize) -> io::Result<Vec<u8>> {
         let (send, received) = mpsc::channel();
         thread::Builder::new().spawn(move || {
             let mut all = Vec::new();

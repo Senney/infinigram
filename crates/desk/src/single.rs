@@ -20,6 +20,7 @@ use interprocess::local_socket::{Listener, ListenerOptions, Name, Stream};
 use serde::{Deserialize, Serialize};
 
 use crate::files::Settings;
+use crate::hex;
 
 const LOCK: &str = "single.lock";
 const ADDRESS: &str = "single.addr";
@@ -186,7 +187,7 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
 fn random() -> io::Result<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(hex::encode(&bytes))
 }
 
 /// A socket in the settings folder, or in a private folder of its own where that path is too long for one.
@@ -290,7 +291,7 @@ fn listen(
         notify,
     };
     let stop = Arc::new(AtomicBool::new(false));
-    let (opener_there, stopped, token) = (opener.clone(), stop.clone(), address.token);
+    let (opener_there, stopped, token) = (opener.clone(), Arc::clone(&stop), address.token);
     let thread = thread::Builder::new()
         .name("single".into())
         .spawn(move || {
@@ -305,7 +306,7 @@ fn listen(
                 };
                 let (opener_there, token) = (opener_there.clone(), token.clone());
                 // One that sends nothing does not keep the next one waiting.
-                let _ = thread::Builder::new().spawn(move || serve(stream, &token, &opener_there));
+                let _ = thread::Builder::new().spawn(move || serve(&stream, &token, &opener_there));
             }
         })?;
     Ok(Single {
@@ -319,10 +320,10 @@ fn listen(
     })
 }
 
-fn serve(stream: Stream, token: &str, opener: &Opener) {
+fn serve(stream: &Stream, token: &str, opener: &Opener) {
     use std::io::{BufRead as _, Read as _, Write as _};
 
-    let mut reader = BufReader::new((&stream).take(MOST));
+    let mut reader = BufReader::new(stream.take(MOST));
     let mut line = Vec::new();
     if reader.read_until(b'\n', &mut line).is_err() {
         return;
@@ -334,21 +335,25 @@ fn serve(stream: Stream, token: &str, opener: &Opener) {
         return;
     }
     opener.open(message.files.into_iter().map(PathBuf::from).collect());
-    let _ = (&stream).write_all(b"ok\n");
+    let mut back = stream;
+    let _ = back.write_all(b"ok\n");
 }
 
 impl Single {
     /// The next second start, if one is waiting.
+    #[must_use]
     pub fn next(&self) -> Option<Second> {
         self.events.try_recv().ok()
     }
 
     /// Waits this long for the next one.
+    #[must_use]
     pub fn wait(&self, at_most: Duration) -> Option<Second> {
         self.events.recv_timeout(at_most).ok()
     }
 
     /// For events from the system.
+    #[must_use]
     pub fn opener(&self) -> Opener {
         self.opener.clone()
     }

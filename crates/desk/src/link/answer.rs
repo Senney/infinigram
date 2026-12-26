@@ -30,15 +30,15 @@ pub struct Answer {
 impl Answer {
     /// Words that answer a request.
     pub fn ok(text: impl Into<String>) -> Self {
-        Answer {
+        Self {
             text: text.into(),
-            ..Answer::default()
+            ..Self::default()
         }
     }
 
     /// Why a request did not work.
     pub fn error(text: impl Into<String>) -> Self {
-        Answer {
+        Self {
             text: text.into(),
             image: None,
             error: true,
@@ -56,9 +56,9 @@ impl Answer {
         format!("{message}\n")
     }
 
-    pub(super) fn from_line(line: &[u8]) -> Option<Answer> {
+    pub(super) fn from_line(line: &[u8]) -> Option<Self> {
         let message = json::parse_json(&String::from_utf8_lossy(line))?;
-        Some(Answer {
+        Some(Self {
             text: message.get("text")?.as_str()?.to_owned(),
             image: message
                 .get("image")

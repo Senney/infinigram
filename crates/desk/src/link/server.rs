@@ -49,11 +49,11 @@ impl Link {
     pub fn start(
         dir: &Path,
         wake: impl Fn() + Send + Sync + 'static,
-    ) -> io::Result<(Link, Receiver<Request>)> {
+    ) -> io::Result<(Self, Receiver<Request>)> {
         Self::start_with(dir, Arc::new(wake), WAITS)
     }
 
-    fn start_with(dir: &Path, wake: Wake, waits: Waits) -> io::Result<(Link, Receiver<Request>)> {
+    fn start_with(dir: &Path, wake: Wake, waits: Waits) -> io::Result<(Self, Receiver<Request>)> {
         fs::create_dir_all(dir)?;
         let token = random::hex(32)?;
         let address = sys::address(dir)?;
@@ -65,7 +65,7 @@ impl Link {
 
         let stop = Arc::new(AtomicBool::new(false));
         let (requests, received) = mpsc::channel();
-        let stopped = stop.clone();
+        let stopped = Arc::clone(&stop);
         let accept = move || {
             let open = Arc::new(AtomicUsize::new(0));
             while !stopped.load(Ordering::SeqCst) {
@@ -80,8 +80,8 @@ impl Link {
                     continue;
                 }
                 open.fetch_add(1, Ordering::SeqCst);
-                let (token, requests, wake) = (token.clone(), requests.clone(), wake.clone());
-                let (open_in, stopped) = (open.clone(), stopped.clone());
+                let (token, requests, wake) = (token.clone(), requests.clone(), Arc::clone(&wake));
+                let (open_in, stopped) = (Arc::clone(&open), Arc::clone(&stopped));
                 let spawned = thread::Builder::new().spawn(move || {
                     converse(connection, &token, &requests, &*wake, &stopped, waits);
                     open_in.fetch_sub(1, Ordering::SeqCst);
@@ -94,7 +94,7 @@ impl Link {
         thread::Builder::new()
             .name("link".to_owned())
             .spawn(accept)?;
-        let link = Link {
+        let link = Self {
             note,
             written,
             address,
@@ -197,7 +197,7 @@ mod tests {
         let address = json::parse_json(&note).expect("json")["address"].clone();
         let quiet = sys::Client::connect(address.as_str().expect("text")).expect("connects");
         let got = quiet.receive(Duration::from_secs(5), 100).expect("closed");
-        assert!(got.is_empty());
+        assert!(got.is_empty(), "{got:?}");
         // And a client that waits too little says so itself.
         let Ok(mut pending) = client::open(&dir, "read", &json!({}), "t") else {
             panic!("not sent");

@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use super::Asset;
 use super::update_error::UpdateError;
 use super::updater::Updater;
+use crate::hex;
 
 impl Updater {
     pub(super) fn download(&self, file: &Asset, to: &Path) -> Result<(), UpdateError> {
@@ -30,7 +31,7 @@ impl Updater {
             hash.update(&chunk[..count]);
             output.write_all(&chunk[..count])?;
         }
-        if size != file.size || hex(&hash.finalize()) != file.sha256 {
+        if size != file.size || hex::encode(&hash.finalize()) != file.sha256 {
             return Err(UpdateError::Damaged);
         }
         // All of it has to be on disk before it is run.
@@ -83,17 +84,13 @@ impl Updater {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 pub(super) fn digest(file: &Path) -> io::Result<String> {
     let mut hash = Sha256::new();
     let mut contents = fs::File::open(file)?;
     let mut chunk = vec![0; 64 * 1024];
     loop {
         match contents.read(&mut chunk)? {
-            0 => return Ok(hex(&hash.finalize())),
+            0 => return Ok(hex::encode(&hash.finalize())),
             count => hash.update(&chunk[..count]),
         }
     }

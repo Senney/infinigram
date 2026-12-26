@@ -80,7 +80,7 @@ impl Server {
             waiting.insert(key.clone());
             waiting.len() > AT_ONCE
         };
-        let (out, id) = (self.out.clone(), id.clone());
+        let (out, id) = (Arc::clone(&self.out), id.clone());
         let wait = move || {
             let result = finish(pending.wait());
             if out.waiting().remove(&key) {
@@ -92,7 +92,7 @@ impl Server {
             wait();
         } else {
             let wait = Arc::new(Mutex::new(Some(wait)));
-            let there = wait.clone();
+            let there = Arc::clone(&wait);
             let run =
                 move |slot: &Mutex<Option<_>>| slot.lock().ok().and_then(|mut slot| slot.take());
             let spawned = thread::Builder::new().spawn(move || {

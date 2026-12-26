@@ -1,11 +1,11 @@
 //! Systems without an installer to tell.
 
-pub struct Handle;
+pub(super) struct Handle;
 
-pub fn create(_: &str) -> Option<Handle> {
+pub(super) fn create(_: &str) -> Option<Handle> {
     None
 }
 
-pub fn stop_mcp(_: &std::path::Path) -> usize {
+pub(super) fn stop_mcp(_: &std::path::Path) -> usize {
     0
 }

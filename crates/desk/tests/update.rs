@@ -2,6 +2,7 @@
 //! server on this computer and pretend commands.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -25,8 +26,10 @@ const FILE: &[u8] = b"pretend installer";
 fn sha(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::new(), |mut text, byte| {
+            write!(text, "{byte:02x}").expect("a String takes all");
+            text
+        })
 }
 
 // ---------- reading releases ----------
@@ -269,11 +272,11 @@ impl Server {
             file: FILE.to_vec(),
             ..Page::default()
         }));
-        let shared = page.clone();
+        let shared = Arc::clone(&page);
         thread::spawn(move || {
             let streams = listener.incoming().flatten();
             for stream in streams {
-                let shared = shared.clone();
+                let shared = Arc::clone(&shared);
                 thread::spawn(move || serve(stream, &shared));
             }
         });
@@ -326,7 +329,10 @@ fn serve(stream: TcpStream, page: &Mutex<Page>) {
             .lock()
             .expect("no test thread panicked while holding it");
         page.seen.push(head);
-        if let Some(to) = path.strip_prefix("/moved").and(page.redirect.clone()) {
+        if let Some(to) = path
+            .strip_prefix("/moved")
+            .and_then(|_| page.redirect.clone())
+        {
             (302, format!("location: {to}\r\n"), Vec::new(), false)
         } else if path.starts_with("/latest") {
             let n: usize = path
@@ -446,7 +452,7 @@ type Heard = Arc<Mutex<Vec<Status>>>;
 
 fn open(setup: &Setup, commands: &Pretend) -> (Updater, Heard) {
     let heard = Heard::default();
-    let into = heard.clone();
+    let into = Arc::clone(&heard);
     let updater = Updater::new(
         setup.clone(),
         Http::new(setup.test_origin()),
@@ -454,7 +460,7 @@ fn open(setup: &Setup, commands: &Pretend) -> (Updater, Heard) {
         move |status| {
             into.lock()
                 .expect("no test thread panicked while holding it")
-                .push(status)
+                .push(status);
         },
     );
     (updater, heard)
@@ -466,13 +472,11 @@ fn state(setup: &Setup) -> Value {
 }
 
 fn names(folder: &Path) -> Vec<String> {
-    let mut out: Vec<String> = fs::read_dir(folder)
-        .map(|d| {
-            d.flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut out: Vec<String> = fs::read_dir(folder).map_or_default(|d| {
+        d.flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
     out.sort();
     out
 }
@@ -585,21 +589,22 @@ fn a_development_build_never_looks_by_itself_nor_updates() {
     assert_eq!(server.asked(), 0);
 }
 
+type Change = fn(&mut Setup);
+
 #[test]
 fn a_copy_that_cannot_update_itself_points_to_the_download() {
     let (dir, server) = (Folder::new("manual"), Server::new());
     server.offer("99.0.0");
-    type Change = fn(&mut Setup);
     let cases: [(Platform, Change); 5] = [
         (Platform::Windows, |setup| setup.packaged = false),
         (Platform::Windows, |setup| setup.portable = true),
         (Platform::Windows, |setup| {
-            setup.exe = setup.temp.join("Infinigram.exe")
+            setup.exe = setup.temp.join("Infinigram.exe");
         }),
         (Platform::Mac, |setup| {
             setup.exe = setup
                 .temp
-                .join("AppTranslocation/x/Infinigram.app/Contents/MacOS/Infinigram")
+                .join("AppTranslocation/x/Infinigram.app/Contents/MacOS/Infinigram");
         }),
         (Platform::Linux, |_| {}),
     ];
@@ -780,7 +785,8 @@ fn nothing_is_installed_while_shutting_down() {
             .lock()
             .expect("no test thread panicked while holding it")
             .started
-            .is_empty()
+            .is_empty(),
+        "nothing is started"
     );
     assert_eq!(state(&setup)["ready"]["tries"], 0);
     updater.shutdown(false);
@@ -837,7 +843,8 @@ fn takes_up_what_today_left_and_drops_what_is_no_good() {
         leave(version, contents);
         assert_eq!(resumed().phase, Phase::Failed);
         assert_eq!(state(&setup)["ready"], Value::Null);
-        assert!(names(&folder).is_empty());
+        let left = names(&folder);
+        assert!(left.is_empty(), "{left:?}");
     }
 
     // A file that cannot be read starts afresh.
@@ -877,7 +884,8 @@ fn refuses_a_damaged_download() {
             .lock()
             .expect("no test thread panicked while holding it")
             .started
-            .is_empty()
+            .is_empty(),
+        "nothing is started"
     );
 }
 
@@ -999,7 +1007,7 @@ fn takes_the_app_out_of_the_disk_image_and_swaps_it() {
         ]
     );
 
-    updater.restart();
+    let _restarting = updater.restart();
     updater.install();
     let started = commands
         .0
@@ -1056,7 +1064,8 @@ fn a_disk_image_that_cannot_be_used_is_a_failed_download() {
             .fail = Some(fail);
         let (updater, _) = open(&setup, &commands);
         assert_eq!(updater.check().phase, Phase::Failed, "{fail}");
-        assert!(names(&setup.temp).is_empty());
+        let left = names(&setup.temp);
+        assert!(left.is_empty(), "{left:?}");
     }
 }
 

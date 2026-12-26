@@ -42,6 +42,7 @@ fn extension(path: &Path) -> String {
 }
 
 /// Sorts a file by its name.
+#[must_use]
 pub fn kind_of(path: &Path) -> FileKind {
     match extension(path).as_str() {
         "izd" | "json" => FileKind::Diagram,
@@ -79,11 +80,13 @@ pub struct Imported {
 }
 
 /// How wide a box is made for a picture dropped on the canvas: height over width.
+#[must_use]
 pub fn placed_ratio(ratio: Option<f64>) -> f64 {
     util::clamp(ratio.unwrap_or(1.0) + 0.25, 0.5, 1.8)
 }
 
 /// What to say when icons were added without being placed.
+#[must_use]
 pub fn added(n: usize) -> String {
     format!("Added {n} {} to Your icons.", library::plural("icon", n))
 }
@@ -113,6 +116,7 @@ pub enum Taken {
 
 /// Sorts dropped files out: a diagram comes first, then a database script, and otherwise all are icons. While a
 /// suggestion waits, only the diagram may be taken.
+#[must_use]
 pub fn take(paths: &[PathBuf]) -> Taken {
     if let Some(path) = paths.iter().find(|path| kind_of(path) == FileKind::Diagram) {
         return Taken::Diagram(path.clone());

@@ -16,7 +16,7 @@ pub(super) struct Out {
 
 impl Out {
     pub(super) fn new(to: impl Write + Send + 'static) -> Self {
-        Out {
+        Self {
             to: Mutex::new(Some(Box::new(to))),
             waiting: Mutex::default(),
         }
@@ -51,6 +51,10 @@ impl Out {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "every caller builds the value for this call"
+    )]
     pub(super) fn result(&self, id: &Value, result: Value) {
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "result": result }));
     }

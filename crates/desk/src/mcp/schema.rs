@@ -147,13 +147,14 @@ pub(super) fn check(
             }
             json!(text)
         }
-        Some("boolean") => match value.and_then(Value::as_bool) {
-            Some(flag) => json!(flag),
-            None => {
+        Some("boolean") => {
+            if let Some(flag) = value.and_then(Value::as_bool) {
+                json!(flag)
+            } else {
                 fault(wrong("boolean"));
                 Value::Null
             }
-        },
+        }
         Some(kind @ ("number" | "integer")) => {
             let Some(number) = value.and_then(Value::as_f64) else {
                 fault(wrong("number"));

@@ -32,13 +32,13 @@ pub struct Settings {
 
 impl Settings {
     /// Uses this folder. It is made when something is first written.
-    pub fn at(dir: impl Into<PathBuf>) -> Settings {
-        Settings { dir: dir.into() }
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
     }
 
     /// The folder named by the arguments or the environment, else [`FOLDER`]. `None` when the
     /// system does not say where a person's files are.
-    pub fn locate(args: &[OsString]) -> Option<Settings> {
+    pub fn locate(args: &[OsString]) -> Option<Self> {
         let named = args
             .iter()
             .find_map(|arg| arg.to_str()?.strip_prefix(DIR_ARG))
@@ -46,17 +46,19 @@ impl Settings {
             .or_else(|| env::var_os(DIR_ENV).map(PathBuf::from))
             .filter(|path| !path.as_os_str().is_empty());
         match named {
-            Some(dir) => Some(Settings::at(path::absolute(&dir).unwrap_or(dir))),
-            None => Some(Settings::at(config_dir()?.join(FOLDER))),
+            Some(dir) => Some(Self::at(path::absolute(&dir).unwrap_or(dir))),
+            None => Some(Self::at(config_dir()?.join(FOLDER))),
         }
     }
 
     /// The folder.
+    #[must_use]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// A file in the folder.
+    #[must_use]
     pub fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
@@ -160,7 +162,8 @@ impl Prefs {
     const FILE: &str = "prefs.json";
 
     /// What was kept, or the defaults. Nothing may depend on it.
-    pub fn load(settings: &Settings) -> Prefs {
+    #[must_use]
+    pub fn load(settings: &Settings) -> Self {
         fs::read(settings.path(Self::FILE))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -178,6 +181,7 @@ impl Prefs {
     }
 
     /// Whether scrolling moves the view rather than zooming.
+    #[must_use]
     pub fn wheel_pans(&self) -> bool {
         self.wheel == "pan"
     }

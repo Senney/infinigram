@@ -69,12 +69,12 @@ impl Files {
     pub fn start(
         settings: Settings,
         notify: impl Fn() + Send + Sync + 'static,
-    ) -> (Files, Restored) {
+    ) -> (Self, Restored) {
         // Failing to make it shows up at the first save of anything.
         let _ = settings.create();
         let remembered = Session::load(&settings);
         let notify: Notify = Arc::new(notify);
-        let mut files = Files {
+        let mut files = Self {
             session: remembered.clone().unwrap_or_default(),
             settings,
             document: Document::default(),
@@ -128,21 +128,25 @@ impl Files {
     }
 
     /// The settings folder.
+    #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
 
     /// The file behind the open diagram.
+    #[must_use]
     pub fn document(&self) -> &Document {
         &self.document
     }
 
     /// What is remembered between launches.
+    #[must_use]
     pub fn session(&self) -> &Session {
         &self.session
     }
 
     /// The recent files that are still there.
+    #[must_use]
     pub fn recent(&self) -> Vec<Recent> {
         self.session.recent_there()
     }
@@ -207,6 +211,7 @@ impl Files {
     }
 
     /// When to call [`Files::keep`], if a change is waiting for its copy.
+    #[must_use]
     pub fn draft_due(&self) -> Option<Instant> {
         self.draft_due
     }
@@ -226,11 +231,13 @@ impl Files {
     }
 
     /// Whether a save is being written. Another one has to wait.
+    #[must_use]
     pub fn is_saving(&self) -> bool {
         self.saving
     }
 
     /// What Save has to do next, or `None` while one is being written. `name` is offered for a new file.
+    #[must_use]
     pub fn save_step(&self, save_as: bool, name: &str) -> Option<SaveStep> {
         (!self.saving).then(|| self.document.save_step(save_as, name))
     }

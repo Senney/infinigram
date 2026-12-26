@@ -17,16 +17,19 @@ pub struct Request {
 
 impl Request {
     /// The name of the tool.
+    #[must_use]
     pub fn tool(&self) -> &str {
         self.body["tool"].as_str().unwrap_or_default()
     }
 
     /// Its arguments.
+    #[must_use]
     pub fn args(&self) -> &Value {
         &self.body["args"]
     }
 
     /// What the AI app calls itself, such as `claude-code`.
+    #[must_use]
     pub fn client(&self) -> &str {
         self.body["client"].as_str().unwrap_or_default()
     }

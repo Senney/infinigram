@@ -24,6 +24,7 @@ pub enum Platform {
 
 impl Platform {
     /// The system this was built for.
+    #[must_use]
     pub fn here() -> Self {
         if cfg!(windows) {
             Self::Windows
@@ -90,6 +91,7 @@ fn parse(version: &str) -> Option<Vec<u64>> {
 }
 
 /// Stable and dev versions never count as newer than each other, so that nobody is moved from one kind to the other.
+#[must_use]
 pub fn newer(version: &str, than: &str) -> bool {
     match (parse(version), parse(than)) {
         (Some(numbers), Some(others)) => numbers.len() == others.len() && numbers > others,
