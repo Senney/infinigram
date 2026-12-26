@@ -1,5 +1,8 @@
 //! The built-in icons.
 
+#[cfg(feature = "given-icons")]
+use std::sync::OnceLock;
+
 /// One icon, drawn as a path on a 24 by 24 grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Icon {
@@ -16,7 +19,7 @@ include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 /// The icons handed over at start, sorted by name.
 #[cfg(feature = "given-icons")]
-static GIVEN: std::sync::OnceLock<Vec<Icon>> = std::sync::OnceLock::new();
+static GIVEN: OnceLock<Vec<Icon>> = OnceLock::new();
 
 /// Sets the icons there are, once, in a build without the built-in ones. Later calls change nothing.
 #[cfg(feature = "given-icons")]

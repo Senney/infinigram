@@ -2,25 +2,18 @@
 //! It works on a copy, so nothing here touches the person's diagram.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Arc;
 
-use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-use crate::ask::{clip, end_text, js_trim, label, locate, locate_arrow, path_of, tag, type_label};
-use crate::convert::{js_hypot, to_fixed};
-use crate::icons;
-use crate::kinds::kind_of;
-use crate::library::{COLORS, KINDS, LIBRARY, is_leaf, is_row, next_kind};
+use crate::library::{COLORS, KINDS, LIBRARY};
 use crate::model::{
     BoxField, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgeId, EdgePatch, End, Heads, Id, Kind,
-    Op, Shape, Tree, UNIT, uid,
+    Op, Shape, Tree, UNIT,
 };
-use crate::shapes::shape_of;
-use crate::steer::behind;
-use crate::tidy::tidy_ops;
-use crate::util::clamp;
+use crate::{ask, convert, icons, kinds, library, model, shapes, steer, tidy, util};
 
 /// A side of a box.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -313,6 +306,8 @@ fn edit(map: &Map<String, Value>) -> Result<Edit, String> {
 
 impl<'de> Deserialize<'de> for Edit {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+
         match Value::deserialize(d)? {
             Value::Object(map) => edit(&map).map_err(D::Error::custom),
             _ => Err(D::Error::custom("A change has to be an object.")),
@@ -440,7 +435,7 @@ fn suggestable(kind: Kind) -> bool {
 }
 
 fn look_of(text: &str) -> Result<Look, String> {
-    let t = js_trim(text).to_lowercase();
+    let t = ask::js_trim(text).to_lowercase();
     for (group, (_, rows)) in LIBRARY.iter().enumerate() {
         for row in *rows {
             if row.label.to_lowercase() == t {
@@ -511,7 +506,7 @@ struct Ordered<T> {
     has: HashSet<T>,
 }
 
-impl<T: Clone + Eq + std::hash::Hash> Ordered<T> {
+impl<T: Clone + Eq + Hash> Ordered<T> {
     fn new() -> Self {
         Ordered {
             list: Vec::new(),
@@ -558,7 +553,7 @@ struct Work<'a> {
 impl Work<'_> {
     fn id(&mut self) -> String {
         if self.made == self.ids.len() {
-            self.ids.push(uid());
+            self.ids.push(model::uid());
         }
         self.made += 1;
         self.ids[self.made - 1].clone()
@@ -573,16 +568,16 @@ impl Work<'_> {
     }
 
     fn get(&self, reference: &str) -> Result<BoxId, String> {
-        let trimmed = js_trim(reference);
+        let trimmed = ask::js_trim(reference);
         let key = trimmed.strip_prefix('#').unwrap_or(trimmed);
         let n = match self.keys.get(key) {
             Some(&n) => n,
-            None => locate(&self.d, reference)?,
+            None => ask::locate(&self.d, reference)?,
         };
         if self.d.ancestors(n).any(|p| self.gone.has.contains(&p)) {
             return Err(format!(
                 "{} is being deleted, so nothing else can use it.",
-                tag(&self.d, n)
+                ask::tag(&self.d, n)
             ));
         }
         Ok(n)
@@ -591,11 +586,11 @@ impl Work<'_> {
     fn home(&self, reference: &str) -> Result<BoxId, String> {
         let p = self.get(reference)?;
         let n = &self.d[p];
-        if is_leaf(n.kind) {
+        if kinds::is_leaf(n.kind) {
             return Err(format!(
                 "{} is a {}, which cannot hold boxes.",
-                tag(&self.d, p),
-                type_label(n).to_lowercase()
+                ask::tag(&self.d, p),
+                ask::type_label(n).to_lowercase()
             ));
         }
         Ok(p)
@@ -619,7 +614,7 @@ impl Work<'_> {
     fn not_in(&self, beside: &str, p: BoxId) -> String {
         format!(
             "{beside} is not in {}, so nothing in there can go next to it.",
-            tag(&self.d, p)
+            ask::tag(&self.d, p)
         )
     }
 
@@ -635,7 +630,7 @@ impl Work<'_> {
         };
         let beside = self.get(near)?;
         if self.d.up(beside) != Some(p) || Some(beside) == n {
-            return Err(self.not_in(&tag(&self.d, beside), p));
+            return Err(self.not_in(&ask::tag(&self.d, beside), p));
         }
         Ok(Some(beside))
     }
@@ -657,7 +652,7 @@ impl Work<'_> {
 
     /// How wide a new box should be, going by the ones around it.
     fn width(&self, p: BoxId, kind: Kind, shape: Option<Shape>) -> f64 {
-        if is_row(kind) {
+        if kinds::is_row(kind) {
             return 920.0;
         }
         let fresh: HashSet<BoxId> = self
@@ -672,14 +667,20 @@ impl Work<'_> {
             .iter()
             .filter(|&&k| {
                 let n = &self.d[k];
-                let solid = !is_leaf(n.kind) && n.kind != Kind::Group;
-                !fresh.contains(&k) && solid && !is_row(n.kind) && !shape_of(n.shape).bare
+                let solid = !kinds::is_leaf(n.kind) && n.kind != Kind::Group;
+                !fresh.contains(&k)
+                    && solid
+                    && !kinds::is_row(n.kind)
+                    && !shapes::shape_of(n.shape).bare
             })
             .map(|&k| self.d[k].w)
             .collect();
         ws.sort_by(f64::total_cmp);
         let w = ws.get(ws.len() / 2).copied().unwrap_or(240.0);
-        let scale = kind_of(kind).scale.or(shape_of(shape).scale).unwrap_or(1.0);
+        let scale = kinds::kind_of(kind)
+            .scale
+            .or(shapes::shape_of(shape).scale)
+            .unwrap_or(1.0);
         f64::min(w * scale, 600.0)
     }
 
@@ -691,7 +692,7 @@ impl Work<'_> {
             .kids(p)
             .iter()
             .copied()
-            .filter(|&k| is_row(self.d[k].kind))
+            .filter(|&k| kinds::is_row(self.d[k].kind))
             .collect();
         let beside = match near.filter(|s| !s.is_empty()) {
             Some(near) => Some(self.get(near)?),
@@ -728,26 +729,26 @@ impl Work<'_> {
                 let look = match kind.as_deref().filter(|t| !t.is_empty()) {
                     Some(t) => look_of(t)?,
                     None => Look {
-                        kind: Some(next_kind(self.d[p].kind).unwrap_or(Kind::Component)),
+                        kind: Some(library::next_kind(self.d[p].kind).unwrap_or(Kind::Component)),
                         ..Look::default()
                     },
                 };
                 let kind = look.kind.unwrap_or(Kind::Component);
-                let name = clip(name, 2000);
-                if js_trim(&name).is_empty() {
+                let name = ask::clip(name, 2000);
+                if ask::js_trim(&name).is_empty() {
                     return Err("Every new box needs a name.".to_owned());
                 }
                 let w = self.width(p, kind, look.shape);
-                let h = w * look.ratio.or(kind_of(kind).ratio).unwrap_or(0.76);
+                let h = w * look.ratio.or(kinds::kind_of(kind).ratio).unwrap_or(0.76);
                 let x = (UNIT - w) / 2.0;
                 let y = (self.d[p].interior_h() - h) / 2.0;
                 let id = self.id();
                 let mut n = Tree::new(id.as_str(), kind, x, y, w, h).kids_last();
                 n.data.name = name;
-                n.data.desc = clip(description.as_deref().unwrap_or(""), 4000);
-                n.data.code = clip(code.as_deref().unwrap_or(""), 40000);
+                n.data.desc = ask::clip(description.as_deref().unwrap_or(""), 4000);
+                n.data.code = ask::clip(code.as_deref().unwrap_or(""), 40000);
                 let near = near.as_deref();
-                if is_row(kind) {
+                if kinds::is_row(kind) {
                     [n.data.w, n.data.h, n.data.x, n.data.y] = self.row_in(p, near)?;
                 }
                 n.data.shape = look.shape;
@@ -761,11 +762,11 @@ impl Work<'_> {
                     }
                     // A box cannot go next to itself.
                     let own = near.is_some_and(|near| {
-                        let near = js_trim(near);
+                        let near = ask::js_trim(near);
                         near.strip_prefix('#').unwrap_or(near) == key
                     });
                     if own {
-                        return Err(self.not_in(&format!("{} #{id}", crate::ask::flat(&n.name)), p));
+                        return Err(self.not_in(&format!("{} #{id}", ask::flat(&n.name)), p));
                     }
                 }
                 let beside = self.beside(p, None, near)?;
@@ -780,9 +781,9 @@ impl Work<'_> {
                 self.visit(p);
                 self.lines.push(format!(
                     "Add {} ({}) in {}",
-                    tag(&self.d, n),
-                    type_label(&self.d[n]).to_lowercase(),
-                    path_of(&self.d, p)
+                    ask::tag(&self.d, n),
+                    ask::type_label(&self.d[n]).to_lowercase(),
+                    ask::path_of(&self.d, p)
                 ));
             }
             Edit::Set {
@@ -797,34 +798,37 @@ impl Work<'_> {
             } => {
                 let n = self.get(target)?;
                 if !suggestable(self.d[n].kind) {
-                    return Err(format!("{} cannot be changed this way.", tag(&self.d, n)));
+                    return Err(format!(
+                        "{} cannot be changed this way.",
+                        ask::tag(&self.d, n)
+                    ));
                 }
                 let mut v = BoxPatch::new();
                 let mut new_name = None;
                 if let Some(name) = name {
-                    if js_trim(name).is_empty() {
+                    if ask::js_trim(name).is_empty() {
                         return Err("A name cannot be empty.".to_owned());
                     }
-                    let name = clip(name, 2000);
+                    let name = ask::clip(name, 2000);
                     new_name = Some(name.clone());
                     v = v.name(name);
                 }
                 if let Some(d) = description {
-                    v = v.desc(clip(d, 4000));
+                    v = v.desc(ask::clip(d, 4000));
                 }
                 if let Some(c) = code {
-                    v = v.code(clip(c, 40000));
+                    v = v.code(ask::clip(c, 40000));
                 }
                 let mut new_icon = None;
                 if let Some(t) = kind {
                     let look = look_of(t)?;
                     let kind = look.kind.unwrap_or(Kind::Component);
                     let old = &self.d[n];
-                    if n == self.d.root() || is_leaf(kind) != is_leaf(old.kind) {
-                        return Err(format!("{} cannot become a {t}.", tag(&self.d, n)));
+                    if n == self.d.root() || kinds::is_leaf(kind) != kinds::is_leaf(old.kind) {
+                        return Err(format!("{} cannot become a {t}.", ask::tag(&self.d, n)));
                     }
                     v = v.kind(kind);
-                    if !shape_of(old.shape).bare && !shape_of(look.shape).bare {
+                    if !shapes::shape_of(old.shape).bare && !shapes::shape_of(look.shape).bare {
                         v = v.shape(look.shape);
                     }
                     new_icon = look.icon.map(|i| Some(i.to_owned()));
@@ -839,16 +843,16 @@ impl Work<'_> {
                     v = v.color(colour(c)?);
                 }
                 if v.is_empty() {
-                    return Err(format!("Nothing to change on {}.", tag(&self.d, n)));
+                    return Err(format!("Nothing to change on {}.", ask::tag(&self.d, n)));
                 }
-                let was = tag(&self.d, n);
+                let was = ask::tag(&self.d, n);
                 let id = self.d[n].id.clone();
                 self.run(vec![Op::set(id.clone(), v)])?;
                 self.mark(id, Mark::Change);
                 self.visit(self.d.up(n).unwrap_or(n));
                 let what = given.join(", ");
                 self.lines.push(match new_name.filter(|name| *name != was) {
-                    Some(_) => format!("Change {was}: {what} (now {})", label(&self.d, n)),
+                    Some(_) => format!("Change {was}: {what} (now {})", ask::label(&self.d, n)),
                     None => format!("Change {was}: {what}"),
                 });
             }
@@ -856,7 +860,7 @@ impl Work<'_> {
                 let n = self.get(target)?;
                 let p = self.home(into)?;
                 let Some(from) = self.d.up(n).filter(|_| !self.d.inside(p, n)) else {
-                    return Err(format!("{} cannot go inside itself.", tag(&self.d, n)));
+                    return Err(format!("{} cannot go inside itself.", ask::tag(&self.d, n)));
                 };
                 let node = &self.d[n];
                 let (kind, shape) = (node.kind, node.shape);
@@ -872,7 +876,7 @@ impl Work<'_> {
                 let sw = node.sw.filter(|&v| v != 0.0).map(|v| v * k);
                 let mut at = None;
                 let near = near.as_deref();
-                if is_row(kind) {
+                if kinds::is_row(kind) {
                     let [w, h, x, y] = self.row_in(p, near)?;
                     place = [w, h];
                     at = Some([x, y]);
@@ -911,8 +915,8 @@ impl Work<'_> {
                 self.visit(p);
                 self.lines.push(format!(
                     "Move {} to {}",
-                    tag(&self.d, n),
-                    path_of(&self.d, p)
+                    ask::tag(&self.d, n),
+                    ask::path_of(&self.d, p)
                 ));
             }
             Edit::Connect {
@@ -929,11 +933,11 @@ impl Work<'_> {
                 if a == b || self.d.inside(a, b) || self.d.inside(b, a) {
                     return Err(format!(
                         "{} and {} cannot be joined, because one holds the other.",
-                        tag(&self.d, a),
-                        tag(&self.d, b)
+                        ask::tag(&self.d, a),
+                        ask::tag(&self.d, b)
                     ));
                 }
-                let text = clip(label.as_deref().unwrap_or(""), 400);
+                let text = ask::clip(label.as_deref().unwrap_or(""), 400);
                 let (from, to) = (self.d[a].id.clone(), self.d[b].id.clone());
                 let twice = self.d.edges().iter().any(|&q| {
                     let q = &self.d[q];
@@ -945,8 +949,8 @@ impl Work<'_> {
                 if twice {
                     return Err(format!(
                         "{} already has that arrow to {}.",
-                        tag(&self.d, a),
-                        tag(&self.d, b)
+                        ask::tag(&self.d, a),
+                        ask::tag(&self.d, b)
                     ));
                 }
                 let id: Id = Arc::from(self.id());
@@ -976,8 +980,8 @@ impl Work<'_> {
                 };
                 self.lines.push(format!(
                     "Connect {} to {}{words}",
-                    tag(&self.d, a),
-                    tag(&self.d, b)
+                    ask::tag(&self.d, a),
+                    ask::tag(&self.d, b)
                 ));
             }
             Edit::SetArrow {
@@ -988,12 +992,12 @@ impl Work<'_> {
                 head,
                 path,
             } => {
-                let a = locate_arrow(&self.d, arrow)?;
+                let a = ask::locate_arrow(&self.d, arrow)?;
                 let edge = &self.d[a];
                 let id = edge.id.clone();
                 let mut v = EdgePatch::new();
                 if let Some(l) = label {
-                    v = v.label(Some(clip(l, 400)));
+                    v = v.label(Some(ask::clip(l, 400)));
                 }
                 if let Some(d) = dashed {
                     v = v.dash(d.then_some(1.0));
@@ -1012,12 +1016,12 @@ impl Work<'_> {
                     };
                     let tail = arrow_end(
                         tail.as_deref()
-                            .or(end_text(edge, "tail", edge.tail))
+                            .or(ask::end_text(edge, "tail", edge.tail))
                             .unwrap_or(was_tail),
                     )?;
                     let head = arrow_end(
                         head.as_deref()
-                            .or(end_text(edge, "head", edge.head))
+                            .or(ask::end_text(edge, "head", edge.head))
                             .unwrap_or(was_head),
                     )?;
                     v = v.tail(Some(tail)).head(Some(head)).heads(None);
@@ -1043,8 +1047,8 @@ impl Work<'_> {
                 self.visit(self.d.shared(x, y));
                 self.lines.push(format!(
                     "Change the arrow from {} to {}",
-                    tag(&self.d, x),
-                    tag(&self.d, y)
+                    ask::tag(&self.d, x),
+                    ask::tag(&self.d, y)
                 ));
             }
             Edit::Delete { target, arrow } => {
@@ -1052,7 +1056,7 @@ impl Work<'_> {
                 let arrow = arrow.as_deref().filter(|s| !s.is_empty());
                 let target = match (target, arrow) {
                     (None, Some(arrow)) => {
-                        let a = locate_arrow(&self.d, arrow)?;
+                        let a = ask::locate_arrow(&self.d, arrow)?;
                         let (x, y) = self.ends(a)?;
                         self.gone_arrows.add(self.d[a].id.clone());
                         self.visit(self.d.shared(x, y));
@@ -1062,8 +1066,8 @@ impl Work<'_> {
                         };
                         self.lines.push(format!(
                             "Delete the arrow from {} to {}{words}",
-                            tag(&self.d, x),
-                            tag(&self.d, y)
+                            ask::tag(&self.d, x),
+                            ask::tag(&self.d, y)
                         ));
                         return Ok(());
                     }
@@ -1079,7 +1083,7 @@ impl Work<'_> {
                     if self.marks.get(&self.d[q].id) == Some(Mark::Add) {
                         return Err(format!(
                             "{} holds something this same suggestion adds.",
-                            tag(&self.d, n)
+                            ask::tag(&self.d, n)
                         ));
                     }
                     inside += 1;
@@ -1092,13 +1096,15 @@ impl Work<'_> {
                 } else {
                     String::new()
                 };
-                self.lines.push(format!("Delete {}{rest}", tag(&self.d, n)));
+                self.lines
+                    .push(format!("Delete {}{rest}", ask::tag(&self.d, n)));
             }
             Edit::Tidy { into } => {
                 let p = self.home(into)?;
                 self.tidied.add(p);
                 self.visit(p);
-                self.lines.push(format!("Tidy {}", path_of(&self.d, p)));
+                self.lines
+                    .push(format!("Tidy {}", ask::path_of(&self.d, p)));
             }
             Edit::Unknown(what) => return Err(format!("\"{what}\" is not a kind of change.")),
         }
@@ -1116,9 +1122,12 @@ impl Work<'_> {
         // A new table or class is as tall as its rows need.
         for n in self.d.by_age() {
             let node = &self.d[n];
-            if self.marks.get(&node.id) == Some(Mark::Add) && kind_of(node.kind).list {
+            if self.marks.get(&node.id) == Some(Mark::Add) && kinds::kind_of(node.kind).list {
                 let kids = node.kids();
-                let rows = kids.iter().filter(|&&k| is_row(self.d[k].kind)).count();
+                let rows = kids
+                    .iter()
+                    .filter(|&&k| kinds::is_row(self.d[k].kind))
+                    .count();
                 if rows > 0 && rows == kids.len() {
                     let h = (node.w * f64::max(108.0 + 72.0 * rows as f64, 300.0)) / UNIT;
                     let id = node.id.clone();
@@ -1135,14 +1144,14 @@ impl Work<'_> {
                 .kids(p)
                 .iter()
                 .copied()
-                .filter(|&k| !is_leaf(self.d[k].kind))
+                .filter(|&k| !kinds::is_leaf(self.d[k].kind))
                 .collect();
             let new: HashSet<BoxId> = fresh.iter().map(|f| f.0).collect();
             let settled = solid.iter().any(|k| !new.contains(k));
             let mut unplaced = new;
-            let rows = solid.iter().all(|&k| is_row(self.d[k].kind));
+            let rows = solid.iter().all(|&k| kinds::is_row(self.d[k].kind));
             if solid.len() > 1 && (!settled || rows) {
-                self.run(tidy_ops(&self.d, p, &solid, false))?;
+                self.run(tidy::tidy_ops(&self.d, p, &solid, false))?;
                 for k in &solid {
                     unplaced.remove(k);
                 }
@@ -1185,9 +1194,11 @@ impl Work<'_> {
                         self.run(vec![Op::set(id, v)])?;
                     }
                     None => {
-                        self.run(tidy_ops(&self.d, p, &solid, false))?;
-                        self.lines
-                            .push(format!("Rearrange {} to make room", path_of(&self.d, p)));
+                        self.run(tidy::tidy_ops(&self.d, p, &solid, false))?;
+                        self.lines.push(format!(
+                            "Rearrange {} to make room",
+                            ask::path_of(&self.d, p)
+                        ));
                         break;
                     }
                 }
@@ -1199,11 +1210,11 @@ impl Work<'_> {
                 .kids(p)
                 .iter()
                 .copied()
-                .filter(|&k| !is_leaf(self.d[k].kind) && !self.gone.has.contains(&k))
+                .filter(|&k| !kinds::is_leaf(self.d[k].kind) && !self.gone.has.contains(&k))
                 .collect();
-            if list.len() > 1 && list.iter().all(|&k| is_row(self.d[k].kind)) {
+            if list.len() > 1 && list.iter().all(|&k| kinds::is_row(self.d[k].kind)) {
                 // The same height for every row, and in a class, fields above methods.
-                let first = kind_of(self.d[p].kind).first;
+                let first = kinds::kind_of(self.d[p].kind).first;
                 let after = |k: BoxId| first.is_some_and(|f| self.d[k].kind != f);
                 list.sort_by(|&a, &b| {
                     after(a)
@@ -1220,7 +1231,7 @@ impl Work<'_> {
                     .collect();
                 self.run(ops)?;
             }
-            self.run(tidy_ops(&self.d, p, &list, false))?;
+            self.run(tidy::tidy_ops(&self.d, p, &list, false))?;
         }
         Ok(())
     }
@@ -1252,16 +1263,16 @@ impl Work<'_> {
                     self.run(vec![Op::eset(edge.clone(), v)])
                 })
                 .map_err(|why| refused(change, edits[change].action(), &why))?;
-            let over: Vec<String> = behind(&self.d, e)
+            let over: Vec<String> = steer::behind(&self.d, e)
                 .into_iter()
                 .filter(|n| !self.gone.has.contains(n))
-                .map(|n| tag(&self.d, n))
+                .map(|n| ask::tag(&self.d, n))
                 .collect();
             if !over.is_empty() {
                 notes.push(format!(
                     "The arrow from {} to {} still passes behind {}.",
-                    tag(&self.d, a),
-                    tag(&self.d, b),
+                    ask::tag(&self.d, a),
+                    ask::tag(&self.d, b),
                     over.join(", ")
                 ));
             }
@@ -1288,8 +1299,8 @@ impl Work<'_> {
         let Some(p) = d.up(n).filter(|_| n != top && d.inside(n, top)) else {
             return Err(format!(
                 "{} is not in {}, which holds both ends of the arrow, so it cannot pass beside it.",
-                tag(d, n),
-                tag(d, top)
+                ask::tag(d, n),
+                ask::tag(d, top)
             ));
         };
         let away: [f64; 2] = match side {
@@ -1308,7 +1319,7 @@ impl Work<'_> {
         let mut room = UNIT * 0.026;
         for &k in d.kids(p) {
             let other = &d[k];
-            if k == n || is_leaf(other.kind) {
+            if k == n || kinds::is_leaf(other.kind) {
                 continue;
             }
             let (gap, apart) = if away[0] != 0.0 {
@@ -1338,7 +1349,7 @@ impl Work<'_> {
             of.x + of.w / 2.0 + away[0] * (of.w / 2.0 + room),
             of.y + of.h / 2.0 + away[1] * (of.h / 2.0 + room),
         ];
-        Ok(d.convert(at, p, top).map(|v| to_fixed(v, 3)))
+        Ok(d.convert(at, p, top).map(|v| convert::to_fixed(v, 3)))
     }
 }
 
@@ -1440,7 +1451,7 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
             if x < x0 - 0.01 || y < y0 - 0.01 || x > x1 + 0.01 || y > y1 + 0.01 {
                 continue;
             }
-            let cost = js_hypot(x + w / 2.0 - cx, y + h / 2.0 - cy) * worse;
+            let cost = convert::js_hypot(x + w / 2.0 - cx, y + h / 2.0 - cy) * worse;
             if best.is_some_and(|b| cost >= b.2) {
                 continue;
             }
@@ -1461,8 +1472,8 @@ fn spot(d: &Diagram, p: BoxId, n: BoxId, others: &[BoxId], mates: &[BoxId]) -> O
         }
         if let Some((x, y, _)) = best {
             let mut v = BoxPatch::new()
-                .x(clamp(x, x0, x1))
-                .y(clamp(y, y0, y1))
+                .x(util::clamp(x, x0, x1))
+                .y(util::clamp(y, y0, y1))
                 .w(w)
                 .h(h);
             if let Some(fs) = n.fs.filter(|&v| v != 0.0) {

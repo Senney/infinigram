@@ -2,7 +2,6 @@
 
 mod compare_json;
 
-use compare_json::{recording, report};
 use infinigram_core::ask;
 use infinigram_core::model::{Diagram, Op};
 use serde_json::Value;
@@ -32,7 +31,7 @@ fn run(d: &Diagram, f: &str, args: &[Value]) -> Result<String, String> {
 
 #[test]
 fn recorded_reading() {
-    let (all, cases) = recording("ask.json");
+    let (all, cases) = compare_json::recording("ask.json");
     let mut wrong = Vec::new();
     for c in &cases {
         let name = c["name"].as_str().unwrap();
@@ -51,5 +50,5 @@ fn recorded_reading() {
             wrong.push(format!("{name}:\n  got  {got:?}\n  want {want:?}"));
         }
     }
-    report(cases.len(), wrong);
+    compare_json::report(cases.len(), wrong);
 }

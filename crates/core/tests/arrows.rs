@@ -3,10 +3,10 @@
 use std::cell::Cell;
 use std::time::Instant;
 
-use infinigram_core::lanes::{Strand, separate};
+use infinigram_core::lanes::{self, Strand};
 use infinigram_core::model::{Diagram, Shape};
-use infinigram_core::routes::{Anchor, Path, Walls, crossings, direct, route};
-use infinigram_core::steer::{behind, steer};
+use infinigram_core::routes::{self, Anchor, Path, Walls};
+use infinigram_core::steer;
 use infinigram_draw::{Pt, Rect, pt, rect};
 use serde_json::Value;
 
@@ -83,13 +83,13 @@ fn with_ends(boxes: &[Rect], a: Rect, b: Rect) -> (Walls, [Option<usize>; 2]) {
 fn recorded_routes() {
     let data = read("routes.json");
     for case in list(&data["crossings"]) {
-        let n = crossings(&points(&case["pts"]), &areas(&case["boxes"]));
+        let n = routes::crossings(&points(&case["pts"]), &areas(&case["boxes"]));
         assert_eq!(n as f64, num(&case["n"]), "{}", case["name"]);
     }
     for case in list(&data["cases"]) {
         let name = case["name"].as_str().unwrap();
         let (a, b) = (anchor(&case["a"]), anchor(&case["b"]));
-        same(direct(&a, &b).as_deref(), &case["direct"], name);
+        same(routes::direct(&a, &b).as_deref(), &case["direct"], name);
         let boxes = if case["boxes"].is_null() {
             Vec::new()
         } else {
@@ -111,16 +111,23 @@ fn recorded_routes() {
                 others.clone().unwrap_or_default()
             };
             let ask: Option<&dyn Fn() -> Vec<Path>> = others.is_some().then_some(&ask);
-            let got = route(&a, &b, &walls, skip, gap, ask);
+            let got = routes::route(&a, &b, &walls, skip, gap, ask);
             same(got.as_deref(), &case["route"], name);
             assert_eq!(
                 asked.get(),
                 case["othersAsked"].as_bool().unwrap(),
                 "{name}"
             );
-            for (path, key) in [(direct(&a, &b), "crossingsDirect"), (got, "crossingsRoute")] {
+            for (path, key) in [
+                (routes::direct(&a, &b), "crossingsDirect"),
+                (got, "crossingsRoute"),
+            ] {
                 if let (Some(path), Some(want)) = (path, case[key].as_f64()) {
-                    assert_eq!(crossings(&path, &boxes) as f64, want, "{name} {key}");
+                    assert_eq!(
+                        routes::crossings(&path, &boxes) as f64,
+                        want,
+                        "{name} {key}"
+                    );
                 }
             }
         }
@@ -139,7 +146,7 @@ fn recorded_steering() {
             (Walls::new(&boxes), NONE),
             with_ends(&boxes, a.rect, b.rect),
         ] {
-            let got = steer(&a, &b, &via, &walls, skip, gap);
+            let got = steer::steer(&a, &b, &via, &walls, skip, gap);
             same(got.as_deref(), &case["pts"], name);
         }
     }
@@ -147,7 +154,10 @@ fn recorded_steering() {
         let d = Diagram::from_json(&case["diagram"].to_string()).unwrap();
         for entry in list(&case["edges"]) {
             let e = d.find_edge(entry[0].as_str().unwrap()).unwrap();
-            let got: Vec<&str> = behind(&d, e).into_iter().map(|n| &*d[n].id).collect();
+            let got: Vec<&str> = steer::behind(&d, e)
+                .into_iter()
+                .map(|n| &*d[n].id)
+                .collect();
             let want: Vec<&str> = list(&entry[1])
                 .iter()
                 .map(|v| v.as_str().unwrap())
@@ -173,7 +183,7 @@ fn recorded_lanes() {
             })
             .collect();
         let walls = Walls::new(&areas(&case["walls"]));
-        let got = separate(strands, &walls, num(&case["gap"]), num(&case["eps"]));
+        let got = lanes::separate(strands, &walls, num(&case["gap"]), num(&case["eps"]));
         let want = list(&case["out"]);
         assert_eq!(got.len(), want.len(), "{name}");
         for (i, (got, want)) in got.iter().zip(want).enumerate() {
@@ -200,7 +210,7 @@ fn path(pts: &[(f64, f64)]) -> Path {
 }
 
 fn plain(a: &Anchor, b: &Anchor, walls: &[Rect]) -> Option<Path> {
-    route(a, b, &Walls::new(walls), NONE, 12.0, None)
+    routes::route(a, b, &Walls::new(walls), NONE, 12.0, None)
 }
 
 fn level_or_upright(pts: &[Pt]) -> bool {
@@ -226,8 +236,11 @@ fn goes_around_a_box_in_the_way() {
         &wall,
     )
     .unwrap();
-    assert_eq!(crossings(&path(&[(100.0, 30.0), (400.0, 30.0)]), &wall), 1);
-    assert_eq!(crossings(&pts, &wall), 0);
+    assert_eq!(
+        routes::crossings(&path(&[(100.0, 30.0), (400.0, 30.0)]), &wall),
+        1
+    );
+    assert_eq!(routes::crossings(&pts, &wall), 0);
     assert!(level_or_upright(&pts));
 }
 
@@ -267,7 +280,7 @@ fn strands(pairs: &[(Anchor, Anchor)]) -> Vec<Strand> {
 }
 
 fn apart(strands: Vec<Strand>, gap: f64) -> Vec<Path> {
-    separate(strands, &Walls::default(), gap, 0.01)
+    lanes::separate(strands, &Walls::default(), gap, 0.01)
 }
 
 /// No two paths cross or touch.
@@ -359,7 +372,7 @@ fn an_arrow_with_nothing_in_its_way_is_left_alone() {
 }
 
 fn turns(a: &Anchor, b: &Anchor, via: &[Pt], walls: &[Rect], gap: f64) -> Option<Path> {
-    steer(a, b, via, &Walls::new(walls), NONE, gap)
+    steer::steer(a, b, via, &Walls::new(walls), NONE, gap)
 }
 
 fn passes(pts: &[Pt], v: Pt) -> bool {
@@ -495,9 +508,12 @@ fn two_steered_along_the_same_line_still_come_apart() {
         b,
         via: via.clone(),
     };
-    let all = separate(vec![strand(), strand()], &Walls::new(&wall), 10.0, 0.01);
+    let all = lanes::separate(vec![strand(), strand()], &Walls::new(&wall), 10.0, 0.01);
     assert!(((all[0][1].y - all[1][1].y).abs() - 10.0).abs() < 1e-9);
-    assert_eq!(crossings(&all[0], &wall) + crossings(&all[1], &wall), 0);
+    assert_eq!(
+        routes::crossings(&all[0], &wall) + routes::crossings(&all[1], &wall),
+        0
+    );
 }
 
 // ---------- many boxes ----------
@@ -565,8 +581,8 @@ fn slow_route(a: &Anchor, b: &Anchor, boxes: &[Rect], gap: f64) -> Option<Path> 
             add(r.x + r.w + gap);
         }
     } else {
-        let plain = direct(a, b)?;
-        if crossings(&plain, boxes) == 0 {
+        let plain = routes::direct(a, b)?;
+        if routes::crossings(&plain, boxes) == 0 {
             return Some(plain);
         }
         tries.push(plain);
@@ -605,7 +621,7 @@ fn slow_route(a: &Anchor, b: &Anchor, boxes: &[Rect], gap: f64) -> Option<Path> 
         let length = p.windows(2).fold(0.0, |s, p| {
             s + (p[1].x - p[0].x).abs() + (p[1].y - p[0].y).abs()
         });
-        let s = crossings(&p, boxes) as f64 * 1e9 + length;
+        let s = routes::crossings(&p, boxes) as f64 * 1e9 + length;
         if s < score - 0.5 {
             (best, score) = (Some(p), s);
         }
@@ -645,7 +661,7 @@ fn looking_up_boxes_by_place_changes_nothing() {
                 .filter(|&(n, _)| n != j && n != k)
                 .map(|(_, &r)| r)
                 .collect();
-            let got = route(&a, &b, &walls, [Some(j), Some(k)], 12.0, None);
+            let got = routes::route(&a, &b, &walls, [Some(j), Some(k)], 12.0, None);
             assert_eq!(
                 got,
                 slow_route(&a, &b, &others, 12.0),
@@ -675,7 +691,7 @@ fn time(name: &str, boxes: &[Rect], pairs: &[(usize, usize)], walled: bool) -> f
             .filter_map(|&(i, j)| {
                 let (a, b) = (end(boxes[i]), end(boxes[j]));
                 let skip = if walled { [Some(i), Some(j)] } else { NONE };
-                let pts = route(&a, &b, &walls, skip, 26.0, None)?;
+                let pts = routes::route(&a, &b, &walls, skip, 26.0, None)?;
                 Some(Strand {
                     pts,
                     a,
@@ -686,7 +702,7 @@ fn time(name: &str, boxes: &[Rect], pairs: &[(usize, usize)], walled: bool) -> f
             .collect();
         route_ms = route_ms.min(ms(start));
         let start = Instant::now();
-        let out = separate(strands, &walls, 11.0, 0.01);
+        let out = lanes::separate(strands, &walls, 11.0, 0.01);
         apart_ms = apart_ms.min(ms(start));
         std::hint::black_box(out);
     }

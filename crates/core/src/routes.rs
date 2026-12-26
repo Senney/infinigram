@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 use crate::model::Shape;
+use foldhash::HashMap;
 use infinigram_draw::{Pt, Rect, pt};
 use smallvec::SmallVec;
 
@@ -332,7 +333,7 @@ impl Walls {
         }
         let all = self.sides.get_or_init(|| {
             let mut all: Vec<Side> = Vec::new();
-            let mut seen: foldhash::HashMap<(u64, u8), u32> = Default::default();
+            let mut seen: HashMap<(u64, u8), u32> = HashMap::default();
             for (k, r) in self.boxes.iter().enumerate() {
                 for (slot, at) in sides_of(r).into_iter().enumerate() {
                     let slot = slot as u8;

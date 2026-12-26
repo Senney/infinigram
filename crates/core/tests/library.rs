@@ -1,9 +1,8 @@
 //! The built-in shapes, icons and the speed test.
 
-use infinigram_core::icons;
-use infinigram_core::library::{LIBRARY, is_leaf, kind_name, next_kind, plural};
+use infinigram_core::library::{self, LIBRARY};
 use infinigram_core::model::{Diagram, Kind};
-use infinigram_core::stress::stress;
+use infinigram_core::{icons, stress};
 
 #[test]
 fn icons_are_found_by_name() {
@@ -34,12 +33,12 @@ fn words() {
         ("line", "lines"),
     ];
     for (one, many) in cases {
-        assert_eq!(plural(one, 2), many);
-        assert_eq!(plural(one, 1), one);
+        assert_eq!(library::plural(one, 2), many);
+        assert_eq!(library::plural(one, 1), one);
     }
-    assert_eq!(kind_name(Kind::Actor), "Person");
-    assert_eq!(next_kind(Kind::Service), Some(Kind::Component));
-    assert!(is_leaf(Kind::Ink));
+    assert_eq!(library::kind_name(Kind::Actor), "Person");
+    assert_eq!(library::next_kind(Kind::Service), Some(Kind::Component));
+    assert!(library::is_leaf(Kind::Ink));
     for &k in Kind::ALL {
         assert_eq!(Kind::parse(k.as_str()), k);
     }
@@ -47,7 +46,7 @@ fn words() {
 
 #[test]
 fn the_speed_test_has_its_boxes() {
-    let d = stress();
+    let d = stress::stress();
     assert_eq!(d.len(), 102_051);
     assert_eq!(d.edges().len(), 50 * 35 + 45);
     let text = d.to_json();

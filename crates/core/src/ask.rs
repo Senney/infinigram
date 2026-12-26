@@ -2,11 +2,8 @@
 
 use std::collections::HashSet;
 
-use crate::json;
-use crate::kinds::kind_of;
-use crate::library::is_leaf;
 use crate::model::{BoxData, BoxId, Diagram, EdgeData, EdgeId, End, Heads, Kind, UNIT};
-use crate::steer::behind;
+use crate::{json, kinds, steer};
 
 const MAX_BOXES: usize = 400;
 const MAX_ARROWS: usize = 200;
@@ -87,7 +84,7 @@ pub(crate) fn kind_text(n: &BoxData) -> &str {
 pub(crate) fn type_label(n: &BoxData) -> &str {
     match n.kind {
         Kind::Other => kind_text(n),
-        k => kind_of(k).label,
+        k => kinds::kind_of(k).label,
     }
 }
 
@@ -241,7 +238,7 @@ fn path_line(d: &Diagram, e: EdgeId) -> String {
             .collect();
         out = format!(", path in {}: {}", tag(d, top), points.join(" "));
     }
-    let over = behind(d, e);
+    let over = steer::behind(d, e);
     if !over.is_empty() {
         let tags: Vec<String> = over.into_iter().map(|n| tag(d, n)).collect();
         out.push_str(", passes behind ");
@@ -449,7 +446,7 @@ pub fn find(d: &Diagram, text: &str, kind: &str) -> String {
                 n.id,
                 type_label(n).to_lowercase()
             );
-            if !n.desc.is_empty() && !is_leaf(n.kind) {
+            if !n.desc.is_empty() && !kinds::is_leaf(n.kind) {
                 line.push_str(": ");
                 line.push_str(&flat(&n.desc));
             }

@@ -1,9 +1,8 @@
 //! Takes an arrow through the points it has to pass, with level and upright pieces only.
 
-use crate::kinds::{is_row, is_solid};
 use crate::model::{BoxId, Diagram, EdgeId, UNIT};
-use crate::routes::{Anchor, Path, Walls, crossings, direct, route};
-use crate::shapes::shape_of;
+use crate::routes::{Anchor, Path, Walls};
+use crate::{kinds, routes, shapes};
 use infinigram_draw::{Pt, Rect, pt, rect};
 use smallvec::SmallVec;
 
@@ -79,7 +78,8 @@ impl Walk<'_> {
 
     /// How many boxes a piece runs through, those at its ends included.
     fn through(&self, piece: [Pt; 2]) -> usize {
-        self.walls.count(&piece, self.skip, |_| true).unwrap_or(0) + crossings(&piece, &self.ends)
+        self.walls.count(&piece, self.skip, |_| true).unwrap_or(0)
+            + routes::crossings(&piece, &self.ends)
     }
 
     fn walk(&mut self, mut w: Way, pts: impl IntoIterator<Item = Pt>) -> Way {
@@ -168,7 +168,7 @@ pub fn steer(
         bend,
     };
     // When it makes no other difference, it leaves and arrives the way it would by itself.
-    let plain = direct(a, b);
+    let plain = routes::direct(a, b);
     let taste = |pts: &[Pt], end: Option<(Pt, Pt)>| match end {
         Some((p, q)) if flat_at(pts[0], pts[1]) != flat_at(p, q) => bend * 0.4,
         _ => 0.0,
@@ -269,15 +269,15 @@ pub fn behind(d: &Diagram, e: EdgeId) -> Vec<BoxId> {
         .kids(top)
         .iter()
         .copied()
-        .filter(|&k| k != p && k != q && is_solid(d[k].kind))
+        .filter(|&k| k != p && k != q && kinds::is_solid(d[k].kind))
         .collect();
     let gap = UNIT * 0.026;
     let area = |n: BoxId| rect(d[n].x, d[n].y, d[n].w, d[n].h);
     let anchor = |n: BoxId| Anchor {
         rect: area(n),
-        mid: shape_of(d[n].shape).mid,
+        mid: shapes::shape_of(d[n].shape).mid,
         shape: None,
-        flat: is_row(d[n].kind),
+        flat: kinds::is_row(d[n].kind),
     };
     let rects: Vec<Rect> = others.iter().map(|&k| area(k)).collect();
     let walls = Walls::new(&rects);
@@ -288,14 +288,14 @@ pub fn behind(d: &Diagram, e: EdgeId) -> Vec<BoxId> {
     let none = [None, None];
     let (from, to) = (anchor(p), anchor(q));
     let pts = steer(&from, &to, &via, &walls, none, gap)
-        .or_else(|| route(&from, &to, &walls, none, gap, None));
+        .or_else(|| routes::route(&from, &to, &walls, none, gap, None));
     let Some(pts) = pts else {
         return Vec::new();
     };
     others
         .iter()
         .zip(&rects)
-        .filter(|&(_, &r)| crossings(&pts, &[r]) > 0)
+        .filter(|&(_, &r)| routes::crossings(&pts, &[r]) > 0)
         .map(|(&k, _)| k)
         .collect()
 }

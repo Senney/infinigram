@@ -2,13 +2,13 @@
 
 mod compare_json;
 
-use compare_json::{Rng, differ, recording, report};
+use compare_json::Rng;
 use infinigram_core::model::Diagram;
-use infinigram_core::propose::{parse_edits, propose};
+use infinigram_core::propose;
 use serde_json::{Map, Value, json};
 
 fn worked(d: &Diagram, edits: &Value, ids: &mut Vec<String>) -> Result<Value, String> {
-    let p = propose(d, &parse_edits(edits)?, ids)?;
+    let p = propose::propose(d, &propose::parse_edits(edits)?, ids)?;
     Ok(json!({
         "ops": p.ops,
         "lines": p.lines,
@@ -30,7 +30,7 @@ fn diagrams(all: &Value) -> Vec<(String, Diagram)> {
 
 #[test]
 fn recorded_suggestions() {
-    let (all, cases) = recording("propose.json");
+    let (all, cases) = compare_json::recording("propose.json");
     let diagrams = diagrams(&all);
     let ids: Vec<String> = serde_json::from_value(all["ids"].clone()).unwrap();
     let mut wrong = Vec::new();
@@ -46,16 +46,16 @@ fn recorded_suggestions() {
         for key in ["name", "diagram", "edits"] {
             want.remove(key);
         }
-        if let Some(d) = differ(&got, &Value::Object(want), "") {
+        if let Some(d) = compare_json::differ(&got, &Value::Object(want), "") {
             wrong.push(format!("{name}: {d}"));
         }
     }
-    report(cases.len(), wrong);
+    compare_json::report(cases.len(), wrong);
 }
 
 #[test]
 fn odd_changes_do_not_panic() {
-    let (all, _) = recording("propose.json");
+    let (all, _) = compare_json::recording("propose.json");
     let diagrams = diagrams(&all);
     let (_, d) = diagrams.iter().find(|(k, _)| k == "small").unwrap();
     let names: Vec<String> = d

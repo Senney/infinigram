@@ -1,12 +1,14 @@
 //! Moves arrows that would lie on top of each other into lanes side by side, like the lines on a transit map. It only
 //! shifts the level and upright pieces that `routes.rs` made, so arrows keep their shape.
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
+use std::iter;
 
 use crate::routes::{Anchor, Path, Walls};
-use crate::shapes::{RectSide, shape_of};
-use crate::util::clamp;
-use infinigram_draw::Pt;
+use crate::shapes::RectSide;
+use crate::{shapes, util};
+use infinigram_draw::{Pt, Rect};
 
 /// An arrow's path, and the boxes it joins.
 pub struct Strand {
@@ -140,14 +142,14 @@ fn limits(p: &Piece, strand: &Strand, flat: bool, walls: &Walls) -> (f64, f64) {
     let first = p.i == 1;
     let last = p.i as usize == strand.pts.len() - 1;
     let (lo, hi) = (p.lo(), p.hi());
-    let parts = |r: &infinigram_draw::Rect| {
+    let parts = |r: &Rect| {
         if flat {
             (r.y, r.h, r.x, r.w)
         } else {
             (r.x, r.w, r.y, r.h)
         }
     };
-    let mut wall = |r: &infinigram_draw::Rect| {
+    let mut wall = |r: &Rect| {
         let (at, size, along, long) = parts(r);
         let e = long * 0.02;
         if !(hi <= along + e || lo >= along + long - e) {
@@ -204,7 +206,7 @@ struct Room {
 
 /// The pieces of one lane.
 fn chain(next: &[u32], first: u32) -> impl Iterator<Item = usize> + '_ {
-    std::iter::successors((first != END).then_some(first as usize), |&p| {
+    iter::successors((first != END).then_some(first as usize), |&p| {
         let n = next[p];
         (n != END).then_some(n as usize)
     })
@@ -241,7 +243,7 @@ fn spread(pieces: &mut [Piece], room: &mut Room, ctx: &Ctx) {
     set.sort_unstable_by(|&p, &q| {
         let (p, q) = (&pieces[p as usize], &pieces[q as usize]);
         p.c.partial_cmp(&q.c)
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .unwrap_or(Ordering::Equal)
             .then_with(|| (p.s, p.i).cmp(&(q.s, q.i)))
     });
     // Pieces that lie on exactly the same line are put in the order that makes the fewest crossings. Ones that do not
@@ -790,7 +792,7 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
             }
             let n = pts.len() - 1;
             for (r, end, next, flat) in [(a, 0, 1, first), (b, n, n - 1, first == (n % 2 == 1))] {
-                let Some(inset) = shape_of(r.shape).inset.filter(|_| r.mid) else {
+                let Some(inset) = shapes::shape_of(r.shape).inset.filter(|_| r.mid) else {
                     continue;
                 };
                 let split = |p: Pt| if flat { (p.x, p.y) } else { (p.y, p.x) };
@@ -800,7 +802,7 @@ pub fn separate(mut strands: Vec<Strand>, walls: &Walls, gap: f64, eps: f64) -> 
                     (r.rect.x, r.rect.w)
                 };
                 let half = if size / 2.0 == 0.0 { 1.0 } else { size / 2.0 };
-                let t = clamp((split(pts[end]).1 - at - size / 2.0) / half, -1.0, 1.0);
+                let t = util::clamp((split(pts[end]).1 - at - size / 2.0) / half, -1.0, 1.0);
                 // The side it is on. Where boxes overlap, the way it leaves can be across the box.
                 let on = split(pts[end]).0;
                 if on == split(pts[next]).0 {

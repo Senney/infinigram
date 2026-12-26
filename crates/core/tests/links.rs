@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use infinigram_core::links::{links_of, way_of};
+use infinigram_core::links;
 use infinigram_core::model::Diagram;
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ fn make(edges: &[Value]) -> Diagram {
 }
 
 fn seen(d: &Diagram, id: &str) -> Vec<String> {
-    links_of(d, d.find(id).unwrap())
+    links::links_of(d, d.find(id).unwrap())
         .iter()
         .map(|l| format!("{} {} {}", l.way.as_str(), d[l.own].id, d[l.other].id))
         .collect()
@@ -75,7 +75,7 @@ fn a_line_between_two_selected_boxes_runs_both_ways() {
     let ways: Vec<Option<&str>> = d
         .edges()
         .iter()
-        .map(|&e| way_of(&d, e, &some).map(|w| w.as_str()))
+        .map(|&e| links::way_of(&d, e, &some).map(|w| w.as_str()))
         .collect();
     assert_eq!(ways, [Some("both"), Some("in"), None]);
 }
