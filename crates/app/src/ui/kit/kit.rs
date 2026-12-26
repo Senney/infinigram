@@ -1,7 +1,7 @@
 //! What the controls share during a frame.
 
 use super::face::{Face, Type};
-use super::pal::Palette;
+use super::palette::Palette;
 use super::{keys, layer, paint, text};
 use crate::ui::Ask;
 use crate::ui::icons::Icons;

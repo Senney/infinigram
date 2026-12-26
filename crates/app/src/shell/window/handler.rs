@@ -14,7 +14,7 @@ use winit::event::{DeviceEvent, DeviceId, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme as SystemTheme, WindowId};
 
-use super::msg::Message;
+use super::message::Message;
 use super::{input, system};
 use crate::shell::event::Event;
 use crate::ui::ThemeChoice;

@@ -26,9 +26,9 @@ use winit::window::Window;
 use winit::window::WindowAttributes;
 
 use super::crash_guard::CrashGuard;
-use super::gfx::Gpu;
+use super::graphics::Gpu;
 use super::input::Clicked;
-use super::msg::Message;
+use super::message::Message;
 use super::native::Native;
 use super::shell::{Shell, Shot};
 use super::trace::Trace;

@@ -21,10 +21,10 @@ use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Theme as SystemTheme, Window};
 
 use super::error::Error;
-use super::gfx::{Drawn, Gpu, Screen};
+use super::graphics::{Drawn, Gpu, Screen};
 use super::native::{Card, Native, Want};
+use super::open_window::OpenWindow;
 use super::trace::Trace;
-use super::win::OpenWindow;
 use super::{input, start, system};
 use crate::shell::app::{App, MIN_SIZE, Post, SIZE};
 use crate::shell::event::{Event, MenuAction};

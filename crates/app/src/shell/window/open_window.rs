@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use winit::window::Window;
 
-use super::gfx::Screen;
+use super::graphics::Screen;
 
 /// The window and what draws in it.
 pub(super) struct OpenWindow {

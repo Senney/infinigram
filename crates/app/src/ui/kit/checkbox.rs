@@ -2,7 +2,7 @@
 
 use super::face::BODY;
 use super::kit::{Kit, Reach};
-use super::{paint, pal, text};
+use super::{paint, palette, text};
 use egui::accesskit::Role;
 use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 
@@ -25,29 +25,29 @@ impl Kit {
         );
         let (light, night) = (on && !palette.dark, on && palette.dark);
         let fill = if light {
-            pal::hex(0x0075ff)
+            palette::hex(0x0075ff)
         } else if night {
-            pal::hex(0x99c8ff)
+            palette::hex(0x99c8ff)
         } else if palette.dark {
-            pal::hex(0x3b3b3b)
+            palette::hex(0x3b3b3b)
         } else {
             Color32::WHITE
         };
         let border = if on {
             fill
         } else if response.hovered() {
-            pal::hex(0x4f4f4f)
+            palette::hex(0x4f4f4f)
         } else if palette.dark {
-            pal::hex(0x858585)
+            palette::hex(0x858585)
         } else {
-            pal::hex(0x767676)
+            palette::hex(0x767676)
         };
         paint::boxed(painter, tick, 3, fill, border, 1.0);
         if on {
             let stroke = Stroke::new(
                 2.6,
                 if palette.dark {
-                    pal::hex(0x3b3b3b)
+                    palette::hex(0x3b3b3b)
                 } else {
                     Color32::WHITE
                 },

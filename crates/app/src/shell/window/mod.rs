@@ -3,19 +3,19 @@
 
 mod crash_guard;
 mod error;
-mod gfx;
+mod graphics;
 mod handler;
 mod input;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(any(windows, target_os = "macos"))]
 mod menu;
-mod msg;
+mod message;
 mod native;
+mod open_window;
 mod shell;
 mod start;
 mod system;
 mod trace;
-mod win;
 
 pub use start::run;

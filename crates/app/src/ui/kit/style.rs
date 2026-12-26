@@ -1,6 +1,6 @@
 //! Taking `egui`'s own look away.
 
-use super::pal::Palette;
+use super::palette::Palette;
 use egui::style::ScrollStyle;
 use egui::{Color32, Context, Margin, Stroke, Vec2};
 
