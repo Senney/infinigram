@@ -15,5 +15,5 @@ mod text;
 
 pub use canvas::{Canvas, Stats};
 pub use error::Error;
-pub use offscreen::{Image, Offscreen};
+pub use offscreen::{Image, Offscreen, instance};
 pub use text::TextRuler;

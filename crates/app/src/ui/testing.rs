@@ -565,8 +565,7 @@ pub struct Painter {
 impl Painter {
     /// Opens any adapter there is, a software one if need be. `None` when there is none.
     pub fn new() -> Option<Painter> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let instance = infinigram_gpu::instance();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
             .or_else(|_| {
                 pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {

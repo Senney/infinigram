@@ -1,5 +1,7 @@
 //! Drawing without a window, for picture export, pictures for AI apps, and tests.
 
+use std::sync::OnceLock;
+
 use crate::{Canvas, Error};
 
 /// A drawn picture: straight (not premultiplied) RGBA, row by row from the top.
@@ -21,6 +23,18 @@ impl Image {
     }
 }
 
+/// The way to the graphics drivers without a window, opened once and kept. Vulkan's loader can crash when one is opened or
+/// closed while another thread uses a device, and so can naming things for a debugger, which only the environment turns on.
+pub fn instance() -> &'static wgpu::Instance {
+    static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
+    INSTANCE.get_or_init(|| {
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
+            flags: wgpu::InstanceFlags::empty().with_env(),
+            ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
+        })
+    })
+}
+
 /// A device of its own and a canvas that draws into memory.
 pub struct Offscreen {
     device: wgpu::Device,
@@ -34,8 +48,7 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 impl Offscreen {
     /// Opens any adapter there is, a software one if need be, asking for as little of it as will do.
     pub fn new() -> Result<Self, Error> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let instance = instance();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
             .or_else(|_| {
                 pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {

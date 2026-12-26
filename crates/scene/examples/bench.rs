@@ -407,8 +407,7 @@ fn sample_once() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn open() -> Result<(Gpu, String), Box<dyn std::error::Error>> {
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let instance = infinigram_gpu::instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     // Ask for as little as `Offscreen` does.
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
@@ -454,8 +453,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => sample_once(),
         };
     }
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let instance = infinigram_gpu::instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
     println!("{}, times in ms", adapter.get_info().name);
