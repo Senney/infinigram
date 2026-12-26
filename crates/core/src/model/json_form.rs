@@ -8,8 +8,9 @@ use serde_json::{Map, Value};
 
 use super::codes::BoxCode;
 use super::data::{Asset, BoxData, EdgeData, Id, Pt, Tree};
-use super::fields::{BoxField, BoxPatch, EdgeField, EdgePatch, FieldRef, Fields, Record};
+use super::fields::{FieldRef, Fields, Record};
 use super::op::Op;
+use super::patch::{BoxField, BoxPatch, EdgeField, EdgePatch};
 use crate::json;
 
 /// A number that is written without `.0` when it is whole.

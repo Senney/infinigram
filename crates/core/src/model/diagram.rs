@@ -10,8 +10,8 @@ use super::UNIT;
 use super::arena::{Arena, Handle};
 use super::codes::{BoxCode, EdgeCode};
 use super::data::{Assets, BoxData, EdgeData, Id, Kind, Pt, Tree};
-use super::fields::{BoxPatch, EdgeField, EdgePatch};
 use super::op::{LoadError, Op, OpError};
+use super::patch::{BoxPatch, EdgeField, EdgePatch};
 
 /// The number of a box. It stays the same through undo and redo, and a number kept after its box was deleted
 /// finds nothing.

@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fmt;
 
 use super::data::{Asset, EdgeData, Id, Tree};
-use super::fields::{BoxPatch, EdgePatch};
+use super::patch::{BoxPatch, EdgePatch};
 
 /// One change. `Diagram::apply` gives back the changes that undo it.
 ///
