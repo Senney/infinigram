@@ -1,6 +1,6 @@
 //! Drawing without a window, for picture export, pictures for AI apps, and tests.
 
-use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
+use std::sync::{Mutex, OnceLock, mpsc};
 
 use crate::{Canvas, Error};
 
@@ -81,11 +81,14 @@ impl Offscreen {
     /// renderer of Windows crashes when two devices prepare their first drawing at once. The app only ever has one.
     pub fn shared() -> Result<Self, Error> {
         static OPEN: Mutex<Option<(wgpu::Device, wgpu::Queue, String)>> = Mutex::new(None);
-        let mut kept = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-        if kept.is_none() {
-            *kept = Some(open()?);
+        let mut kept = OPEN
+            .lock()
+            .map_err(|_| Error::NoAdapter("opening one panicked earlier".into()))?;
+        let (device, queue, adapter) = match &mut *kept {
+            Some(opened) => opened,
+            empty => empty.insert(open()?),
         }
-        let (device, queue, adapter) = kept.clone().ok_or(Error::NoAdapter(String::new()))?;
+        .clone();
         Ok(Self::on(device, queue, adapter))
     }
 

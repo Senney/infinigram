@@ -2,6 +2,7 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread;
 
 use resvg::{tiny_skia, usvg};
 use rustc_hash::FxHashMap;
@@ -25,9 +26,26 @@ struct Source {
     max: u32,
 }
 
-enum Job {
-    Read(Source, String),
-    Draw(Source, Arc<usvg::Tree>, u32, u32),
+/// Decoding recurses as deep as a picture's elements are nested, so it gets as much stack as a main thread has.
+const DECODE_STACK: usize = 8 << 20;
+
+struct Job {
+    source: Source,
+    task: Task,
+}
+
+enum Task {
+    /// Read the picture at this data address.
+    Read(String),
+    /// Draw an SVG picture again at a new size.
+    Draw {
+        tree: Arc<usvg::Tree>,
+        width: u32,
+        height: u32,
+    },
+    /// Stands for a decoder that panics.
+    #[cfg(test)]
+    Panic,
 }
 
 struct Done {
@@ -139,7 +157,10 @@ impl Pictures {
             sig,
             max: self.max,
         };
-        self.run(Job::Read(source, src.to_owned()));
+        self.run(Job {
+            source,
+            task: Task::Read(src.to_owned()),
+        });
         i
     }
 
@@ -153,7 +174,7 @@ impl Pictures {
             let (jobs, todo) = mpsc::channel::<Job>();
             let (ready, done) = mpsc::channel();
             let notify = self.notify.clone();
-            let thread = std::thread::Builder::new().name("pictures".into());
+            let thread = thread::Builder::new().name("pictures".into());
             let started = thread.spawn(move || {
                 for job in todo {
                     if ready.send(work(job)).is_err() {
@@ -239,7 +260,14 @@ impl Pictures {
             sig: p.sig,
             max,
         };
-        self.run(Job::Draw(source, tree, size.0, size.1));
+        self.run(Job {
+            source,
+            task: Task::Draw {
+                tree,
+                width: size.0,
+                height: size.1,
+            },
+        });
     }
 
     /// Puts what has arrived on the graphics card.
@@ -304,26 +332,37 @@ impl Pictures {
     }
 }
 
-fn work(job: Job) -> Done {
-    match job {
-        Job::Read(source, src) => {
-            let max = source.max;
-            // A broken picture must not take the thread with it.
-            let result = std::panic::catch_unwind(|| read(&src, max)).ok().flatten();
-            Done { source, result }
-        }
-        Job::Draw(source, tree, w, h) => {
-            let max = source.max;
-            let again = std::panic::AssertUnwindSafe(|| draw(&tree, w, h, max));
-            let result = std::panic::catch_unwind(again)
-                .ok()
-                .flatten()
-                .map(|levels| Made {
-                    size: size_of(&tree),
-                    levels,
-                    tree: None,
-                });
-            Done { source, result }
+/// Does a job on a thread of its own. A decoder that panics takes that thread with it and nothing else, so only its
+/// picture is lost.
+fn work(Job { source, task }: Job) -> Done {
+    let max = source.max;
+    let result = thread::scope(|scope| {
+        thread::Builder::new()
+            .name("decode".into())
+            .stack_size(DECODE_STACK)
+            .spawn_scoped(scope, move || task.make(max))
+            .ok()?
+            .join()
+            .ok()?
+    });
+    Done { source, result }
+}
+
+impl Task {
+    fn make(self, max: u32) -> Option<Made> {
+        match self {
+            Self::Read(src) => read(&src, max),
+            Self::Draw {
+                tree,
+                width,
+                height,
+            } => Some(Made {
+                size: size_of(&tree),
+                levels: draw(&tree, width, height, max)?,
+                tree: None,
+            }),
+            #[cfg(test)]
+            Self::Panic => panic!("a decoder that panics"),
         }
     }
 }
@@ -486,7 +525,38 @@ fn with_smaller(first: Level) -> Vec<Level> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    #[test]
+    fn a_decoder_that_panics_loses_only_its_own_picture() {
+        const GOOD: &str =
+            "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
+        for blocking in [true, false] {
+            let mut pictures = Pictures::new(Arc::new(|| {}), 4096);
+            pictures.blocking = blocking;
+            let bad = pictures.slot("bad", "data:,");
+            pictures.run(Job {
+                source: Source {
+                    id: "bad".into(),
+                    sig: signature("data:,"),
+                    max: 4096,
+                },
+                task: Task::Panic,
+            });
+            let good = pictures.slot("good", GOOD);
+            let start = Instant::now();
+            while pictures.get(good).size.is_none() {
+                assert!(start.elapsed() < Duration::from_secs(30), "no picture");
+                thread::sleep(Duration::from_millis(1));
+                pictures.collect();
+            }
+            assert_eq!(pictures.get(good).size, Some((30.0, 20.0)), "{blocking}");
+            assert_eq!(pictures.get(bad).size, None, "{blocking}");
+            assert_eq!(pictures.blocking, blocking);
+        }
+    }
 
     #[test]
     fn data_addresses() {

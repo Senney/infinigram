@@ -1,8 +1,10 @@
 //! What has to be true of every picture, whatever is in it.
 
-use std::cell::{Cell, RefCell};
-use std::panic::{self, AssertUnwindSafe};
+use std::cell::OnceCell;
+use std::panic;
 use std::sync::Once;
+use std::sync::mpsc::{self, Sender};
+use std::thread;
 
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
 use infinigram_core::{kinds, shapes};
@@ -35,33 +37,78 @@ fn failed<T>(rule: impl Into<String>, why: impl Into<String>) -> Result<T, Failu
     })
 }
 
-thread_local! {
-    static WATCHING: Cell<bool> = const { Cell::new(false) };
-    static PANIC: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+/// As much stack as a main thread has, as deep diagrams are walked on it.
+const CASE_STACK: usize = 8 << 20;
+
+/// Where a panic came from, and what it said.
+struct Panicked {
+    at: String,
+    why: String,
 }
 
-/// Notes where a panic on this thread came from, instead of printing it.
+thread_local! {
+    /// Set on a thread that runs a case: where its panics are noted, instead of being printed.
+    static NOTES: OnceCell<Sender<Panicked>> = const { OnceCell::new() };
+}
+
+/// Makes panics on the threads that run cases be noted, and leaves all others as they were.
 fn watch_panics() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let before = panic::take_hook();
         panic::set_hook(Box::new(move |info| {
-            if !WATCHING.get() {
-                return before(info);
-            }
-            let at = info
-                .location()
-                .map_or(String::new(), |l| format!("{}:{}", l.file(), l.line()));
-            PANIC.set(Some((at, info.to_string())));
+            NOTES.with(|notes| match notes.get() {
+                Some(notes) => {
+                    let at = info
+                        .location()
+                        .map_or(String::new(), |l| format!("{}:{}", l.file(), l.line()));
+                    // The receiver is only gone once the case is over.
+                    let _ = notes.send(Panicked {
+                        at,
+                        why: info.to_string(),
+                    });
+                }
+                None => before(info),
+            });
         }));
     });
 }
 
 /// Tries a case. The first rule it breaks comes back.
+///
+/// # Errors
+/// The rule that the case broke.
+///
+/// # Panics
+/// When no thread can be started.
 pub fn check(case: &Case) -> Checked {
+    watched(|| run(case))
+}
+
+/// Runs a case on a thread of its own, so that one that panics is found and the next can still be tried.
+fn watched(run: impl FnOnce() -> Checked + Send) -> Checked {
     watch_panics();
-    WATCHING.set(true);
-    let done = panic::catch_unwind(AssertUnwindSafe(|| match case {
+    let (note, noted) = mpsc::channel();
+    let done = thread::scope(|scope| {
+        thread::Builder::new()
+            .name("case".into())
+            .stack_size(CASE_STACK)
+            .spawn_scoped(scope, move || {
+                NOTES.with(|notes| notes.set(note).expect("a new thread has none yet"));
+                run()
+            })
+            .expect("a thread for the case")
+            .join()
+    });
+    done.unwrap_or_else(|_| {
+        let last = noted.try_iter().last();
+        let (at, why) = last.map_or_else(Default::default, |p| (p.at, p.why));
+        failed(format!("no panic, {at}"), why)
+    })
+}
+
+fn run(case: &Case) -> Checked {
+    match case {
         Case::Drawing { w, h, scale, calls } => drawing(*w, *h, *scale, calls),
         Case::Scene {
             w,
@@ -75,12 +122,7 @@ pub fn check(case: &Case) -> Checked {
             // Refusing a file is fine.
             Err(_) => Ok(()),
         },
-    }));
-    WATCHING.set(false);
-    done.unwrap_or_else(|_| {
-        let (at, why) = PANIC.take().unwrap_or_default();
-        failed(format!("no panic, {at}"), why)
-    })
+    }
 }
 
 /// What a drawing looks like, or a scene after its steps, for a person.
@@ -858,5 +900,26 @@ impl Watcher {
             self.picked.retain(|&n| d.contains(n));
             self.arrow = self.arrow.filter(|&e| d.edges().contains(&e));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_comes_back_with_where_it_was() {
+        let Err(failure) = watched(|| panic!("on purpose")) else {
+            panic!("a panic is a failure");
+        };
+        assert!(
+            failure
+                .rule
+                .starts_with("no panic, crates/fuzz/src/check.rs:"),
+            "{}",
+            failure.rule
+        );
+        assert!(failure.why.contains("on purpose"), "{}", failure.why);
+        assert!(watched(|| Ok(())).is_ok());
     }
 }
