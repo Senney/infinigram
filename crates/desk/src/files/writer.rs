@@ -3,7 +3,7 @@
 use super::{document, settings};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::{fs, io, thread};
 
@@ -67,7 +67,7 @@ pub(crate) struct Writer {
 
 impl Writer {
     pub(crate) fn new(notify: Notify) -> Self {
-        let (report, done) = channel();
+        let (report, done) = mpsc::channel();
         let mut writer = Self {
             jobs: None,
             done,
@@ -75,7 +75,7 @@ impl Writer {
             report,
             notify,
         };
-        let (jobs, todo) = channel::<Job>();
+        let (jobs, todo) = mpsc::channel::<Job>();
         let (report, notify) = (writer.report.clone(), Arc::clone(&writer.notify));
         let thread = thread::Builder::new().name("writer".into()).spawn(move || {
             for job in todo {
@@ -113,7 +113,7 @@ impl Writer {
 
     /// Waits until everything asked for is written.
     pub(crate) fn flush(&self) {
-        let (answer, answered) = channel();
+        let (answer, answered) = mpsc::channel();
         self.put(Job::Flush(answer));
         let _ = answered.recv();
     }

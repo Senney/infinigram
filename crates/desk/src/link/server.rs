@@ -1,6 +1,6 @@
 //! The app's end of the line.
 
-use super::{incoming, random};
+use super::{Answer, LATE, NO_DIAGRAM, Request, Responder, incoming, random, sys};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -9,8 +9,6 @@ use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
 use serde_json::json;
-
-use super::{Answer, LATE, NO_DIAGRAM, Request, Responder, sys};
 
 /// More connections at once than this are closed.
 const CROWD: usize = 64;

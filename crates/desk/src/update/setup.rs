@@ -1,10 +1,8 @@
 //! What the updater knows about this copy of the app.
 
-use super::writable;
+use super::{Platform, writable};
 use std::path::PathBuf;
 use std::{env, process};
-
-use super::Platform;
 
 /// How the running program was built.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

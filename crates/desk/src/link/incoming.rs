@@ -1,12 +1,10 @@
 //! Reading one request: how much is taken, how long it may take, and the password.
 
-use super::json;
+use super::{json, sys};
 use std::time::{Duration, Instant};
 use std::{hint, io};
 
 use serde_json::{Value, json};
-
-use super::sys;
 
 /// The longest request, counted as JavaScript counts text.
 const LIMIT: usize = 4_000_000;

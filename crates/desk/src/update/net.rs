@@ -7,11 +7,10 @@ use std::io::Read;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
-use ureq::http::Response;
 use ureq::http::uri::InvalidUri;
+use ureq::http::{Response, Uri};
 use ureq::{Agent, Body, Proxy};
 
-use ureq::http::Uri;
 use ureq::tls::{RootCerts, TlsConfig};
 
 /// A download that gets nothing for this long is given up.

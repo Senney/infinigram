@@ -1,10 +1,9 @@
 //! Putting the new version in place, as the app closes.
 
-use super::updater;
+use super::{Launch, Phase, Platform, updater};
 use std::ffi::OsString;
 
 use super::updater::Updater;
-use super::{Launch, Phase, Platform};
 
 /// Waits until the app is closed, then swaps the two. If the new one cannot be put in place, the old one goes back.
 /// Its arguments are the app's process id, the app, the new app, a place for the old one, and "1" to open it again.

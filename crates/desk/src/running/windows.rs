@@ -1,11 +1,9 @@
 //! Marks that the installer and uninstaller find, and ending the processes that carry them.
 
-use super::program;
+use super::{MCP_MUTEX, program, win32};
 use std::os::windows::io::OwnedHandle;
 use std::path::{Path, PathBuf};
 use std::{fs, process};
-
-use super::{MCP_MUTEX, win32};
 
 pub(super) type Handle = OwnedHandle;
 

@@ -12,7 +12,7 @@ use infinigram_core::model::{BoxId, Diagram};
 use infinigram_draw::Pt;
 use infinigram_draw::svg::SvgSurface;
 use infinigram_editor::{Button, Command, Key, Pointer, PointerKind, Reply, Theme, Wheel};
-use infinigram_scene::{Layouter, paint_overlay};
+use infinigram_scene::Layouter;
 use serde_json::{Map, Value, json};
 
 /// JavaScript's `Math.round`.
@@ -498,7 +498,7 @@ fn gestures_do_what_they_did() {
         let see = |play: &mut Play, began: &mut Began, said: &mut Vec<String>, what: &str| {
             let over = play.app.editor.overlay(Theme::Light);
             let mut surface = SvgSurface::new(w, h, common::measured());
-            paint_overlay(&mut surface, &over, Theme::Light, w, h);
+            infinigram_scene::paint_overlay(&mut surface, &over, Theme::Light, w, h);
             said.push(format!("{what}: {}", state(&mut play.app, began)));
             surface.into_svg("")
         };

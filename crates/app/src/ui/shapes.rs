@@ -1,11 +1,13 @@
 //! The panel of shapes and icons on the left.
 
 use egui::text::LayoutJob;
-use egui::{Align, Color32, TextFormat, WidgetInfo};
+use egui::{
+    Align, Color32, Context, CursorIcon, Galley, Id, Order, Pos2, Rect, TextFormat, Ui as Egui,
+    WidgetInfo, pos2, vec2,
+};
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Context, CursorIcon, Galley, Id, Order, Pos2, Rect, Ui as Egui, pos2, vec2};
 use infinigram_core::library::LibraryItem;
 use infinigram_draw::pt;
 use infinigram_editor::{Command, Editor};

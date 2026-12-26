@@ -2,7 +2,10 @@
 //! screen is read from what screen readers are told, and frames are drawn on a device of their own.
 
 use egui::epaint::ClippedShape;
-use egui::{ClippedPrimitive, MouseWheelSource, MouseWheelUnit, RawInput, TouchPhase, ViewportId};
+use egui::{
+    ClippedPrimitive, Context, Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
+    Pos2, RawInput, Rect, TexturesDelta, TouchPhase, ViewportId, pos2, vec2,
+};
 use egui_wgpu::{RendererOptions, ScreenDescriptor};
 use image::{ColorType, ImageError};
 use std::collections::HashMap;
@@ -13,7 +16,6 @@ use std::time::Instant;
 use wgpu::{CommandEncoderDescriptor, TextureViewDescriptor};
 
 use egui::accesskit::{Node as AccessNode, NodeId, Role, Toggled};
-use egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect, TexturesDelta, pos2, vec2};
 use infinigram_core::model::Diagram;
 use infinigram_core::store::Changes;
 use infinigram_draw::Pt;

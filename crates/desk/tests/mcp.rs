@@ -2,11 +2,11 @@
 
 use std::io::{BufRead, BufReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 use std::{env, fs, io, process, thread};
 
-use infinigram_core::propose::{Edit, parse_edits};
+use infinigram_core::propose::{self, Edit};
 use infinigram_desk::link::{self, Answer, Link, Request};
 use infinigram_desk::{connect, mcp};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ impl Client {
             version: "1.2.3".to_owned(),
         };
         thread::spawn(move || mcp::serve(config, BufReader::new(input), output));
-        let (send, from) = channel();
+        let (send, from) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
                 let _ = send.send(serde_json::from_str(&line).expect("one message to a line"));
@@ -83,7 +83,7 @@ impl Client {
 /// Answers each request with its own words, and hands them on to be looked at.
 fn pretend(dir: &Path) -> (Link, Receiver<Value>) {
     let (link, requests) = Link::start(dir, || {}).expect("starts");
-    let (seen, bodies) = channel();
+    let (seen, bodies) = mpsc::channel();
     thread::spawn(move || {
         let mut held: Vec<Request> = Vec::new();
         for request in requests {
@@ -172,7 +172,7 @@ fn an_older_app_connects_and_calls() {
         body["args"].to_string(),
         r##"{"summary":"s","changes":[{"do":"set","box":"#a","name":"n","type":"Table","icon":"x","color":"red"}]}"##
     );
-    let edits = parse_edits(&body["args"]["changes"]).expect("the app can read them");
+    let edits = propose::parse_edits(&body["args"]["changes"]).expect("the app can read them");
     assert!(
         matches!(&edits[0], Edit::Set { given, .. } if given == &["name", "type", "icon", "color"])
     );

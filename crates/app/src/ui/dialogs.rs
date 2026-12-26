@@ -1,11 +1,13 @@
 //! The windows that take over until they are answered: start, database schema, unsaved changes, connecting an AI,
 //! and the keyboard shortcuts.
 
-use egui::{Frame, Margin, Response, TextBuffer, TextEdit, WidgetInfo};
+use egui::{
+    Color32, Context, CursorIcon, Frame, Galley, Id, Margin, Order, Rect, Response, Sense,
+    TextBuffer, TextEdit, Ui as Egui, WidgetInfo, pos2, vec2,
+};
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Color32, Context, CursorIcon, Galley, Id, Order, Rect, Sense, Ui as Egui, pos2, vec2};
 use infinigram_editor::{Editor, Shortcut};
 
 use super::kit::{self, Area, BODY, Button, Face, Kit, Lines, Look, Reach, SMALL, Scrolls, Type};

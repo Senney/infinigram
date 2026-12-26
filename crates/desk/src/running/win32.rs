@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 use std::path::PathBuf;
-use std::ptr::null;
+use std::ptr;
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::ProcessStatus::K32EnumProcesses;
@@ -29,7 +29,7 @@ unsafe fn owned(handle: HANDLE) -> Option<OwnedHandle> {
 pub(super) fn create_mutex(name: &str) -> Option<OwnedHandle> {
     let name = win32_text::wide(name);
     // SAFETY: null stands for no attributes, and the name ends in a zero and lives through the call.
-    let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
+    let handle = unsafe { CreateMutexW(ptr::null(), 0, name.as_ptr()) };
     // SAFETY: a new handle from `CreateMutexW`, or null.
     unsafe { owned(handle) }
 }

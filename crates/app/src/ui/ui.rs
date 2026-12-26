@@ -1,13 +1,11 @@
 //! The panels' state, and one frame of them.
 
-use egui::Theme;
-use infinigram_draw::Pt;
+use egui::{Context, Event, Key, Order, Theme, pos2, vec2};
+use infinigram_draw::{Pt, Rect};
 use kit::{Added, BODY};
 use std::mem;
 
 use egui::accesskit::Role;
-use egui::{Context, Event, Key, Order, pos2, vec2};
-use infinigram_draw::Rect;
 use infinigram_editor::{Command, Editor, Effect, Key as EditorKey, Mods, Panel};
 
 use super::dialogs::{self, Dialog};

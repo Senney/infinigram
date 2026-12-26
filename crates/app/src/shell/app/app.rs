@@ -1,7 +1,7 @@
 //! The app itself: what is open, and what happens to it when something arrives.
 
 use egui::{Context, FullOutput, RawInput, ViewportId};
-use infinigram_core::model::BoxId;
+use infinigram_core::model::{BoxId, Diagram};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,13 +9,11 @@ use std::{mem, thread};
 use ui::Recent;
 
 use infinigram_core::store::Changes;
-use infinigram_desk::files::SaveKind;
+use infinigram_desk::files::{self, Files, Prefs, Restored, SaveKind, Settings};
 use std::path::PathBuf;
 
-use infinigram_core::model::Diagram;
 use infinigram_desk::connect;
 use infinigram_desk::files::session::RECENT_SHOWN;
-use infinigram_desk::files::{self, Files, Prefs, Restored, Settings};
 use infinigram_draw::{Pt, Surface};
 use infinigram_editor::{Command, Cursor, Editor, Effect, ExportKind, Theme};
 use infinigram_gpu::{Offscreen, TextRuler};

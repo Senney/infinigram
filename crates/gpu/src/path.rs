@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use lyon::geom::{CubicBezierSegment, QuadraticBezierSegment, point};
+use lyon::geom::{self, CubicBezierSegment, QuadraticBezierSegment};
 use lyon::path::Path;
 use lyon::tessellation::{
     BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers,
@@ -87,7 +87,7 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
     let mut bare = true;
     let (mut at, mut start) = ([0.0f32; 2], [0.0f32; 2]);
     let p = |v: &zeno::Point| [v.x, v.y];
-    let lp = |v: Vec2| point(v[0], v[1]);
+    let lp = |v: Vec2| geom::point(v[0], v[1]);
     for command in commands {
         // A segment after `Close` starts where that piece started.
         if c.points.is_empty() && !matches!(command, Command::MoveTo(_) | Command::Close) {
@@ -174,7 +174,7 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
     let half = soft / 2.0;
     // The tessellator is made for sizes around one pixel per unit, so it works in those.
     let unit_size = soft.max(1e-6);
-    let px = |v: Vec2| point(v[0] / unit_size, v[1] / unit_size);
+    let px = |v: Vec2| geom::point(v[0] / unit_size, v[1] / unit_size);
     let mut out = Vec::new();
     let mut path = Path::builder();
     let areas = contours.iter().filter(|c| c.points.len() > 2);

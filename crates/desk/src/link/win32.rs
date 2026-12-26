@@ -2,8 +2,7 @@
 
 use crate::win32_text;
 use std::os::windows::io::{AsRawHandle, FromRawHandle as _, OwnedHandle};
-use std::ptr::{null, null_mut};
-use std::{io, mem};
+use std::{io, mem, ptr};
 
 use windows_sys::Win32::Foundation::{
     ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0,
@@ -44,7 +43,7 @@ unsafe fn owned(handle: HANDLE) -> io::Result<OwnedHandle> {
 /// An event that stays set until it is reset, not set to begin with.
 pub(super) fn event() -> io::Result<OwnedHandle> {
     // SAFETY: null stands for no attributes and no name, and nothing else is a pointer.
-    let handle = unsafe { CreateEventW(null(), 1, 0, null()) };
+    let handle = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
     // SAFETY: a new handle from `CreateEventW`, or null.
     unsafe { owned(handle) }
 }
@@ -58,7 +57,7 @@ pub(super) fn set_event(event: &OwnedHandle) {
 fn process_token() -> io::Result<OwnedHandle> {
     // SAFETY: takes nothing, and gives a handle that stands for this process and is never closed.
     let process = unsafe { GetCurrentProcess() };
-    let mut token: HANDLE = null_mut();
+    let mut token: HANDLE = ptr::null_mut();
     // SAFETY: `token` is a place for one handle.
     if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) } == 0 {
         return Err(io::Error::last_os_error());
@@ -88,7 +87,7 @@ fn user_sid() -> io::Result<String> {
     }
     // SAFETY: the call above succeeded, so `buffer`, which is aligned for it, begins with a TOKEN_USER.
     let sid: PSID = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-    let mut text: *mut u16 = null_mut();
+    let mut text: *mut u16 = ptr::null_mut();
     // SAFETY: `sid` points into `buffer`, which is still there, and `text` is a place for one pointer.
     let ok = unsafe { ConvertSidToStringSidW(sid, &raw mut text) };
     if ok == 0 {
@@ -107,7 +106,7 @@ struct PrivateDescriptor(PSECURITY_DESCRIPTOR);
 impl PrivateDescriptor {
     fn new() -> io::Result<Self> {
         let sddl = win32_text::wide(format!("D:P(A;;GA;;;{})(A;;GA;;;SY)", user_sid()?));
-        let mut descriptor = null_mut();
+        let mut descriptor = ptr::null_mut();
         // SAFETY: the text ends in a zero, `descriptor` is a place for one pointer, and null says that the size is not
         // wanted.
         let ok = unsafe {
@@ -115,7 +114,7 @@ impl PrivateDescriptor {
                 sddl.as_ptr(),
                 SDDL_REVISION_1,
                 &raw mut descriptor,
-                null_mut(),
+                ptr::null_mut(),
             )
         };
         if ok == 0 {
@@ -198,7 +197,7 @@ pub(super) fn read(
     let len = buf.len().min(1 << 20) as u32;
     let start = |handle, state| {
         // SAFETY: `buf` is at least `len` long, and it and `state` are kept until the call has ended.
-        unsafe { ReadFile(handle, buf.as_mut_ptr(), len, null_mut(), state) }
+        unsafe { ReadFile(handle, buf.as_mut_ptr(), len, ptr::null_mut(), state) }
     };
     // SAFETY: `start` begins one call, on the handle and state it is given. Its buffer is borrowed by this function,
     // which `overlapped` does not return to before the call has ended.
@@ -215,7 +214,7 @@ pub(super) fn write(
     let len = buf.len().min(64 * 1024) as u32;
     let start = |handle, state| {
         // SAFETY: `buf` is at least `len` long, and it and `state` are kept until the call has ended.
-        unsafe { WriteFile(handle, buf.as_ptr(), len, null_mut(), state) }
+        unsafe { WriteFile(handle, buf.as_ptr(), len, ptr::null_mut(), state) }
     };
     // SAFETY: as in `read`.
     unsafe { overlapped(pipe, done, None, millis, start) }
@@ -252,7 +251,7 @@ unsafe fn overlapped(
     }
     let events = [
         done.as_raw_handle(),
-        stop.map_or(null_mut(), AsRawHandle::as_raw_handle),
+        stop.map_or(ptr::null_mut(), AsRawHandle::as_raw_handle),
     ];
     let count = if stop.is_some() { 2 } else { 1 };
     // SAFETY: the first `count` handles of the array are open, as they are borrowed from their owners.

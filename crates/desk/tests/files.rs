@@ -299,13 +299,13 @@ fn older_files_open_and_bad_ones_are_refused() {
 #[test]
 fn a_safe_write_keeps_permissions_and_links() {
     use infinigram_desk::files::settings;
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::fs::{self as unix_fs, PermissionsExt as _};
     let temp = Temp::new("write");
     let file = temp.path("a.izd");
     fs::write(&file, "old").expect("the file is written");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).expect("the permissions are set");
     let link = temp.path("link.izd");
-    symlink(&file, &link).expect("a link is made");
+    unix_fs::symlink(&file, &link).expect("a link is made");
     settings::write_safely(&link, b"new").expect("the file is written");
     assert!(link.is_symlink());
     assert_eq!(fs::read(&file).expect("the file is read"), b"new");

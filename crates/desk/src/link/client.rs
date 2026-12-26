@@ -1,13 +1,11 @@
 //! The MCP server's end of the line.
 
-use super::json;
+use super::{Answer, CLOSED, LATE, json, sys};
 use std::path::Path;
 use std::time::Duration;
 use std::{fs, io};
 
 use serde_json::{Value, json};
-
-use super::{Answer, CLOSED, LATE, sys};
 
 /// The longest answer the client takes. A picture is far smaller.
 const ANSWER_LIMIT: usize = 64_000_000;

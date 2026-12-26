@@ -1,12 +1,11 @@
 //! Reads messages, and settles which of the two forms of the protocol is spoken.
 
-use super::protocol;
+use super::{Config, protocol};
 use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::Config;
 use super::out::Out;
 use super::protocol::{EnvelopeFault, MODERN, VERSION_KEY};
 use crate::link;

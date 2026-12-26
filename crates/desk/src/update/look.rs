@@ -1,6 +1,8 @@
 //! Looking for a newer version, and what is done with one.
 
-use super::{download, release, updater};
+use super::{
+    FEED, PER_PAGE, Phase, Platform, Release, UnreadableRelease, download, release, updater,
+};
 use std::ffi::OsStr;
 use std::fs;
 
@@ -9,7 +11,6 @@ use serde_json::Value;
 use super::saved::Ready;
 use super::update_error::UpdateError;
 use super::updater::Updater;
-use super::{FEED, PER_PAGE, Phase, Platform, Release, UnreadableRelease};
 
 const PAGES: usize = 10;
 

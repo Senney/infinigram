@@ -1,6 +1,6 @@
 //! What the app does with each thing winit tells it.
 
-use super::shell::Turned;
+use super::shell::{Shell, Shot, Turned};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -15,7 +15,6 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme as SystemTheme, WindowId};
 
 use super::msg::Message;
-use super::shell::{Shell, Shot};
 use super::{input, system};
 use crate::shell::event::Event;
 use crate::ui::ThemeChoice;

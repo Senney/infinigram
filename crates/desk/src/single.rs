@@ -11,7 +11,7 @@ use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
@@ -166,7 +166,7 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
     };
     let mut line = serde_json::to_vec(&message)?;
     line.push(b'\n');
-    let (send, receive) = channel();
+    let (send, receive) = mpsc::channel();
     // On its own thread, so that a copy that hangs does not hang this one.
     thread::Builder::new().spawn(move || {
         let answer = (|| {
@@ -285,7 +285,7 @@ fn listen(
     }
     let note = settings.path(ADDRESS);
     write_note(&note, &address)?;
-    let (send, events) = channel();
+    let (send, events) = mpsc::channel();
     let opener = Opener {
         events: send,
         notify,

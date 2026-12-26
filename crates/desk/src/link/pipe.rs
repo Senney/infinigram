@@ -1,8 +1,8 @@
 //! Named pipes. The standard library cannot make them, nor give up waiting on one, hence the calls to Windows, which
 //! are in [`super::win32`].
 
-use super::random;
 use super::win32::Instance;
+use super::{random, win32};
 use crate::win32_text;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -15,8 +15,6 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY};
 use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
 use windows_sys::Win32::System::Threading::INFINITE;
-
-use super::win32;
 
 pub(super) fn address(_dir: &Path) -> io::Result<String> {
     Ok(format!(r"\\.\pipe\infinigram-{}", random::hex(12)?))

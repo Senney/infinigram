@@ -1,7 +1,7 @@
 //! The notice about a new version, the entry in the menu, and installing when the app ends. Ported from
 //! `src/update.ts`; the finding and fetching are `infinigram-desk`'s.
 
-use infinigram_desk::update::{self, LOOKING, Phase, Status, Updater};
+use infinigram_desk::update::{self, LOOKING, Phase, Reached, Status, Updater};
 use std::sync::Arc;
 use std::thread;
 use ui::{Notice, Update};
@@ -10,7 +10,6 @@ use super::App;
 use crate::shell::event::Event;
 use crate::shell::host::Host;
 use crate::ui;
-use infinigram_desk::update::Reached;
 
 /// What the shell remembers about updating.
 pub(super) struct Updates {
