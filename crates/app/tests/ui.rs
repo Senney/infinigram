@@ -227,6 +227,29 @@ fn colours_and_scrolling_are_chosen_in_the_menu() {
 }
 
 #[test]
+fn keys_typed_at_once_in_a_select_all_count() {
+    let mut s = shop();
+    s.click("Menu");
+    s.scroll_at(150.0, 400.0, 2000.0);
+    s.click("Colours");
+    // As when they arrive within one frame.
+    let keys = [egui::Key::ArrowDown, egui::Key::ArrowDown, egui::Key::Enter];
+    s.frame(
+        keys.into_iter()
+            .map(|key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .collect(),
+    );
+    s.settle();
+    assert_eq!(s.asks.pop(), Some(Ask::Theme(ThemeChoice::Dark)));
+}
+
+#[test]
 fn updates_show_in_the_bar_and_the_menu() {
     let mut s = shop();
     s.facts.update = Update {

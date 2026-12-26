@@ -6,8 +6,8 @@ use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Align2, AreaState, Color32, Context, CornerRadius, EventFilter, FontData, FontDefinitions,
-    FontFamily, FontId, Galley, Id, LayerId, Order, Painter, Pos2, Rect, Response, Sense, Shadow,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    FontFamily, FontId, Galley, Id, LayerId, Order, Painter, PointerButton, Pos2, Rect, Response,
+    Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use super::Ask;
@@ -977,7 +977,12 @@ impl Kit {
         let mut picked = None;
         let ctx = ui.ctx().clone();
         let open = self.list.filter(|(of, _)| *of == id);
-        if r.clicked() {
+        // Enter and Space click too, but over an open list they choose.
+        let pressed = r.clicked() && (open.is_none() || r.clicked_by(PointerButton::Primary));
+        // Keys typed fast arrive together, and each of them counts.
+        let presses = |key| ctx.input_mut(|i| i.count_and_consume_key(egui::Modifiers::NONE, key));
+        let last = items.len().saturating_sub(1);
+        if pressed {
             self.list = match open {
                 Some(_) => None,
                 None => Some((id, current)),
@@ -986,20 +991,16 @@ impl Kit {
             ctx.request_repaint();
         } else if r.has_focus() && open.is_none() {
             // Arrows change a closed select, as they do in a browser.
-            if super::key(&ctx, egui::Key::ArrowDown) && current + 1 < items.len() {
-                picked = Some(current + 1);
-            }
-            if super::key(&ctx, egui::Key::ArrowUp) && current > 0 {
-                picked = Some(current - 1);
-            }
+            let down = presses(egui::Key::ArrowDown);
+            let to = (current + down)
+                .min(last)
+                .saturating_sub(presses(egui::Key::ArrowUp));
+            picked = Some(to);
         }
         if let Some((_, mut marked)) = self.list.filter(|(of, _)| *of == id) {
-            if super::key(&ctx, egui::Key::ArrowDown) {
-                marked = (marked + 1).min(items.len().saturating_sub(1));
-            }
-            if super::key(&ctx, egui::Key::ArrowUp) {
-                marked = marked.saturating_sub(1);
-            }
+            marked = (marked + presses(egui::Key::ArrowDown))
+                .min(last)
+                .saturating_sub(presses(egui::Key::ArrowUp));
             if super::key(&ctx, egui::Key::Home) {
                 marked = 0;
             }
@@ -1068,7 +1069,8 @@ impl Kit {
                     closed = true;
                 }
             }
-            if super::key(&ctx, egui::Key::Enter) && !r.clicked() {
+            let chose = super::key(&ctx, egui::Key::Enter) | super::key(&ctx, egui::Key::Space);
+            if chose && !pressed {
                 picked = Some(marked);
                 closed = true;
             }
