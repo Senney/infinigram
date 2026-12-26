@@ -63,8 +63,8 @@ pub struct Space {
 /// one given to the last [`Where::reset`], unchanged.
 #[derive(Default)]
 pub struct Where {
-    w: f64,
-    h: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
     memo: Slots<Space>,
     chain: Vec<BoxId>,
 }

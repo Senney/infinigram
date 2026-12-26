@@ -226,7 +226,33 @@ pub fn steer(
         }
         out.push(p);
     }
+    from_outside(&mut out, a.rect);
+    out.reverse();
+    from_outside(&mut out, b.rect);
+    out.reverse();
     (out.len() > 1).then_some(out)
+}
+
+/// Lets a path start where it leaves the box, if it turned back and runs through it first.
+fn from_outside(pts: &mut Path, r: Rect) {
+    let across = |p: Pt| p.x > r.x && p.x < r.right();
+    let down = |p: Pt| p.y > r.y && p.y < r.bottom();
+    let [p, q, ..] = pts[..] else {
+        return;
+    };
+    if p.y == q.y && down(p) {
+        if p.x < r.right() && q.x >= r.right() {
+            pts[0].x = r.right();
+        } else if p.x > r.x && q.x <= r.x {
+            pts[0].x = r.x;
+        }
+    } else if p.x == q.x && across(p) {
+        if p.y < r.bottom() && q.y >= r.bottom() {
+            pts[0].y = r.bottom();
+        } else if p.y > r.y && q.y <= r.y {
+            pts[0].y = r.y;
+        }
+    }
 }
 
 /// The boxes that an arrow passes behind, seen from the box that holds both its ends, with everything closed.

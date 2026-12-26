@@ -305,7 +305,7 @@ impl Layouter {
         let mut start = scene.cam.f;
         while let Some(p) = d.up(start) {
             let r = self.at.rect(d, start);
-            if self.at.covers(r) && openness(d, start, r) == 1.0 {
+            if self.at.covers(r) && openness(d, start, r) == 1.0 && !self.is_under(d, start) {
                 break;
             }
             start = p;
@@ -322,6 +322,29 @@ impl Layouter {
             self.levels.retain(|_, l| l.used >= old);
         }
         &self.out
+    }
+}
+
+impl Layouter {
+    /// Whether something in the window lies on top of a box: one that comes after it, or after a box around it. Things
+    /// put on a box from outside stay there when it fills the window.
+    fn is_under(&mut self, d: &Diagram, mut n: BoxId) -> bool {
+        let (w, h) = (self.at.w, self.at.h);
+        while let Some(p) = d.up(n) {
+            let s = self.at.space(d, p);
+            // The window, in the units of the box around.
+            let (x0, y0) = (-s.x / s.k, -s.y / s.k);
+            let (x1, y1) = ((w - s.x) / s.k, (h - s.y) / s.k);
+            let over = d.kids(p).iter().rev().take_while(|&&q| q != n).any(|&q| {
+                let q = &d[q];
+                q.x < x1 && q.y < y1 && q.x + q.w > x0 && q.y + q.h > y0
+            });
+            if over {
+                return true;
+            }
+            n = p;
+        }
+        false
     }
 }
 

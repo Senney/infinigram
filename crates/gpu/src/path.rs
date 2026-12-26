@@ -59,10 +59,13 @@ pub(crate) fn unit(a: P) -> P {
     }
 }
 
-/// Straight lines that stay within `tolerance` of the curves.
+/// Straight lines that stay within `tolerance` of the curves. A line that goes nowhere comes out as one point, a
+/// place without a line not at all.
 pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
     let mut out: Vec<Contour> = Vec::new();
     let mut c = Contour::default();
+    // Whether the piece so far is only a place.
+    let mut bare = true;
     let (mut at, mut start) = ([0.0f32; 2], [0.0f32; 2]);
     let p = |v: &zeno::Point| [v.x, v.y];
     let lp = |v: P| point(v[0], v[1]);
@@ -71,11 +74,12 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
             c.points.push(v);
         }
     }
-    fn finish(out: &mut Vec<Contour>, c: &mut Contour) {
-        if c.points.len() > 1 {
+    fn finish(out: &mut Vec<Contour>, c: &mut Contour, bare: bool) {
+        if bare {
+            c.points.clear();
+        } else if !c.points.is_empty() {
             out.push(std::mem::take(c));
         }
-        *c = Contour::default();
     }
     for command in commands {
         // A segment after `Close` starts where that piece started.
@@ -83,12 +87,16 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
             c.points.push(at);
             start = at;
         }
+        if !matches!(command, Command::MoveTo(_)) {
+            bare = false;
+        }
         match command {
             Command::MoveTo(v) => {
-                finish(&mut out, &mut c);
+                finish(&mut out, &mut c, bare);
                 at = p(v);
                 start = at;
                 c.points.push(at);
+                bare = true;
             }
             Command::LineTo(v) => {
                 at = p(v);
@@ -120,12 +128,12 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
                     }
                     c.closed = true;
                 }
-                finish(&mut out, &mut c);
+                finish(&mut out, &mut c, bare);
                 at = start;
             }
         }
     }
-    finish(&mut out, &mut c);
+    finish(&mut out, &mut c, bare);
     out
 }
 
@@ -223,6 +231,32 @@ pub(crate) fn fill_triangles(contours: &[Contour], soft: f32) -> Vec<Triangle> {
                 ],
                 cover: [255; 3],
             });
+        }
+    }
+    out
+}
+
+/// A path to stroke, as straight lines within `tolerance` of it. `zeno` shifts whole curves sideways, which goes far wrong
+/// where a curve turns more sharply than the line is wide, and it leaves out what is shorter than a hundredth of a pixel:
+/// the dots in icons. With `round` ends those are kept.
+pub(crate) fn to_stroke(commands: &[Command], tolerance: f32, round: bool) -> Vec<Command> {
+    const DOT: f32 = 0.05;
+    let mut out = Vec::new();
+    let to = |p: P| zeno::Point::new(p[0], p[1]);
+    for part in flatten(commands, tolerance) {
+        let first = part.points[0];
+        let short = part.points.iter().all(|&p| len(sub(p, first)) < DOT);
+        if short {
+            if round {
+                out.push(Command::MoveTo(to([first[0] - DOT, first[1]])));
+                out.push(Command::LineTo(to([first[0] + DOT, first[1]])));
+            }
+            continue;
+        }
+        out.push(Command::MoveTo(to(first)));
+        out.extend(part.points[1..].iter().map(|&p| Command::LineTo(to(p))));
+        if part.closed {
+            out.push(Command::Close);
         }
     }
     out
