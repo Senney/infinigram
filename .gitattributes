@@ -1,4 +1,7 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+*.ttf binary
 *.woff2 binary
+# The tests compare what the app draws and writes with these, to the byte, so no system may change their line endings.
+recordings/** text eol=lf

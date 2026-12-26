@@ -1,0 +1,186 @@
+//! Changes to a diagram, and why one can fail.
+
+use std::fmt;
+
+use super::data::{Asset, EdgeData, Id, Tree};
+use super::fields::{BoxPatch, EdgePatch};
+
+/// One change. `Diagram::apply` gives back the changes that undo it.
+///
+/// In JSON these have the same form as in the TypeScript app: `{"t":"set","id":"a","v":{"name":"x"}}`.
+/// A field that is taken away is written as null.
+#[derive(Clone, Debug)]
+pub enum Op {
+    /// Puts a box, with all that is in it, into the box `p`, at place `i` among its boxes or at the end.
+    Add {
+        /// Id of the box it goes into.
+        p: Id,
+        /// Place among its boxes.
+        i: Option<usize>,
+        /// What is added.
+        n: Box<Tree>,
+    },
+    /// Takes a box out, with all that is in it. Arrows to it stay, so remove those first.
+    Del {
+        /// Id of the box.
+        id: Id,
+    },
+    /// Changes fields of a box.
+    Set {
+        /// Id of the box.
+        id: Id,
+        /// New values.
+        v: BoxPatch,
+    },
+    /// Moves a box into the box `p`, which can be the one it is in, to change its order.
+    Mv {
+        /// Id of the box.
+        id: Id,
+        /// Id of the box it goes into.
+        p: Id,
+        /// Place among its boxes, counted without the moved one.
+        i: Option<usize>,
+        /// New values, usually its place and size.
+        v: BoxPatch,
+    },
+    /// Adds an arrow.
+    Eadd {
+        /// The arrow.
+        e: Box<EdgeData>,
+        /// Place in the list of arrows.
+        i: Option<usize>,
+    },
+    /// Takes an arrow out.
+    Edel {
+        /// Id of the arrow.
+        id: Id,
+    },
+    /// Changes fields of an arrow.
+    Eset {
+        /// Id of the arrow.
+        id: Id,
+        /// New values.
+        v: EdgePatch,
+    },
+    /// Adds or replaces a picture, or removes it when there is no `v`.
+    Asset {
+        /// Id of the picture.
+        id: Id,
+        /// The picture.
+        v: Option<Box<Asset>>,
+    },
+}
+
+impl Op {
+    /// Adds `tree` at the end of box `p`.
+    pub fn add(p: impl Into<Id>, tree: Tree) -> Op {
+        Op::Add {
+            p: p.into(),
+            i: None,
+            n: Box::new(tree),
+        }
+    }
+
+    /// Takes a box out.
+    pub fn del(id: impl Into<Id>) -> Op {
+        Op::Del { id: id.into() }
+    }
+
+    /// Changes fields of a box.
+    pub fn set(id: impl Into<Id>, v: BoxPatch) -> Op {
+        Op::Set { id: id.into(), v }
+    }
+
+    /// Moves a box.
+    pub fn mv(id: impl Into<Id>, p: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Op {
+        Op::Mv {
+            id: id.into(),
+            p: p.into(),
+            i,
+            v,
+        }
+    }
+
+    /// Adds an arrow at the end of the list.
+    pub fn eadd(e: EdgeData) -> Op {
+        Op::Eadd {
+            e: Box::new(e),
+            i: None,
+        }
+    }
+
+    /// Takes an arrow out.
+    pub fn edel(id: impl Into<Id>) -> Op {
+        Op::Edel { id: id.into() }
+    }
+
+    /// Changes fields of an arrow.
+    pub fn eset(id: impl Into<Id>, v: EdgePatch) -> Op {
+        Op::Eset { id: id.into(), v }
+    }
+
+    /// Adds, replaces or removes a picture.
+    pub fn asset(id: impl Into<Id>, v: Option<Asset>) -> Op {
+        Op::Asset {
+            id: id.into(),
+            v: v.map(Box::new),
+        }
+    }
+}
+
+/// Why a file, or a box being added, was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// The text is not JSON. The app says "name is not a diagram file." for this.
+    Json,
+    /// It is JSON, but not a diagram.
+    NotADiagram,
+    /// A box without a usable size or position. Holds its name.
+    NoSize(String),
+    /// Two boxes with one id. Holds the id.
+    SharedId(String),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoadError::Json | LoadError::NotADiagram => f.write_str("This is not a diagram file."),
+            LoadError::NoSize(name) => write!(f, "Box \"{name}\" has no usable size or position."),
+            LoadError::SharedId(id) => write!(f, "Two boxes share the id {id}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// Why a change could not be made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpError {
+    /// No box has this id.
+    NoBox(Id),
+    /// No arrow has this id.
+    NoArrow(Id),
+    /// The outermost box stays.
+    DeleteRoot,
+    /// A box was moved into itself.
+    IntoItself,
+    /// An arrow with this id is there already.
+    SharedArrow(Id),
+    /// What was to be added is not usable.
+    Box(LoadError),
+}
+
+impl fmt::Display for OpError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OpError::NoBox(id) => write!(f, "No box with id {id}"),
+            OpError::NoArrow(id) => write!(f, "No arrow with id {id}"),
+            OpError::DeleteRoot => f.write_str("The outermost box cannot be deleted."),
+            OpError::IntoItself => f.write_str("A box cannot go inside itself."),
+            OpError::SharedArrow(id) => write!(f, "Two arrows share the id {id}"),
+            OpError::Box(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for OpError {}

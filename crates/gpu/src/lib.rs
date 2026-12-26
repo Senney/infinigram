@@ -1,0 +1,19 @@
+//! `infinigram-draw`'s surface on the graphics card, through `wgpu`.
+//!
+//! [`Canvas`] turns drawing calls into one small record per shape or letter and draws them with a single pipeline, in
+//! the order they were given. [`Offscreen`] draws the same into memory, with no window.
+
+mod atlas;
+mod canvas;
+mod error;
+mod offscreen;
+mod path;
+mod pictures;
+mod record;
+mod renderer;
+mod text;
+
+pub use canvas::{Canvas, Stats};
+pub use error::Error;
+pub use offscreen::{Image, Offscreen, instance};
+pub use text::TextRuler;

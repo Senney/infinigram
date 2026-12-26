@@ -1,0 +1,24 @@
+[package]
+name = "infinigram-page"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+infinigram-core = { workspace = true }
+infinigram-draw = { workspace = true }
+infinigram-scene = { workspace = true }
+# What the panels show goes to JavaScript as JSON. core already brings it.
+serde_json = { workspace = true }
+
+# The page itself: without the built-in icons, which are half a megabyte.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+infinigram-core = { workspace = true, features = ["given-icons"] }
+
+# Putting a file together: the diagram is packed, and the script is named by its hash.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2 = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+flate2 = "1"

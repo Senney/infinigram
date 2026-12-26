@@ -1,0 +1,479 @@
+//! The menu, the find box and the right-click menu.
+
+use egui::accesskit::Role;
+use egui::{Id, Rect, Ui as Egui, pos2, vec2};
+use infinigram_editor::{Command, Editor, ExportKind, Found, Item};
+
+use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
+use super::{Ask, Dialog, Facts, Pop, ThemeChoice, Ui, id};
+
+/// An open right-click menu.
+pub(crate) struct Menu {
+    pub at: egui::Pos2,
+    pub items: Vec<Item>,
+}
+
+/// What is typed in the find box and what fits it.
+#[derive(Default)]
+pub(crate) struct Find {
+    query: String,
+    marked: usize,
+    /// The query and the state of the diagram the results are for.
+    of: Option<(String, u64, u64)>,
+    hits: Vec<(Found, f32)>,
+    started: bool,
+}
+
+/// Where the menu is scrolled to.
+fn menu_scroll() -> Id {
+    Id::unique("ig-menu-scroll")
+}
+
+/// The menu was opened or closed: it starts from the top.
+pub(crate) fn opened(ui: &mut Ui) {
+    let ctx = ui.ctx.clone();
+    ui.kit.rewind(&ctx, menu_scroll());
+}
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Name,
+    Do(&'static str, &'static str),
+    Rule,
+    Wheel,
+    Colours,
+    Auto,
+}
+
+impl Entry {
+    fn height(self) -> f32 {
+        match self {
+            Entry::Name | Entry::Wheel | Entry::Colours => 63.3,
+            Entry::Do(..) => 40.0,
+            Entry::Rule => 13.0,
+            Entry::Auto => 36.0,
+        }
+    }
+}
+
+const HTML_TIP: &str =
+    "One file with the whole diagram, to explore in any browser. It cannot be edited.";
+
+pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
+    if !matches!(ui.pop, Some(Pop::Menu)) {
+        return;
+    }
+    use Entry::{Auto, Colours, Do, Name, Rule, Wheel};
+    let mut entries = vec![
+        Name,
+        Do("new", "New…"),
+        Do("open", "Open…"),
+        Do("save", "Save"),
+        Do("saveas", "Save as…"),
+        Rule,
+        Do("sql", "Import a database schema…"),
+        Do("icons", "Add your own icons…"),
+        Do("html", "Export as interactive HTML"),
+        Do("svg", "Export this view as SVG"),
+        Do("png", "Export this view as PNG"),
+        Rule,
+        Do("connect", "Connect Claude…"),
+        Do("above", "Add a level above"),
+        Do("tour", "Play a tour of this diagram"),
+        Rule,
+        Wheel,
+        Colours,
+        Do("keys", "Keyboard shortcuts"),
+    ];
+    let update = facts.update.menu.as_deref();
+    if update.is_some() {
+        entries.extend([Rule, Do("update", ""), Auto]);
+    }
+    let content: f32 = entries.iter().map(|e| e.height()).sum();
+    let screen = g.ctx().content_rect();
+    let height = (content + 22.0).min(screen.height() - 150.0).max(60.0);
+    let outer = Rect::from_min_size(pos2(12.0, 64.0), vec2(300.0, height));
+    ui.kit.panel(g, outer, 8, "menu", true);
+    kit::describe(g, outer, "menu-node", Role::Menu, "Menu");
+    let inner = outer.shrink(1.0);
+    let (list, offset) = ui
+        .kit
+        .scroll(g, inner, menu_scroll(), content + 20.0, false);
+    let pal = ui.kit.pal;
+    let left = outer.left() + 11.0;
+    let width = 278.0;
+    let mut y = outer.top() + 11.0 - offset;
+    let mut ids = Vec::new();
+    let mut chosen = None;
+    for entry in entries {
+        let r = Rect::from_min_size(pos2(left, y), vec2(width, entry.height()));
+        y = r.bottom();
+        let below = |h: f32| Rect::from_min_size(pos2(left, r.top() + 23.3), vec2(width, h));
+        let label = |words: &str| {
+            kit::text(&list, r.min, words, SMALL, pal.dim, f32::INFINITY);
+        };
+        match entry {
+            Entry::Name => {
+                label("Diagram name");
+                let mut name = ed.diagram_name().to_owned();
+                let res = ui.kit.field(
+                    &list,
+                    below(40.0),
+                    id("dname"),
+                    &mut name,
+                    "",
+                    "Diagram name",
+                );
+                if res.changed() {
+                    ed.run(Command::SetDiagramName(name));
+                }
+            }
+            Entry::Do(key, text) => {
+                let text = match key {
+                    "update" => update.unwrap_or_default(),
+                    _ => text,
+                };
+                let mut b = Button::new(text).look(Look::Menu);
+                b.left = Some(10.0);
+                b.radius = Some(6);
+                b.role = Some(Role::MenuItem);
+                b.tip = (key == "html").then_some(HTML_TIP);
+                let item = id(key).with("menu");
+                ids.push(item);
+                let res = ui.kit.button(&list, r, item, b);
+                ui.kit.follow(g.ctx(), menu_scroll(), inner, &res);
+                if res.clicked() {
+                    chosen = Some(key);
+                }
+            }
+            Entry::Rule => {
+                list.painter().rect_filled(
+                    Rect::from_min_size(pos2(left, r.top() + 6.0), vec2(width, 1.0)),
+                    0,
+                    pal.line,
+                );
+            }
+            Entry::Wheel => {
+                label("Scrolling");
+                let now = usize::from(ed.wheel_pans());
+                let picked = ui.kit.select(
+                    &list,
+                    below(40.0),
+                    id("wheel"),
+                    &["Zooms", "Pans"],
+                    now,
+                    "Scrolling",
+                );
+                if let Some(i) = picked {
+                    ed.set_wheel_pans(i == 1);
+                    ui.kit.asks.push(Ask::WheelChanged);
+                }
+            }
+            Entry::Colours => {
+                label("Colours");
+                let all = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
+                let now = all.iter().position(|&t| t == facts.theme).unwrap_or(0);
+                let picked = ui.kit.select(
+                    &list,
+                    below(40.0),
+                    id("theme"),
+                    &["Same as this computer", "Light", "Dark"],
+                    now,
+                    "Colours",
+                );
+                if let Some(i) = picked {
+                    ui.kit.asks.push(Ask::Theme(all[i]));
+                }
+            }
+            Entry::Auto => {
+                let row = Rect::from_min_size(pos2(left + 9.0, r.top() + 4.0), vec2(260.0, 26.0));
+                let on = facts.update.automatic;
+                let res = ui
+                    .kit
+                    .checkbox(&list, row, id("auto"), on, "Update automatically");
+                if res.clicked() {
+                    ui.kit.asks.push(Ask::AutoUpdate(!on));
+                }
+            }
+        }
+    }
+    ui.kit.scrollbar(g, inner, menu_scroll(), content + 20.0);
+    ui.kit.walk(g.ctx(), &ids);
+    let Some(chosen) = chosen else { return };
+    ui.pop = None;
+    ui.kit.list = None;
+    match chosen {
+        "new" => ui.open(Dialog::Start),
+        "open" => ui.kit.asks.push(Ask::Open(None)),
+        "save" => ui.kit.asks.push(Ask::Save { as_new: false }),
+        "saveas" => ui.kit.asks.push(Ask::Save { as_new: true }),
+        "sql" => ui.open_sql("", "Database"),
+        "icons" => ui.kit.asks.push(Ask::ChooseIcons),
+        "html" => ui.kit.asks.push(Ask::Export(ExportKind::Html)),
+        "svg" => ui.kit.asks.push(Ask::Export(ExportKind::Svg)),
+        "png" => ui.kit.asks.push(Ask::Export(ExportKind::Png)),
+        "connect" => ui.open_connect(),
+        "above" => ed.run(Command::LevelAbove),
+        "tour" => ed.run(Command::Tour),
+        "keys" => ui.open_shortcuts(),
+        _ => ui.kit.asks.push(Ask::CheckForUpdate),
+    }
+}
+
+pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
+    let Some(Pop::Find(find)) = &mut ui.pop else {
+        return;
+    };
+    let mut find = std::mem::take(find);
+    let screen = g.ctx().content_rect();
+    let width = 520f32.min(screen.width() - 24.0);
+    let left = screen.center().x - width / 2.0;
+    let field = id("q");
+    if !find.started {
+        find.started = true;
+        ui.kit.focus_next = Some(field);
+        ui.kit.rewind(g.ctx(), Id::unique("ig-hits"));
+    }
+    // Before the field sees the keys.
+    let ctx = g.ctx().clone();
+    let typing = ctx.memory(|m| m.has_focus(field));
+    let (mut down, mut up, mut enter) = (false, false, false);
+    if typing {
+        down = super::key(&ctx, egui::Key::ArrowDown);
+        up = super::key(&ctx, egui::Key::ArrowUp);
+        enter = super::key(&ctx, egui::Key::Enter);
+    }
+    let rev = ed.diagram().rev();
+    let inner_w = width - 22.0;
+    let small = Type::new(Face::Sans, 13.0, 16.9);
+    let name_type = Type::new(Face::Sans, 16.0, 20.8);
+    let search = |g: &Egui, ed: &Editor, q: &str| {
+        ed.find(q)
+            .into_iter()
+            .map(|f| {
+                let h = 14.0
+                    + kit::galley(g, &f.name, name_type, ui.kit.pal.ink, inner_w - 20.0)
+                        .size()
+                        .y
+                    + kit::galley(g, &f.about, small, ui.kit.pal.dim, inner_w - 20.0)
+                        .size()
+                        .y;
+                (f, h.max(40.0))
+            })
+            .collect::<Vec<_>>()
+    };
+    let letters = ui.kit.letters(&ctx);
+    if find
+        .of
+        .as_ref()
+        .is_none_or(|(q, r, l)| *q != find.query || *r != rev || *l != letters)
+    {
+        find.hits = search(g, ed, &find.query);
+        find.of = Some((find.query.clone(), rev, letters));
+        find.marked = find.marked.min(find.hits.len().saturating_sub(1));
+    }
+    let total: f32 = find.hits.iter().map(|h| h.1).sum();
+    let shown = if find.hits.is_empty() {
+        BODY.line
+    } else {
+        total.min(320.0)
+    };
+    let outer = Rect::from_min_size(pos2(left, 68.0), vec2(width, 68.0 + shown));
+    ui.kit.panel(g, outer, 8, "find", true);
+    kit::describe(g, outer, "find-node", Role::Search, "Find");
+    let at = Rect::from_min_size(outer.min + vec2(11.0, 11.0), vec2(inner_w, 40.0));
+    let res = ui.kit.field(
+        g,
+        at,
+        field,
+        &mut find.query,
+        "Find a service, class, table…",
+        "Find anything in the diagram",
+    );
+    if res.changed() {
+        find.marked = 0;
+        ui.kit.rewind(&ctx, Id::unique("ig-hits"));
+        ctx.request_repaint();
+    }
+    let view = Rect::from_min_size(pos2(at.left(), at.bottom() + 6.0), vec2(inner_w, shown));
+    let pal = ui.kit.pal;
+    if find.hits.is_empty() {
+        kit::text(
+            g,
+            view.min,
+            "Nothing with that name.",
+            BODY,
+            pal.ink,
+            inner_w,
+        );
+        let line = Rect::from_min_size(view.min, vec2(inner_w, BODY.line));
+        kit::describe(g, line, "nothing", Role::Status, "Nothing with that name.");
+    }
+    let scroll = Id::unique("ig-hits");
+    if down && !find.hits.is_empty() {
+        find.marked = (find.marked + 1).min(find.hits.len() - 1);
+    }
+    if up {
+        find.marked = find.marked.saturating_sub(1);
+    }
+    let (list, offset) = ui.kit.scroll(g, view, scroll, total, false);
+    let mut y = view.top() - offset;
+    let mut chosen = None;
+    let mut ids = Vec::new();
+    // The one the keyboard marks. None shows before an arrow key is used.
+    let marking = find.marked > 0 || down || up;
+    for (i, (hit, h)) in find.hits.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(view.left(), y), vec2(inner_w, *h));
+        y = r.bottom();
+        if (down || up) && i == find.marked {
+            ui.kit.reveal(&ctx, scroll, view, r);
+        }
+        if r.bottom() < view.top() - 60.0 || r.top() > view.bottom() + 60.0 {
+            continue;
+        }
+        let key = Id::unique(("ig-hit", i));
+        ids.push(key);
+        let res = ui.kit.control(&list, r, key, false, true);
+        if res.hovered() || res.has_focus() || (marking && i == find.marked) {
+            list.painter().rect_filled(r, 6, pal.bg);
+        }
+        let text_at = r.min + vec2(10.0, 7.0);
+        let h = kit::text(
+            &list,
+            text_at,
+            &hit.name,
+            name_type,
+            pal.ink,
+            inner_w - 20.0,
+        )
+        .y;
+        kit::text(
+            &list,
+            text_at + vec2(0.0, h),
+            &hit.about,
+            small,
+            pal.dim,
+            inner_w - 20.0,
+        );
+        if ui.kit.ringed(&res) {
+            kit::ring(list.painter(), r.shrink(5.0), 4, pal.hot);
+        }
+        ui.kit.follow(&ctx, scroll, view, &res);
+        res.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                format!("{}, {}", hit.name, hit.about),
+            )
+        });
+        if res.clicked() {
+            chosen = Some(hit.n);
+        }
+    }
+    ui.kit.scrollbar(g, view, scroll, total);
+    ui.kit.walk(&ctx, &ids);
+    if enter {
+        chosen = find.hits.get(find.marked).map(|(f, _)| f.n);
+    }
+    if let Some(n) = chosen {
+        ui.pop = None;
+        ui.surrender = true;
+        ed.go_to(n);
+        ctx.request_repaint();
+    } else if let Some(Pop::Find(slot)) = &mut ui.pop {
+        *slot = find;
+    }
+}
+
+pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
+    let Some(Pop::Context(menu)) = &ui.pop else {
+        return;
+    };
+    let height: f32 = menu
+        .items
+        .iter()
+        .map(|i| match i {
+            Item::Separator => 9.0,
+            Item::Entry { .. } => 34.0,
+        })
+        .sum::<f32>()
+        + 12.0;
+    let screen = g.ctx().content_rect();
+    let font = Type::sans(15.0);
+    let kbd = Type::new(Face::Sans, 13.0, 16.0);
+    // As wide as today, or wider where an entry and its keys need it.
+    let width = menu
+        .items
+        .iter()
+        .map(|i| match i {
+            Item::Separator => 0.0,
+            Item::Entry { text, keys, .. } => {
+                (kit::width(g, text, font) + kit::width(g, keys, kbd) + 47.0).ceil()
+            }
+        })
+        .fold(216.0, f32::max);
+    let at = pos2(
+        menu.at.x.min(screen.right() - width - 8.0),
+        menu.at.y.min(screen.bottom() - height - 8.0),
+    );
+    let outer = Rect::from_min_size(at, vec2(width, height));
+    let items = menu.items.clone();
+    ui.kit.panel(g, outer, 8, "context", true);
+    kit::describe(g, outer, "context-node", Role::Menu, "Actions");
+    let pal = ui.kit.pal;
+    let mut y = outer.top() + 6.0;
+    let mut ids = Vec::new();
+    let mut chosen: Option<Command> = None;
+    for (i, item) in items.into_iter().enumerate() {
+        match item {
+            Item::Separator => {
+                g.painter().rect_filled(
+                    Rect::from_min_size(pos2(outer.left() + 6.0, y + 4.0), vec2(width - 12.0, 1.0)),
+                    0,
+                    pal.line,
+                );
+                y += 9.0;
+            }
+            Item::Entry {
+                text,
+                keys,
+                command,
+            } => {
+                let r = Rect::from_min_size(pos2(outer.left() + 6.0, y), vec2(width - 12.0, 34.0));
+                y += 34.0;
+                let key = Id::unique(("ig-ctx", i));
+                ids.push(key);
+                let mut b = Button::new(text).look(Look::Menu);
+                b.left = Some(10.0);
+                b.font = Some(font);
+                b.role = Some(Role::MenuItem);
+                if ui.kit.button(g, r, key, b).clicked() {
+                    chosen = Some(command);
+                }
+                let w = kit::width(g, &keys, kbd);
+                kit::text(
+                    g,
+                    pos2(r.right() - 9.0 - w, r.center().y - 8.0),
+                    &keys,
+                    kbd,
+                    pal.dim,
+                    f32::INFINITY,
+                );
+            }
+        }
+    }
+    ui.kit.walk(g.ctx(), &ids);
+    // Down from nothing goes to the first.
+    if g.ctx().memory(|m| m.focused()).is_none()
+        && super::key(g.ctx(), egui::Key::ArrowDown)
+        && let Some(&first) = ids.first()
+    {
+        g.ctx().memory_mut(|m| m.request_focus(first));
+    }
+    if let Some(command) = chosen {
+        ui.pop = None;
+        ui.surrender = true;
+        ed.run(command);
+        g.ctx().request_repaint();
+    }
+}

@@ -1,0 +1,338 @@
+//! One running copy of the app: a second start hands its file to the first one and ends.
+//!
+//! Who is first is settled by a lock on a file in the settings folder, which the system lets go of when a process
+//! ends, however it ends. The first one listens on a local socket (a named pipe on Windows) and writes its address
+//! and a password to another file there, which only this person can read.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use interprocess::local_socket::{Listener, ListenerOptions, Name, Stream, prelude::*};
+use serde::{Deserialize, Serialize};
+
+use crate::files::Settings;
+
+const LOCK: &str = "single.lock";
+const ADDRESS: &str = "single.addr";
+/// The most that is read from a second start.
+const MOST: u64 = 1 << 20;
+/// How long a second start tries to reach the first.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// A second start, or the system asking for files. Bring the window forward, then open each file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Second {
+    /// Files to open, with full paths. May be empty.
+    pub files: Vec<PathBuf>,
+}
+
+/// What a start turns out to be.
+pub enum Start {
+    /// The only copy. Keep the value for as long as the app runs.
+    First(Single),
+    /// The running copy has the files. End now.
+    HandedOver,
+    /// Another copy runs but does not answer. End now too: two would overwrite each other's recovery copy.
+    Unreachable,
+}
+
+/// Puts events into the first copy's queue: for files that the Mac opens by an event, not by an argument.
+#[derive(Clone)]
+pub struct Opener {
+    events: Sender<Second>,
+    notify: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Opener {
+    /// Queues files to be opened.
+    pub fn open(&self, files: Vec<PathBuf>) {
+        if self.events.send(Second { files }).is_ok() {
+            (self.notify)();
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Address {
+    address: String,
+    token: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Message {
+    token: String,
+    files: Vec<OsString>,
+}
+
+/// The first copy's end of the line.
+pub struct Single {
+    events: Receiver<Second>,
+    opener: Opener,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+    address: String,
+    note: PathBuf,
+    /// Held until the end.
+    _lock: fs::File,
+}
+
+/// The file to open that the arguments name, as a full path: the first diagram after the program's own name.
+pub fn file_from_args(args: &[OsString], cwd: &Path) -> Option<PathBuf> {
+    args.iter()
+        .skip(1)
+        .map(Path::new)
+        .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("izd")))
+        .map(|p| cwd.join(p))
+}
+
+/// Settles whether this is the only copy, and if not hands `files` (full paths) to the one that runs. `notify` is
+/// called from another thread when [`Single::next`] has something. On an error the app can run all the same.
+pub fn start(
+    settings: &Settings,
+    files: &[PathBuf],
+    notify: impl Fn() + Send + Sync + 'static,
+) -> io::Result<Start> {
+    settings.create()?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let lock = options.open(settings.path(LOCK))?;
+    let until = Instant::now() + PATIENCE;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return listen(settings, lock, Arc::new(notify)).map(Start::First),
+            Err(fs::TryLockError::WouldBlock) => {}
+            Err(fs::TryLockError::Error(e)) => return Err(e),
+        }
+        // The first one may still be starting, or may just have ended, which the next try at the lock finds.
+        if hand_over(settings, files).is_ok() {
+            return Ok(Start::HandedOver);
+        }
+        if Instant::now() > until {
+            return Ok(Start::Unreachable);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn read_address(settings: &Settings) -> io::Result<Address> {
+    Ok(serde_json::from_slice(&fs::read(settings.path(ADDRESS))?)?)
+}
+
+#[cfg(unix)]
+fn name_of(address: &str) -> io::Result<Name<'_>> {
+    use interprocess::local_socket::GenericFilePath;
+    address.to_fs_name::<GenericFilePath>()
+}
+
+#[cfg(windows)]
+fn name_of(address: &str) -> io::Result<Name<'_>> {
+    use interprocess::local_socket::GenericNamespaced;
+    address.to_ns_name::<GenericNamespaced>()
+}
+
+fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
+    let a = read_address(settings)?;
+    let message = Message {
+        token: a.token,
+        files: files.iter().map(|f| f.clone().into_os_string()).collect(),
+    };
+    let mut line = serde_json::to_vec(&message)?;
+    line.push(b'\n');
+    let (tx, rx) = channel();
+    // On its own thread, so that a copy that hangs does not hang this one.
+    std::thread::Builder::new().spawn(move || {
+        let answer = (|| {
+            let mut s = Stream::connect(name_of(&a.address)?)?;
+            s.write_all(&line)?;
+            let mut answer = String::new();
+            BufReader::new(s.take(8)).read_line(&mut answer)?;
+            Ok::<_, io::Error>(answer)
+        })();
+        let _ = tx.send(answer);
+    })?;
+    match rx.recv_timeout(PATIENCE) {
+        Ok(Ok(answer)) if answer.trim() == "ok" => Ok(()),
+        _ => Err(io::ErrorKind::TimedOut.into()),
+    }
+}
+
+fn random() -> io::Result<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A socket in the settings folder, or in a private folder of its own where that path is too long for one.
+#[cfg(unix)]
+fn new_address(settings: &Settings) -> io::Result<String> {
+    // Systems allow a little over 100 bytes.
+    const LONGEST: usize = 100;
+    // Left over by a copy that crashed. Nobody else listens, as we hold the lock.
+    if let Ok(old) = read_address(settings) {
+        remove_socket(&old.address);
+    }
+    let here = settings.path("single.sock");
+    if let Some(s) = here.to_str().filter(|s| s.len() < LONGEST) {
+        let _ = fs::remove_file(s);
+        return Ok(s.to_owned());
+    }
+    let name = format!("infinigram-{}", &random()?[..16]);
+    let mut dir = std::env::temp_dir().join(&name);
+    if dir.as_os_str().len() + 2 >= LONGEST {
+        dir = Path::new("/tmp").join(&name);
+    }
+    let mut b = fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(&dir)?;
+    dir.join("s")
+        .into_os_string()
+        .into_string()
+        .map_err(|_| io::ErrorKind::InvalidInput.into())
+}
+
+#[cfg(windows)]
+fn new_address(_: &Settings) -> io::Result<String> {
+    // Others may at most read from a pipe made with the default rules, and remote ones are refused.
+    Ok(format!("infinigram-{}", random()?))
+}
+
+#[cfg(unix)]
+fn remove_socket(address: &str) {
+    let path = Path::new(address);
+    let own_folder = path.parent().filter(|d| {
+        path.file_name().is_some_and(|f| f == "s")
+            && d.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("infinigram-"))
+    });
+    if path
+        .file_name()
+        .is_some_and(|f| f == "s" || f == "single.sock")
+    {
+        let _ = fs::remove_file(path);
+    }
+    if let Some(d) = own_folder {
+        let _ = fs::remove_dir(d);
+    }
+}
+
+#[cfg(windows)]
+fn remove_socket(_: &str) {}
+
+fn write_note(to: &Path, address: &Address) -> io::Result<()> {
+    let _ = fs::remove_file(to);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(to)?.write_all(&serde_json::to_vec(address)?)
+}
+
+fn listen(
+    settings: &Settings,
+    lock: fs::File,
+    notify: Arc<dyn Fn() + Send + Sync>,
+) -> io::Result<Single> {
+    let address = Address {
+        address: new_address(settings)?,
+        token: random()?,
+    };
+    let listener: Listener = ListenerOptions::new()
+        .name(name_of(&address.address)?)
+        .create_sync()?;
+    #[cfg(unix)]
+    fs::set_permissions(
+        &address.address,
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )?;
+    let note = settings.path(ADDRESS);
+    write_note(&note, &address)?;
+    let (tx, events) = channel();
+    let opener = Opener { events: tx, notify };
+    let stop = Arc::new(AtomicBool::new(false));
+    let (to, stopped, token) = (opener.clone(), stop.clone(), address.token);
+    let thread = std::thread::Builder::new()
+        .name("single".into())
+        .spawn(move || {
+            for stream in listener.incoming() {
+                if stopped.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(stream) = stream else {
+                    // Not to spin if the system keeps refusing.
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                };
+                let (to, token) = (to.clone(), token.clone());
+                // One that sends nothing does not keep the next one waiting.
+                let _ = std::thread::Builder::new().spawn(move || serve(stream, &token, &to));
+            }
+        })?;
+    Ok(Single {
+        events,
+        opener,
+        stop,
+        thread: Some(thread),
+        address: address.address,
+        note,
+        _lock: lock,
+    })
+}
+
+fn serve(stream: Stream, token: &str, to: &Opener) {
+    let mut reader = BufReader::new((&stream).take(MOST));
+    let mut line = Vec::new();
+    if reader.read_until(b'\n', &mut line).is_err() {
+        return;
+    }
+    let Ok(m) = serde_json::from_slice::<Message>(&line) else {
+        return;
+    };
+    if m.token != token {
+        return;
+    }
+    to.open(m.files.into_iter().map(PathBuf::from).collect());
+    let _ = (&stream).write_all(b"ok\n");
+}
+
+impl Single {
+    /// The next second start, if one is waiting.
+    pub fn next(&self) -> Option<Second> {
+        self.events.try_recv().ok()
+    }
+
+    /// Waits this long for the next one.
+    pub fn wait(&self, at_most: Duration) -> Option<Second> {
+        self.events.recv_timeout(at_most).ok()
+    }
+
+    /// For events from the system.
+    pub fn opener(&self) -> Opener {
+        self.opener.clone()
+    }
+}
+
+impl Drop for Single {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.note);
+        self.stop.store(true, Ordering::SeqCst);
+        // Wakes the thread from waiting for the next one. The line stays open until then: on Windows, one that is closed
+        // before the thread has started waiting goes unnoticed.
+        let woke = name_of(&self.address).and_then(Stream::connect);
+        if let Some(t) = self.thread.take()
+            && woke.is_ok()
+        {
+            let _ = t.join();
+        }
+        drop(woke);
+        remove_socket(&self.address);
+    }
+}

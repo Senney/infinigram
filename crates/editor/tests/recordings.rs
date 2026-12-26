@@ -1,0 +1,169 @@
+//! The recorded changes and questions in `recordings/`, as far as they go through the editor.
+
+mod common;
+
+use common::*;
+use infinigram_core::links::Way;
+use infinigram_core::model::{BoxId, Diagram, EdgeId, Op};
+use infinigram_editor::*;
+use serde_json::{Value, json};
+
+fn cases(file: &str) -> Vec<Value> {
+    let all = json(&format!("recordings/{file}"));
+    all["cases"].as_array().unwrap().clone()
+}
+
+fn open(diagram: &Value) -> App {
+    let d = Diagram::from_json(&diagram.to_string()).unwrap();
+    App::new(d, 1280.0, 800.0)
+}
+
+fn now(app: &App) -> Value {
+    serde_json::from_str(&app.e.to_json()).unwrap()
+}
+
+#[test]
+fn every_recorded_change_is_one_step_to_undo_and_redo() {
+    let mut steps = 0;
+    for case in cases("ops.json") {
+        let name = case["name"].as_str().unwrap();
+        let mut app = open(&case["diagram"]);
+        for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            let at = format!("{name}, step {i}: {}", step["ops"]);
+            let before = now(&app);
+            let ops: Vec<Op> = match serde_json::from_value(step["ops"].clone()) {
+                Ok(ops) => ops,
+                // A change nothing knows cannot even be written down here.
+                Err(_) => {
+                    assert!(!step["error"].is_null(), "{at}");
+                    continue;
+                }
+            };
+            let empty = ops.is_empty();
+            app.notices.clear();
+            app.e.apply_for_tests(ops);
+            app.drain();
+            steps += 1;
+            if !step["error"].is_null() {
+                assert_eq!(json!(app.notices), json!([step["error"]]), "{at}");
+                let want = Some(&step["after"]).filter(|v| !v.is_null());
+                assert_eq!(&now(&app), want.unwrap_or(&before), "{at}");
+                continue;
+            }
+            assert!(app.notices.is_empty(), "{at}: {:?}", app.notices);
+            assert_eq!(now(&app), step["after"], "{at}");
+            if empty {
+                continue;
+            }
+            app.run(Command::Undo);
+            let want = Some(&step["undone"]).filter(|v| !v.is_null());
+            assert_eq!(&now(&app), want.unwrap_or(&before), "{at}");
+            app.run(Command::Redo);
+            let want = Some(&step["redone"]).filter(|v| !v.is_null());
+            assert_eq!(&now(&app), want.unwrap_or(&step["after"]), "{at}");
+        }
+    }
+    assert!(steps > 400, "{steps}");
+}
+
+/// The box or arrow a file calls this.
+fn box_of(app: &App, id: &Value) -> BoxId {
+    app.box_of(id.as_str().unwrap())
+}
+
+fn edge_of(app: &App, id: &Value) -> EdgeId {
+    app.e.diagram().find_edge(id.as_str().unwrap()).unwrap()
+}
+
+fn arrow_ids(app: &App) -> Vec<String> {
+    let d = app.e.diagram();
+    d.edges().iter().map(|&e| d[e].id.to_string()).collect()
+}
+
+#[test]
+fn the_links_list_the_arrow_ends_and_what_goes_with_a_deleted_box() {
+    let (mut listed, mut ends, mut deleted) = (0, 0, 0);
+    for case in cases("queries.json") {
+        let name = case["name"].as_str().unwrap();
+        let mut app = open(&case["diagram"]);
+
+        for pair in case["linksOf"].as_array().unwrap() {
+            let n = box_of(&app, &pair[0]);
+            app.e.select(&[n], None);
+            // The outermost box has no list.
+            let Some(list) = app.e.links() else {
+                assert!(app.e.diagram().up(n).is_none(), "{name}");
+                continue;
+            };
+            for way in [Way::In, Way::Out, Way::Both] {
+                let word = match way {
+                    Way::In => "in",
+                    Way::Out => "out",
+                    Way::Both => "both",
+                };
+                let want: Vec<BoxId> = pair[1]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|l| l[1] == word)
+                    .map(|l| box_of(&app, &l[3]))
+                    .collect();
+                let group = list.groups.iter().find(|g| g.way == way);
+                let got: Vec<BoxId> = group
+                    .iter()
+                    .flat_map(|g| g.rows.iter().map(|r| r.other))
+                    .collect();
+                assert_eq!(got, want, "{name}: {} {word}", pair[0]);
+                listed += got.len();
+            }
+        }
+
+        for triple in case["ends"].as_array().unwrap() {
+            let e = edge_of(&app, &triple[0]);
+            app.e.select(&[], Some(e));
+            let arrow = app.e.properties().and_then(|p| p.arrow).unwrap();
+            assert_eq!(
+                json!([arrow.tail.as_str(), arrow.head.as_str()]),
+                json!([triple[1], triple[2]]),
+                "{name}: {}",
+                triple[0]
+            );
+            ends += 1;
+        }
+
+        for group in case["touching"].as_array().unwrap() {
+            let boxes: Vec<BoxId> = group["boxes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| box_of(&app, id))
+                .filter(|&n| app.e.diagram().up(n).is_some())
+                .collect();
+            if boxes.len() != group["boxes"].as_array().unwrap().len() {
+                continue;
+            }
+            let before = now(&app);
+            let had = arrow_ids(&app);
+            app.e.select(&boxes, None);
+            app.run(Command::Delete);
+            let kept = arrow_ids(&app);
+            let mut gone: Vec<&String> = had.iter().filter(|e| !kept.contains(e)).collect();
+            let mut want: Vec<&str> = group["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e.as_str().unwrap())
+                .collect();
+            gone.sort();
+            want.sort();
+            assert_eq!(gone, want, "{name}: {}", group["boxes"]);
+            app.run(Command::Undo);
+            assert_eq!(now(&app), before, "{name}: {}", group["boxes"]);
+            deleted += 1;
+        }
+    }
+    assert!(
+        listed > 100 && ends > 100 && deleted > 20,
+        "{listed} {ends} {deleted}"
+    );
+}

@@ -1,0 +1,306 @@
+//! What each type of box is: its name, what it holds, when it opens, its size and its colours. Ported from
+//! `src/kinds.ts`. A new type needs only an entry here, and a row in `library.rs` to offer it in the panel.
+
+use crate::model::Kind;
+
+/// Set for what holds nothing and never opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leaf {
+    /// A card with words on it.
+    Card,
+    /// Words alone.
+    Words,
+    /// A freehand line.
+    Line,
+}
+
+/// The colours of the theme, by what they are for. Their values are in `infinigram-scene`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tone {
+    /// Behind everything.
+    Bg,
+    /// Text and lines.
+    Ink,
+    /// Fainter text.
+    Dim,
+    /// Borders.
+    Line,
+    /// What is selected, and arrows out.
+    Hot,
+    /// Arrows in.
+    Inward,
+    /// The usual fill of a box.
+    White,
+    /// The fill of components.
+    Stone,
+    /// The fill of rows.
+    Row,
+    /// The fill of databases.
+    Deep,
+    /// Text on a database.
+    DeepInk,
+    /// Fainter text on a database.
+    DeepDim,
+    /// Behind code.
+    Code,
+    /// Code itself.
+    CodeInk,
+    /// The fill of external systems.
+    Ext,
+    /// The fill of states.
+    State,
+    /// The fill of sticky notes.
+    Note,
+    /// The fill of queues.
+    Queue,
+}
+
+/// All that depends on the type of a box.
+#[derive(Debug)]
+pub struct KindDef {
+    /// The name people see.
+    pub label: &'static str,
+    /// What a box drawn inside it starts out as.
+    pub next: Option<Kind>,
+    /// Set for what holds nothing and never opens.
+    pub leaf: Option<Leaf>,
+    /// Drawn as one line: name on the left, type on the right. Arrows meet it at the left or right only.
+    pub row: bool,
+    /// Only marks off an area: it takes the colour of what is behind it, and arrows run across it.
+    pub frame: bool,
+    /// Holds a list of rows, so its title is larger and it grows with them.
+    pub list: bool,
+    /// Rows of this type go above the others in the list.
+    pub first: Option<Kind>,
+    /// Several of them are laid out from left to right.
+    pub across: bool,
+    /// Shows less of its description when closed, and not what is inside.
+    pub brief: bool,
+    /// On the outermost canvas, a box drawn beside one of these is one too.
+    pub spreads: bool,
+    /// It starts to open when it is this many pixels big, is fully open that much later, and whether only the width
+    /// counts.
+    pub opens: (f64, f64, bool),
+    /// Its width in pixels when it is placed by hand.
+    pub placed: Option<f64>,
+    /// For boxes placed by an AI app: its width next to that of others.
+    pub scale: Option<f64>,
+    /// For boxes placed by an AI app: its height over its width.
+    pub ratio: Option<f64>,
+    /// Fill, when it is not the usual one.
+    pub fill: Option<Tone>,
+    /// Text colour, when it is not the usual one.
+    pub ink: Option<Tone>,
+    /// Fainter text colour, when it is not the usual one.
+    pub dim: Option<Tone>,
+    /// Its border is dashed.
+    pub dash: bool,
+    /// Its fill is dark.
+    pub dark: bool,
+}
+
+/// A plain box, which the others differ from.
+const PLAIN: KindDef = KindDef {
+    label: "Box",
+    next: None,
+    leaf: None,
+    row: false,
+    frame: false,
+    list: false,
+    first: None,
+    across: false,
+    brief: false,
+    spreads: false,
+    opens: (250.0, 170.0, false),
+    placed: None,
+    scale: None,
+    ratio: None,
+    fill: None,
+    ink: None,
+    dim: None,
+    dash: false,
+    dark: false,
+};
+
+const ROW: KindDef = KindDef {
+    row: true,
+    placed: Some(300.0),
+    ratio: Some(0.1),
+    fill: Some(Tone::Row),
+    ..PLAIN
+};
+
+/// `kind_of`, for use in constants.
+pub(crate) const fn def(k: Kind) -> &'static KindDef {
+    match k {
+        Kind::System => &KindDef {
+            label: "System",
+            next: Some(Kind::Service),
+            spreads: true,
+            ..PLAIN
+        },
+        Kind::App => &KindDef {
+            label: "App",
+            next: Some(Kind::Component),
+            ..PLAIN
+        },
+        Kind::Service => &KindDef {
+            label: "Service",
+            next: Some(Kind::Component),
+            ..PLAIN
+        },
+        Kind::Component => &KindDef {
+            label: "Component",
+            next: Some(Kind::Class),
+            fill: Some(Tone::Stone),
+            ..PLAIN
+        },
+        Kind::Class => &KindDef {
+            label: "Class",
+            next: Some(Kind::Method),
+            list: true,
+            first: Some(Kind::Field),
+            opens: (165.0, 45.0, true),
+            ..PLAIN
+        },
+        Kind::Field => &KindDef {
+            label: "Field",
+            ..ROW
+        },
+        Kind::Method => &KindDef {
+            label: "Method",
+            next: Some(Kind::Step),
+            ..ROW
+        },
+        Kind::Step => &KindDef {
+            label: "Step",
+            next: Some(Kind::Step),
+            brief: true,
+            ..PLAIN
+        },
+        Kind::State => &KindDef {
+            label: "State",
+            next: Some(Kind::State),
+            fill: Some(Tone::State),
+            dim: Some(Tone::Ink),
+            ..PLAIN
+        },
+        Kind::Database => &KindDef {
+            label: "Database",
+            next: Some(Kind::Table),
+            fill: Some(Tone::Deep),
+            ink: Some(Tone::DeepInk),
+            dim: Some(Tone::DeepDim),
+            dark: true,
+            ..PLAIN
+        },
+        // An ERD is about its columns, so tables open early.
+        Kind::Table => &KindDef {
+            label: "Table",
+            next: Some(Kind::Column),
+            list: true,
+            across: true,
+            opens: (130.0, 50.0, true),
+            ..PLAIN
+        },
+        Kind::Column => &KindDef {
+            label: "Column",
+            next: Some(Kind::State),
+            ..ROW
+        },
+        Kind::Queue => &KindDef {
+            label: "Queue",
+            fill: Some(Tone::Queue),
+            dim: Some(Tone::Ink),
+            ..PLAIN
+        },
+        Kind::External => &KindDef {
+            label: "External system",
+            fill: Some(Tone::Ext),
+            dash: true,
+            ..PLAIN
+        },
+        Kind::Actor => &KindDef {
+            label: "Person",
+            ..PLAIN
+        },
+        Kind::Group => &KindDef {
+            label: "Boundary",
+            next: Some(Kind::Service),
+            frame: true,
+            opens: (70.0, 50.0, false),
+            placed: Some(320.0),
+            scale: Some(1.6),
+            ..PLAIN
+        },
+        Kind::Note => &KindDef {
+            label: "Sticky note",
+            leaf: Some(Leaf::Card),
+            scale: Some(0.7),
+            ratio: Some(0.9),
+            fill: Some(Tone::Note),
+            ..PLAIN
+        },
+        Kind::Text => &KindDef {
+            label: "Text",
+            leaf: Some(Leaf::Words),
+            ..PLAIN
+        },
+        Kind::Ink => &KindDef {
+            label: "Drawing",
+            leaf: Some(Leaf::Line),
+            ..PLAIN
+        },
+        Kind::Other => &PLAIN,
+    }
+}
+
+/// What a type is. One that is not known here is a plain box.
+pub fn kind_of(k: Kind) -> &'static KindDef {
+    def(k)
+}
+
+/// The name people see for a type.
+pub fn label_of(k: Kind) -> &'static str {
+    def(k).label
+}
+
+/// What a box drawn inside this type starts out as.
+pub fn next_in(k: Kind) -> Kind {
+    def(k).next.unwrap_or(Kind::Component)
+}
+
+/// It holds nothing and never opens.
+pub fn is_leaf(k: Kind) -> bool {
+    def(k).leaf.is_some()
+}
+
+/// It is drawn as one line in a list.
+pub fn is_row(k: Kind) -> bool {
+    def(k).row
+}
+
+/// It only marks off an area.
+pub fn is_frame(k: Kind) -> bool {
+    def(k).frame
+}
+
+/// It is words alone.
+pub fn is_words(k: Kind) -> bool {
+    def(k).leaf == Some(Leaf::Words)
+}
+
+/// It is a freehand line.
+pub fn is_ink(k: Kind) -> bool {
+    def(k).leaf == Some(Leaf::Line)
+}
+
+/// Arrows and their labels keep clear of these.
+pub fn is_solid(k: Kind) -> bool {
+    !is_leaf(k) && !is_frame(k)
+}
+
+/// AI apps can add and change these. Words and freehand lines are only made by hand.
+pub fn is_suggestable(k: Kind) -> bool {
+    !is_words(k) && !is_ink(k)
+}

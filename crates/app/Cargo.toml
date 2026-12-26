@@ -1,0 +1,64 @@
+[package]
+name = "infinigram-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "infinigram_app"
+
+[[bin]]
+name = "infinigram"
+path = "src/main.rs"
+
+[dependencies]
+infinigram-core = { workspace = true }
+infinigram-draw = { workspace = true }
+infinigram-scene = { workspace = true }
+infinigram-gpu = { workspace = true }
+infinigram-editor = { workspace = true }
+infinigram-desk = { workspace = true }
+egui = { workspace = true }
+egui-wgpu = { workspace = true }
+egui-winit = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true }
+serde_json = { workspace = true }
+infinigram-page = { path = "../page" }
+open = "5"
+# The clipboard, pictures included.
+arboard = { version = "3.6", default-features = false, features = ["image-data", "wayland-data-control"] }
+# The system's fonts for what the panels' fonts lack. The same version as cosmic-text uses.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
+ttf-parser = "0.25"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+base64 = "0.22"
+pollster = "0.4"
+# The panels' icons and the symbols their fonts lack are drawn here; icons of one's own are SVG or pictures.
+zeno = "0.3"
+svgtypes = "0.16"
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+
+# The system's menu bar. On Linux it needs GTK, so there is none there.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+muda = { version = "0.22", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# TaskDialog, so that the buttons of a question say what they do. The manifest in win/ asks for it.
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rfd = { version = "0.18", default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSURL", "NSString"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# File windows through the desktop's portal, so that GTK is not needed.
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+# Where the pointer is when a file is dropped, which winit does not say.
+x11rb = "0.13"
+
+[build-dependencies]
+embed-resource = "3"

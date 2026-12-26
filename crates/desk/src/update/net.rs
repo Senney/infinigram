@@ -1,0 +1,170 @@
+//! The only way out to the network, kept behind a trait so that tests use a local server.
+
+use std::io::Read;
+use std::time::Duration;
+
+use ureq::http::Uri;
+use ureq::tls::{RootCerts, TlsConfig};
+
+/// A download that gets nothing for this long is given up.
+const STALLED: Duration = Duration::from_secs(60);
+const LIST_TIMEOUT: Duration = Duration::from_secs(30);
+const LIST_LIMIT: u64 = 32 << 20;
+const REDIRECTS: usize = 10;
+
+/// What the updater asks of the outside world.
+pub trait Net: Send + Sync {
+    /// The text of one page of the release list.
+    fn list(&self, url: &str) -> Result<String, String>;
+    /// The bytes of a release file. Reading fails when the download stalls.
+    fn file(&self, url: &str) -> Result<Box<dyn Read>, String>;
+}
+
+/// GitHub and the servers it sends downloads on to, over HTTPS, and `test` (an origin ending in "/") if given.
+pub fn allowed(url: &str, test: Option<&str>) -> bool {
+    if test.is_some_and(|origin| url.starts_with(origin)) {
+        return true;
+    }
+    let Ok(uri) = url.parse::<Uri>() else {
+        return false;
+    };
+    uri.scheme_str() == Some("https")
+        && uri.host().is_some_and(|h| {
+            h == "github.com" || h == "api.github.com" || h.ends_with(".githubusercontent.com")
+        })
+}
+
+/// The HTTPS proxy that `scutil --proxy` reports, as Mac settings have it. Automatic (PAC) setups are not read.
+pub fn mac_proxy(scutil: &str) -> Option<String> {
+    let value = |key: &str| {
+        scutil.lines().find_map(|line| {
+            let (k, v) = line.split_once(" : ")?;
+            (k.trim() == key).then(|| v.trim().to_string())
+        })
+    };
+    if value("HTTPSEnable")? != "1" {
+        return None;
+    }
+    Some(format!(
+        "http://{}:{}",
+        value("HTTPSProxy")?,
+        value("HTTPSPort")?
+    ))
+}
+
+/// The real client: blocking, with the system's certificates and proxy.
+pub struct Http {
+    agent: ureq::Agent,
+    test: Option<String>,
+}
+
+impl Http {
+    /// `test` is the one other origin that may be asked, such as "http://127.0.0.1:1234/".
+    pub fn new(test: Option<String>) -> Self {
+        Self::with_stall(test, STALLED)
+    }
+
+    /// As [`Http::new`], with another patience for silent servers.
+    pub fn with_stall(test: Option<String>, stalled: Duration) -> Self {
+        // Marked old for lacking post-quantum keys, which GitHub does not ask for. It builds everywhere without the
+        // extra tools that the other one needs.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls = TlsConfig::builder()
+            .root_certs(RootCerts::PlatformVerifier)
+            .unversioned_rustls_crypto_provider(std::sync::Arc::new(provider))
+            .build();
+        let mut config = ureq::Agent::config_builder()
+            .tls_config(tls)
+            // Redirects are followed by hand, to check where they lead.
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .http_status_as_error(false)
+            .user_agent("Infinigram")
+            .timeout_connect(Some(LIST_TIMEOUT))
+            .timeout_recv_response(Some(stalled))
+            .timeout_per_read(Some(stalled));
+        if test.is_some() {
+            // A server on this computer is not behind the proxy.
+            config = config.proxy(None);
+        } else if let Some(proxy) = system_proxy() {
+            config = config.proxy(Some(proxy));
+        }
+        Self {
+            agent: config.build().into(),
+            test,
+        }
+    }
+
+    fn get(
+        &self,
+        url: &str,
+        accept: Option<&str>,
+        total: Option<Duration>,
+    ) -> Result<ureq::http::Response<ureq::Body>, String> {
+        let mut url = url.to_string();
+        for _ in 0..=REDIRECTS {
+            if !allowed(&url, self.test.as_deref()) {
+                return Err(format!("Refused to go to {url}."));
+            }
+            let mut request = self.agent.get(&url);
+            if let Some(accept) = accept {
+                request = request.header("accept", accept);
+            }
+            let request = request.config().timeout_global(total).build();
+            let response = request.call().map_err(|e| e.to_string())?;
+            if !response.status().is_redirection() {
+                return Ok(response);
+            }
+            let to = response
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or("A redirect without a place to go.")?;
+            url = if to.starts_with('/') && !to.starts_with("//") {
+                let uri: Uri = url.parse().map_err(|_| "A bad address.")?;
+                match (uri.scheme_str(), uri.authority()) {
+                    (Some(s), Some(a)) => format!("{s}://{a}{to}"),
+                    _ => return Err("A bad address.".into()),
+                }
+            } else {
+                to.to_string()
+            };
+        }
+        Err("Too many redirects.".into())
+    }
+}
+
+/// Environment variables and, on Windows, the registry are read by the client itself. A Mac has its own settings.
+fn system_proxy() -> Option<ureq::Proxy> {
+    if !cfg!(target_os = "macos") || ureq::Proxy::try_from_env().is_some() {
+        return None;
+    }
+    let out = std::process::Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .output()
+        .ok()?;
+    ureq::Proxy::new(&mac_proxy(&String::from_utf8_lossy(&out.stdout))?).ok()
+}
+
+impl Net for Http {
+    fn list(&self, url: &str) -> Result<String, String> {
+        let mut r = self.get(url, Some("application/vnd.github+json"), Some(LIST_TIMEOUT))?;
+        if !r.status().is_success() {
+            return Err(format!("GitHub answered {}.", r.status().as_u16()));
+        }
+        r.body_mut()
+            .with_config()
+            .limit(LIST_LIMIT)
+            .read_to_string()
+            .map_err(|e| e.to_string())
+    }
+
+    fn file(&self, url: &str) -> Result<Box<dyn Read>, String> {
+        let r = self.get(url, None, None)?;
+        if !r.status().is_success() {
+            return Err(format!("The download failed ({}).", r.status().as_u16()));
+        }
+        Ok(Box::new(r.into_body().into_reader()))
+    }
+}

@@ -1,0 +1,29 @@
+[package]
+name = "infinigram-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+# For the exported page, which gets only the icons its diagram uses, when it starts (see `icons::provide`).
+given-icons = []
+
+[dependencies]
+# Only for its points, rectangles and outlines. It draws nothing by itself.
+infinigram-draw = { workspace = true }
+serde = { workspace = true }
+# A fast hash for the id lookups, which loading does 100,000 of.
+foldhash = "0.2"
+# Arrow paths have only a few points, so they are kept inline.
+smallvec = "1"
+# Shortest digits for numbers, as JavaScript picks them. serde_json uses it too.
+zmij = "1"
+# Reads imported SVG.
+roxmltree = "0.21"
+# Which characters are letters and digits, as JavaScript counts them.
+unicode-properties = "0.1"
+# Numbers have to come back exactly as they were written.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[build-dependencies]
+serde_json = { workspace = true }

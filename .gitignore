@@ -1,6 +1,5 @@
 node_modules
-dist
-dist-electron
-release
-/*.exe
+/target
+# The parts of the exported page, and the installers
+dist/
 test-results
