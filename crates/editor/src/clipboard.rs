@@ -113,12 +113,13 @@ impl Editor {
         Some(clip.to_json())
     }
 
-    pub(crate) fn copy(&mut self, cut: bool) {
-        let Some(text) = self.clip_text() else { return };
+    /// Asks the window to copy the selected boxes. False when there is nothing to copy.
+    pub(crate) fn copy(&mut self) -> bool {
+        let Some(text) = self.clip_text() else {
+            return false;
+        };
         self.effect(Effect::CopyText(text));
-        if cut {
-            self.remove();
-        }
+        true
     }
 
     /// Puts what was on the clipboard where the pointer is: boxes copied from this app or the TypeScript one, or

@@ -6,6 +6,7 @@ use infinigram_core::model::{BoxId, EdgeId};
 use infinigram_draw::Pt;
 use infinigram_scene::Dot;
 
+use crate::field::Typed;
 use crate::gesture::{Gesture, To};
 use crate::{Cursor, Editor, Effect, Item, Mods, Tool};
 
@@ -77,6 +78,27 @@ pub(crate) struct Press {
     pub(crate) moved: bool,
 }
 
+/// A finger, or another pointer that is down.
+pub(crate) struct Touch {
+    id: u64,
+    at: Pt,
+}
+
+/// A click: when and where.
+pub(crate) struct Tap {
+    time: f64,
+    at: Pt,
+}
+
+/// How a press ends.
+#[derive(Clone, Copy)]
+enum Ending {
+    /// Let go.
+    Drop,
+    /// Called off.
+    Cancel,
+}
+
 /// Two fingers: how far apart they were and the point between them.
 #[derive(Clone, Copy)]
 pub(crate) struct Pinch {
@@ -84,8 +106,8 @@ pub(crate) struct Pinch {
     mid: Pt,
 }
 
-fn pair(touches: &[(u64, Pt)]) -> Pinch {
-    let (a, b) = (touches[0].1, touches[1].1);
+fn pair(touches: &[Touch]) -> Pinch {
+    let (a, b) = (touches[0].at, touches[1].at);
     Pinch {
         apart: (a.x - b.x).hypot(a.y - b.y),
         mid: Pt {
@@ -149,19 +171,19 @@ impl Editor {
         self.stop();
         self.effect(Effect::ClosePopups);
         // As the focus moves to the canvas.
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.in_field = false;
         self.effect(Effect::FocusCanvas);
         self.pointer = p.at;
-        match self.touches.iter_mut().find(|t| t.0 == p.id) {
-            Some(t) => t.1 = p.at,
-            None => self.touches.push((p.id, p.at)),
+        match self.touches.iter_mut().find(|t| t.id == p.id) {
+            Some(t) => t.at = p.at,
+            None => self.touches.push(Touch { id: p.id, at: p.at }),
         }
         if self.pinch.is_some() {
             return;
         }
         if self.touches.len() == 2 {
-            self.finish(true, p.time);
+            self.finish(Ending::Cancel, p.time);
             self.pinch = Some(pair(&self.touches));
             return;
         }
@@ -254,11 +276,11 @@ impl Editor {
     /// gives more than one: drawing by hand uses them all. It can be empty.
     pub fn pointer_move(&mut self, p: Pointer, trail: &[Pt]) {
         self.pointer = p.at;
-        let Some(touch) = self.touches.iter_mut().find(|t| t.0 == p.id) else {
+        let Some(touch) = self.touches.iter_mut().find(|t| t.id == p.id) else {
             self.hover(p.at);
             return;
         };
-        touch.1 = p.at;
+        touch.at = p.at;
         if let Some(was) = self.pinch {
             if self.touches.len() >= 2 {
                 let now = pair(&self.touches);
@@ -320,7 +342,7 @@ impl Editor {
 
     /// A button came up, or a finger left.
     pub fn pointer_up(&mut self, p: Pointer) {
-        let Some(i) = self.touches.iter().position(|t| t.0 == p.id) else {
+        let Some(i) = self.touches.iter().position(|t| t.id == p.id) else {
             return;
         };
         // Another button than the one that is dragging.
@@ -339,24 +361,24 @@ impl Editor {
             }
             return;
         }
-        self.finish(false, p.time);
+        self.finish(Ending::Drop, p.time);
     }
 
     /// The system took the pointer away.
     pub fn pointer_cancel(&mut self, id: u64) {
-        self.touches.retain(|t| t.0 != id);
+        self.touches.retain(|t| t.id != id);
         self.pinch = None;
-        self.finish(true, 0.0);
+        self.finish(Ending::Cancel, 0.0);
     }
 
     /// Calls off a press, leaving nothing changed.
     pub(crate) fn cancel_press(&mut self) {
         self.touches.clear();
         self.pinch = None;
-        self.finish(true, 0.0);
+        self.finish(Ending::Cancel, 0.0);
     }
 
-    fn finish(&mut self, cancel: bool, time: f64) {
+    fn finish(&mut self, ending: Ending, time: f64) {
         let press = self.drag.take();
         self.set_tool(self.tool);
         let Some(press) = press else { return };
@@ -368,14 +390,13 @@ impl Editor {
             ..
         } = press;
         if moved {
-            if cancel {
-                self.take_back();
-            } else {
-                self.drop_gesture(gesture);
+            match ending {
+                Ending::Cancel => self.take_back(),
+                Ending::Drop => self.drop_gesture(gesture),
             }
             return;
         }
-        if cancel {
+        if matches!(ending, Ending::Cancel) {
             return;
         }
         match gesture {
@@ -398,8 +419,9 @@ impl Editor {
     fn doubled(&mut self, at: Pt, time: f64) -> bool {
         let again = self
             .tap
-            .is_some_and(|(t, p)| time - t < 380.0 && (at.x - p.x).hypot(at.y - p.y) < 24.0);
-        self.tap = (!again).then_some((time, at));
+            .as_ref()
+            .is_some_and(|t| time - t.time < 380.0 && (at.x - t.at.x).hypot(at.y - t.at.y) < 24.0);
+        self.tap = (!again).then_some(Tap { time, at });
         again
     }
 
@@ -444,7 +466,7 @@ impl Editor {
     /// The menu for a right-click at a point. Call it when the system would open a menu there; what is pointed at
     /// becomes selected. Each entry's command goes to [`Editor::run`].
     pub fn context_menu(&mut self, at: Pt) -> Vec<Item> {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.stop();
         self.pointer = at;
         let n = self.box_at(at);

@@ -42,30 +42,53 @@ impl Fit {
     }
 }
 
-/// The smallest rectangle around boxes of one level, in their units: `(x0, y0, x1, y1)`.
-fn span(d: &Diagram, ns: &[BoxId]) -> (f64, f64, f64, f64) {
-    ns.iter().fold(
-        (
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        ),
-        |(x0, y0, x1, y1), &n| {
-            let b = &d[n];
-            (
-                x0.min(b.x),
-                y0.min(b.y),
-                x1.max(b.x + b.w),
-                y1.max(b.y + b.h),
-            )
-        },
-    )
+/// The smallest rectangle around boxes of one level, in their units, by its edges.
+struct Span {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+}
+
+/// A new box that would hold some boxes, and the change of units into it.
+struct Around {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    fit: Fit,
+}
+
+/// Which end of the pile boxes go to.
+#[derive(Clone, Copy)]
+pub(crate) enum Stack {
+    /// Drawn last.
+    Front,
+    /// Drawn first.
+    Back,
+}
+
+fn span(d: &Diagram, ns: &[BoxId]) -> Span {
+    let nothing = Span {
+        x0: f64::INFINITY,
+        y0: f64::INFINITY,
+        x1: f64::NEG_INFINITY,
+        y1: f64::NEG_INFINITY,
+    };
+    ns.iter().fold(nothing, |span, &n| {
+        let b = &d[n];
+        Span {
+            x0: span.x0.min(b.x),
+            y0: span.y0.min(b.y),
+            x1: span.x1.max(b.x + b.w),
+            y1: span.y1.max(b.y + b.h),
+        }
+    })
 }
 
 /// The box that would hold all of these with a margin and room for a title, and the change of units into it.
-fn around(d: &Diagram, ns: &[BoxId]) -> (f64, f64, f64, f64, Fit) {
-    let (x0, y0, x1, y1) = span(d, ns);
+fn around(d: &Diagram, ns: &[BoxId]) -> Around {
+    let Span { x0, y0, x1, y1 } = span(d, ns);
     let m = (x1 - x0) * 0.08;
     let w = x1 - x0 + 2.0 * m;
     let k = UNIT / w;
@@ -76,7 +99,13 @@ fn around(d: &Diagram, ns: &[BoxId]) -> (f64, f64, f64, f64, Fit) {
         x: -x * k,
         y: -y * k,
     };
-    (x, y, w, y1 - y0 + m + top, fit)
+    Around {
+        x,
+        y,
+        w,
+        h: y1 - y0 + m + top,
+        fit,
+    }
 }
 
 /// The first box that all of these are in, when it is the same for all.
@@ -175,7 +204,7 @@ impl Editor {
         {
             return self.ungroup(one);
         }
-        let (x, y, w, h, fit) = around(d, &ns);
+        let Around { x, y, w, h, fit } = around(d, &ns);
         let mut new = make(Kind::Group, x, y, w, h);
         new.name = "New boundary".into();
         let id = new.id.clone();
@@ -228,7 +257,7 @@ impl Editor {
         }
         self.stop();
         let d = self.store.diagram();
-        let (_, _, w, h, fit) = around(d, &ns);
+        let Around { w, h, fit, .. } = around(d, &ns);
         let tall = d[root].interior_h();
         let k = (360.0 / w).min(tall * 0.5 / h);
         let mut new = make(
@@ -319,7 +348,7 @@ impl Editor {
         if ns.len() < 2 || level(d, &ns).is_none() {
             return self.notice("Pick boxes that sit in the same box to line them up.");
         }
-        let (x0, y0, x1, y1) = span(d, &ns);
+        let Span { x0, y0, x1, y1 } = span(d, &ns);
         let set = |n: BoxId, v| Op::set(d[n].id.clone(), v);
         let ops = if matches!(how, Align::Across | Align::Down) {
             let across = how == Align::Across;
@@ -363,9 +392,9 @@ impl Editor {
         self.change(ops, None);
     }
 
-    pub(crate) fn stack(&mut self, front: bool) {
+    pub(crate) fn stack(&mut self, to: Stack) {
         let mut ns = self.roots();
-        if !front {
+        if matches!(to, Stack::Back) {
             ns.reverse();
         }
         let d = self.store.diagram();
@@ -373,7 +402,10 @@ impl Editor {
             .iter()
             .filter_map(|&n| {
                 let p = d.up(n)?;
-                let i = if front { d.kids(p).len() - 1 } else { 0 };
+                let i = match to {
+                    Stack::Front => d.kids(p).len() - 1,
+                    Stack::Back => 0,
+                };
                 Some(Op::mv(
                     d[n].id.clone(),
                     d[p].id.clone(),

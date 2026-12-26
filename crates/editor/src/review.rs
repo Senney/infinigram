@@ -7,6 +7,7 @@ use infinigram_core::propose::{Edit, Marks, Proposal};
 use infinigram_core::store::Store;
 use infinigram_scene::Camera;
 
+use crate::field::Typed;
 use crate::gesture::Gesture;
 use crate::{Editor, Effect};
 
@@ -17,6 +18,15 @@ pub(crate) enum State {
     Accepted,
     Rejected,
     Dropped,
+}
+
+/// Which copy of the diagram to have on screen.
+#[derive(Clone, Copy)]
+enum Onscreen {
+    /// The one with the suggested changes in it.
+    Suggestion,
+    /// The person's own.
+    Own,
 }
 
 pub(crate) struct Suggestion {
@@ -186,8 +196,8 @@ impl Editor {
         }
     }
 
-    /// The same view, on the other copy of the diagram: the suggestion's, or with `false` the person's own.
-    fn swap(&mut self, to_suggestion: bool) {
+    /// The same view, on the other copy of the diagram.
+    fn swap(&mut self, to: Onscreen) {
         self.stop();
         self.take_back();
         // What was picked up belongs to the copy that goes away.
@@ -199,12 +209,15 @@ impl Editor {
             self.cancel_press();
         }
         let Some(plan) = self.review.waiting().map(|s| &s.plan) else {
-            if to_suggestion {
+            if matches!(to, Onscreen::Suggestion) {
                 return;
             }
             return self.swap_to(None);
         };
-        let suggestion = to_suggestion.then(|| (plan.diagram.clone(), plan.marks.clone()));
+        let suggestion = match to {
+            Onscreen::Suggestion => Some((plan.diagram.clone(), plan.marks.clone())),
+            Onscreen::Own => None,
+        };
         self.swap_to(suggestion);
     }
 
@@ -261,17 +274,17 @@ impl Editor {
         if self.store.suggesting() || !self.current_plan() {
             return;
         }
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         // Closing the text field may have changed something.
         if self.current_plan() {
-            self.swap(true);
+            self.swap(Onscreen::Suggestion);
         }
     }
 
     pub(crate) fn hide_suggestion(&mut self) {
         if self.store.suggesting() {
-            self.close_edit(true);
-            self.swap(false);
+            self.close_edit(Typed::Keep);
+            self.swap(Onscreen::Own);
         }
     }
 

@@ -8,6 +8,7 @@ use infinigram_core::links::{Link, Way};
 use infinigram_core::model::{BoxId, Color, Diagram, EdgeData, End, Id, Kind, UNIT};
 use infinigram_core::{kinds, library, links};
 
+use crate::field::Typed;
 use crate::{Editor, Effect, Panel, Tool};
 
 /// The choices for the end of an arrow, with what they are called.
@@ -179,6 +180,19 @@ pub struct Found {
     pub name: String,
     /// Its kind and where it is.
     pub about: String,
+}
+
+/// What is still to be listed in the outline.
+enum Unlisted {
+    Box {
+        n: BoxId,
+        depth: usize,
+    },
+    /// A line about rows left out.
+    More {
+        text: String,
+        depth: usize,
+    },
 }
 
 /// What the outline remembers.
@@ -420,12 +434,15 @@ impl Editor {
         }
         let selected: HashSet<BoxId> = self.store.selected().iter().copied().collect();
         let mut rows = Vec::new();
-        // What is still to be listed, the next one last: a box, or a line about rows left out.
-        let mut left = vec![(Ok(d.root()), 0)];
-        while let Some((next, depth)) = left.pop() {
-            let n = match next {
-                Ok(n) => n,
-                Err(text) => {
+        // What is still to be listed, the next one last.
+        let mut left = vec![Unlisted::Box {
+            n: d.root(),
+            depth: 0,
+        }];
+        while let Some(next) = left.pop() {
+            let (n, depth) = match next {
+                Unlisted::Box { n, depth } => (n, depth),
+                Unlisted::More { text, depth } => {
                     rows.push(OutlineRow::More { depth, text });
                     continue;
                 }
@@ -451,9 +468,16 @@ impl Editor {
             }
             if kids.len() > MAX {
                 let text = format!("{} more. Use Find to reach them.", kids.len() - MAX);
-                left.push((Err(text), depth + 1));
+                left.push(Unlisted::More {
+                    text,
+                    depth: depth + 1,
+                });
             }
-            left.extend(kids.iter().take(MAX).rev().map(|&k| (Ok(k), depth + 1)));
+            let listed = kids.iter().take(MAX).rev();
+            left.extend(listed.map(|&n| Unlisted::Box {
+                n,
+                depth: depth + 1,
+            }));
         }
         Outline { rows }
     }
@@ -539,7 +563,7 @@ impl Editor {
 
     /// Selects a box and flies to it, as a click in the outline or the find box does.
     pub fn go_to(&mut self, n: BoxId) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.stop();
         self.select(&[n], None);
         self.fly_to(n);

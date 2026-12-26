@@ -6,6 +6,7 @@ use infinigram_core::model::{Asset, BoxId, BoxPatch, Kind, Op, Shape, UNIT};
 use infinigram_core::{convert, icons, kinds, library, model, schema, shapes, sql, util};
 use infinigram_draw::Pt;
 
+use crate::field::Typed;
 use crate::{BLOCKED, Editor, Effect, Panel, make};
 
 /// A heading in the library with what is under it.
@@ -198,7 +199,7 @@ impl Editor {
 
     /// Something in the library was clicked: it becomes the icon being picked, or is added near the middle.
     pub fn pick_item(&mut self, item: &LibraryItem) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         if let Some(n) = self.icon_for {
             let icon = item.img.is_none().then(|| item.icon.clone()).flatten();
             self.give_icon(n, icon, item.img.clone());
@@ -217,7 +218,7 @@ impl Editor {
         if self.icon_for.is_some() {
             return;
         }
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.stop();
         self.place(item, None, at);
         self.effect(Effect::FocusCanvas);
@@ -310,7 +311,7 @@ impl Editor {
         if self.store.suggesting() {
             return self.notice(BLOCKED);
         }
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         let mut n = 0;
         for file in files {
             let picture = match file {
@@ -381,7 +382,7 @@ impl Editor {
         if self.store.suggesting() {
             return Err("Accept or reject the suggested changes first.".into());
         }
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         let name = match name.trim() {
             "" => "Database",
             name => name,

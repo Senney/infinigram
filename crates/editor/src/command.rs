@@ -5,7 +5,9 @@ use infinigram_core::kinds;
 use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
 use infinigram_scene::Dot;
 
-use crate::{Cursor, Editor, Effect, ExportKind, Panel, Tool};
+use crate::edit::Stack;
+use crate::field::Typed;
+use crate::{Cursor, Editor, Effect, ExportKind, History, Panel, Tool};
 
 /// How much the zoom buttons zoom.
 pub const ZOOM_BUTTON: f64 = 1.6;
@@ -261,13 +263,26 @@ const fn with_command(c: char) -> Chord {
         shift: None,
     }
 }
-const fn shifted_chord(mut chord: Chord, shift: bool) -> Chord {
-    chord.shift = Some(shift);
+/// The chord that is only typed with Shift.
+const fn with_shift(mut chord: Chord) -> Chord {
+    chord.shift = Some(true);
     chord
 }
-const fn nudge(key: Key, dx: i8, dy: i8, big: bool) -> (Chord, Command) {
+/// How far the arrow keys move something.
+#[derive(Clone, Copy)]
+enum Stride {
+    Small,
+    /// With Shift.
+    Big,
+}
+
+const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> (Chord, Command) {
+    let big = matches!(stride, Stride::Big);
     (
-        shifted_chord(plain(key), big),
+        Chord {
+            shift: Some(big),
+            ..plain(key)
+        },
         Command::Nudge { dx, dy, big },
     )
 }
@@ -275,12 +290,12 @@ const fn nudge(key: Key, dx: i8, dy: i8, big: bool) -> (Chord, Command) {
 /// Which key does what. The first that fits counts. Space held pans, and is not in the list.
 pub const BINDINGS: &[(Chord, Command)] = &[
     (with_command('k'), Command::Find),
-    (shifted_chord(with_command('s'), true), Command::SaveAs),
+    (with_shift(with_command('s')), Command::SaveAs),
     (with_command('s'), Command::Save),
     (with_command('o'), Command::Open),
     (with_command('n'), Command::New),
     (plain(Key::Escape), Command::Escape),
-    (shifted_chord(with_command('z'), true), Command::Redo),
+    (with_shift(with_command('z')), Command::Redo),
     (with_command('z'), Command::Undo),
     (with_command('y'), Command::Redo),
     (with_command('d'), Command::Duplicate),
@@ -289,7 +304,7 @@ pub const BINDINGS: &[(Chord, Command)] = &[
     (with_command('c'), Command::Copy),
     (with_command('x'), Command::Cut),
     (with_command('v'), Command::Paste),
-    (shifted_chord(plain(Key::Char('t')), true), Command::Tidy),
+    (with_shift(plain(Key::Char('t'))), Command::Tidy),
     (plain(Key::Char('v')), Command::Tool(Tool::Move)),
     (plain(Key::Char('b')), Command::Tool(Tool::Box)),
     (plain(Key::Char('a')), Command::Tool(Tool::Arrow)),
@@ -305,14 +320,14 @@ pub const BINDINGS: &[(Chord, Command)] = &[
     (plain(Key::Char('0')), Command::Fit),
     (plain(Key::Char(']')), Command::BringToFront),
     (plain(Key::Char('[')), Command::SendToBack),
-    nudge(Key::Left, -1, 0, false),
-    nudge(Key::Left, -1, 0, true),
-    nudge(Key::Right, 1, 0, false),
-    nudge(Key::Right, 1, 0, true),
-    nudge(Key::Up, 0, -1, false),
-    nudge(Key::Up, 0, -1, true),
-    nudge(Key::Down, 0, 1, false),
-    nudge(Key::Down, 0, 1, true),
+    nudge(Key::Left, -1, 0, Stride::Small),
+    nudge(Key::Left, -1, 0, Stride::Big),
+    nudge(Key::Right, 1, 0, Stride::Small),
+    nudge(Key::Right, 1, 0, Stride::Big),
+    nudge(Key::Up, 0, -1, Stride::Small),
+    nudge(Key::Up, 0, -1, Stride::Big),
+    nudge(Key::Down, 0, 1, Stride::Small),
+    nudge(Key::Down, 0, 1, Stride::Big),
 ];
 
 /// What the shortcuts window lists: keys and what they do.
@@ -370,12 +385,12 @@ impl Editor {
             let multiline = field.multiline;
             return match key {
                 Key::Escape => {
-                    self.close_edit(false);
+                    self.close_edit(Typed::Forget);
                     self.effect(Effect::FocusCanvas);
                     true
                 }
                 Key::Enter if !(multiline && mods.shift) => {
-                    self.close_edit(true);
+                    self.close_edit(Typed::Keep);
                     self.effect(Effect::FocusCanvas);
                     true
                 }
@@ -455,24 +470,30 @@ impl Editor {
     /// Does it.
     pub fn run(&mut self, command: Command) {
         if command == Command::Escape && self.field.is_some() {
-            self.close_edit(false);
+            self.close_edit(Typed::Forget);
             self.effect(Effect::FocusCanvas);
             return;
         }
         // A menu or button takes the keyboard from the text field, which keeps what was typed.
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         match command {
-            Command::Undo => self.step(true),
-            Command::Redo => self.step(false),
-            Command::Copy => self.copy(false),
-            Command::Cut => self.copy(true),
+            Command::Undo => self.step(History::Undo),
+            Command::Redo => self.step(History::Redo),
+            Command::Copy => {
+                self.copy();
+            }
+            Command::Cut => {
+                if self.copy() {
+                    self.remove();
+                }
+            }
             Command::Paste => self.effect(Effect::RequestPaste),
             Command::Duplicate => self.duplicate(),
             Command::Delete => self.remove(),
             Command::Group => self.group(),
             Command::Align(how) => self.align(how),
-            Command::BringToFront => self.stack(true),
-            Command::SendToBack => self.stack(false),
+            Command::BringToFront => self.stack(Stack::Front),
+            Command::SendToBack => self.stack(Stack::Back),
             Command::Nudge { dx, dy, big } => self.nudge(f64::from(dx), f64::from(dy), big),
             Command::Tidy => self.tidy(),
             Command::LevelAbove => self.level_above(),

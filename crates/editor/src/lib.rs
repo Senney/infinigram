@@ -43,6 +43,8 @@ pub use panels::{
 };
 pub use review::ReviewBar;
 
+use field::Typed;
+
 /// Said when someone tries to edit while suggested changes are shown.
 const BLOCKED: &str =
     "Accept or reject the suggested changes first, or press Hide to keep editing.";
@@ -202,6 +204,13 @@ pub enum Effect {
     RevealSelected,
 }
 
+/// Which way through the history.
+#[derive(Clone, Copy)]
+pub(crate) enum History {
+    Undo,
+    Redo,
+}
+
 /// A level-by-level visit that is under way.
 struct Tour {
     /// Boxes still to visit, the next one last.
@@ -222,10 +231,10 @@ pub struct Editor {
     drag: Option<input::Press>,
     /// What takes back the gesture that is shown.
     preview: Vec<Op>,
-    touches: Vec<(u64, Pt)>,
+    touches: Vec<input::Touch>,
     pinch: Option<input::Pinch>,
     /// The last single click, for telling a double-click.
-    tap: Option<(f64, Pt)>,
+    tap: Option<input::Tap>,
     /// Where the pointer last was, for pasting.
     pointer: Pt,
     space: bool,
@@ -375,7 +384,7 @@ impl Editor {
 
     /// Opens another diagram. Read it with `Diagram::from_json` first, so that a bad file loses nothing.
     pub fn open(&mut self, diagram: Diagram, dirty: bool) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.cancel_press();
         self.stop();
         let event = self.store.load(diagram, dirty);
@@ -441,12 +450,11 @@ impl Editor {
         }
     }
 
-    fn step(&mut self, back: bool) {
+    fn step(&mut self, way: History) {
         self.take_back();
-        let step = if back {
-            self.store.undo()
-        } else {
-            self.store.redo()
+        let step = match way {
+            History::Undo => self.store.undo(),
+            History::Redo => self.store.redo(),
         };
         match step {
             Ok(Some(event)) => self.changed(event),
@@ -546,7 +554,7 @@ impl Editor {
 
     /// Scrolls or pinches at a point of the canvas.
     pub fn wheel(&mut self, turn: Wheel, at: Pt) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         self.effect(Effect::ClosePopups);
         self.stop();
         self.view

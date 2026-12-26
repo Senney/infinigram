@@ -24,6 +24,19 @@ pub struct TextField {
     pub text: String,
 }
 
+/// What becomes of what was typed when the text field closes.
+#[derive(Clone, Copy)]
+pub(crate) enum Typed {
+    Keep,
+    Forget,
+}
+
+/// The size of a text, in the units it is in.
+struct TextSize {
+    w: f64,
+    h: f64,
+}
+
 enum Target {
     /// The name of a box, or the words of a text.
     Rename(BoxId),
@@ -66,16 +79,16 @@ impl Editor {
 
     /// Closes the text field and keeps what is in it, as when it loses the keyboard.
     pub fn commit_text(&mut self) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
     }
 
     /// Closes the text field and forgets what is in it.
     pub fn cancel_text(&mut self) {
-        self.close_edit(false);
+        self.close_edit(Typed::Forget);
     }
 
     fn open_edit(&mut self, target: Target, x: f64, y: f64, w: f64, px: f64, text: String) {
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         let multiline = match &target {
             Target::Rename(n) => kinds::is_leaf(self.store.diagram()[*n].kind),
             Target::New { .. } => true,
@@ -140,29 +153,32 @@ impl Editor {
     }
 
     /// The width and height of a text of these words at text size `fs`, in the units it is in.
-    fn size_text(&mut self, text: &str, fs: f64) -> (f64, f64) {
+    fn size_text(&mut self, text: &str, fs: f64) -> TextSize {
         let (mut widest, mut lines) = (20f64, 0);
         for line in text.split('\n') {
             widest = widest.max(self.measure(line, 100.0));
             lines += 1;
         }
-        (widest / 100.0 * fs, f64::from(lines) * 1.3 * fs)
+        TextSize {
+            w: widest / 100.0 * fs,
+            h: f64::from(lines) * 1.3 * fs,
+        }
     }
 
     /// A new text with these words.
     pub(crate) fn text_box(&mut self, text: &str, x: f64, y: f64, fs: f64) -> Tree {
-        let (w, h) = self.size_text(text, fs);
+        let TextSize { w, h } = self.size_text(text, fs);
         let mut n = make(Kind::Text, x, y, w, h);
         n.name = text.to_owned();
         n.fs = Some(fs);
         n
     }
 
-    pub(crate) fn close_edit(&mut self, keep: bool) {
+    pub(crate) fn close_edit(&mut self, typed: Typed) {
         let Some(e) = self.field.take() else { return };
         self.effect(Effect::EndRename);
         self.redraw();
-        if !keep {
+        if matches!(typed, Typed::Forget) {
             return;
         }
         let t = e.field.text.trim_end();
@@ -181,7 +197,7 @@ impl Editor {
                 let mut v = BoxPatch::new().name(t);
                 if words {
                     let fs = fs.unwrap_or(18.0);
-                    let (w, h) = self.size_text(t, fs);
+                    let TextSize { w, h } = self.size_text(t, fs);
                     v = v.fs(Some(fs)).w(w).h(h);
                 }
                 self.change(vec![Op::set(id, v)], None);
