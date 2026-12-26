@@ -60,8 +60,8 @@ impl Client {
     }
 
     fn tool(&mut self, name: &str, args: Value) -> (String, bool) {
-        let r = self.call("tools/call", json!({ "name": name, "arguments": args }));
-        let result = &r["result"];
+        let response = self.call("tools/call", json!({ "name": name, "arguments": args }));
+        let result = &response["result"];
         (
             result["content"][0]["text"]
                 .as_str()
@@ -78,15 +78,17 @@ fn pretend(dir: &Path) -> (Link, Receiver<Value>) {
     let (seen, bodies) = channel();
     thread::spawn(move || {
         let mut held: Vec<Request> = Vec::new();
-        for r in requests {
-            let _ = seen.send(r.body.clone());
-            match r.args()["box"].as_str() {
-                Some("later") => held.push(r),
-                Some("bad") => r.reply.send(Answer::error("There is no box called bad.")),
+        for request in requests {
+            let _ = seen.send(request.body.clone());
+            match request.args()["box"].as_str() {
+                Some("later") => held.push(request),
+                Some("bad") => request
+                    .reply
+                    .send(Answer::error("There is no box called bad.")),
                 _ => {
-                    let image = (r.tool() == "picture").then(|| "aGk=".to_owned());
-                    let text = format!("answer to {}", r.tool());
-                    r.reply.send(Answer {
+                    let image = (request.tool() == "picture").then(|| "aGk=".to_owned());
+                    let text = format!("answer to {}", request.tool());
+                    request.reply.send(Answer {
                         text,
                         image,
                         error: false,
@@ -102,20 +104,20 @@ fn pretend(dir: &Path) -> (Link, Receiver<Value>) {
 fn an_older_app_connects_and_calls() {
     let dir = folder("legacy");
     let (link, bodies) = pretend(&dir);
-    let mut c = Client::new(&dir);
+    let mut client = Client::new(&dir);
 
-    let hello = c.call(
+    let hello = client.call(
         "initialize",
         json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "claude-ai", "version": "1" } }),
     );
     assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(hello["result"]["serverInfo"]["version"], "1.2.3");
     assert_eq!(hello["result"]["instructions"], mcp::INSTRUCTIONS);
-    c.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
-    c.send("not json");
-    assert_eq!(c.call("ping", json!({}))["result"], json!({}));
+    client.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    client.send("not json");
+    assert_eq!(client.call("ping", json!({}))["result"], json!({}));
 
-    let list = c.call("tools/list", json!({}));
+    let list = client.call("tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().expect("tools");
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert_eq!(
@@ -132,7 +134,7 @@ fn an_older_app_connects_and_calls() {
         ]
     );
 
-    let picture = c.call("tools/call", json!({ "name": "picture" }));
+    let picture = client.call("tools/call", json!({ "name": "picture" }));
     assert_eq!(
         picture["result"]["content"],
         json!([{ "type": "text", "text": "answer to picture" }, { "type": "image", "data": "aGk=", "mimeType": "image/png" }])
@@ -143,7 +145,7 @@ fn an_older_app_connects_and_calls() {
         "the name given at the start"
     );
 
-    let (text, error) = c.tool("read", json!({ "box": "bad", "unknown": 1 }));
+    let (text, error) = client.tool("read", json!({ "box": "bad", "unknown": 1 }));
     assert!(error && text == "There is no box called bad.");
     assert_eq!(
         bodies.recv().expect("sent")["args"],
@@ -152,7 +154,7 @@ fn an_older_app_connects_and_calls() {
 
     // Keys arrive in any order and go on in the order of the schema, which is what the app lists them in.
     let change = json!({ "color": "red", "icon": "x", "type": "Table", "extra": 1, "name": "n", "box": "#a", "do": "set" });
-    let (_, error) = c.tool(
+    let (_, error) = client.tool(
         "suggest_changes",
         json!({ "changes": [change], "summary": "s" }),
     );
@@ -204,7 +206,7 @@ fn an_older_app_connects_and_calls() {
             "changes.0.path.0: Invalid input",
         ),
     ] {
-        let (text, error) = c.tool(name, args);
+        let (text, error) = client.tool(name, args);
         assert!(error);
         assert_eq!(
             text,
@@ -212,7 +214,11 @@ fn an_older_app_connects_and_calls() {
         );
     }
     // Lengths are counted in characters, not in bytes.
-    assert!(!c.tool("read", json!({ "box": "\u{1f600}".repeat(1001) })).1);
+    assert!(
+        !client
+            .tool("read", json!({ "box": "\u{1f600}".repeat(1001) }))
+            .1
+    );
     bodies.recv().expect("sent");
     assert!(
         bodies.try_recv().is_err(),
@@ -220,13 +226,16 @@ fn an_older_app_connects_and_calls() {
     );
 
     assert_eq!(
-        c.call("tools/call", json!({ "name": "nope" }))["error"]["message"],
+        client.call("tools/call", json!({ "name": "nope" }))["error"]["message"],
         "Tool nope not found"
     );
-    assert_eq!(c.call("resources/list", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        client.call("resources/list", json!({}))["error"]["code"],
+        -32601
+    );
 
     drop(link);
-    let (text, error) = c.tool("outline", json!({}));
+    let (text, error) = client.tool("outline", json!({}));
     assert!(error && text == link::CLOSED);
     let _ = fs::remove_dir_all(dir);
 }
@@ -235,40 +244,50 @@ fn an_older_app_connects_and_calls() {
 fn a_newer_app_needs_no_start() {
     let dir = folder("modern");
     let (_link, bodies) = pretend(&dir);
-    let mut c = Client::new(&dir);
+    let mut client = Client::new(&dir);
     let meta = json!({
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientInfo": { "name": "claude-code", "version": "1" },
         "io.modelcontextprotocol/clientCapabilities": {},
     });
 
-    let found = c.call("server/discover", json!({ "_meta": meta }));
+    let found = client.call("server/discover", json!({ "_meta": meta }));
     assert_eq!(found["result"]["supportedVersions"], json!(["2026-07-28"]));
     assert_eq!(found["result"]["instructions"], mcp::INSTRUCTIONS);
-    let list = c.call("tools/list", json!({ "_meta": meta }));
+    let list = client.call("tools/list", json!({ "_meta": meta }));
     assert_eq!(
         (&list["result"]["resultType"], &list["result"]["ttlMs"]),
         (&json!("complete"), &json!(0))
     );
-    let r = c.call("tools/call", json!({ "_meta": meta, "name": "outline" }));
+    let response = client.call("tools/call", json!({ "_meta": meta, "name": "outline" }));
     assert_eq!(
-        r["result"]["content"][0]["text"], "answer to outline",
-        "{r}"
+        response["result"]["content"][0]["text"], "answer to outline",
+        "{response}"
     );
     assert_eq!(bodies.recv().expect("sent")["client"], "claude-code");
-    assert_eq!(c.call("ping", json!({}))["error"]["code"], -32601);
-    assert_eq!(c.call("tools/list", json!({}))["error"]["code"], -32602);
+    assert_eq!(client.call("ping", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        client.call("tools/list", json!({}))["error"]["code"],
+        -32602
+    );
 
     // A call that is waiting does not hold up others, and once cancelled it is not answered.
-    c.send(&json!({ "jsonrpc": "2.0", "id": "slow", "method": "tools/call", "params": { "_meta": meta, "name": "read", "arguments": { "box": "later" } } }).to_string());
+    client.send(&json!({ "jsonrpc": "2.0", "id": "slow", "method": "tools/call", "params": { "_meta": meta, "name": "read", "arguments": { "box": "later" } } }).to_string());
     assert_eq!(
         bodies.recv().expect("sent")["args"],
         json!({ "box": "later" })
     );
-    c.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"slow"}}"#);
-    let r = c.call("tools/call", json!({ "_meta": meta, "name": "outline" }));
-    assert_eq!(r["id"], 7);
-    assert!(c.from.recv_timeout(Duration::from_millis(100)).is_err());
+    client.send(
+        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"slow"}}"#,
+    );
+    let response = client.call("tools/call", json!({ "_meta": meta, "name": "outline" }));
+    assert_eq!(response["id"], 7);
+    assert!(
+        client
+            .from
+            .recv_timeout(Duration::from_millis(100))
+            .is_err()
+    );
     let _ = fs::remove_dir_all(dir);
 }
 

@@ -21,8 +21,8 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
-fn first(s: &Settings, told: Arc<AtomicUsize>) -> Single {
-    match single::start(s, &[], move || {
+fn first(settings: &Settings, told: Arc<AtomicUsize>) -> Single {
+    match single::start(settings, &[], move || {
         told.fetch_add(1, Ordering::SeqCst);
     }) {
         Ok(Start::First(one)) => one,
@@ -30,26 +30,26 @@ fn first(s: &Settings, told: Arc<AtomicUsize>) -> Single {
     }
 }
 
-fn hand_over(s: &Settings, files: &[PathBuf]) {
+fn hand_over(settings: &Settings, files: &[PathBuf]) {
     assert!(matches!(
-        single::start(s, files, || {}),
+        single::start(settings, files, || {}),
         Ok(Start::HandedOver)
     ));
 }
 
 fn hands_over_in(dir: &Path) {
-    let s = Settings::at(dir);
+    let settings = Settings::at(dir);
     let told = Arc::new(AtomicUsize::new(0));
-    let one = first(&s, told.clone());
+    let one = first(&settings, told.clone());
     let files = vec![dir.join("a b.izd")];
-    hand_over(&s, &files);
+    hand_over(&settings, &files);
     assert_eq!(
         one.wait(Duration::from_secs(5)),
         Some(Second {
             files: files.clone()
         })
     );
-    hand_over(&s, &[]);
+    hand_over(&settings, &[]);
     assert_eq!(one.wait(Duration::from_secs(5)), Some(Second::default()));
     assert_eq!(one.next(), None);
     assert_eq!(told.load(Ordering::SeqCst), 2);
@@ -57,7 +57,7 @@ fn hands_over_in(dir: &Path) {
     assert_eq!(one.next(), Some(Second { files }));
     drop(one);
     assert!(!dir.join("single.addr").exists());
-    drop(first(&s, told));
+    drop(first(&settings, told));
 }
 
 #[test]
@@ -81,10 +81,10 @@ fn the_line_is_private_and_takes_no_strangers() {
     use std::os::unix::fs::PermissionsExt as _;
     use std::os::unix::net::UnixStream;
     let dir = folder("private");
-    let s = Settings::at(&dir);
-    let one = first(&s, Arc::default());
-    let mode = |p: &Path| {
-        fs::metadata(p)
+    let settings = Settings::at(&dir);
+    let one = first(&settings, Arc::default());
+    let mode = |path: &Path| {
+        fs::metadata(path)
             .expect("the file is there")
             .permissions()
             .mode()
@@ -93,11 +93,13 @@ fn the_line_is_private_and_takes_no_strangers() {
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&dir.join("single.addr")), 0o600);
     assert_eq!(mode(&dir.join("single.sock")), 0o600);
-    let mut c = UnixStream::connect(dir.join("single.sock")).expect("the first copy listens");
-    c.write_all(b"{\"token\":\"guess\",\"files\":[]}\n")
+    let mut connection =
+        UnixStream::connect(dir.join("single.sock")).expect("the first copy listens");
+    connection
+        .write_all(b"{\"token\":\"guess\",\"files\":[]}\n")
         .expect("it is sent");
     let mut answer = String::new();
-    let _ = BufReader::new(c).read_line(&mut answer);
+    let _ = BufReader::new(connection).read_line(&mut answer);
     assert_eq!(answer, "");
     assert_eq!(one.next(), None);
     drop(one);
@@ -132,13 +134,13 @@ fn a_copy_that_was_killed_is_no_hindrance() {
                 .any(|l| l.expect("a line is read").ends_with("held")),
             "{name}: the other copy did not start"
         );
-        let s = Settings::at(&dir);
-        hand_over(&s, &[]);
+        let settings = Settings::at(&dir);
+        hand_over(&settings, &[]);
         child.kill().expect("the program is ended");
         child.wait().expect("the program ends");
         assert!(dir.join("single.addr").exists(), "left behind");
-        let one = first(&s, Arc::default());
-        hand_over(&s, &[]);
+        let one = first(&settings, Arc::default());
+        hand_over(&settings, &[]);
         assert_eq!(one.wait(Duration::from_secs(5)), Some(Second::default()));
         drop(one);
         fs::remove_dir_all(&top).expect("the folder is removed");

@@ -48,10 +48,10 @@ fn brief(svg: &str) -> String {
     }
     let mut from = 0;
     while let Some(at) = s[from..].find("<path d=\"").map(|i| i + from) {
-        let d = at + "<path d=\"".len();
-        let end = d + s[d..].find('"').expect("it is there");
+        let start = at + "<path d=\"".len();
+        let end = start + s[start..].find('"').expect("it is there");
         if s[end..].starts_with("\" transform") {
-            let icon = format!("<icon d=\"{}", &s[d..d + 12]);
+            let icon = format!("<icon d=\"{}", &s[start..start + 12]);
             s.replace_range(at..end, &icon);
         }
         from = at + 1;
@@ -96,11 +96,11 @@ fn differences(ours: &str, saved: &str) -> Vec<String> {
     }
     let pairs = a.iter().zip(&b).enumerate();
     for (i, (p, q)) in pairs {
-        let ((w, m), (x, n)) = (split_numbers(p), split_numbers(q));
+        let ((w, m), (x, id)) = (split_numbers(p), split_numbers(q));
         // Saved with one decimal, so ours are rounded to that too.
         let near = m
             .iter()
-            .zip(&n)
+            .zip(&id)
             .all(|(v, k)| (v - (k * 10.0).round() / 10.0).abs() <= 0.6);
         if p != q && !(w == x && near) {
             let short = |s: &str| s.chars().take(160).collect::<String>();
@@ -127,21 +127,21 @@ fn svg_is_the_drawing_that_to_svg_gives() {
             if !c["marks"].is_null() {
                 continue;
             }
-            let d = {
+            let diagram = {
                 let path = c["diagram"].as_str().expect("it is text");
                 Diagram::from_json(&text_of(&format!("recordings/{path}")))
                     .expect("it is a diagram")
             };
             let num = |v: &Value| v.as_f64().expect("it is a number");
             let cam = &c["camera"];
-            let f = d
+            let framed = diagram
                 .find(cam["box"].as_str().expect("it is text"))
                 .expect("the box is there");
             let view = View::at(
                 num(&c["W"]),
                 num(&c["H"]),
                 Camera {
-                    f,
+                    f: framed,
                     x: num(&cam["x"]),
                     y: num(&cam["y"]),
                     k: num(&cam["k"]),
@@ -152,12 +152,12 @@ fn svg_is_the_drawing_that_to_svg_gives() {
             } else {
                 Theme::Light
             };
-            let selected = [d.root()];
+            let selected = [diagram.root()];
             // Selection and panel are left out of an export.
             let scene = Scene {
                 inset: 200.0,
                 boxes: &selected,
-                ..view.scene(&d, &[], None, None)
+                ..view.scene(&diagram, &[], None, None)
             };
             let out = export::svg(&scene, &Style::new(theme), &mut on.canvas);
             assert!(out.starts_with("<svg xmlns=") && out.contains("@font-face"));
@@ -181,8 +181,8 @@ fn svg_is_the_drawing_that_to_svg_gives() {
     assert!(bad.is_empty() && cases > 20, "{}", bad.join("\n"));
 }
 
-fn view_of(d: &Diagram) -> View {
-    View::new(d, 640.0, 400.0)
+fn view_of(diagram: &Diagram) -> View {
+    View::new(diagram, 640.0, 400.0)
 }
 
 fn dot() -> Asset {
@@ -195,8 +195,8 @@ fn dot() -> Asset {
 
 #[test]
 fn png_and_pictures_of_a_box() {
-    let d = files::sample();
-    let view = view_of(&d);
+    let diagram = files::sample();
+    let view = view_of(&diagram);
     let style = Style::new(Theme::Light);
     let mut on = gpu();
     let open = |bytes: Vec<u8>| {
@@ -205,37 +205,53 @@ fn png_and_pictures_of_a_box() {
             .into_rgba8()
     };
     let out = open(
-        export::png(&view.scene(&d, &[], None, None), &style, &mut on)
+        export::png(&view.scene(&diagram, &[], None, None), &style, &mut on)
             .expect("the picture is drawn"),
     );
     assert_eq!(out.dimensions(), (1280, 800));
     assert_eq!(out.get_pixel(1, 1).0, [0xe7, 0xe4, 0xdf, 255]);
-    let n = d.find("orders").expect("it is there");
+    let id = diagram.find("orders").expect("it is there");
     let out = open(
-        export::picture_of(&d, n, None, &style, PICTURE, &mut on).expect("the picture is drawn"),
+        export::picture_of(&diagram, id, None, &style, PICTURE, &mut on)
+            .expect("the picture is drawn"),
     );
     assert_eq!(out.dimensions(), (1200, 800));
     let dark = Style::new(Theme::Dark);
     let out = open(
-        export::picture_of(&d, d.root(), None, &dark, (300.0, 200.0), &mut on)
-            .expect("the picture is drawn"),
+        export::picture_of(
+            &diagram,
+            diagram.root(),
+            None,
+            &dark,
+            (300.0, 200.0),
+            &mut on,
+        )
+        .expect("the picture is drawn"),
     );
     assert_eq!(out.dimensions(), (300, 200));
-    let huge = export::picture_of(&d, d.root(), None, &style, (100_000.0, 10.0), &mut on);
+    let huge = export::picture_of(
+        &diagram,
+        diagram.root(),
+        None,
+        &style,
+        (100_000.0, 10.0),
+        &mut on,
+    );
     assert!(
         huge.expect_err("a picture that large is refused")
             .starts_with("The picture could not be made: ")
     );
 
     // A placed picture is in the export at once, though it was never shown.
-    let mut d = files::sample();
-    d.apply(vec![
-        Op::asset("used", Some(dot())),
-        Op::set("stripe", BoxPatch::default().img(Some("used".to_owned()))),
-    ])
-    .expect("the change is made");
+    let mut diagram = files::sample();
+    diagram
+        .apply(vec![
+            Op::asset("used", Some(dot())),
+            Op::set("stripe", BoxPatch::default().img(Some("used".to_owned()))),
+        ])
+        .expect("the change is made");
     let out = open(
-        export::picture_of(&d, d.root(), None, &style, PICTURE, &mut on)
+        export::picture_of(&diagram, diagram.root(), None, &style, PICTURE, &mut on)
             .expect("the picture is drawn"),
     );
     assert!(out.pixels().any(|p| p.0 == [255, 0, 255, 255]));

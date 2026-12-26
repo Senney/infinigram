@@ -37,13 +37,13 @@ fn asset(name: &str) -> Value {
         "browser_download_url": format!("{REPO}/releases/download/v0.5.0/{name}"),
     })
 }
-fn tagged(v: &str, prerelease: bool) -> Value {
-    json!({ "tag_name": format!("v{v}"), "prerelease": prerelease, "assets": [] })
+fn tagged(version: &str, prerelease: bool) -> Value {
+    json!({ "tag_name": format!("v{version}"), "prerelease": prerelease, "assets": [] })
 }
 fn pick(list: &[Value], platform: Platform, current: &str) -> Option<String> {
     update::newest(&json!(list), platform, current, None)
         .expect("the list is read")
-        .map(|r| r.version)
+        .map(|release| release.version)
 }
 
 #[test]
@@ -91,9 +91,9 @@ fn stable_and_dev_versions_never_replace_each_other() {
 
 #[test]
 fn picks_the_file_for_the_computer() {
-    let r = json!({ "tag_name": "v0.5.0", "assets": [asset("Infinigram-0.5.0.dmg"), asset("Infinigram-Setup-0.5.0.exe")] });
-    let file = |p| {
-        update::read_release(&r, p, None)
+    let release = json!({ "tag_name": "v0.5.0", "assets": [asset("Infinigram-0.5.0.dmg"), asset("Infinigram-Setup-0.5.0.exe")] });
+    let file = |page| {
+        update::read_release(&release, page, None)
             .expect("the release is read")
             .file
     };
@@ -107,7 +107,7 @@ fn picks_the_file_for_the_computer() {
         "Infinigram-0.5.0.dmg"
     );
     assert_eq!(
-        update::read_release(&r, Platform::Linux, None).expect("the release is read"),
+        update::read_release(&release, Platform::Linux, None).expect("the release is read"),
         Release {
             version: "0.5.0".into(),
             page: format!("{REPO}/releases/tag/v0.5.0"),
@@ -128,11 +128,11 @@ fn refuses_files_without_a_checksum_or_from_somewhere_else() {
             json!(format!("https://example.com/{name}")),
         ),
     ] {
-        let mut a = asset(name);
-        a[key] = value;
-        let r = json!({ "tag_name": "v0.5.0", "assets": [a] });
+        let mut asset = asset(name);
+        asset[key] = value;
+        let release = json!({ "tag_name": "v0.5.0", "assets": [asset] });
         assert_eq!(
-            update::read_release(&r, Platform::Windows, None)
+            update::read_release(&release, Platform::Windows, None)
                 .expect("the release is read")
                 .file,
             None
@@ -142,28 +142,29 @@ fn refuses_files_without_a_checksum_or_from_somewhere_else() {
 
 #[test]
 fn refuses_an_answer_that_is_not_a_release() {
-    for r in [
+    for release in [
         json!({ "message": "rate limit" }),
         json!({ "tag_name": "v1/../../x" }),
         json!({ "tag_name": "v1.0.0-dev.1/../x" }),
     ] {
-        assert!(update::read_release(&r, Platform::Windows, None).is_err());
-        assert!(update::newest(&r, Platform::Windows, "0.5.0", None).is_err());
+        assert!(update::read_release(&release, Platform::Windows, None).is_err());
+        assert!(update::newest(&release, Platform::Windows, "0.5.0", None).is_err());
     }
 }
 
 #[test]
 fn a_release_without_a_file_for_this_system_does_not_count() {
-    let at = |v: &str, names: &[&str]| {
+    let at = |version: &str, names: &[&str]| {
         let assets: Vec<Value> = names
             .iter()
             .map(|n| {
-                let mut a = asset(n);
-                a["browser_download_url"] = json!(format!("{REPO}/releases/download/v{v}/{n}"));
-                a
+                let mut asset = asset(n);
+                asset["browser_download_url"] =
+                    json!(format!("{REPO}/releases/download/v{version}/{n}"));
+                asset
             })
             .collect();
-        json!({ "tag_name": format!("v{v}"), "assets": assets })
+        json!({ "tag_name": format!("v{version}"), "assets": assets })
     };
     let mut list = vec![
         at("0.5.10", &["Infinigram-0.5.10.dmg"]),
@@ -279,7 +280,7 @@ impl Server {
         Self { origin, page }
     }
 
-    fn release(&self, v: &str) -> Value {
+    fn release(&self, version: &str) -> Value {
         let asset = |name: String| {
             json!({
                 "name": name, "size": FILE.len(), "digest": format!("sha256:{}", sha(FILE)),
@@ -287,13 +288,13 @@ impl Server {
             })
         };
         json!({
-            "tag_name": format!("v{v}"), "prerelease": v.contains("-dev."),
-            "assets": [asset(format!("Infinigram-Setup-{v}.exe")), asset(format!("Infinigram-{v}.dmg"))],
+            "tag_name": format!("v{version}"), "prerelease": version.contains("-dev."),
+            "assets": [asset(format!("Infinigram-Setup-{version}.exe")), asset(format!("Infinigram-{version}.dmg"))],
         })
     }
 
-    fn offer(&self, v: &str) {
-        let list = json!([self.release(v)]);
+    fn offer(&self, version: &str) {
+        let list = json!([self.release(version)]);
         self.page
             .lock()
             .expect("no test thread panicked while holding it")
@@ -321,25 +322,25 @@ fn serve(stream: TcpStream, page: &Mutex<Page>) {
     }
     let path = head.split(' ').nth(1).unwrap_or("").to_string();
     let (status, extra, body, stall) = {
-        let mut p = page
+        let mut page = page
             .lock()
             .expect("no test thread panicked while holding it");
-        p.seen.push(head);
-        if let Some(to) = path.strip_prefix("/moved").and(p.redirect.clone()) {
+        page.seen.push(head);
+        if let Some(to) = path.strip_prefix("/moved").and(page.redirect.clone()) {
             (302, format!("location: {to}\r\n"), Vec::new(), false)
         } else if path.starts_with("/latest") {
             let n: usize = path
                 .rsplit_once("page=")
                 .map_or(1, |(_, n)| n.parse().expect("it is a number"));
-            let list = p.pages.get(n - 1).cloned().unwrap_or(json!([]));
+            let list = page.pages.get(n - 1).cloned().unwrap_or(json!([]));
             (
-                p.status,
+                page.status,
                 String::new(),
                 list.to_string().into_bytes(),
                 false,
             )
         } else {
-            (200, String::new(), p.file.clone(), p.stall)
+            (200, String::new(), page.file.clone(), page.stall)
         }
     };
     let mut out = stream;
@@ -375,7 +376,7 @@ impl System for Pretend {
             .lock()
             .expect("no test thread panicked while holding it");
         let mut line = vec![OsString::from(program)];
-        line.extend(args.iter().map(|a| a.to_os_string()));
+        line.extend(args.iter().map(|arg| arg.to_os_string()));
         c.ran.push(line);
         if c.fail.is_some_and(|f| program.ends_with(f)) {
             return Err("no".into());
@@ -450,10 +451,10 @@ fn open(setup: &Setup, commands: &Pretend) -> (Updater, Heard) {
         setup.clone(),
         Http::new(setup.test_origin()),
         commands.clone(),
-        move |s| {
+        move |status| {
             into.lock()
                 .expect("no test thread panicked while holding it")
-                .push(s)
+                .push(status)
         },
     );
     (updater, heard)
@@ -490,12 +491,12 @@ fn says_nothing_when_there_is_nothing_newer_and_answers_when_asked() {
     server.offer("0.0.1");
     let setup = installed(&dir, &server, Platform::Windows, "0.4.0");
     let (updater, _) = open(&setup, &Pretend::default());
-    let s = updater.check();
-    assert_eq!(s.phase, Phase::Newest);
-    assert_eq!(s.notice(), None);
-    assert_eq!(s.menu_label(), "Check for updates");
+    let status = updater.check();
+    assert_eq!(status.phase, Phase::Newest);
+    assert_eq!(status.notice(), None);
+    assert_eq!(status.menu_label(), "Check for updates");
     assert_eq!(
-        s.answer(false).expect("there is something to say"),
+        status.answer(false).expect("there is something to say"),
         "You have the newest version, 0.4.0."
     );
 
@@ -504,22 +505,22 @@ fn says_nothing_when_there_is_nothing_newer_and_answers_when_asked() {
         .lock()
         .expect("no test thread panicked while holding it")
         .status = 500;
-    let s = updater
+    let status = updater
         .check_in_background()
         .recv()
         .expect("the check ends");
-    assert_eq!(s.phase, Phase::Failed);
-    assert_eq!(s.notice(), None);
+    assert_eq!(status.phase, Phase::Failed);
+    assert_eq!(status.notice(), None);
     assert_eq!(
         updater.error().expect("the check failed"),
         "GitHub answered 500."
     );
     assert_eq!(
-        s.answer(false).expect("there is something to say"),
+        status.answer(false).expect("there is something to say"),
         "GitHub could not be reached to look for updates."
     );
     assert_eq!(
-        s.answer(true).expect("there is something to say"),
+        status.answer(true).expect("there is something to say"),
         "The update could not be downloaded. Please try again later."
     );
 
@@ -560,8 +561,8 @@ fn looks_for_nothing_when_automatic_updates_are_off() {
     updater.start();
     thread::sleep(Duration::from_millis(300));
     assert_eq!(server.asked(), 0);
-    let s = updater.status();
-    assert_eq!((s.phase, s.auto), (Phase::Idle, false));
+    let status = updater.status();
+    assert_eq!((status.phase, status.auto), (Phase::Idle, false));
 
     // Turning it on looks at once.
     updater.set_auto(true);
@@ -590,11 +591,13 @@ fn a_copy_that_cannot_update_itself_points_to_the_download() {
     server.offer("99.0.0");
     type Change = fn(&mut Setup);
     let cases: [(Platform, Change); 5] = [
-        (Platform::Windows, |s| s.packaged = false),
-        (Platform::Windows, |s| s.portable = true),
-        (Platform::Windows, |s| s.exe = s.temp.join("Infinigram.exe")),
-        (Platform::Mac, |s| {
-            s.exe = s
+        (Platform::Windows, |setup| setup.packaged = false),
+        (Platform::Windows, |setup| setup.portable = true),
+        (Platform::Windows, |setup| {
+            setup.exe = setup.temp.join("Infinigram.exe")
+        }),
+        (Platform::Mac, |setup| {
+            setup.exe = setup
                 .temp
                 .join("AppTranslocation/x/Infinigram.app/Contents/MacOS/Infinigram")
         }),
@@ -604,9 +607,9 @@ fn a_copy_that_cannot_update_itself_points_to_the_download() {
         let mut setup = installed(&dir, &server, platform, "0.4.0");
         change(&mut setup);
         let (updater, _) = open(&setup, &Pretend::default());
-        let s = updater.check();
-        assert_eq!(s.phase, Phase::Manual, "{setup:?}");
-        let notice = s.notice().expect("there is a notice");
+        let status = updater.check();
+        assert_eq!(status.phase, Phase::Manual, "{setup:?}");
+        let notice = status.notice().expect("there is a notice");
         assert_eq!(notice.text, "Version 99.0.0 is out");
         assert_eq!(notice.button, "Download");
         assert_eq!(notice.title, "You have version 0.4.0.");
@@ -645,19 +648,19 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
             .lock()
             .expect("no test thread panicked while holding it")
             .last()
-            .map(|s| s.phase)
+            .map(|status| status.phase)
             == Some(Phase::Ready)
     });
     let phases: Vec<Phase> = heard
         .lock()
         .expect("no test thread panicked while holding it")
         .iter()
-        .map(|s| s.phase)
+        .map(|status| status.phase)
         .collect();
     assert_eq!(phases, [Phase::Checking, Phase::Downloading, Phase::Ready]);
-    let s = updater.status();
-    assert_eq!(s.version, "99.0.0");
-    let notice = s.notice().expect("there is a notice");
+    let status = updater.status();
+    assert_eq!(status.version, "99.0.0");
+    let notice = status.notice().expect("there is a notice");
     assert_eq!(
         (notice.text.as_str(), notice.button),
         ("Update ready", "Restart now")
@@ -667,7 +670,7 @@ fn downloads_past_the_other_kind_installs_on_close_and_restarts() {
         "Infinigram 99.0.0 installs when you close the app."
     );
     assert_eq!(notice.key, (Phase::Ready, "99.0.0".into()));
-    assert_eq!(s.menu_label(), "Restart to update to 99.0.0");
+    assert_eq!(status.menu_label(), "Restart to update to 99.0.0");
 
     // The folder and the state are as today's app leaves them.
     let folder = setup.data.join("updates");
@@ -735,10 +738,10 @@ fn stops_after_three_tries_and_takes_a_newer_version() {
         updater.install();
     }
     let (updater, _) = open(&setup, &commands);
-    let s = updater.check();
-    assert_eq!(s.phase, Phase::Manual);
+    let status = updater.check();
+    assert_eq!(status.phase, Phase::Manual);
     assert_eq!(
-        s.notice().expect("there is a notice").text,
+        status.notice().expect("there is a notice").text,
         "Version 99.0.0 is out"
     );
     updater.install();
@@ -822,8 +825,11 @@ fn takes_up_what_today_left_and_drops_what_is_no_good() {
     };
 
     leave("0.4.1", FILE);
-    let s = resumed();
-    assert_eq!((s.phase, s.version.as_str()), (Phase::Ready, "0.4.1"));
+    let status = resumed();
+    assert_eq!(
+        (status.phase, status.version.as_str()),
+        (Phase::Ready, "0.4.1")
+    );
     assert_eq!(names(&folder), ["Infinigram-Setup-0.4.1.exe"]);
 
     // Installed by now, or damaged.
@@ -859,9 +865,9 @@ fn refuses_a_damaged_download() {
             .lock()
             .expect("no test thread panicked while holding it")
             .file = file;
-        let s = updater.check();
-        assert_eq!(s.phase, Phase::Failed);
-        assert_eq!(s.notice(), None);
+        let status = updater.check();
+        assert_eq!(status.phase, Phase::Failed);
+        assert_eq!(status.notice(), None);
         assert_eq!(updater.error().expect("the check failed"), why);
         updater.install();
     }
@@ -905,7 +911,7 @@ fn follows_redirects_only_where_allowed() {
             .redirect = Some(to.into());
         let mut body = Vec::new();
         http.file(&moved)
-            .map(|mut r| r.read_to_end(&mut body).map(|_| body))
+            .map(|mut release| release.read_to_end(&mut body).map(|_| body))
     };
     for to in ["/file", &format!("{}file", server.origin)] {
         assert_eq!(
@@ -957,28 +963,37 @@ fn takes_the_app_out_of_the_disk_image_and_swaps_it() {
     assert!(Path::new(&mount).starts_with(&setup.temp));
     assert!(!Path::new(&mount).exists());
     let line = |words: &[&OsStr]| words.iter().map(|w| w.to_os_string()).collect::<Vec<_>>();
-    let o = OsStr::new;
+    let output = OsStr::new;
     let part = folder.join("part");
     let inside = Path::new(&mount).join("Infinigram.app");
     assert_eq!(
         ran,
         [
             line(&[
-                o("/usr/bin/hdiutil"),
-                o("attach"),
+                output("/usr/bin/hdiutil"),
+                output("attach"),
                 part.as_os_str(),
-                o("-nobrowse"),
-                o("-readonly"),
-                o("-mountpoint"),
+                output("-nobrowse"),
+                output("-readonly"),
+                output("-mountpoint"),
                 &mount
             ]),
-            line(&[o("/usr/bin/ditto"), inside.as_os_str(), app.as_os_str()]),
-            line(&[o("/usr/bin/hdiutil"), o("detach"), &mount, o("-force")]),
             line(&[
-                o("/usr/bin/codesign"),
-                o("--verify"),
-                o("--deep"),
-                o("--strict"),
+                output("/usr/bin/ditto"),
+                inside.as_os_str(),
+                app.as_os_str()
+            ]),
+            line(&[
+                output("/usr/bin/hdiutil"),
+                output("detach"),
+                &mount,
+                output("-force")
+            ]),
+            line(&[
+                output("/usr/bin/codesign"),
+                output("--verify"),
+                output("--deep"),
+                output("--strict"),
                 app.as_os_str()
             ]),
         ]

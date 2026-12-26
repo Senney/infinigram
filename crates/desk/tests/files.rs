@@ -37,18 +37,21 @@ impl Drop for Temp {
     }
 }
 
-fn launch(t: &Temp) -> (Files, Restored) {
-    Files::start(t.settings(), || {})
+fn launch(temp: &Temp) -> (Files, Restored) {
+    Files::start(temp.settings(), || {})
 }
 
-fn rename(files: &mut Files, d: &mut Diagram, name: &str) {
-    d.apply(vec![Op::set("orders", BoxPatch::default().name(name))])
+fn rename(files: &mut Files, diagram: &mut Diagram, name: &str) {
+    diagram
+        .apply(vec![Op::set("orders", BoxPatch::default().name(name))])
         .expect("the change is made");
-    files.edited(d.len(), Instant::now());
+    files.edited(diagram.len(), Instant::now());
 }
 
-fn orders(d: &Diagram) -> String {
-    d[d.find("orders").expect("it is there")].name.clone()
+fn orders(diagram: &Diagram) -> String {
+    diagram[diagram.find("orders").expect("it is there")]
+        .name
+        .clone()
 }
 
 fn on_disk(path: &Path) -> String {
@@ -63,8 +66,8 @@ fn finish(files: &mut Files) -> Vec<Event> {
     files.poll()
 }
 
-fn save(files: &mut Files, d: &Diagram, to: &Path) {
-    files.save_to(to, d.clone());
+fn save(files: &mut Files, diagram: &Diagram, to: &Path) {
+    files.save_to(to, diagram.clone());
     assert!(files.save_step(false, "x.izd").is_none(), "one at a time");
     let name = to
         .file_name()
@@ -75,25 +78,25 @@ fn save(files: &mut Files, d: &Diagram, to: &Path) {
 }
 
 fn later(path: &Path) {
-    let f = fs::OpenOptions::new()
+    let file = fs::OpenOptions::new()
         .write(true)
         .open(path)
         .expect("the file opens");
-    f.set_modified(SystemTime::now() + Duration::from_secs(5))
+    file.set_modified(SystemTime::now() + Duration::from_secs(5))
         .expect("the time is set");
 }
 
 #[test]
 fn saving_unsaved_work_a_crash_and_another_program() {
-    let t = Temp::new("desktop");
-    let f = t.path("shop.izd");
+    let temp = Temp::new("desktop");
+    let file = temp.path("shop.izd");
 
-    let (mut files, restored) = launch(&t);
+    let (mut files, restored) = launch(&temp);
     assert!(matches!(restored, Restored::FirstLaunch));
-    let mut d = files::sample();
+    let mut diagram = files::sample();
     assert_eq!(files.document().title(), "Untitled - Infinigram");
     files.forget();
-    rename(&mut files, &mut d, "Orders two");
+    rename(&mut files, &mut diagram, "Orders two");
     let SaveStep::AskWhere(offered) = files
         .save_step(false, "Online shop.izd")
         .expect("no save is running")
@@ -101,54 +104,54 @@ fn saving_unsaved_work_a_crash_and_another_program() {
         panic!("a new diagram has no file");
     };
     assert_eq!(offered, PathBuf::from("Online shop.izd"));
-    save(&mut files, &d, &f);
-    assert_eq!(on_disk(&f), "Orders two");
+    save(&mut files, &diagram, &file);
+    assert_eq!(on_disk(&file), "Orders two");
     assert_eq!(files.document().title(), "shop.izd - Infinigram");
 
-    rename(&mut files, &mut d, "Orders three");
+    rename(&mut files, &mut diagram, "Orders three");
     assert_eq!(files.document().title(), "• shop.izd - Infinigram");
     assert!(files.document().is_dirty());
-    let mut d = files.open(&f).expect("the file opens");
-    assert_eq!(orders(&d), "Orders two");
+    let mut diagram = files.open(&file).expect("the file opens");
+    assert_eq!(orders(&diagram), "Orders two");
     assert!(!files.document().is_dirty());
 
     // Changes made while a save is written stay unsaved.
-    rename(&mut files, &mut d, "First");
-    files.save_to(&f, d.clone());
-    rename(&mut files, &mut d, "Second");
+    rename(&mut files, &mut diagram, "First");
+    files.save_to(&file, diagram.clone());
+    rename(&mut files, &mut diagram, "Second");
     finish(&mut files);
-    assert_eq!(on_disk(&f), "First");
+    assert_eq!(on_disk(&file), "First");
     assert!(files.document().is_dirty());
 
     // The recovery copy is due a while after the last change, then survives an end without warning.
-    rename(&mut files, &mut d, "Never saved");
+    rename(&mut files, &mut diagram, "Never saved");
     let due = files.draft_due().expect("a copy is waiting");
     assert!(due > Instant::now());
-    files.keep(d.clone());
+    files.keep(diagram.clone());
     assert!(files.draft_due().is_none());
     files.flush();
     drop(files);
 
-    let (mut files, restored) = launch(&t);
-    let Restored::Draft(d) = restored else {
+    let (mut files, restored) = launch(&temp);
+    let Restored::Draft(diagram) = restored else {
         panic!("{restored:?}");
     };
-    let mut d = *d;
-    assert_eq!(orders(&d), "Never saved");
+    let mut diagram = *diagram;
+    assert_eq!(orders(&diagram), "Never saved");
     assert_eq!(files.document().title(), "• shop.izd - Infinigram");
     assert_eq!(
         files.save_step(false, "x.izd"),
-        Some(SaveStep::Write(f.clone()))
+        Some(SaveStep::Write(file.clone()))
     );
-    save(&mut files, &d, &f);
-    assert_eq!(on_disk(&f), "Never saved");
+    save(&mut files, &diagram, &file);
+    assert_eq!(on_disk(&file), "Never saved");
 
-    rename(&mut files, &mut d, "Mine");
-    let theirs = fs::read_to_string(&f)
+    rename(&mut files, &mut diagram, "Mine");
+    let theirs = fs::read_to_string(&file)
         .expect("the file is read")
         .replace("Never saved", "Theirs");
-    fs::write(&f, theirs).expect("the file is written");
-    later(&f);
+    fs::write(&file, theirs).expect("the file is written");
+    later(&file);
     let Some(SaveStep::ChangedElsewhere { path, message }) = files.save_step(false, "x.izd") else {
         panic!("not noticed");
     };
@@ -157,109 +160,109 @@ fn saving_unsaved_work_a_crash_and_another_program() {
         files.save_step(true, "x.izd"),
         Some(SaveStep::AskWhere(_))
     ));
-    assert_eq!(on_disk(&f), "Theirs");
-    save(&mut files, &d, &path);
-    assert_eq!(on_disk(&f), "Mine");
+    assert_eq!(on_disk(&file), "Theirs");
+    save(&mut files, &diagram, &path);
+    assert_eq!(on_disk(&file), "Mine");
 
     // A saved diagram comes back from its file at the next start.
     drop(files);
-    let (files, restored) = launch(&t);
-    assert!(matches!(&restored, Restored::File(d) if orders(d) == "Mine"));
+    let (files, restored) = launch(&temp);
+    assert!(matches!(&restored, Restored::File(diagram) if orders(diagram) == "Mine"));
     drop(files);
 
-    let g = t.path("other file.izd");
+    let other = temp.path("other file.izd");
     fs::write(
-        &g,
-        fs::read_to_string(&f)
+        &other,
+        fs::read_to_string(&file)
             .expect("the file is read")
             .replace("Mine", "From the desktop"),
     )
     .expect("the file is written");
-    let (mut files, _) = launch(&t);
-    let d = files.open(&g).expect("the file opens");
-    assert_eq!(orders(&d), "From the desktop");
+    let (mut files, _) = launch(&temp);
+    let diagram = files.open(&other).expect("the file opens");
+    assert_eq!(orders(&diagram), "From the desktop");
     let names: Vec<_> = files.recent().into_iter().map(|r| r.name).collect();
     assert_eq!(names, ["other file.izd", "shop.izd"]);
-    files.open(&f).expect("the file opens");
-    fs::remove_file(&g).expect("the file is removed");
+    files.open(&file).expect("the file opens");
+    fs::remove_file(&other).expect("the file is removed");
     assert_eq!(files.recent().len(), 1, "missing ones are left out");
-    fs::write(&f, "{\"nope\":1}").expect("the file is written");
+    fs::write(&file, "{\"nope\":1}").expect("the file is written");
     assert_eq!(
-        files.open(&f).expect_err("it is refused"),
+        files.open(&file).expect_err("it is refused"),
         "shop.izd is not a diagram file."
     );
     assert_eq!(files.document().name(), "shop.izd");
     assert_eq!(
-        files.open(&g).expect_err("it is refused"),
+        files.open(&other).expect_err("it is refused"),
         "other file.izd could not be found."
     );
 }
 
 #[test]
 fn closing_without_saving_lets_a_diagram_without_a_file_go() {
-    let t = Temp::new("discard");
-    let (mut files, _) = launch(&t);
-    let mut d = files::sample();
+    let temp = Temp::new("discard");
+    let (mut files, _) = launch(&temp);
+    let mut diagram = files::sample();
     files.forget();
-    rename(&mut files, &mut d, "Gone");
-    files.keep(d.clone());
+    rename(&mut files, &mut diagram, "Gone");
+    files.keep(diagram.clone());
     files.flush();
-    assert!(t.settings().path("draft.json").exists());
+    assert!(temp.settings().path("draft.json").exists());
     files.discard();
     drop(files);
-    assert!(!t.settings().path("draft.json").exists());
-    let (_, restored) = launch(&t);
+    assert!(!temp.settings().path("draft.json").exists());
+    let (_, restored) = launch(&temp);
     assert!(matches!(restored, Restored::Nothing), "{restored:?}");
 }
 
 #[test]
 fn the_session_is_the_electron_apps() {
-    let t = Temp::new("session");
-    let s = t.settings();
-    s.create().expect("the folder is made");
-    let f = t.path("a.izd");
-    fs::write(&f, files::sample().to_json()).expect("the file is written");
+    let temp = Temp::new("session");
+    let settings = temp.settings();
+    settings.create().expect("the folder is made");
+    let file = temp.path("a.izd");
+    fs::write(&file, files::sample().to_json()).expect("the file is written");
     let json = serde_json::json!({
-        "file": f, "stamp": 1766600000000.5_f64, "dirty": false,
-        "recent": [f, t.path("gone.izd")], "ai": false
+        "file": file, "stamp": 1766600000000.5_f64, "dirty": false,
+        "recent": [file, temp.path("gone.izd")], "ai": false
     });
-    fs::write(s.path("session.json"), json.to_string()).expect("the file is written");
-    let (mut files, restored) = launch(&t);
+    fs::write(settings.path("session.json"), json.to_string()).expect("the file is written");
+    let (mut files, restored) = launch(&temp);
     assert!(matches!(restored, Restored::File(_)));
     assert!(!files.session().ai);
     assert_eq!(files.recent().len(), 1);
     files.flush();
-    let now = Session::load(&s).expect("the session is read");
-    assert_eq!(now.file.as_deref(), f.to_str());
+    let now = Session::load(&settings).expect("the session is read");
+    assert_eq!(now.file.as_deref(), file.to_str());
     assert_eq!(now.recent.len(), 2);
     assert!(now.stamp > 0.0);
     for i in 0..12 {
-        let p = t.path(&format!("{i}.izd"));
-        fs::write(&p, files::sample().to_json()).expect("the file is written");
-        files.open(&p).expect("the file opens");
+        let path = temp.path(&format!("{i}.izd"));
+        fs::write(&path, files::sample().to_json()).expect("the file is written");
+        files.open(&path).expect("the file opens");
     }
     assert_eq!(files.session().recent.len(), 10);
     assert!(files.session().recent[0].ends_with("11.izd"));
 
     // A damaged recovery copy is said, not opened.
     drop(files);
-    fs::write(s.path("session.json"), "{\"dirty\":true}").expect("the file is written");
-    fs::write(s.path("draft.json"), "half").expect("the file is written");
-    let (_, restored) = launch(&t);
+    fs::write(settings.path("session.json"), "{\"dirty\":true}").expect("the file is written");
+    fs::write(settings.path("draft.json"), "half").expect("the file is written");
+    let (_, restored) = launch(&temp);
     assert!(matches!(restored, Restored::Unreadable(_)));
 }
 
 #[test]
 fn older_files_open_and_bad_ones_are_refused() {
-    let t = Temp::new("old");
-    let (mut files, _) = launch(&t);
+    let temp = Temp::new("old");
+    let (mut files, _) = launch(&temp);
     let old = r#"{"version":2,"root":{"id":"root","kind":"system","name":"Old one","w":1000,"h":600,"kids":[
       {"id":"a","kind":"service","name":"A","x":10,"y":10,"w":100,"h":80},
       {"id":"b","kind":"service","name":"B","x":300,"y":10,"w":100,"h":80,"kids":[]}]},
       "edges":[{"id":"e","from":"a","to":"b","heads":"both"}]}"#;
-    fs::write(t.path("old.json"), old).expect("the file is written");
-    let d = files.open(&t.path("old.json")).expect("the file opens");
-    assert_eq!(d[d.root()].name, "Old one");
+    fs::write(temp.path("old.json"), old).expect("the file is written");
+    let diagram = files.open(&temp.path("old.json")).expect("the file opens");
+    assert_eq!(diagram[diagram.root()].name, "Old one");
     let bad = [
         ("{\"a\":1}", "bad.json is not a diagram file."),
         ("nonsense", "bad.json is not a diagram file."),
@@ -273,9 +276,11 @@ fn older_files_open_and_bad_ones_are_refused() {
         ),
     ];
     for (text, error) in bad {
-        fs::write(t.path("bad.json"), text).expect("the file is written");
+        fs::write(temp.path("bad.json"), text).expect("the file is written");
         assert_eq!(
-            files.open(&t.path("bad.json")).expect_err("it is refused"),
+            files
+                .open(&temp.path("bad.json"))
+                .expect_err("it is refused"),
             error
         );
     }
@@ -287,66 +292,67 @@ fn older_files_open_and_bad_ones_are_refused() {
 fn a_safe_write_keeps_permissions_and_links() {
     use infinigram_desk::files::settings;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
-    let t = Temp::new("write");
-    let f = t.path("a.izd");
-    fs::write(&f, "old").expect("the file is written");
-    fs::set_permissions(&f, fs::Permissions::from_mode(0o640)).expect("the permissions are set");
-    let link = t.path("link.izd");
-    symlink(&f, &link).expect("a link is made");
+    let temp = Temp::new("write");
+    let file = temp.path("a.izd");
+    fs::write(&file, "old").expect("the file is written");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).expect("the permissions are set");
+    let link = temp.path("link.izd");
+    symlink(&file, &link).expect("a link is made");
     settings::write_safely(&link, b"new").expect("the file is written");
     assert!(link.is_symlink());
-    assert_eq!(fs::read(&f).expect("the file is read"), b"new");
+    assert_eq!(fs::read(&file).expect("the file is read"), b"new");
     assert_eq!(
-        fs::metadata(&f)
+        fs::metadata(&file)
             .expect("the file is there")
             .permissions()
             .mode()
             & 0o777,
         0o640
     );
-    assert!(!t.path("a.izd.saving").exists());
+    assert!(!temp.path("a.izd.saving").exists());
 
-    let (mut files, _) = launch(&t);
-    files.save_to(&t.path("no/where.izd"), files::sample());
+    let (mut files, _) = launch(&temp);
+    files.save_to(&temp.path("no/where.izd"), files::sample());
     let events = finish(&mut files);
     assert!(matches!(&events[..], [Event::NotSaved(m)] if m.starts_with("Not saved: ")));
 }
 
 #[test]
 fn new_keeps_your_icons_and_settings_can_be_moved() {
-    let mut d = files::sample();
+    let mut diagram = files::sample();
     let asset = pictures::picture_asset(
         Path::new("dot.svg"),
         b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"/>",
     )
     .expect("the picture is taken");
-    d.apply(vec![Op::asset("a1", Some(asset))])
+    diagram
+        .apply(vec![Op::asset("a1", Some(asset))])
         .expect("the change is made");
-    let b = files::blank(Some(&d));
-    assert_eq!((b.len(), b.assets().len()), (1, 1));
-    assert_eq!(b[b.root()].name, "Untitled");
+    let bytes = files::blank(Some(&diagram));
+    assert_eq!((bytes.len(), bytes.assets().len()), (1, 1));
+    assert_eq!(bytes[bytes.root()].name, "Untitled");
 
-    let t = Temp::new("prefs");
+    let temp = Temp::new("prefs");
     let args = [
         "app".into(),
-        format!("--user-data-dir={}", t.0.display()).into(),
+        format!("--user-data-dir={}", temp.0.display()).into(),
     ];
-    let s = Settings::locate(&args).expect("a folder is named");
-    assert_eq!(s.dir(), t.0);
-    assert_eq!(Prefs::load(&s), Prefs::default());
+    let settings = Settings::locate(&args).expect("a folder is named");
+    assert_eq!(settings.dir(), temp.0);
+    assert_eq!(Prefs::load(&settings), Prefs::default());
     let prefs = Prefs {
         theme: "dark".into(),
         wheel: "pan".into(),
         ..Prefs::default()
     };
-    prefs.save(&s).expect("the preferences are saved");
-    assert_eq!(Prefs::load(&s), prefs);
-    assert!(Prefs::load(&s).wheel_pans());
+    prefs.save(&settings).expect("the preferences are saved");
+    assert_eq!(Prefs::load(&settings), prefs);
+    assert!(Prefs::load(&settings).wheel_pans());
 }
 
 #[test]
 fn dropped_files_are_sorted_out() {
-    let t = Temp::new("drop");
+    let temp = Temp::new("drop");
     for (name, kind) in [
         ("a.IZD", FileKind::Diagram),
         ("a.json", FileKind::Diagram),
@@ -359,17 +365,17 @@ fn dropped_files_are_sorted_out() {
         assert_eq!(pictures::kind_of(Path::new(name)), kind, "{name}");
     }
     let lib = r##"{"libraryItems":[{"name":"Line","elements":[{"type":"line","x":0,"y":0,"width":80,"height":0,"points":[[0,0],[80,0]],"strokeColor":"#e03131"}]}]}"##;
-    fs::write(t.path("x.excalidrawlib"), lib).expect("the file is written");
+    fs::write(temp.path("x.excalidrawlib"), lib).expect("the file is written");
     fs::write(
-        t.path("dot.svg"),
+        temp.path("dot.svg"),
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>",
     )
     .expect("the file is written");
-    fs::write(t.path("page.html"), "<!doctype html>").expect("the file is written");
-    fs::write(t.path("shop.sql"), "CREATE TABLE a (id int);").expect("the file is written");
-    fs::write(t.path("broken.png"), "no").expect("the file is written");
+    fs::write(temp.path("page.html"), "<!doctype html>").expect("the file is written");
+    fs::write(temp.path("shop.sql"), "CREATE TABLE a (id int);").expect("the file is written");
+    fs::write(temp.path("broken.png"), "no").expect("the file is written");
     let all: Vec<_> = ["x.excalidrawlib", "dot.svg", "page.html", "broken.png"]
-        .map(|n| t.path(n))
+        .map(|n| temp.path(n))
         .to_vec();
     let Taken::Icons {
         added: list,
@@ -389,12 +395,13 @@ fn dropped_files_are_sorted_out() {
             "That picture could not be read."
         ]
     );
-    let Taken::Sql { name, text } = pictures::take(&[t.path("dot.svg"), t.path("shop.sql")]) else {
+    let Taken::Sql { name, text } = pictures::take(&[temp.path("dot.svg"), temp.path("shop.sql")])
+    else {
         panic!("a script comes before icons");
     };
     assert_eq!((name.as_str(), text.starts_with("CREATE")), ("shop", true));
     assert!(matches!(
-        pictures::take(&[t.path("shop.sql"), t.path("z.izd")]),
+        pictures::take(&[temp.path("shop.sql"), temp.path("z.izd")]),
         Taken::Diagram(_)
     ));
     assert_eq!(pictures::placed_ratio(None), 1.25);
@@ -426,28 +433,28 @@ fn pictures_are_kept_or_made_smaller() {
         ("a.gif", ImageFormat::Gif, "data:image/gif;base64,"),
         ("a.webp", ImageFormat::WebP, "data:image/webp;base64,"),
     ] {
-        let a = pictures::picture_asset(Path::new(name), &encoded(&small, format))
+        let asset = pictures::picture_asset(Path::new(name), &encoded(&small, format))
             .expect("the picture is taken");
-        assert!(a.src.starts_with(mime), "{name}");
-        assert_eq!((a.name.as_str(), a.ratio), ("a", Some(0.5)));
+        assert!(asset.src.starts_with(mime), "{name}");
+        assert_eq!((asset.name.as_str(), asset.ratio), ("a", Some(0.5)));
     }
     let wide = DynamicImage::ImageRgb8(RgbImage::from_pixel(3000, 1000, Rgb([9, 9, 9])));
-    let a = pictures::picture_asset(Path::new("w.png"), &encoded(&wide, ImageFormat::Png))
+    let asset = pictures::picture_asset(Path::new("w.png"), &encoded(&wide, ImageFormat::Png))
         .expect("the picture is taken");
-    assert_eq!(size_of(&a.src), (1024, 341));
-    assert_eq!(a.ratio, Some(341.0 / 1024.0));
+    assert_eq!(size_of(&asset.src), (1024, 341));
+    assert_eq!(asset.ratio, Some(341.0 / 1024.0));
     // Small on screen but long as text: written anew, and what is see-through stays so.
     let noise = RgbaImage::from_fn(400, 400, |x, y| {
-        let v = x.wrapping_mul(7919) ^ y.wrapping_mul(104_729);
-        Rgba([v as u8, (v >> 3) as u8, (v >> 5) as u8, 128])
+        let value = x.wrapping_mul(7919) ^ y.wrapping_mul(104_729);
+        Rgba([value as u8, (value >> 3) as u8, (value >> 5) as u8, 128])
     });
     let png = encoded(&DynamicImage::ImageRgba8(noise), ImageFormat::Png);
-    let a = pictures::picture_asset(Path::new("n.png"), &png).expect("the picture is taken");
-    assert!(a.src.starts_with("data:image/webp;base64,"));
-    assert_eq!(size_of(&a.src), (400, 400));
-    let a = pictures::picture_asset(Path::new("b.bmp"), &encoded(&small, ImageFormat::Bmp))
+    let asset = pictures::picture_asset(Path::new("n.png"), &png).expect("the picture is taken");
+    assert!(asset.src.starts_with("data:image/webp;base64,"));
+    assert_eq!(size_of(&asset.src), (400, 400));
+    let asset = pictures::picture_asset(Path::new("b.bmp"), &encoded(&small, ImageFormat::Bmp))
         .expect("the picture is taken");
-    assert!(!a.src.starts_with("data:image/bmp"));
+    assert!(!asset.src.starts_with("data:image/bmp"));
     assert!(pictures::picture_asset(Path::new("x.svg"), b"<p/>").is_err());
 }
 
@@ -456,27 +463,27 @@ fn pictures_are_kept_or_made_smaller() {
 #[test]
 #[ignore = "a measurement"]
 fn how_long_a_copy_of_a_big_diagram_takes() {
-    let d = infinigram_core::stress::stress();
+    let diagram = infinigram_core::stress::stress();
     let mut times: Vec<_> = (0..15)
         .map(|_| {
-            let t = Instant::now();
-            let copy = d.clone();
-            let took = t.elapsed();
+            let temp = Instant::now();
+            let copy = diagram.clone();
+            let took = temp.elapsed();
             hint::black_box(&copy);
             drop(copy);
-            (took, t.elapsed() - took)
+            (took, temp.elapsed() - took)
         })
         .collect();
     times.sort();
-    let t = Instant::now();
-    let text = d.to_json();
+    let temp = Instant::now();
+    let text = diagram.to_json();
     println!(
         "{} boxes, {} arrows: copy {:?} median, freeing it {:?}, writing as text {:?} ({} bytes)",
-        d.len(),
-        d.edges().len(),
+        diagram.len(),
+        diagram.edges().len(),
         times[7].0,
         times[7].1,
-        t.elapsed(),
+        temp.elapsed(),
         text.len()
     );
 }

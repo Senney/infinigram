@@ -35,17 +35,17 @@ fn a_request_is_answered_from_another_thread() {
     .expect("starts");
     let app = thread::spawn(move || {
         woken.recv().expect("woken");
-        let r = requests.recv().expect("request");
+        let request = requests.recv().expect("request");
         assert_eq!(
-            r.body,
+            request.body,
             json!({ "tool": "read", "args": { "box": "#a" }, "client": "claude-code" })
         );
         assert_eq!(
-            (r.tool(), r.client(), &r.args()["box"]),
+            (request.tool(), request.client(), &request.args()["box"]),
             ("read", "claude-code", &json!("#a"))
         );
         thread::spawn(move || {
-            r.reply.send(Answer {
+            request.reply.send(Answer {
                 text: "a box\nof two lines".to_owned(),
                 image: Some("aGk=".to_owned()),
                 error: false,
@@ -89,13 +89,13 @@ fn a_broken_client_harms_nothing() {
 
     let dir = folder("broken");
     let (link, requests) = Link::start(&dir, || {}).expect("starts");
-    let n = note(&dir);
+    let note = note(&dir);
     let (address, token) = (
-        n["address"].as_str().expect("address"),
-        n["token"].as_str().expect("token"),
+        note["address"].as_str().expect("address"),
+        note["token"].as_str().expect("token"),
     );
     assert_eq!(address, dir.join("link.sock").to_string_lossy());
-    assert!(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert!(token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit()));
     for file in ["link.json", "link.sock"] {
         let mode = fs::metadata(dir.join(file))
             .expect(file)
@@ -106,13 +106,14 @@ fn a_broken_client_harms_nothing() {
 
     // Each of these is closed without an answer, and none reaches the app.
     let closed = |sent: &[u8]| {
-        let mut c = UnixStream::connect(address).expect("connects");
-        c.set_read_timeout(Some(Duration::from_secs(20)))
+        let mut connection = UnixStream::connect(address).expect("connects");
+        connection
+            .set_read_timeout(Some(Duration::from_secs(20)))
             .expect("timeout");
         // The app may close before all of a long request is written.
-        let _ = c.write_all(sent);
+        let _ = connection.write_all(sent);
         let mut got = Vec::new();
-        let _ = c.read_to_end(&mut got);
+        let _ = connection.read_to_end(&mut got);
         assert!(got.is_empty(), "{}", String::from_utf8_lossy(&got));
     };
     closed(b"not json\n");
@@ -123,22 +124,22 @@ fn a_broken_client_harms_nothing() {
     assert!(requests.try_recv().is_err());
 
     // A request that arrives in pieces still works, and missing parts are filled in.
-    let mut c = UnixStream::connect(address).expect("connects");
+    let mut connection = UnixStream::connect(address).expect("connects");
     let line = format!("{{\"token\":\"{token}\",\"tool\":\"outline\"}}\n");
-    let (a, b) = line.split_at(20);
-    c.write_all(a.as_bytes()).expect("write");
+    let (start, rest) = line.split_at(20);
+    connection.write_all(start.as_bytes()).expect("write");
     thread::sleep(Duration::from_millis(20));
-    c.write_all(b.as_bytes()).expect("write");
-    let r = requests
+    connection.write_all(rest.as_bytes()).expect("write");
+    let request = requests
         .recv_timeout(Duration::from_secs(5))
         .expect("request");
     assert_eq!(
-        r.body,
+        request.body,
         json!({ "tool": "outline", "args": {}, "client": "" })
     );
-    r.reply.send(Answer::error("no"));
+    request.reply.send(Answer::error("no"));
     let mut got = String::new();
-    c.read_to_string(&mut got).expect("read");
+    connection.read_to_string(&mut got).expect("read");
     assert_eq!(got, "{\"text\":\"no\",\"error\":true}\n");
 
     // Starting again takes over, and ending the first leaves the second alone.
@@ -160,10 +161,10 @@ fn the_server_of_the_electron_app_can_talk_to_it() {
 
     let dir = folder("electron");
     let (_link, requests) = Link::start(&dir, || {}).expect("starts");
-    let n = note(&dir);
+    let note = note(&dir);
     let (address, token) = (
-        n["address"].as_str().expect("address"),
-        n["token"].as_str().expect("token"),
+        note["address"].as_str().expect("address"),
+        note["token"].as_str().expect("token"),
     );
     // What it sends, what it asks for, the answer, and the line that it turned into the right result.
     let saved = [
@@ -185,16 +186,20 @@ fn the_server_of_the_electron_app_can_talk_to_it() {
         ),
     ];
     for (sent, (tool, args), answer, line) in saved {
-        let mut c = UnixStream::connect(address).expect("connects");
-        c.write_all(format!("{}\n", sent.replace("TOKEN", token)).as_bytes())
+        let mut connection = UnixStream::connect(address).expect("connects");
+        connection
+            .write_all(format!("{}\n", sent.replace("TOKEN", token)).as_bytes())
             .expect("write");
-        let r = requests
+        let request = requests
             .recv_timeout(Duration::from_secs(20))
             .expect("request");
-        assert_eq!((r.tool(), r.args(), r.client()), (tool, &args, ""));
-        r.reply.send(answer);
+        assert_eq!(
+            (request.tool(), request.args(), request.client()),
+            (tool, &args, "")
+        );
+        request.reply.send(answer);
         let mut got = String::new();
-        c.read_to_string(&mut got).expect("read");
+        connection.read_to_string(&mut got).expect("read");
         assert_eq!(got, line);
     }
     let _ = fs::remove_dir_all(dir);
