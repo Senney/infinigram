@@ -106,7 +106,10 @@ fn a_new_version_is_fetched_announced_and_installed_on_closing() {
     run.until("ready", |r| r.has("Update ready"));
     let update = run.app.facts().update.clone();
     assert_eq!(update.menu.as_deref(), Some("Restart to update to 1.1.0"));
-    assert_eq!(update.notice.expect("there is a notice").1, "Restart now");
+    assert_eq!(
+        update.notice.expect("there is a notice").button,
+        "Restart now"
+    );
     assert!(
         commands
             .0

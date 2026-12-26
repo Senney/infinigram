@@ -3,7 +3,7 @@
 
 use infinigram_desk::update::{self, LOOKING, Phase, Status, Updater};
 use std::thread;
-use ui::Update;
+use ui::{Notice, Update};
 
 use super::App;
 use crate::shell::event::Event;
@@ -68,11 +68,13 @@ fn key(phase: Phase, version: &str) -> String {
 impl<H: Host> App<H> {
     /// Puts where updating stands into what the panels show.
     fn show_update(&mut self, status: &Status) {
-        let notice = status
-            .notice()
-            .map(|n| (n.text, n.button.to_owned(), key(n.key.0, &n.key.1)));
+        let notice = status.notice().map(|n| Notice {
+            text: n.text,
+            button: n.button.to_owned(),
+            key: key(n.key.0, &n.key.1),
+        });
         self.facts.update = Update {
-            notice: notice.filter(|n| n.2 != self.updates.dismissed),
+            notice: notice.filter(|n| n.key != self.updates.dismissed),
             menu: Some(status.menu_label()),
             automatic: status.auto,
         };

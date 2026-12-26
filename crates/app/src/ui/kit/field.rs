@@ -17,6 +17,25 @@ pub(crate) fn select_all(ctx: &Context, id: Id, len: usize) {
     state.store(ctx, id);
 }
 
+/// What long lines of a text area do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lines {
+    /// Break at its edge.
+    Wrap,
+    /// Go on, and scroll sideways.
+    Scroll,
+}
+
+/// Which text area, and how it is written in.
+pub(crate) struct Area<'a> {
+    pub id: Id,
+    pub hint: &'a str,
+    /// The name for screen readers.
+    pub name: &'a str,
+    pub font: Type,
+    pub lines: Lines,
+}
+
 impl Kit {
     /// A box for one line of text, as `input` looks today.
     pub fn field(
@@ -75,19 +94,16 @@ impl Kit {
     }
 
     /// A box for several lines, as `textarea` looks today. Its lower right corner can be dragged to make it
-    /// taller: `height` is the height it is drawn at. With `wrap` off, long lines scroll sideways.
-    #[allow(clippy::too_many_arguments)]
-    pub fn area(
-        &mut self,
-        ui: &Ui,
-        rect: Rect,
-        id: Id,
-        text: &mut String,
-        hint: &str,
-        name: &str,
-        ty: Type,
-        wrap: bool,
-    ) -> Response {
+    /// taller: `rect` is as tall as it is drawn.
+    pub fn area(&mut self, ui: &Ui, rect: Rect, text: &mut String, area: Area<'_>) -> Response {
+        let Area {
+            id,
+            hint,
+            name,
+            font: ty,
+            lines,
+        } = area;
+        let wrap = lines == Lines::Wrap;
         let pal = self.pal;
         let around = ui.interact(rect, id.with("box"), Sense::CLICK);
         if around.on_hover_cursor(CursorIcon::Text).clicked() {

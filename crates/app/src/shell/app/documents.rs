@@ -12,7 +12,7 @@ use infinigram_draw::Pt;
 use infinigram_editor::{Editor, ExportKind, Incoming};
 use infinigram_gpu::{Canvas, Image, Offscreen};
 
-use super::{App, app};
+use super::{App, Pictures, app};
 use crate::shell::event::{Clip, Picture};
 use crate::shell::host::{About, FileDialog, Host, MessageBox, Purpose};
 use crate::shell::page::{self};
@@ -37,6 +37,12 @@ pub(super) enum Then {
     Open(PathBuf),
     /// A diagram dropped or pasted: it is read, and belongs to no file.
     Dropped(PathBuf),
+}
+
+/// What takes the place of the diagram on screen.
+enum Replacement {
+    Blank,
+    Sample,
 }
 
 /// The box of the system's that is open, and what its answer is for.
@@ -76,7 +82,7 @@ impl<H: Host> App<H> {
             return;
         };
         match answer {
-            Unsaved::Save => self.save(false, Some(then)),
+            Unsaved::Save => self.save(/* as_new */ false, Some(then)),
             Unsaved::Discard => {
                 if then == Then::Close {
                     self.files.discard();
@@ -90,12 +96,12 @@ impl<H: Host> App<H> {
     fn proceed(&mut self, then: Then) {
         match then {
             Then::Close => self.close_now(),
-            Then::Blank => self.replace(false),
+            Then::Blank => self.replace(Replacement::Blank),
             Then::BlankWithSql => {
-                self.replace(false);
+                self.replace(Replacement::Blank);
                 self.ui.open_sql("", "Database");
             }
-            Then::Sample => self.replace(true),
+            Then::Sample => self.replace(Replacement::Sample),
             Then::ChooseOpen => {
                 self.native = Some(Native::Open);
                 self.host.choose(FileDialog {
@@ -110,12 +116,11 @@ impl<H: Host> App<H> {
     }
 
     /// Another diagram, of no file, takes this one's place.
-    fn replace(&mut self, with_sample: bool) {
+    fn replace(&mut self, with: Replacement) {
         self.files.forget();
-        if with_sample {
-            self.editor.open(files::sample(), false);
-        } else {
-            self.editor.new_diagram();
+        match with {
+            Replacement::Sample => self.editor.open(files::sample(), false),
+            Replacement::Blank => self.editor.new_diagram(),
         }
         self.files.keep(self.editor.store().real().clone());
         self.loaded();
@@ -234,10 +239,13 @@ impl<H: Host> App<H> {
                 .host
                 .offscreen()
                 .map_err(|e| format!("The picture could not be made: {e}"))?;
-            self.offscreen = Some((made, self.now));
+            self.offscreen = Some(Pictures {
+                device: made,
+                used: self.now,
+            });
         }
         match &mut self.offscreen {
-            Some((device, used)) => {
+            Some(Pictures { device, used }) => {
                 *used = self.now;
                 Ok(device)
             }
@@ -255,7 +263,7 @@ impl<H: Host> App<H> {
     ) -> Result<Vec<u8>, String> {
         // The editor is borrowed by the drawing while the device is borrowed from the app.
         self.offscreen()?;
-        let Some((device, _)) = &mut self.offscreen else {
+        let Some(Pictures { device, .. }) = &mut self.offscreen else {
             return Err("The picture could not be made.".to_owned());
         };
         let editor = &mut self.editor;
@@ -269,7 +277,7 @@ impl<H: Host> App<H> {
         let theme = self.theme();
         let (w, h) = self.editor.export_size();
         self.offscreen()?;
-        let Some((device, _)) = &mut self.offscreen else {
+        let Some(Pictures { device, .. }) = &mut self.offscreen else {
             return Err("The picture could not be made.".to_owned());
         };
         let editor = &mut self.editor;
@@ -394,7 +402,7 @@ impl<H: Host> App<H> {
                 Some(_) => self.called_off(then),
             },
             (About::Closing, Some(Native::Closing)) => match button {
-                Some(0) => self.save(false, Some(Then::Close)),
+                Some(0) => self.save(/* as_new */ false, Some(Then::Close)),
                 Some(1) => {
                     self.files.discard();
                     self.close_now();

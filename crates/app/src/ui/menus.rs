@@ -6,7 +6,7 @@ use infinigram_editor::{Command, Editor, ExportKind, Found, Item};
 use std::mem;
 
 use super::dialogs::Dialog;
-use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
+use super::kit::{self, BODY, Button, Face, Look, Reach, SMALL, Scrolls, Shade, Type};
 use super::{Ask, Facts, Pop, ThemeChoice, Ui};
 
 /// An open right-click menu.
@@ -15,14 +15,28 @@ pub(crate) struct Menu {
     pub items: Vec<Item>,
 }
 
+/// The query and the state the results were worked out in.
+#[derive(PartialEq)]
+struct Searched {
+    query: String,
+    revision: u64,
+    letters: u64,
+}
+
+/// A result, and the height of its row.
+struct Hit {
+    found: Found,
+    height: f32,
+}
+
 /// What is typed in the find box and what fits it.
 #[derive(Default)]
 pub(crate) struct Find {
     query: String,
     marked: usize,
-    /// The query and the state of the diagram the results are for.
-    of: Option<(String, u64, u64)>,
-    hits: Vec<(Found, f32)>,
+    /// What the results are for.
+    of: Option<Searched>,
+    hits: Vec<Hit>,
     started: bool,
 }
 
@@ -95,12 +109,12 @@ pub(crate) fn menu(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
     let screen = g.ctx().content_rect();
     let height = (content + 22.0).min(screen.height() - 150.0).max(60.0);
     let outer = Rect::from_min_size(pos2(12.0, 64.0), vec2(300.0, height));
-    ui.kit.panel(g, outer, 8, "menu", true);
+    ui.kit.panel(g, outer, 8, "menu", Shade::Cast);
     kit::describe(g, outer, "menu-node", Role::Menu, "Menu");
     let inner = outer.shrink(1.0);
     let (list, offset) = ui
         .kit
-        .scroll(g, inner, menu_scroll(), content + 20.0, false);
+        .scroll(g, inner, menu_scroll(), content + 20.0, Scrolls::Panel);
     let pal = ui.kit.pal;
     let left = outer.left() + 11.0;
     let width = 278.0;
@@ -260,7 +274,10 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     + kit::galley(g, &f.about, small, ui.kit.pal.dim, inner_w - 20.0)
                         .size()
                         .y;
-                (f, h.max(40.0))
+                Hit {
+                    found: f,
+                    height: h.max(40.0),
+                }
             })
             .collect::<Vec<_>>()
     };
@@ -268,20 +285,24 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     if find
         .of
         .as_ref()
-        .is_none_or(|(q, r, l)| *q != find.query || *r != rev || *l != letters)
+        .is_none_or(|of| of.query != find.query || of.revision != rev || of.letters != letters)
     {
         find.hits = search(g, ed, &find.query);
-        find.of = Some((find.query.clone(), rev, letters));
+        find.of = Some(Searched {
+            query: find.query.clone(),
+            revision: rev,
+            letters,
+        });
         find.marked = find.marked.min(find.hits.len().saturating_sub(1));
     }
-    let total: f32 = find.hits.iter().map(|h| h.1).sum();
+    let total: f32 = find.hits.iter().map(|h| h.height).sum();
     let shown = if find.hits.is_empty() {
         BODY.line
     } else {
         total.min(320.0)
     };
     let outer = Rect::from_min_size(pos2(left, 68.0), vec2(width, 68.0 + shown));
-    ui.kit.panel(g, outer, 8, "find", true);
+    ui.kit.panel(g, outer, 8, "find", Shade::Cast);
     kit::describe(g, outer, "find-node", Role::Search, "Find");
     let at = Rect::from_min_size(outer.min + vec2(11.0, 11.0), vec2(inner_w, 40.0));
     let res = ui.kit.field(
@@ -318,13 +339,20 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     if up {
         find.marked = find.marked.saturating_sub(1);
     }
-    let (list, offset) = ui.kit.scroll(g, view, scroll, total, false);
+    let (list, offset) = ui.kit.scroll(g, view, scroll, total, Scrolls::Panel);
     let mut y = view.top() - offset;
     let mut chosen = None;
     let mut ids = Vec::new();
     // The one the keyboard marks. None shows before an arrow key is used.
     let marking = find.marked > 0 || down || up;
-    for (i, (hit, h)) in find.hits.iter().enumerate() {
+    for (
+        i,
+        Hit {
+            found: hit,
+            height: h,
+        },
+    ) in find.hits.iter().enumerate()
+    {
         let r = Rect::from_min_size(pos2(view.left(), y), vec2(inner_w, *h));
         y = r.bottom();
         if (down || up) && i == find.marked {
@@ -335,7 +363,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
         let key = Id::unique(("ig-hit", i));
         ids.push(key);
-        let res = ui.kit.control(&list, r, key, false, true);
+        let res = ui.kit.control(&list, r, key, Reach::Arrows);
         if res.hovered() || res.has_focus() || (marking && i == find.marked) {
             list.painter().rect_filled(r, 6, pal.bg);
         }
@@ -371,7 +399,7 @@ pub(crate) fn find(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     ui.kit.scrollbar(g, view, scroll, total);
     ui.kit.walk(&ctx, &ids);
     if enter {
-        chosen = find.hits.get(find.marked).map(|(f, _)| f.n);
+        chosen = find.hits.get(find.marked).map(|hit| hit.found.n);
     }
     if let Some(n) = chosen {
         ui.pop = None;
@@ -416,7 +444,7 @@ pub(crate) fn context(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     );
     let outer = Rect::from_min_size(at, vec2(width, height));
     let items = menu.items.clone();
-    ui.kit.panel(g, outer, 8, "context", true);
+    ui.kit.panel(g, outer, 8, "context", Shade::Cast);
     kit::describe(g, outer, "context-node", Role::Menu, "Actions");
     let pal = ui.kit.pal;
     let mut y = outer.top() + 6.0;

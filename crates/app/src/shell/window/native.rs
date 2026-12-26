@@ -16,6 +16,13 @@ use crate::shell::app::Post;
 use crate::shell::event::{Clip, Event, Picture};
 use crate::shell::host::{FileDialog, Host, MessageBox};
 
+/// The graphics card's device, to draw pictures with away from the window.
+pub(super) struct Card {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub name: String,
+}
+
 /// What only the event loop can do, noted for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Want {
@@ -27,7 +34,7 @@ pub(super) enum Want {
 pub(super) struct Native {
     post: Post,
     pub window: Option<Arc<Window>>,
-    pub gpu: Option<(wgpu::Device, wgpu::Queue, String)>,
+    pub gpu: Option<Card>,
     /// Kept for as long as the app runs: on Linux what was copied is served from here.
     clipboard: Option<Clipboard>,
     pub title: String,
@@ -276,9 +283,11 @@ impl Host for Native {
 
     fn offscreen(&mut self) -> Result<Offscreen, infinigram_gpu::Error> {
         match &self.gpu {
-            Some((device, queue, name)) => {
-                Ok(Offscreen::on(device.clone(), queue.clone(), name.clone()))
-            }
+            Some(card) => Ok(Offscreen::on(
+                card.device.clone(),
+                card.queue.clone(),
+                card.name.clone(),
+            )),
             None => Offscreen::new(),
         }
     }

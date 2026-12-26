@@ -1,6 +1,6 @@
 //! Lists that scroll.
 
-use super::kit::Kit;
+use super::kit::{Kit, Scrolls};
 use super::{keys, layer};
 use egui::{Context, CornerRadius, Id, Key, Rect, Response, Sense, Ui, pos2, vec2};
 
@@ -25,12 +25,12 @@ impl Kit {
         view: Rect,
         id: Id,
         height: f32,
-        in_dialog: bool,
+        part_of: Scrolls,
     ) -> (Ui, f32) {
         let ctx = ui.ctx().clone();
         let max = (height - view.height()).max(0.0);
         let mut at: Scroll = ctx.data_mut(|d| d.get_temp(id).unwrap_or_default());
-        let turn = self.wheel(&ctx, view, in_dialog);
+        let turn = self.wheel(&ctx, view, part_of);
         at.offset -= turn.y;
         let finger = ctx.input(|i| {
             (i.any_touches() && i.pointer.press_origin().is_some_and(|p| view.contains(p)))

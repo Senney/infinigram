@@ -11,7 +11,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::{Theme as SystemTheme, WindowId};
 
 use super::msg::Msg;
-use super::shell::Shell;
+use super::shell::{Shell, Shot};
 use super::{input, system};
 use crate::shell::event::Event;
 use crate::ui::ThemeChoice;
@@ -82,7 +82,7 @@ impl ApplicationHandler<Msg> for Shell {
             }
             #[cfg(target_os = "macos")]
             &WindowEvent::PinchGesture { delta, .. } => {
-                if self.turn(el, 0.0, input::pinch(delta), true) {
+                if self.turn(el, 0.0, input::pinch(delta), /* pinch */ true) {
                     return;
                 }
             }
@@ -184,8 +184,8 @@ impl ApplicationHandler<Msg> for Shell {
             }
         }
 
-        if self.shot.as_ref().is_some_and(|s| s.0 <= now)
-            && let Some((_, to)) = self.shot.take()
+        if self.shot.as_ref().is_some_and(|s| s.at <= now)
+            && let Some(Shot { to, .. }) = self.shot.take()
         {
             self.picture(el, &to);
         }
@@ -204,7 +204,7 @@ impl ApplicationHandler<Msg> for Shell {
         let wake = [
             self.app.next_wake(),
             self.again,
-            self.shot.as_ref().map(|s| s.0),
+            self.shot.as_ref().map(|s| s.at),
         ]
         .into_iter()
         .flatten()

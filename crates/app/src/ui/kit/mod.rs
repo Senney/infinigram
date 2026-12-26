@@ -21,10 +21,10 @@ mod text;
 
 pub(crate) use button::{Button, Look};
 pub(crate) use face::{BODY, Face, SMALL, Type};
-pub(crate) use field::select_all;
+pub(crate) use field::{Area, Lines, select_all};
 pub(crate) use fonts::{Added, fonts};
 pub(crate) use keys::{id, key};
-pub(crate) use kit::Kit;
+pub(crate) use kit::{Control, Kit, Reach, Scrolls, Shade};
 pub(crate) use layer::{child, describe, layer};
 pub(crate) use paint::{boxed, ring, triangle};
 pub(crate) use pal::Pal;

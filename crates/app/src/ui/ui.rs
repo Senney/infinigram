@@ -2,7 +2,6 @@ use egui::Theme;
 use infinigram_draw::Pt;
 use kit::{Added, BODY};
 use std::mem;
-use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui::{Context, Event, Key, Order, pos2, vec2};
@@ -10,7 +9,7 @@ use infinigram_draw::Rect;
 use infinigram_editor::{Command, Editor, Effect, Key as EditorKey, Mods, Panel};
 
 use super::dialogs::{self, Dialog};
-use super::kit::{self, Kit, Pal};
+use super::kit::{self, Control, Kit, Pal};
 use super::{
     Facts, Shown, bar, canvas_text, icons, menus, outline, props, review, shapes, symbols,
 };
@@ -27,6 +26,13 @@ pub(super) enum Pop {
     Menu,
     Find(menus::Find),
     Context(menus::Menu),
+}
+
+/// A short notice on screen.
+pub(super) struct Toast {
+    text: String,
+    /// No time yet for one that came between frames.
+    until: Option<f64>,
 }
 
 /// The panels and what is open in them.
@@ -48,8 +54,7 @@ pub struct Ui {
     pub(super) props: props::State,
     pub(super) review: review::State,
     pub(super) field: canvas_text::State,
-    /// Words to show, and until when. No time yet for those that came between frames.
-    pub(super) toast: Option<(String, Option<f64>)>,
+    pub(super) toast: Option<Toast>,
     /// The key of the notice about updates that was closed.
     pub(super) dismissed: String,
     /// Give the keyboard back to the canvas.
@@ -143,13 +148,17 @@ impl Ui {
         if mem::take(&mut self.surrender) {
             surrender(ctx);
         }
-        if let Some((_, until @ None)) = &mut self.toast {
+        if let Some(Toast {
+            until: until @ None,
+            ..
+        }) = &mut self.toast
+        {
             *until = Some(now + TOAST);
         }
         if self
             .toast
             .as_ref()
-            .is_some_and(|(_, until)| until.is_some_and(|t| now >= t))
+            .is_some_and(|toast| toast.until.is_some_and(|t| now >= t))
         {
             self.toast = None;
         }
@@ -198,7 +207,7 @@ impl Ui {
     }
 
     fn draw_toast(&mut self, ui: &egui::Ui, ed: &Editor) {
-        let Some((text, _)) = &self.toast else {
+        let Some(Toast { text, .. }) = &self.toast else {
             return;
         };
         let screen = ui.ctx().content_rect();
@@ -241,7 +250,7 @@ impl Ui {
                 self.pop = None;
                 self.kit.list = None;
             }
-            Effect::Notice(text) => self.toast = Some((text, None)),
+            Effect::Notice(text) => self.toast = Some(Toast { text, until: None }),
             Effect::RevealSelected => self.outline.follow(),
             other => return Some(other),
         }
@@ -305,11 +314,11 @@ impl Ui {
             return !anywhere && key != EditorKey::Escape;
         }
         let focused = ctx.memory(|m| m.focused());
-        let Some(&(_, arrows)) = self
+        let Some(&Control { arrows, .. }) = self
             .kit
             .controls
             .iter()
-            .find(|(id, _)| Some(*id) == focused)
+            .find(|control| Some(control.id) == focused)
         else {
             return false;
         };
@@ -353,7 +362,10 @@ impl Ui {
 
     /// Shows a short notice for a while.
     pub fn toast(&mut self, text: impl Into<String>, now: f64) {
-        self.toast = Some((text.into(), Some(now + TOAST)));
+        self.toast = Some(Toast {
+            text: text.into(),
+            until: Some(now + TOAST),
+        });
         self.ctx.request_repaint();
     }
 
@@ -404,7 +416,10 @@ impl Ui {
 
     /// When the panels next have to be drawn without any input, such as to take a notice away.
     pub fn next_wake(&self) -> Option<f64> {
-        let toast = self.toast.as_ref().map(|(_, t)| t.unwrap_or(self.kit.now));
+        let toast = self
+            .toast
+            .as_ref()
+            .map(|toast| toast.until.unwrap_or(self.kit.now));
         toast
             .into_iter()
             .chain(self.kit.next_wake())
@@ -421,26 +436,17 @@ impl Ui {
     pub fn add_font(&mut self, name: &str, bytes: Vec<u8>, index: u32) {
         let name = format!("added:{name}");
         self.fonts.retain(|f| f.name != name);
-        self.fonts.push(Added {
-            name,
-            bytes: Arc::new(bytes),
-            index,
-        });
+        self.fonts.push(Added { name, bytes, index });
         self.ctx.set_fonts(kit::fonts(&self.fonts));
         self.kit.font_changes += 1;
         symbols::install(&self.ctx, &self.missing);
-        if let Ok(mut set) = self.missing.lock() {
-            set.clear();
-        }
+        self.missing.clear();
         self.ctx.request_repaint();
     }
 
     /// The characters that were to be shown and that no font in use has. After [`Ui::add_font`] it starts again.
     pub fn missing(&self) -> Vec<char> {
-        self.missing
-            .lock()
-            .map(|set| set.iter().copied().collect())
-            .unwrap_or_default()
+        self.missing.chars()
     }
 }
 

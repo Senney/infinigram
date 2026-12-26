@@ -25,6 +25,6 @@ pub mod testing;
 mod ui;
 
 pub use ask::{Ask, Shown, Unsaved};
-pub use facts::{Claude, Facts, Recent, ThemeChoice, Update};
+pub use facts::{Claude, Facts, Notice, Recent, ThemeChoice, Update};
 pub use ui::Ui;
 use ui::{Pop, Side};

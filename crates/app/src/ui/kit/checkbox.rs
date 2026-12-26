@@ -1,7 +1,7 @@
 //! The tick box.
 
 use super::face::BODY;
-use super::kit::Kit;
+use super::kit::{Kit, Reach};
 use super::{paint, pal, text};
 use egui::accesskit::Role;
 use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
@@ -9,7 +9,7 @@ use egui::{Color32, Id, Rect, Response, Shape, Stroke, Ui, Vec2, WidgetInfo, pos
 impl Kit {
     /// A tick box with words beside it. `rect` is the whole row.
     pub fn checkbox(&mut self, ui: &Ui, rect: Rect, id: Id, on: bool, text: &str) -> Response {
-        let r = self.control(ui, rect, id, false, false);
+        let r = self.control(ui, rect, id, Reach::Press);
         let pal = self.pal;
         let painter = ui.painter();
         let tick = Rect::from_min_size(

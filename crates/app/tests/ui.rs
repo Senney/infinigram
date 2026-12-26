@@ -4,7 +4,7 @@
 use egui::accesskit::Role;
 use egui::{Color32, Event, FontFamily, FontId, ImeEvent, Modifiers, PointerButton};
 use infinigram_app::ui::testing::Screen;
-use infinigram_app::ui::{Ask, Recent, ThemeChoice, Unsaved, Update};
+use infinigram_app::ui::{Ask, Notice, Recent, ThemeChoice, Unsaved, Update};
 use infinigram_core::model::Diagram;
 use infinigram_editor::{Command, ExportKind, Key, Mods};
 use infinigram_gpu::Image;
@@ -260,7 +260,11 @@ fn keys_typed_at_once_in_a_select_all_count() {
 fn updates_show_in_the_bar_and_the_menu() {
     let mut s = shop();
     s.facts.update = Update {
-        notice: Some(("Update ready".into(), "Restart now".into(), "0.6.0".into())),
+        notice: Some(Notice {
+            text: "Update ready".into(),
+            button: "Restart now".into(),
+            key: "0.6.0".into(),
+        }),
         menu: Some("Restart to update to 0.6.0".into()),
         automatic: true,
     };

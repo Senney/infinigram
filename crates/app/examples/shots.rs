@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::{env, fs};
 
 use infinigram_app::ui::testing::{self, Painter, Screen};
-use infinigram_app::ui::{Recent, Update};
+use infinigram_app::ui::{Notice, Recent, Update};
 use infinigram_editor::{Command, Key, Mods};
 use serde_json::json;
 
@@ -197,7 +197,11 @@ fn arrange(screen: &mut Screen, state: &str) {
         }
         "update" | "updatemenu" => {
             screen.facts.update = Update {
-                notice: Some(("Update ready".into(), "Restart now".into(), "0.6.0".into())),
+                notice: Some(Notice {
+                    text: "Update ready".into(),
+                    button: "Restart now".into(),
+                    key: "0.6.0".into(),
+                }),
                 menu: Some("Restart to update to 0.6.0".into()),
                 automatic: true,
             };

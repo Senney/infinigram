@@ -5,7 +5,7 @@ use egui::{CursorIcon, Id, Rect, Ui as Egui, WidgetInfo, pos2, vec2};
 use infinigram_editor::{Command, Editor};
 
 use super::Ui;
-use super::kit::{self, Button, Face, Look, Type};
+use super::kit::{self, Button, Face, Look, Reach, Scrolls, Shade, Type};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -61,13 +61,13 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     );
     // As today, flying leaves room for the bar as it first shows, with the list closed.
     ed.set_review_height(f64::from(content - list_h + 4.0));
-    ui.kit.panel(g, outer, 8, "review", true);
+    ui.kit.panel(g, outer, 8, "review", Shade::Cast);
     kit::boxed(g.painter(), outer, 8, pal.panel, pal.ink, 2.0);
     kit::describe(g, outer, "review-node", Role::Region, "Suggested changes");
 
     let inner = outer.shrink(2.0);
     let scroll = Id::unique("ig-review");
-    let (list, offset) = ui.kit.scroll(g, inner, scroll, content, false);
+    let (list, offset) = ui.kit.scroll(g, inner, scroll, content, Scrolls::Panel);
     let left = outer.left() + 16.0;
     let mut y = outer.top() + 14.0 - offset;
     kit::text(&list, pos2(left, y), &bar.title, TITLE, pal.ink, inner_w);
@@ -89,7 +89,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let summary = Rect::from_min_size(pos2(left, y), vec2(count_w + 16.0, LIST.line));
     let res = ui
         .kit
-        .control(&list, summary, kit::id("rcount"), false, false);
+        .control(&list, summary, kit::id("rcount"), Reach::Press);
     ui.kit.follow(&ctx, scroll, inner, &res);
     kit::triangle(
         list.painter(),

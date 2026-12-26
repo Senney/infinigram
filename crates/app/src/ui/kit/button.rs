@@ -1,7 +1,7 @@
 //! Buttons.
 
 use super::face::{BODY, Type};
-use super::kit::Kit;
+use super::kit::{Kit, Reach};
 use super::{paint, text};
 use egui::accesskit::Role;
 use egui::{Color32, Id, Rect, Response, Ui, Vec2, WidgetInfo, pos2};
@@ -73,8 +73,12 @@ impl<'a> Button<'a> {
 impl Kit {
     /// A button in the look of the app.
     pub fn button(&mut self, ui: &Ui, rect: Rect, id: Id, b: Button) -> Response {
-        let arrows = b.look == Look::Menu;
-        let r = self.control(ui, rect, id, b.disabled, arrows);
+        let reach = match (b.disabled, b.look) {
+            (true, _) => Reach::Off,
+            (false, Look::Menu) => Reach::Arrows,
+            (false, _) => Reach::Press,
+        };
+        let r = self.control(ui, rect, id, reach);
         let pal = self.pal;
         let on = b.pressed == Some(true) || b.expanded == Some(true);
         let hover = r.hovered() && !b.disabled;

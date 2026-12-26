@@ -8,7 +8,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use super::Ui;
-use super::kit::{self, Face, Type};
+use super::kit::{self, Face, Reach, Scrolls, Shade, Type};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -44,7 +44,7 @@ fn row_id(n: impl Hash + Debug) -> Id {
 pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let ctx = g.ctx().clone();
     let outer = super::shapes::side(ctx.content_rect());
-    ui.kit.panel(g, outer, 8, "outline", false);
+    ui.kit.panel(g, outer, 8, "outline", Shade::Flat);
     kit::describe(g, outer, "outline-node", Role::Complementary, "Outline");
     let inner = outer.shrink(11.0);
     let mut view = inner;
@@ -164,7 +164,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
         }
     }
 
-    let (list, offset) = ui.kit.scroll(g, view, scroll, height, false);
+    let (list, offset) = ui.kit.scroll(g, view, scroll, height, Scrolls::Panel);
     kit::describe(&list, view, "rows-node", Role::Tree, "Outline");
     let pal = ui.kit.pal;
     let first = lines.partition_point(|l| l.y + l.h < offset - 60.0);
@@ -220,7 +220,7 @@ fn rows(ui: &mut Ui, g: &Egui, ed: &mut Editor, view: Rect) {
                 }
                 let button = Rect::from_min_max(pos2(twist.right(), r.top()), r.max);
                 let key = row_id(n);
-                let res = ui.kit.control(&list, button, key, false, true);
+                let res = ui.kit.control(&list, button, key, Reach::Arrows);
                 ui.kit.follow(&ctx, scroll, view, &res);
                 let room = button.width() - 6.0;
                 let ty = if *current { HERE } else { NAME };
@@ -283,25 +283,37 @@ fn offset_of(ctx: &Context, list: Id) -> f32 {
 }
 
 /// The parts of the list of links, one under the other.
-enum Part<'a> {
-    Title(&'a str),
-    Way(&'a str, Way),
-    Link(&'a LinkRow),
-    Note(&'a str),
+enum Part<'links> {
+    Title(&'links str),
+    Way(&'links str, Way),
+    Link(&'links LinkRow),
+    Note(&'links str),
 }
 
-/// Each part with the room above it and its height.
-fn parts<'a>(g: &Egui, links: &'a LinkList, width: f32) -> Vec<(f32, f32, Part<'a>)> {
+/// A part of the list, with the room above it and its height.
+struct Placed<'links> {
+    above: f32,
+    height: f32,
+    part: Part<'links>,
+}
+
+/// The parts, each with its room.
+fn parts<'links>(g: &Egui, links: &'links LinkList, width: f32) -> Vec<Placed<'links>> {
     let tall = |s: &str, ty: Type, wrap: f32| kit::galley(g, s, ty, Color32::WHITE, wrap).size().y;
     let bold = Type::new(Face::Bold, 15.0, 21.75);
-    let mut out = vec![(
+    let placed = |above, height, part| Placed {
+        above,
+        height,
+        part,
+    };
+    let mut out = vec![placed(
         0.0,
         tall(&links.title, bold, width - 8.0),
         Part::Title(&links.title),
     )];
     let mut margin = 0.0;
     for group in &links.groups {
-        out.push((
+        out.push(placed(
             8.0_f32.max(margin),
             20.3,
             Part::Way(&group.title, group.way),
@@ -313,16 +325,16 @@ fn parts<'a>(g: &Egui, links: &'a LinkList, width: f32) -> Vec<(f32, f32, Part<'
                 h += tall(&row.about, ABOUT, w);
             }
             let above = if i == 0 { 2.0 } else { 0.0 };
-            out.push((above, (h + 10.0).max(34.0), Part::Link(row)));
+            out.push(placed(above, (h + 10.0).max(34.0), Part::Link(row)));
         }
         margin = 0.0;
         if let Some(more) = &group.more {
-            out.push((4.0, tall(more, NOTE, width - 8.0), Part::Note(more)));
+            out.push(placed(4.0, tall(more, NOTE, width - 8.0), Part::Note(more)));
             margin = 4.0;
         }
     }
     if let Some(none) = &links.none {
-        out.push((4.0, tall(none, NOTE, width - 8.0), Part::Note(none)));
+        out.push(placed(4.0, tall(none, NOTE, width - 8.0), Part::Note(none)));
     }
     out
 }
@@ -331,7 +343,7 @@ fn parts<'a>(g: &Egui, links: &'a LinkList, width: f32) -> Vec<(f32, f32, Part<'
 fn links_height(g: &Egui, links: &LinkList, width: f32) -> f32 {
     9.0 + parts(g, links, width)
         .iter()
-        .map(|(a, h, _)| a + h)
+        .map(|p| p.above + p.height)
         .sum::<f32>()
 }
 
@@ -349,12 +361,17 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
         pal.line,
     );
     let view = Rect::from_min_max(area.min + vec2(0.0, 9.0), area.max);
-    let (list, offset) = ui.kit.scroll(g, view, scroll, height - 9.0, false);
+    let (list, offset) = ui.kit.scroll(g, view, scroll, height - 9.0, Scrolls::Panel);
     kit::describe(&list, view, "links-node", Role::Group, "Links");
     let mut y = view.top() - offset;
     let mut ids = Vec::new();
     let mut followed = None;
-    for (above, h, part) in parts(g, links, area.width()) {
+    for placed in parts(g, links, area.width()) {
+        let Placed {
+            above,
+            height: h,
+            part,
+        } = placed;
         let r = Rect::from_min_size(pos2(view.left(), y + above), vec2(view.width(), h));
         y = r.bottom();
         if r.bottom() < view.top() - 60.0 || r.top() > view.bottom() + 60.0 {
@@ -404,7 +421,7 @@ fn list_links(ui: &mut Ui, g: &Egui, ed: &mut Editor, links: &LinkList, area: Re
             Part::Link(row) => {
                 let key = kit::id("link").with(ids.len());
                 ids.push(key);
-                let res = ui.kit.control(&list, r, key, false, true);
+                let res = ui.kit.control(&list, r, key, Reach::Arrows);
                 ui.kit.follow(&ctx, scroll, view, &res);
                 if res.hovered() {
                     list.painter().rect_filled(r, 6, pal.bg);

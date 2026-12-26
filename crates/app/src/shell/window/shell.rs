@@ -19,7 +19,7 @@ use winit::window::{Fullscreen, Theme as SystemTheme, Window};
 
 use super::error::Error;
 use super::gfx::{Drawn, Gpu, Screen};
-use super::native::{Native, Want};
+use super::native::{Card, Native, Want};
 use super::trace::Trace;
 use super::win::Win;
 use super::{input, start, system};
@@ -27,6 +27,13 @@ use crate::shell::app::{App, MIN_SIZE, Post, SIZE};
 use crate::shell::event::{Event, MenuAction};
 use crate::shell::host::Host as _;
 use crate::ui::ThemeChoice;
+
+/// A picture of the window that was asked for.
+pub(super) struct Shot {
+    /// When to write it.
+    pub at: f64,
+    pub to: PathBuf,
+}
 
 pub(super) struct Shell {
     pub(super) app: App<Native>,
@@ -62,8 +69,15 @@ pub(super) struct Shell {
     pub(super) failed: Option<Error>,
     /// The window is never shown.
     pub(super) hidden: bool,
-    /// When to write a picture of the window, and where.
-    pub(super) shot: Option<(f64, PathBuf)>,
+    pub(super) shot: Option<Shot>,
+}
+
+fn card(gpu: &Gpu) -> Card {
+    Card {
+        device: gpu.device.clone(),
+        queue: gpu.queue.clone(),
+        name: gpu.name.clone(),
+    }
 }
 
 impl Shell {
@@ -156,7 +170,7 @@ impl Shell {
         );
         let host = self.app.host();
         host.window = Some(window.clone());
-        host.gpu = Some((gpu.device.clone(), gpu.queue.clone(), gpu.name.clone()));
+        host.gpu = Some(card(&gpu));
         self.gpu = Some(gpu);
         #[cfg(any(windows, target_os = "macos"))]
         let menu = start::menu(&window);
@@ -225,7 +239,7 @@ impl Shell {
         // The panels' pictures were on the card too.
         let ctx = self.app.ctx().clone();
         ctx.forget_all_images();
-        self.app.host().gpu = Some((gpu.device.clone(), gpu.queue.clone(), gpu.name.clone()));
+        self.app.host().gpu = Some(card(&gpu));
         self.gpu = Some(gpu);
         self.win = Some(Win { screen, ..win });
         Ok(())

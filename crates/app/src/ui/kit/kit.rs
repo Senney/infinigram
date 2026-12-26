@@ -21,8 +21,8 @@ pub(crate) struct Kit {
     pub covered: Vec<Rect>,
     /// The text fields of panels on screen.
     pub fields: Vec<Id>,
-    /// Controls on screen that Enter and Space press, and whether they also use the arrow keys.
-    pub controls: Vec<(Id, bool)>,
+    /// Controls on screen that Enter and Space press.
+    pub controls: Vec<Control>,
     /// Ids to give the keyboard to once they are on screen.
     pub focus_next: Option<Id>,
     /// A dialog is open: only it scrolls.
@@ -31,12 +31,54 @@ pub(crate) struct Kit {
     pub font_changes: u32,
     /// The wheel was used by a panel this frame.
     wheel_taken: bool,
-    /// The open drop-down list: which select, and the marked row.
-    pub list: Option<(Id, usize)>,
+    pub list: Option<OpenList>,
     tip: Option<Tip>,
     tip_seen: bool,
     pub icons: Icons,
     pub asks: Vec<Ask>,
+}
+
+/// A control that is on screen.
+pub(crate) struct Control {
+    pub id: Id,
+    /// It also uses the arrow keys.
+    pub arrows: bool,
+}
+
+/// The open drop-down list.
+#[derive(Clone, Copy)]
+pub(crate) struct OpenList {
+    /// Which select it is of.
+    pub of: Id,
+    /// The marked row.
+    pub marked: usize,
+}
+
+/// Which keys a control takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// It cannot be used now.
+    Off,
+    /// Enter and Space press it.
+    Press,
+    /// The arrow keys are its too.
+    Arrows,
+}
+
+/// What something that scrolls is part of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scrolls {
+    /// A window that takes over: it scrolls although one is open.
+    Dialog,
+    /// Anything else.
+    Panel,
+}
+
+/// Whether a panel stands out from what is under it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shade {
+    Cast,
+    Flat,
 }
 
 struct Tip {
@@ -148,8 +190,8 @@ impl Kit {
     }
 
     /// Takes the turn of the wheel over `view`, unless something above has had it.
-    pub fn wheel(&mut self, ctx: &Context, view: Rect, in_dialog: bool) -> Vec2 {
-        if self.wheel_taken || (self.modal && !in_dialog) {
+    pub fn wheel(&mut self, ctx: &Context, view: Rect, part_of: Scrolls) -> Vec2 {
+        if self.wheel_taken || (self.modal && part_of != Scrolls::Dialog) {
             return Vec2::ZERO;
         }
         let (over, delta) = ctx.input(|i| {
@@ -166,14 +208,8 @@ impl Kit {
     }
 
     /// Makes an interaction of `rect` that Tab reaches, and gives it the keyboard if that was asked for.
-    pub fn control(
-        &mut self,
-        ui: &Ui,
-        rect: Rect,
-        id: Id,
-        disabled: bool,
-        arrows: bool,
-    ) -> Response {
+    pub fn control(&mut self, ui: &Ui, rect: Rect, id: Id, reach: Reach) -> Response {
+        let disabled = reach == Reach::Off;
         let sense = if disabled {
             Sense::hover()
         } else {
@@ -181,7 +217,8 @@ impl Kit {
         };
         let r = ui.interact(rect, id, sense);
         if !disabled {
-            self.controls.push((id, arrows));
+            let arrows = reach == Reach::Arrows;
+            self.controls.push(Control { id, arrows });
             if self.focus_next == Some(id) {
                 self.focus_next = None;
                 r.request_focus();
@@ -194,9 +231,9 @@ impl Kit {
     }
 
     /// A box that panels sit on: it covers the canvas and takes the pointer.
-    pub fn panel(&mut self, ui: &Ui, rect: Rect, radius: u8, name: &str, shadow: bool) -> Response {
+    pub fn panel(&mut self, ui: &Ui, rect: Rect, radius: u8, name: &str, shade: Shade) -> Response {
         let r = ui.interact(rect, Id::unique(("ig-panel", name)), Sense::hover());
-        if shadow {
+        if shade == Shade::Cast {
             paint::drop_shadow(ui.painter(), rect, radius);
         }
         paint::boxed(

@@ -8,7 +8,7 @@ use egui::accesskit::Role;
 use egui::{Color32, Context, CursorIcon, Galley, Id, Order, Rect, Sense, Ui as Egui, pos2, vec2};
 use infinigram_editor::Editor;
 
-use super::kit::{self, BODY, Button, Face, Kit, Look, SMALL, Type};
+use super::kit::{self, Area, BODY, Button, Face, Kit, Lines, Look, Reach, SMALL, Scrolls, Type};
 use super::{Ask, Facts, Ui, Unsaved};
 
 /// One of the windows.
@@ -54,10 +54,25 @@ impl Dialog {
     }
 }
 
-/// The windows that are open, the topmost last, each with what had the keyboard before it.
+/// A window that is open.
+struct Opened {
+    dialog: Dialog,
+    /// What had the keyboard before it.
+    focus_before: Option<Id>,
+}
+
+/// Which window of those that are open one is.
+#[derive(Clone, Copy)]
+struct Layer {
+    /// From the back.
+    depth: usize,
+    top: bool,
+}
+
+/// The windows that are open, the topmost last.
 #[derive(Default)]
 pub(crate) struct Dialogs {
-    open: Vec<(Dialog, Option<Id>)>,
+    open: Vec<Opened>,
     sql: String,
     name: String,
     error: String,
@@ -73,13 +88,16 @@ impl Dialogs {
     }
 
     pub fn open(&mut self, dialog: Dialog, from: Option<Id>, kit: &mut Kit) {
-        if self.open.iter().any(|(d, _)| *d == dialog) {
+        if self.open.iter().any(|o| o.dialog == dialog) {
             return;
         }
         if dialog == Dialog::Connect {
             self.copied = false;
         }
-        self.open.push((dialog, from));
+        self.open.push(Opened {
+            dialog,
+            focus_before: from,
+        });
         kit.focus_next = Some(dialog.first());
     }
 
@@ -90,15 +108,14 @@ impl Dialogs {
     }
 
     pub fn close(&mut self, dialog: Dialog, kit: &mut Kit) {
-        if let Some(i) = self.open.iter().position(|(d, _)| *d == dialog) {
-            let (_, from) = self.open.remove(i);
-            kit.focus_next = from;
+        if let Some(i) = self.open.iter().position(|o| o.dialog == dialog) {
+            kit.focus_next = self.open.remove(i).focus_before;
         }
     }
 
     /// Escape: the topmost goes away, and the question about unsaved changes is answered with "Cancel".
     pub fn cancel(&mut self, kit: &mut Kit) {
-        let Some(&(top, _)) = self.open.last() else {
+        let Some(&Opened { dialog: top, .. }) = self.open.last() else {
             return;
         };
         if top == Dialog::Unsaved {
@@ -106,6 +123,13 @@ impl Dialogs {
         }
         self.close(top, kit);
     }
+}
+
+/// One shortcut: its keys and what they do.
+struct KeyRow {
+    key: Arc<Galley>,
+    does: Arc<Galley>,
+    height: f32,
 }
 
 /// A piece of a window, with its margins.
@@ -126,7 +150,8 @@ enum Part {
     Row(Vec<Press>),
     Command(Arc<Galley>),
     Allow,
-    Keys(Vec<(Arc<Galley>, Arc<Galley>, f32)>, f32),
+    /// The shortcuts, and how wide the column of keys is.
+    Keys(Vec<KeyRow>, f32),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -289,10 +314,14 @@ fn blocks(ui: &Ui, g: &Egui, dialog: Dialog, facts: &Facts, width: f32) -> Vec<B
                 .map(|(k, (_, does))| {
                     let does = kit::galley(g, does, BODY, pal.ink, width - column - 18.0);
                     let h = kit::tall(&does, BODY).max(BODY.line);
-                    (k, does, h)
+                    KeyRow {
+                        key: k,
+                        does,
+                        height: h,
+                    }
                 })
                 .collect();
-            let height = rows.iter().map(|r| r.2 + 6.0).sum::<f32>() - 6.0;
+            let height = rows.iter().map(|r| r.height + 6.0).sum::<f32>() - 6.0;
             vec![
                 h2(g),
                 block(0.0, height, 18.0, Part::Keys(rows, column)),
@@ -303,10 +332,10 @@ fn blocks(ui: &Ui, g: &Egui, dialog: Dialog, facts: &Facts, width: f32) -> Vec<B
 }
 
 pub(crate) fn show(ui: &mut Ui, ctx: &Context, ed: &mut Editor, facts: &Facts) {
-    let open: Vec<Dialog> = ui.dialogs.open.iter().map(|d| d.0).collect();
+    let open: Vec<Dialog> = ui.dialogs.open.iter().map(|o| o.dialog).collect();
     for (depth, dialog) in open.iter().enumerate() {
         let top = depth + 1 == open.len();
-        window(ui, ctx, ed, facts, *dialog, (depth, top));
+        window(ui, ctx, ed, facts, *dialog, Layer { depth, top });
     }
 }
 
@@ -316,7 +345,7 @@ fn window(
     ed: &mut Editor,
     facts: &Facts,
     dialog: Dialog,
-    (depth, top): (usize, bool),
+    Layer { depth, top }: Layer,
 ) {
     let screen = ctx.content_rect();
     // By depth, so that the one opened last is in front.
@@ -367,239 +396,254 @@ fn window(
 
     let inner = outer.shrink(1.0);
     let scroll = Id::unique(("ig-dialog", dialog.key()));
-    let (list, offset) = ui.kit.scroll(&g, inner, scroll, content_all, true);
+    let (list, offset) = ui
+        .kit
+        .scroll(&g, inner, scroll, content_all, Scrolls::Dialog);
     let left = outer.left() + 1.0 + pad;
     let start = outer.top() + 1.0 + pad - offset;
+    let mut pieces = Pieces {
+        ed,
+        facts,
+        dialog,
+        scroll,
+        view: inner,
+    };
     for (b, y) in blocks.into_iter().zip(places) {
         let r = Rect::from_min_size(pos2(left, start + y), vec2(inner_w, b.height));
-        piece(ui, &list, ed, facts, dialog, b.part, r, (scroll, inner));
+        pieces.show(ui, &list, b.part, r);
     }
     ui.kit.scrollbar(&g, inner, scroll, content_all);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn piece(
-    ui: &mut Ui,
-    g: &Egui,
-    ed: &mut Editor,
-    facts: &Facts,
+/// What the pieces of one window are shown with.
+struct Pieces<'frame> {
+    ed: &'frame mut Editor,
+    facts: &'frame Facts,
     dialog: Dialog,
-    part: Part,
-    r: Rect,
-    (scroll, view): (Id, Rect),
-) {
-    let ctx = g.ctx().clone();
-    let pal = ui.kit.pal;
-    let follow = |ui: &mut Ui, res: &Response| ui.kit.follow(&ctx, scroll, view, res);
-    match part {
-        Part::Words(galley, text, role) => {
-            g.painter().galley(r.min, galley, pal.ink);
-            kit::describe(g, r, text, role, text);
-        }
-        Part::Choices => {
-            let columns = if ctx.content_rect().width() <= 600.0 {
-                1
-            } else {
-                2
-            };
-            let w = (r.width() - 10.0 * (columns - 1) as f32) / columns as f32;
-            for (i, (key, name, about)) in CHOICES.into_iter().enumerate() {
-                let at = Rect::from_min_size(
-                    pos2(
-                        r.left() + (i % columns) as f32 * (w + 10.0),
-                        r.top() + (i / columns) as f32 * (CHOICE + 10.0),
-                    ),
-                    vec2(w, CHOICE),
-                );
-                let res = ui.kit.control(g, at, kit::id(key), false, false);
-                follow(ui, &res);
-                let border = if res.hovered() { pal.ink } else { pal.line };
-                kit::boxed(g.painter(), at, 6, pal.bg, border, 1.0);
-                let bold = Type::new(Face::Bold, 17.0, 24.65);
-                let small = Type::new(Face::Sans, 15.0, 21.75);
-                let inside = at.min + vec2(17.0, 15.0);
-                kit::text(g, inside, name, bold, pal.ink, w - 34.0);
-                kit::text(
-                    g,
-                    inside + vec2(0.0, 26.65),
-                    about,
-                    small,
-                    pal.dim,
-                    w - 34.0,
-                );
-                if ui.kit.ringed(&res) {
-                    kit::ring(g.painter(), at, 6, pal.hot);
-                }
-                res.widget_info(|| {
-                    WidgetInfo::labeled(Role::Button, true, format!("{name} {about}"))
-                });
-                if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    ui.kit.asks.push(match i {
-                        0 => Ask::Blank,
-                        1 => Ask::Sample,
-                        2 => Ask::BlankWithSql,
-                        _ => Ask::Open(None),
-                    });
-                }
+    /// The list that scrolls, and where it shows.
+    scroll: Id,
+    view: Rect,
+}
+
+impl Pieces<'_> {
+    fn show(&mut self, ui: &mut Ui, g: &Egui, part: Part, r: Rect) {
+        let (facts, dialog, scroll, view) = (self.facts, self.dialog, self.scroll, self.view);
+        let ctx = g.ctx().clone();
+        let pal = ui.kit.pal;
+        let follow = |ui: &mut Ui, res: &Response| ui.kit.follow(&ctx, scroll, view, res);
+        match part {
+            Part::Words(galley, text, role) => {
+                g.painter().galley(r.min, galley, pal.ink);
+                kit::describe(g, r, text, role, text);
             }
-        }
-        Part::Recent => {
-            let bold = Type::new(Face::Bold, 17.0, 24.65);
-            kit::text(g, r.min, "Recent", bold, pal.ink, f32::INFINITY);
-            kit::describe(g, r, "recent", Role::Group, "Recent");
-            for (i, file) in facts.recent.iter().take(5).enumerate() {
-                let at = Rect::from_min_size(
-                    pos2(r.left() - 8.0, r.top() + 30.65 + 40.0 * i as f32),
-                    vec2(r.width(), 40.0),
-                );
-                let key = kit::id("recent").with(i);
-                let res = ui.kit.control(g, at, key, false, false);
-                follow(ui, &res);
-                if res.hovered() {
-                    g.painter().rect_filled(at, 6, pal.bg);
-                }
-                let name_w = kit::width(g, &file.name, BODY).min(at.width() - 80.0);
-                let name = kit::elided(g, &file.name, BODY, pal.ink, name_w + 0.5);
-                // Both sit at the top of their row, as in today's flex box.
-                g.painter().galley(at.min + vec2(8.0, 0.0), name, pal.ink);
-                let path = file.path.display().to_string();
-                let small = Type::new(Face::Sans, 13.0, 18.85);
-                // The end of a long path says more than its beginning.
-                let shown = kit::tail(g, &path, small, at.width() - name_w - 32.0);
-                let w = kit::width(g, &shown, small);
-                kit::text(
-                    g,
-                    pos2(at.right() - 8.0 - w, at.top()),
-                    &shown,
-                    small,
-                    pal.dim,
-                    f32::INFINITY,
-                );
-                if ui.kit.ringed(&res) {
-                    kit::ring(g.painter(), at, 6, pal.hot);
-                }
-                res.widget_info(|| {
-                    WidgetInfo::labeled(Role::Button, true, format!("{} {path}", file.name))
-                });
-                ui.kit.title(&res, &path);
-                if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    ui.kit.asks.push(Ask::Open(Some(file.path.clone())));
-                }
-            }
-        }
-        Part::SqlName => {
-            kit::text(g, r.min, "Name", SMALL, pal.dim, r.width());
-            let at = Rect::from_min_max(pos2(r.left(), r.top() + 23.3), r.max);
-            let res = ui
-                .kit
-                .field(g, at, kit::id("sqlname"), &mut ui.dialogs.name, "", "Name");
-            follow(ui, &res);
-        }
-        Part::SqlText => {
-            kit::text(g, r.min, "SQL", SMALL, pal.dim, r.width());
-            let at = Rect::from_min_max(pos2(r.left(), r.top() + 23.3), r.max);
-            let res = ui.kit.area(
-                g,
-                at,
-                kit::id("sqltext"),
-                &mut ui.dialogs.sql,
-                "CREATE TABLE orders ( … );",
-                "SQL",
-                CODE,
-                false,
-            );
-            follow(ui, &res);
-            let drag = ui.kit.grip(g, at, kit::id("sqltext"));
-            ui.dialogs.more = (ui.dialogs.more + drag).clamp(0.0, 400.0);
-        }
-        Part::Error => {
-            let ty = Type::new(Face::Medium, 16.0, 23.2);
-            kit::text(g, r.min, &ui.dialogs.error, ty, pal.hot, r.width());
-            kit::describe(g, r, "sqlerr", Role::Alert, &ui.dialogs.error);
-        }
-        Part::Row(presses) => {
-            let n = presses.len() as f32;
-            let w = (r.width() - 8.0 * (n - 1.0)) / n;
-            for (i, press) in presses.into_iter().enumerate() {
-                let (key, text, look) = match press {
-                    Press::ChooseSql => ("sqlfile", "Choose a file…", Look::Plain),
-                    Press::SqlCancel => ("sqlno", "Cancel", Look::Plain),
-                    Press::SqlAdd => ("sqlgo", "Add to diagram", Look::Go),
-                    Press::Discard => ("unsaved-no", "Don't save", Look::Plain),
-                    Press::Stay => ("unsaved-cancel", "Cancel", Look::Plain),
-                    Press::Save => ("unsaved-save", "Save", Look::Go),
-                    Press::Show => ("cshow", "Show the file", Look::Plain),
-                    Press::Extension => ("copen", "Add to Claude Desktop", Look::Go),
-                    Press::Copy if ui.dialogs.copied => ("ccopy", "Copied", Look::Plain),
-                    Press::Copy => ("ccopy", "Copy the command", Look::Plain),
-                    Press::Close if dialog == Dialog::Keys => ("kclose", "Close", Look::Plain),
-                    Press::Close => ("cclose", "Close", Look::Plain),
-                };
-                // The button of the shortcuts window is only as wide as its word.
-                let w = if dialog == Dialog::Keys {
-                    ui.kit.button_width(g, text, BODY, 13.0)
+            Part::Choices => {
+                let columns = if ctx.content_rect().width() <= 600.0 {
+                    1
                 } else {
-                    w
+                    2
                 };
-                let at = Rect::from_min_size(
-                    pos2(r.left() + i as f32 * (w + 8.0), r.top()),
-                    vec2(w, 40.0),
-                );
+                let w = (r.width() - 10.0 * (columns - 1) as f32) / columns as f32;
+                for (i, (key, name, about)) in CHOICES.into_iter().enumerate() {
+                    let at = Rect::from_min_size(
+                        pos2(
+                            r.left() + (i % columns) as f32 * (w + 10.0),
+                            r.top() + (i / columns) as f32 * (CHOICE + 10.0),
+                        ),
+                        vec2(w, CHOICE),
+                    );
+                    let res = ui.kit.control(g, at, kit::id(key), Reach::Press);
+                    follow(ui, &res);
+                    let border = if res.hovered() { pal.ink } else { pal.line };
+                    kit::boxed(g.painter(), at, 6, pal.bg, border, 1.0);
+                    let bold = Type::new(Face::Bold, 17.0, 24.65);
+                    let small = Type::new(Face::Sans, 15.0, 21.75);
+                    let inside = at.min + vec2(17.0, 15.0);
+                    kit::text(g, inside, name, bold, pal.ink, w - 34.0);
+                    kit::text(
+                        g,
+                        inside + vec2(0.0, 26.65),
+                        about,
+                        small,
+                        pal.dim,
+                        w - 34.0,
+                    );
+                    if ui.kit.ringed(&res) {
+                        kit::ring(g.painter(), at, 6, pal.hot);
+                    }
+                    res.widget_info(|| {
+                        WidgetInfo::labeled(Role::Button, true, format!("{name} {about}"))
+                    });
+                    if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        ui.kit.asks.push(match i {
+                            0 => Ask::Blank,
+                            1 => Ask::Sample,
+                            2 => Ask::BlankWithSql,
+                            _ => Ask::Open(None),
+                        });
+                    }
+                }
+            }
+            Part::Recent => {
+                let bold = Type::new(Face::Bold, 17.0, 24.65);
+                kit::text(g, r.min, "Recent", bold, pal.ink, f32::INFINITY);
+                kit::describe(g, r, "recent", Role::Group, "Recent");
+                for (i, file) in facts.recent.iter().take(5).enumerate() {
+                    let at = Rect::from_min_size(
+                        pos2(r.left() - 8.0, r.top() + 30.65 + 40.0 * i as f32),
+                        vec2(r.width(), 40.0),
+                    );
+                    let key = kit::id("recent").with(i);
+                    let res = ui.kit.control(g, at, key, Reach::Press);
+                    follow(ui, &res);
+                    if res.hovered() {
+                        g.painter().rect_filled(at, 6, pal.bg);
+                    }
+                    let name_w = kit::width(g, &file.name, BODY).min(at.width() - 80.0);
+                    let name = kit::elided(g, &file.name, BODY, pal.ink, name_w + 0.5);
+                    // Both sit at the top of their row, as in today's flex box.
+                    g.painter().galley(at.min + vec2(8.0, 0.0), name, pal.ink);
+                    let path = file.path.display().to_string();
+                    let small = Type::new(Face::Sans, 13.0, 18.85);
+                    // The end of a long path says more than its beginning.
+                    let shown = kit::tail(g, &path, small, at.width() - name_w - 32.0);
+                    let w = kit::width(g, &shown, small);
+                    kit::text(
+                        g,
+                        pos2(at.right() - 8.0 - w, at.top()),
+                        &shown,
+                        small,
+                        pal.dim,
+                        f32::INFINITY,
+                    );
+                    if ui.kit.ringed(&res) {
+                        kit::ring(g.painter(), at, 6, pal.hot);
+                    }
+                    res.widget_info(|| {
+                        WidgetInfo::labeled(Role::Button, true, format!("{} {path}", file.name))
+                    });
+                    ui.kit.title(&res, &path);
+                    if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        ui.kit.asks.push(Ask::Open(Some(file.path.clone())));
+                    }
+                }
+            }
+            Part::SqlName => {
+                kit::text(g, r.min, "Name", SMALL, pal.dim, r.width());
+                let at = Rect::from_min_max(pos2(r.left(), r.top() + 23.3), r.max);
                 let res = ui
                     .kit
-                    .button(g, at, kit::id(key), Button::new(text).look(look));
+                    .field(g, at, kit::id("sqlname"), &mut ui.dialogs.name, "", "Name");
                 follow(ui, &res);
-                if res.clicked() {
-                    pressed(ui, ed, facts, dialog, press);
-                    ctx.request_repaint();
+            }
+            Part::SqlText => {
+                kit::text(g, r.min, "SQL", SMALL, pal.dim, r.width());
+                let at = Rect::from_min_max(pos2(r.left(), r.top() + 23.3), r.max);
+                let area = Area {
+                    id: kit::id("sqltext"),
+                    hint: "CREATE TABLE orders ( … );",
+                    name: "SQL",
+                    font: CODE,
+                    lines: Lines::Scroll,
+                };
+                let res = ui.kit.area(g, at, &mut ui.dialogs.sql, area);
+                follow(ui, &res);
+                let drag = ui.kit.grip(g, at, kit::id("sqltext"));
+                ui.dialogs.more = (ui.dialogs.more + drag).clamp(0.0, 400.0);
+            }
+            Part::Error => {
+                let ty = Type::new(Face::Medium, 16.0, 23.2);
+                kit::text(g, r.min, &ui.dialogs.error, ty, pal.hot, r.width());
+                kit::describe(g, r, "sqlerr", Role::Alert, &ui.dialogs.error);
+            }
+            Part::Row(presses) => {
+                let n = presses.len() as f32;
+                let w = (r.width() - 8.0 * (n - 1.0)) / n;
+                for (i, press) in presses.into_iter().enumerate() {
+                    let (key, text, look) = match press {
+                        Press::ChooseSql => ("sqlfile", "Choose a file…", Look::Plain),
+                        Press::SqlCancel => ("sqlno", "Cancel", Look::Plain),
+                        Press::SqlAdd => ("sqlgo", "Add to diagram", Look::Go),
+                        Press::Discard => ("unsaved-no", "Don't save", Look::Plain),
+                        Press::Stay => ("unsaved-cancel", "Cancel", Look::Plain),
+                        Press::Save => ("unsaved-save", "Save", Look::Go),
+                        Press::Show => ("cshow", "Show the file", Look::Plain),
+                        Press::Extension => ("copen", "Add to Claude Desktop", Look::Go),
+                        Press::Copy if ui.dialogs.copied => ("ccopy", "Copied", Look::Plain),
+                        Press::Copy => ("ccopy", "Copy the command", Look::Plain),
+                        Press::Close if dialog == Dialog::Keys => ("kclose", "Close", Look::Plain),
+                        Press::Close => ("cclose", "Close", Look::Plain),
+                    };
+                    // The button of the shortcuts window is only as wide as its word.
+                    let w = if dialog == Dialog::Keys {
+                        ui.kit.button_width(g, text, BODY, 13.0)
+                    } else {
+                        w
+                    };
+                    let at = Rect::from_min_size(
+                        pos2(r.left() + i as f32 * (w + 8.0), r.top()),
+                        vec2(w, 40.0),
+                    );
+                    let res = ui
+                        .kit
+                        .button(g, at, kit::id(key), Button::new(text).look(look));
+                    follow(ui, &res);
+                    if res.clicked() {
+                        pressed(ui, self.ed, facts, dialog, press);
+                        ctx.request_repaint();
+                    }
                 }
             }
-        }
-        Part::Command(command) => {
-            kit::boxed(g.painter(), r, 5, pal.bg, pal.line, 1.0);
-            // A click selects all of it, as the whole command is what is wanted.
-            let mut child = kit::child(g, r.shrink(10.0), kit::id("ccommand-view"));
-            child.set_clip_rect(r.intersect(g.clip_rect()));
-            let text: &str = &facts.claude.command;
-            let mut shown = text;
-            let res = child.add(
-                TextEdit::multiline(&mut shown)
-                    .id(kit::id("ccommand"))
-                    .frame(Frame::NONE)
-                    .margin(Margin::ZERO)
-                    .desired_width(r.width() - 20.0)
-                    .desired_rows(1)
-                    .font(CODE.id())
-                    .layouter(&mut |_: &Egui, _: &dyn TextBuffer, _: f32| command.clone()),
-            );
-            if res.gained_focus() {
-                kit::select_all(&ctx, res.id, text.chars().count());
+            Part::Command(command) => {
+                kit::boxed(g.painter(), r, 5, pal.bg, pal.line, 1.0);
+                // A click selects all of it, as the whole command is what is wanted.
+                let mut child = kit::child(g, r.shrink(10.0), kit::id("ccommand-view"));
+                child.set_clip_rect(r.intersect(g.clip_rect()));
+                let text: &str = &facts.claude.command;
+                let mut shown = text;
+                let res = child.add(
+                    TextEdit::multiline(&mut shown)
+                        .id(kit::id("ccommand"))
+                        .frame(Frame::NONE)
+                        .margin(Margin::ZERO)
+                        .desired_width(r.width() - 20.0)
+                        .desired_rows(1)
+                        .font(CODE.id())
+                        .layouter(&mut |_: &Egui, _: &dyn TextBuffer, _: f32| command.clone()),
+                );
+                if res.gained_focus() {
+                    kit::select_all(&ctx, res.id, text.chars().count());
+                }
             }
-        }
-        Part::Allow => {
-            let on = facts.claude.allowed;
-            let res = ui.kit.checkbox(
-                g,
-                r,
-                kit::id("callow"),
-                on,
-                "Let AI apps on this computer read the open diagram",
-            );
-            follow(ui, &res);
-            if res.clicked() {
-                ui.kit.asks.push(Ask::AllowAi(!on));
+            Part::Allow => {
+                let on = facts.claude.allowed;
+                let res = ui.kit.checkbox(
+                    g,
+                    r,
+                    kit::id("callow"),
+                    on,
+                    "Let AI apps on this computer read the open diagram",
+                );
+                follow(ui, &res);
+                if res.clicked() {
+                    ui.kit.asks.push(Ask::AllowAi(!on));
+                }
             }
-        }
-        Part::Keys(rows, column) => {
-            let mut y = r.top();
-            for (i, (key, does, h)) in rows.into_iter().enumerate() {
-                let line = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), h));
-                let words = format!("{}: {}", key.text(), does.text());
-                g.painter().galley(line.min, key, pal.ink);
-                g.painter()
-                    .galley(line.min + vec2(column + 18.0, 0.0), does, pal.ink);
-                kit::describe(g, line, &format!("key{i}"), Role::ListItem, &words);
-                y += h + 6.0;
+            Part::Keys(rows, column) => {
+                let mut y = r.top();
+                for (i, row) in rows.into_iter().enumerate() {
+                    let KeyRow {
+                        key,
+                        does,
+                        height: h,
+                    } = row;
+                    let line = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), h));
+                    let words = format!("{}: {}", key.text(), does.text());
+                    g.painter().galley(line.min, key, pal.ink);
+                    g.painter()
+                        .galley(line.min + vec2(column + 18.0, 0.0), does, pal.ink);
+                    kit::describe(g, line, &format!("key{i}"), Role::ListItem, &words);
+                    y += h + 6.0;
+                }
             }
         }
     }

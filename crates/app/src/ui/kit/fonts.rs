@@ -32,7 +32,7 @@ const FONTS: [(&str, &[u8]); 5] = [
 /// A font the shell added.
 pub(crate) struct Added {
     pub name: String,
-    pub bytes: Arc<Vec<u8>>,
+    pub bytes: Vec<u8>,
     pub index: u32,
 }
 
@@ -49,7 +49,7 @@ pub(crate) fn fonts(added: &[Added]) -> FontDefinitions {
             .insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
     for font in added {
-        let mut data = FontData::from_owned(font.bytes.as_ref().clone());
+        let mut data = FontData::from_owned(font.bytes.clone());
         data.index = font.index;
         defs.font_data.insert(font.name.clone(), Arc::new(data));
     }

@@ -10,7 +10,7 @@ use infinigram_core::library::LibraryItem;
 use infinigram_draw::pt;
 use infinigram_editor::{Command, Editor};
 
-use super::kit::{self, BODY, Button, Face, Type};
+use super::kit::{self, BODY, Button, Face, Reach, Scrolls, Shade, Type};
 use super::{Ask, Ui};
 
 #[derive(Default)]
@@ -36,9 +36,27 @@ struct Drag {
 
 /// What the panel lists, laid out. Made anew when something it shows has changed.
 struct Cache {
-    of: (String, u64, bool, usize, bool, u64),
-    rows: Vec<(f32, f32, Row)>,
+    of: Shown,
+    rows: Vec<Placed>,
     height: f32,
+}
+
+/// What the list was laid out from.
+#[derive(PartialEq)]
+struct Shown {
+    query: String,
+    revision: u64,
+    picking: bool,
+    selected: usize,
+    dark: bool,
+    letters: u64,
+}
+
+/// A row, how far down the list it is and how tall.
+struct Placed {
+    y: f32,
+    height: f32,
+    row: Row,
 }
 
 enum Row {
@@ -80,14 +98,19 @@ fn label(g: &Egui, name: &str, ink: Color32) -> Arc<Galley> {
     g.fonts_mut(|f| f.layout_job(job))
 }
 
-fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<(f32, f32, Row)>, f32) {
+/// The rows of the list, and the height of them all.
+fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<Placed>, f32) {
     let shelf = ed.shelf(&ui.shapes.query);
     let pal = ui.kit.pal;
     let mut rows = Vec::new();
     let mut y = 0.0;
     let mut push = |y: &mut f32, above: f32, h: f32, below: f32, row: Row| {
         *y += above;
-        rows.push((*y, h, row));
+        rows.push(Placed {
+            y: *y,
+            height: h,
+            row,
+        });
         *y += h + below;
     };
     let words = |g: &Egui, s: &str| kit::galley(g, s, BODY, pal.ink, 242.0);
@@ -141,7 +164,7 @@ fn lay_out(ui: &mut Ui, g: &Egui, ed: &Editor) -> (Vec<(f32, f32, Row)>, f32) {
 pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let ctx = g.ctx().clone();
     let outer = side(ctx.content_rect());
-    ui.kit.panel(g, outer, 8, "shapes", false);
+    ui.kit.panel(g, outer, 8, "shapes", Shade::Flat);
     kit::describe(g, outer, "shapes-node", Role::Complementary, "Shapes");
     let inner = outer.shrink(11.0);
     let picking = ed.picking_icon();
@@ -170,14 +193,14 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         .selected()
         .first()
         .map_or(0, |b| egui::util::hash(b) as usize);
-    let of = (
-        ui.shapes.query.clone(),
-        ed.diagram().rev(),
+    let of = Shown {
+        query: ui.shapes.query.clone(),
+        revision: ed.diagram().rev(),
         picking,
         selected,
-        ui.kit.pal.dark,
-        ui.kit.letters(&ctx),
-    );
+        dark: ui.kit.pal.dark,
+        letters: ui.kit.letters(&ctx),
+    };
     let cache = match ui.shapes.cache.take() {
         Some(c) if c.of == of => c,
         _ => {
@@ -187,11 +210,11 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     };
 
     let view = Rect::from_min_max(pos2(inner.left(), search.bottom() + 8.0), inner.max);
-    let (list, offset) = ui.kit.scroll(g, view, scroll, cache.height, false);
+    let (list, offset) = ui.kit.scroll(g, view, scroll, cache.height, Scrolls::Panel);
     let top = view.top() - offset;
     let pal = ui.kit.pal;
     let left = view.left();
-    for (y, h, row) in &cache.rows {
+    for Placed { y, height: h, row } in &cache.rows {
         let r = Rect::from_min_size(pos2(left, top + y), vec2(view.width(), *h));
         // A little beyond the edges, so that Tab can go on past them.
         if r.bottom() < view.top() - 80.0 || r.top() > view.bottom() + 80.0 {
@@ -240,7 +263,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                         vec2(TILE, *h),
                     );
                     let key = Id::unique(("ig-tile", n));
-                    let res = ui.kit.control(&list, at, key, false, false);
+                    let res = ui.kit.control(&list, at, key, Reach::Press);
                     ui.kit.follow(&ctx, scroll, view, &res);
                     if res.hovered() {
                         list.painter().rect_filled(at, 6, pal.bg);

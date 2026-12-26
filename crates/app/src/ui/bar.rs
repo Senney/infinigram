@@ -6,8 +6,15 @@ use egui::{
 };
 use infinigram_editor::{Command, Editor, Tool, ZOOM_BUTTON};
 
-use super::kit::{self, BODY, Button, Face, Look, SMALL, Type};
-use super::{Ask, Facts, Pop, Side, Ui, menus};
+use super::kit::{self, BODY, Button, Face, Look, Reach, SMALL, Scrolls, Shade, Type};
+use super::{Ask, Facts, Notice, Pop, Side, Ui, menus};
+
+/// The widths of the parts of the notice about updates.
+struct NoticeWidths {
+    text: f32,
+    go: f32,
+    close: f32,
+}
 
 /// The height of the bar's buttons, and where it starts.
 const HEIGHT: f32 = 40.0;
@@ -30,8 +37,8 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         .update
         .notice
         .clone()
-        .filter(|(_, _, key)| *key != ui.dismissed);
-    let update_w = notice.as_ref().map(|(text, button, _)| {
+        .filter(|n| n.key != ui.dismissed);
+    let update_w = notice.as_ref().map(|Notice { text, button, .. }| {
         let text_w = if narrow {
             0.0
         } else {
@@ -39,7 +46,11 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
         };
         let go = kit::width(g, button, SMALL) + 18.0;
         let close = kit::width(g, "×", SMALL) + 18.0;
-        (text_w, go, close)
+        NoticeWidths {
+            text: text_w,
+            go,
+            close,
+        }
     });
 
     let mut x = EDGE;
@@ -92,16 +103,22 @@ pub(crate) fn header(ui: &mut Ui, g: &Egui, ed: &mut Editor, facts: &Facts) {
     if !tiny {
         right += tidy_w + GAP;
     }
-    if let Some((a, b, c)) = update_w {
-        right += a + b + c + 2.0 + GAP;
+    if let Some(w) = &update_w {
+        right += w.text + w.go + w.close + 2.0 + GAP;
     }
     let room = screen.right() - EDGE - right - GAP - x;
     crumbs(ui, g, ed, x, room.max(0.0), pad);
 
     let mut x = screen.right() - EDGE - right;
-    if let (Some((text, button, key)), Some((text_w, go_w, close_w))) = (notice, update_w) {
+    if let (Some(notice), Some(widths)) = (notice, update_w) {
+        let Notice { text, button, key } = notice;
+        let NoticeWidths {
+            text: text_w,
+            go: go_w,
+            close: close_w,
+        } = widths;
         let r = at(&mut x, text_w + go_w + close_w + 2.0);
-        ui.kit.panel(g, r, 6, "update", false);
+        ui.kit.panel(g, r, 6, "update", Shade::Flat);
         let pal = ui.kit.pal;
         kit::describe(g, r, "update-status", Role::Status, &text);
         if !narrow {
@@ -180,7 +197,7 @@ fn crumbs(ui: &mut Ui, g: &Egui, ed: &mut Editor, x: f32, room: f32, pad: f32) {
     }
     let outer = Rect::from_min_size(pos2(x, EDGE), vec2(w, HEIGHT));
     let pal = ui.kit.pal;
-    ui.kit.panel(g, outer, 6, "crumbs", false);
+    ui.kit.panel(g, outer, 6, "crumbs", Shade::Flat);
     kit::describe(g, outer, "crumbs-nav", Role::Navigation, "Where you are");
     let inner = outer.shrink(1.0);
     let over = (content - inner.width()).max(0.0);
@@ -192,7 +209,7 @@ fn crumbs(ui: &mut Ui, g: &Egui, ed: &mut Editor, x: f32, room: f32, pad: f32) {
     if before != way {
         back = 0.0;
     }
-    let turn = ui.kit.wheel(g.ctx(), outer, false);
+    let turn = ui.kit.wheel(g.ctx(), outer, Scrolls::Panel);
     back = (back + turn.x + turn.y).clamp(0.0, over);
 
     let mut clip = kit::child(g, inner, kit::id("crumbs-view"));
@@ -202,7 +219,11 @@ fn crumbs(ui: &mut Ui, g: &Egui, ed: &mut Editor, x: f32, room: f32, pad: f32) {
         let r = Rect::from_min_size(pos2(left, inner.top()), vec2(widths[i], inner.height()));
         left = r.right();
         let key = Id::unique(("ig-crumb", i));
-        let res = ui.kit.control(&clip, r, key, c.to.is_none(), false);
+        let reach = match c.to {
+            Some(_) => Reach::Press,
+            None => Reach::Off,
+        };
+        let res = ui.kit.control(&clip, r, key, reach);
         let hover = res.hovered() && c.to.is_some();
         let mut ink = if i == last { pal.ink } else { pal.dim };
         if c.to.is_none() {
@@ -342,7 +363,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     let size = |i: usize| Rect::from_min_size(at[i], vec2(widths[i], SET_HEIGHT));
 
     let pal = ui.kit.pal;
-    ui.kit.panel(g, size(0), 8, "tools", false);
+    ui.kit.panel(g, size(0), 8, "tools", Shade::Flat);
     kit::describe(g, size(0), "tools-group", Role::Group, "Tools");
     for (tool, r) in Tool::ALL.into_iter().zip(tools.rects(at[0])) {
         let tip = format!("{} ({})", tool.name(), tool.key().to_ascii_uppercase());
@@ -356,7 +377,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
     }
 
-    ui.kit.panel(g, size(1), 8, "history", false);
+    ui.kit.panel(g, size(1), 8, "history", Shade::Flat);
     for ((name, command), r) in [("Undo", Command::Undo), ("Redo", Command::Redo)]
         .into_iter()
         .zip(history.rects(at[1]))
@@ -369,7 +390,7 @@ pub(crate) fn footer(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
         }
     }
 
-    ui.kit.panel(g, size(2), 8, "zoom", false);
+    ui.kit.panel(g, size(2), 8, "zoom", Shade::Flat);
     let rects = zoom.rects(at[2]);
     for (i, name, label, command) in [
         (0, "Zoom out", "−", Command::ZoomBy(1.0 / ZOOM_BUTTON)),

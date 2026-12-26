@@ -1,7 +1,7 @@
 //! The drop-down list.
 
 use super::face::BODY;
-use super::kit::Kit;
+use super::kit::{Kit, OpenList, Reach, Shade};
 use super::{keys, layer, paint, text};
 use egui::accesskit::Role;
 use egui::{
@@ -20,7 +20,7 @@ impl Kit {
         current: usize,
         name: &str,
     ) -> Option<usize> {
-        let r = self.control(ui, rect, id, false, true);
+        let r = self.control(ui, rect, id, Reach::Arrows);
         let pal = self.pal;
         let painter = ui.painter();
         paint::boxed(painter, rect, 5, pal.bg, pal.line, 1.0);
@@ -51,7 +51,7 @@ impl Kit {
 
         let mut picked = None;
         let ctx = ui.ctx().clone();
-        let open = self.list.filter(|(of, _)| *of == id);
+        let open = self.list.filter(|list| list.of == id);
         // Enter and Space click too, but over an open list they choose.
         let pressed = r.clicked() && (open.is_none() || r.clicked_by(PointerButton::Primary));
         // Keys typed fast arrive together, and each of them counts.
@@ -60,7 +60,10 @@ impl Kit {
         if pressed {
             self.list = match open {
                 Some(_) => None,
-                None => Some((id, current)),
+                None => Some(OpenList {
+                    of: id,
+                    marked: current,
+                }),
             };
             ctx.memory_mut(|m| m.request_focus(id));
             ctx.request_repaint();
@@ -72,7 +75,7 @@ impl Kit {
                 .saturating_sub(presses(Key::ArrowUp));
             picked = Some(to);
         }
-        if let Some((_, mut marked)) = self.list.filter(|(of, _)| *of == id) {
+        if let Some(OpenList { mut marked, .. }) = self.list.filter(|list| list.of == id) {
             marked = (marked + presses(Key::ArrowDown))
                 .min(last)
                 .saturating_sub(presses(Key::ArrowUp));
@@ -112,7 +115,7 @@ impl Kit {
             };
             let list = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), h));
             let top = layer::layer(&ctx, Order::Tooltip, "list");
-            self.panel(&top, list, 5, "list", true);
+            self.panel(&top, list, 5, "list", Shade::Cast);
             paint::boxed(top.painter(), list, 5, pal.bg, pal.line, 1.0);
             let mut closed = false;
             for (i, item) in items.iter().enumerate() {
@@ -156,7 +159,7 @@ impl Kit {
                         .is_some_and(|p| !list.contains(p) && !rect.contains(p))
             });
             let left = self.keyboard && !r.has_focus() && !r.clicked();
-            self.list = (!closed && !outside && !left).then_some((id, marked));
+            self.list = (!closed && !outside && !left).then_some(OpenList { of: id, marked });
         }
         picked.filter(|&i| i != current)
     }

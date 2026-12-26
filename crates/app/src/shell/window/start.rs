@@ -28,7 +28,7 @@ use super::crash_guard::CrashGuard;
 use super::gfx::Gpu;
 use super::msg::Msg;
 use super::native::Native;
-use super::shell::Shell;
+use super::shell::{Shell, Shot};
 use super::trace::Trace;
 use crate::shell::app::{App, Config, Post};
 use crate::shell::event::Event;
@@ -165,7 +165,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         frames: 0,
         failed: None,
         hidden,
-        shot: shot.map(|to| (SHOT_AFTER, to)),
+        shot: shot.map(|to| Shot { at: SHOT_AFTER, to }),
     };
     // A panic goes on to end the program with a failure, after the guard has kept the unsaved work.
     let ran = {

@@ -24,6 +24,19 @@ use crate::shell::system_fonts::{self, SystemFont};
 use crate::ui::{self, Ask, Facts, ThemeChoice, Ui};
 use documents::{Native, Then};
 
+/// The device that draws pictures, and when it was last used.
+pub(super) struct Pictures {
+    pub(super) device: Offscreen,
+    pub(super) used: f64,
+}
+
+/// How far in the view is: within which box, and at what scale there.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct Zoom {
+    inside: Option<BoxId>,
+    scale: f64,
+}
+
 /// Puts an event in the app's queue from any thread.
 pub type Post = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -71,7 +84,7 @@ pub struct App<H: Host> {
     /// When egui asks to be drawn again.
     pub(super) repaint_at: Option<f64>,
     /// The zoom of the last frame, and until when the view counts as moving.
-    pub(super) zoom: (Option<BoxId>, f64),
+    pub(super) zoom: Zoom,
     pub(super) moving_until: Option<f64>,
 
     /// The diagram's revision that the recovery copy knows of.
@@ -89,7 +102,7 @@ pub struct App<H: Host> {
     /// The extension for Claude Desktop, once written.
     pub(super) extension_file: Option<PathBuf>,
     pub(super) services: bool,
-    pub(super) offscreen: Option<(Offscreen, f64)>,
+    pub(super) offscreen: Option<Pictures>,
     /// Characters a font of the system's has been looked for.
     pub(super) sought: BTreeSet<char>,
 
@@ -148,7 +161,7 @@ impl<H: Host> App<H> {
             title: String::new(),
             changed: true,
             repaint_at: None,
-            zoom: (None, 0.0),
+            zoom: Zoom::default(),
             moving_until: None,
             seen: 0,
             native: None,
@@ -645,7 +658,7 @@ impl<H: Host> App<H> {
         if self
             .offscreen
             .as_ref()
-            .is_some_and(|o| self.now >= o.1 + KEEP_OFFSCREEN)
+            .is_some_and(|o| self.now >= o.used + KEEP_OFFSCREEN)
         {
             self.offscreen = None;
         }
@@ -676,7 +689,7 @@ impl<H: Host> App<H> {
                 .filter(|_| !self.editor.pressed())
                 .map(|t| self.millis(t)),
             self.moving_until,
-            self.offscreen.as_ref().map(|o| o.1 + KEEP_OFFSCREEN),
+            self.offscreen.as_ref().map(|o| o.used + KEEP_OFFSCREEN),
         ]
         .into_iter()
         .flatten()
@@ -720,9 +733,12 @@ impl<H: Host> App<H> {
     /// Whether the zoom changed just now, so that letters may be drawn from sizes already made.
     pub fn moving(&mut self) -> bool {
         let cam = self.editor.view().cam;
-        let zoom = (Some(cam.f), cam.k);
+        let zoom = Zoom {
+            inside: Some(cam.f),
+            scale: cam.k,
+        };
         if zoom != self.zoom {
-            if self.zoom.0.is_some() {
+            if self.zoom.inside.is_some() {
                 self.moving_until = Some(self.now + REST);
             }
             self.zoom = zoom;

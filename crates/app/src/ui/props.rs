@@ -8,7 +8,7 @@ use infinigram_draw::Color;
 use infinigram_editor::{Align, Command, END_NAMES, Editor, Properties};
 use std::iter;
 
-use super::kit::{self, BODY, Button, Face, SMALL, Type};
+use super::kit::{self, Area, BODY, Button, Face, Lines, Reach, SMALL, Scrolls, Shade, Type};
 use super::{Side, Ui};
 
 #[derive(Default)]
@@ -113,7 +113,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     } else {
         Rect::from_min_size(pos2(screen.right() - 282.0, 64.0), vec2(270.0, height))
     };
-    ui.kit.panel(g, outer, 8, "panel", false);
+    ui.kit.panel(g, outer, 8, "panel", Shade::Flat);
     kit::describe(g, outer, "panel-node", Role::Complementary, "Selection");
     let inner = outer.shrink(1.0);
     let scroll = Id::unique("ig-props");
@@ -126,7 +126,7 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
     }) {
         ui.kit.rewind(&ctx, scroll);
     }
-    let (list, offset) = ui.kit.scroll(g, inner, scroll, content, false);
+    let (list, offset) = ui.kit.scroll(g, inner, scroll, content, Scrolls::Panel);
     let pal = ui.kit.pal;
     let left = outer.left() + 15.0;
     let width = outer.width() - 30.0;
@@ -205,9 +205,14 @@ pub(crate) fn show(ui: &mut Ui, g: &Egui, ed: &mut Editor) {
                     ("fdesc", "Description", BODY, one.description.clone())
                 };
                 label(words, kit::id(key));
-                let res = ui
-                    .kit
-                    .area(&list, under, kit::id(key), &mut text, "", words, ty, !code);
+                let area = Area {
+                    id: kit::id(key),
+                    hint: "",
+                    name: words,
+                    font: ty,
+                    lines: if code { Lines::Scroll } else { Lines::Wrap },
+                };
+                let res = ui.kit.area(&list, under, &mut text, area);
                 ui.kit.follow(&ctx, scroll, inner, &res);
                 let drag = ui.kit.grip(&list, under, kit::id(key));
                 let more = if code {
@@ -346,7 +351,7 @@ fn swatches(ui: &mut Ui, g: &Egui, ed: &mut Editor, p: &Properties, r: Rect) {
     for (i, c) in all.enumerate() {
         let at = Rect::from_min_size(pos2(r.left() + step * i as f32, r.top()), vec2(28.0, 28.0));
         let key = kit::id("swatch").with(i);
-        let res = ui.kit.control(g, at, key, false, false);
+        let res = ui.kit.control(g, at, key, Reach::Press);
         let fill = match c.and_then(library::shades) {
             Some(s) => colour(Color::hex(s[usize::from(dark)])),
             None => pal.white,

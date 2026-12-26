@@ -49,11 +49,22 @@ pub struct Claude {
     pub allowed: bool,
 }
 
+/// A notice in the bar.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notice {
+    /// What it says.
+    pub text: String,
+    /// What its button says.
+    pub button: String,
+    /// A key by which a dismissed one stays away.
+    pub key: String,
+}
+
 /// What there is to say about updates.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Update {
-    /// The notice in the bar: what it says, what its button says, and a key by which a dismissed one stays away.
-    pub notice: Option<(String, String, String)>,
+    /// The notice in the bar.
+    pub notice: Option<Notice>,
     /// What the menu entry says. `None` hides it.
     pub menu: Option<String>,
     /// Whether to look for updates by itself.
