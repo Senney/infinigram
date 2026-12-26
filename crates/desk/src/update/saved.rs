@@ -24,12 +24,12 @@ pub(super) struct Saved {
 }
 
 pub(super) fn load(file: &Path) -> Saved {
-    let v: Value = fs::read(file)
+    let value: Value = fs::read(file)
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
     Saved {
-        auto: v["auto"].as_bool().unwrap_or(true),
-        ready: Ready::deserialize(&v["ready"]).ok(),
+        auto: value["auto"].as_bool().unwrap_or(true),
+        ready: Ready::deserialize(&value["ready"]).ok(),
     }
 }

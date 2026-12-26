@@ -98,8 +98,8 @@ impl Updater {
     pub fn start_every(&self, first: Duration, every: Duration) {
         let (send, receive) = mpsc::channel();
         *lock(&self.0.timer) = Some(send);
-        let weak = Arc::downgrade(&self.0);
-        thread::spawn(move || tick(&weak, &receive, first, every));
+        let inner = Arc::downgrade(&self.0);
+        thread::spawn(move || tick(&inner, &receive, first, every));
     }
 
     /// Where things stand.
@@ -111,15 +111,15 @@ impl Updater {
         let current = &self.0.setup.version;
         let ready = state.saved.ready.as_ref().filter(|_| state.checked);
         let phase = match ready {
-            Some(r) if r.tries >= TRIES => Phase::Manual,
+            Some(update) if update.tries >= TRIES => Phase::Manual,
             Some(_) => Phase::Ready,
             None => state.phase,
         };
         Status {
             phase,
             version: ready
-                .map(|r| &r.version)
-                .or(state.found.as_ref().map(|f| &f.version))
+                .map(|update| &update.version)
+                .or(state.found.as_ref().map(|release| &release.version))
                 .unwrap_or(current)
                 .clone(),
             current: current.clone(),
@@ -138,8 +138,9 @@ impl Updater {
     }
 
     pub(super) fn automatic(&self) -> bool {
-        let s = &self.0.setup;
-        lock(&self.0.state).saved.auto && (s.feed().is_some() || (s.packaged && !s.hidden))
+        let setup = &self.0.setup;
+        lock(&self.0.state).saved.auto
+            && (setup.feed().is_some() || (setup.packaged && !setup.hidden))
     }
 
     pub(super) fn tell(&self) {
@@ -198,10 +199,10 @@ impl Updater {
     /// [`Updater::check`] on its own thread. The receiver gets the status once it is over.
     pub fn check_in_background(&self) -> Receiver<Status> {
         let (send, receive) = mpsc::channel();
-        let me = self.clone();
+        let updater = self.clone();
         thread::spawn(move || {
             // Nobody has to wait for it.
-            let _ = send.send(me.check());
+            let _ = send.send(updater.check());
         });
         receive
     }
@@ -237,21 +238,21 @@ fn tick(weak: &Weak<Inner>, stop: &Receiver<()>, first: Duration, every: Duratio
     let Some(inner) = weak.upgrade() else {
         return;
     };
-    let me = Updater(inner);
+    let updater = Updater(inner);
     {
         // As in `check`: held, poisoned or not.
-        let _busy = me.0.busy.lock();
-        me.resume();
+        let _busy = updater.0.busy.lock();
+        updater.resume();
     }
-    drop(me);
+    drop(updater);
     let mut wait = first;
     while stop.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
         let Some(inner) = weak.upgrade() else {
             return;
         };
-        let me = Updater(inner);
-        if me.automatic() {
-            me.check();
+        let updater = Updater(inner);
+        if updater.automatic() {
+            updater.check();
         }
         wait = every;
     }

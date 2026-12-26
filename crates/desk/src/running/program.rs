@@ -12,11 +12,15 @@ pub const ASIDE: &str = ".old-";
 /// Whether `other` is `program`, or an old version of it that was renamed aside. Names are compared as Windows does,
 /// without regard to case; the folders must already be in one form.
 pub fn is_the_program(program: &Path, other: &Path) -> bool {
-    let low = |p: Option<&OsStr>| p.map(|s| s.to_string_lossy().to_lowercase());
-    let (Some(name), Some(found)) = (low(program.file_name()), low(other.file_name())) else {
+    let lower_case = |part: Option<&OsStr>| part.map(|text| text.to_string_lossy().to_lowercase());
+    let (Some(name), Some(found)) = (
+        lower_case(program.file_name()),
+        lower_case(other.file_name()),
+    ) else {
         return false;
     };
-    low(program.parent().map(Path::as_os_str)) == low(other.parent().map(Path::as_os_str))
+    lower_case(program.parent().map(Path::as_os_str))
+        == lower_case(other.parent().map(Path::as_os_str))
         && found
             .strip_prefix(&name)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(ASIDE))

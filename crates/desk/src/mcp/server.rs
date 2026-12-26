@@ -40,9 +40,9 @@ pub fn serve(
     let mut line = Vec::new();
     loop {
         line.clear();
-        let n = (&mut input).take(LINE_LIMIT).read_until(b'\n', &mut line)?;
+        let length = (&mut input).take(LINE_LIMIT).read_until(b'\n', &mut line)?;
         // The end, or a line too long to be a message.
-        if n == 0 || (n as u64 == LINE_LIMIT && !line.ends_with(b"\n")) {
+        if length == 0 || (length as u64 == LINE_LIMIT && !line.ends_with(b"\n")) {
             break;
         }
         if let Some(message) = link::parse_json(&String::from_utf8_lossy(&line)) {
@@ -81,16 +81,18 @@ impl Server {
             return;
         };
         let params = message.get("params");
-        if params.is_some_and(|p| !p.is_object()) {
+        if params.is_some_and(|params| !params.is_object()) {
             return;
         }
         let id = match message.get("id") {
             None => None,
             Some(id @ Value::String(_)) => Some(id),
-            Some(Value::Number(n)) if n.is_i64() || n.is_u64() => Some(&message["id"]),
+            Some(Value::Number(number)) if number.is_i64() || number.is_u64() => {
+                Some(&message["id"])
+            }
             Some(_) => return,
         };
-        let meta = params.map_or(&Value::Null, |p| &p["_meta"]);
+        let meta = params.map_or(&Value::Null, |params| &params["_meta"]);
         let claims = meta.get(VERSION_KEY).is_some();
 
         if matches!(self.era, Era::Opening | Era::Probing) {
@@ -123,7 +125,7 @@ impl Server {
 
         let Some(id) = id else {
             if method == "notifications/cancelled"
-                && let Some(id) = params.map(|p| p["requestId"].to_string())
+                && let Some(id) = params.map(|params| params["requestId"].to_string())
             {
                 self.out.waiting().remove(&id);
             }

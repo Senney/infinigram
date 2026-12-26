@@ -69,7 +69,7 @@ impl Link {
         let accept = move || {
             let open = Arc::new(AtomicUsize::new(0));
             while !stopped.load(Ordering::SeqCst) {
-                let Ok(conn) = listener.accept() else {
+                let Ok(connection) = listener.accept() else {
                     thread::sleep(Duration::from_millis(50));
                     continue;
                 };
@@ -83,7 +83,7 @@ impl Link {
                 let (token, requests, wake) = (token.clone(), requests.clone(), wake.clone());
                 let (open_in, stopped) = (open.clone(), stopped.clone());
                 let spawned = thread::Builder::new().spawn(move || {
-                    converse(conn, &token, &requests, &*wake, &stopped, waits);
+                    converse(connection, &token, &requests, &*wake, &stopped, waits);
                     open_in.fetch_sub(1, Ordering::SeqCst);
                 });
                 if spawned.is_err() {
@@ -109,7 +109,7 @@ impl Drop for Link {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // Another copy of the app may have taken over the folder, and its line is left alone.
-        let ours = fs::read_to_string(&self.note).is_ok_and(|s| s == self.written);
+        let ours = fs::read_to_string(&self.note).is_ok_and(|text| text == self.written);
         self.stopper.stop(&self.address);
         if ours {
             let _ = fs::remove_file(&self.note);
@@ -133,7 +133,7 @@ fn write_private(path: &Path, text: &str) -> io::Result<()> {
 }
 
 fn converse(
-    mut conn: sys::Conn,
+    mut connection: sys::Conn,
     token: &str,
     requests: &Sender<Request>,
     wake: &(dyn Fn() + Send + Sync),
@@ -142,8 +142,8 @@ fn converse(
 ) {
     use std::io::Write as _;
 
-    let Some(body) =
-        incoming::first_line(&mut conn, waits.idle).and_then(|l| incoming::admit(&l, token))
+    let Some(body) = incoming::first_line(&mut connection, waits.idle)
+        .and_then(|line| incoming::admit(&line, token))
     else {
         return;
     };
@@ -160,13 +160,13 @@ fn converse(
     } else {
         wake();
         match answer.recv_timeout(waits.answer) {
-            Ok(a) => a,
+            Ok(answer) => answer,
             Err(RecvTimeoutError::Timeout) => Answer::error(LATE),
             Err(RecvTimeoutError::Disconnected) => return,
         }
     };
-    conn.set_deadline(Instant::now() + waits.idle);
-    let _ = conn.write_all(answer.line().as_bytes());
+    connection.set_deadline(Instant::now() + waits.idle);
+    let _ = connection.write_all(answer.line().as_bytes());
 }
 
 #[cfg(test)]

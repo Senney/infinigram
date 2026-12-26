@@ -79,7 +79,7 @@ impl Session {
 
     /// Puts a file at the top of the recent ones.
     pub fn add_recent(&mut self, path: &str) {
-        self.recent.retain(|p| p != path);
+        self.recent.retain(|kept| kept != path);
         self.recent.insert(0, path.to_owned());
         self.recent.truncate(RECENT_KEPT);
     }
@@ -89,7 +89,7 @@ impl Session {
         self.recent
             .iter()
             .map(PathBuf::from)
-            .filter(|p| p.exists())
+            .filter(|path| path.exists())
             .map(|path| Recent {
                 name: base_name(&path),
                 path,

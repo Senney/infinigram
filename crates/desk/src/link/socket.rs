@@ -70,7 +70,7 @@ impl Conn {
             .map(|until| {
                 until
                     .checked_duration_since(Instant::now())
-                    .filter(|d| !d.is_zero())
+                    .filter(|left| !left.is_zero())
                     .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))
             })
             .transpose()

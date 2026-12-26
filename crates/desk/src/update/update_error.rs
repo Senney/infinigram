@@ -19,7 +19,7 @@ impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reported(why) => f.write_str(why),
-            Self::Io(e) => e.fmt(f),
+            Self::Io(error) => error.fmt(f),
             Self::TooLarge => f.write_str("The download is larger than it should be."),
             Self::Damaged => f.write_str("The download was damaged."),
         }
@@ -29,7 +29,7 @@ impl fmt::Display for UpdateError {
 impl Error for UpdateError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Io(e) => e.source(),
+            Self::Io(error) => error.source(),
             _ => None,
         }
     }
@@ -42,7 +42,7 @@ impl From<String> for UpdateError {
 }
 
 impl From<io::Error> for UpdateError {
-    fn from(e: io::Error) -> Self {
-        Self::Io(e)
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
     }
 }

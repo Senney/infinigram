@@ -47,7 +47,7 @@ impl Listener {
 
     pub fn accept(&mut self) -> io::Result<Conn> {
         let pipe = match self.next.take() {
-            Some(p) => p,
+            Some(pipe) => pipe,
             None => win32::pipe_instance(&self.name, false)?,
         };
         let done = win32::event()?;
@@ -84,8 +84,8 @@ impl Conn {
     }
 
     fn millis(&self) -> u32 {
-        self.until.map_or(INFINITE, |u| {
-            u.saturating_duration_since(Instant::now()).as_millis() as u32
+        self.until.map_or(INFINITE, |until| {
+            until.saturating_duration_since(Instant::now()).as_millis() as u32
         })
     }
 }
@@ -93,15 +93,15 @@ impl Conn {
 impl Read for Conn {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match win32::read(&self.pipe, &self.done, self.millis(), buf) {
-            Err(e) if e.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) => Ok(0),
-            n => n.map(|n| n as usize),
+            Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) => Ok(0),
+            count => count.map(|count| count as usize),
         }
     }
 }
 
 impl Write for Conn {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        win32::write(&self.pipe, &self.done, self.millis(), buf).map(|n| n as usize)
+        win32::write(&self.pipe, &self.done, self.millis(), buf).map(|count| count as usize)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -141,13 +141,14 @@ impl Client {
 
     /// Everything until the other side closes. A read cannot be given a time limit here, so it has its own thread.
     pub fn receive(self, wait: Duration, limit: usize) -> io::Result<Vec<u8>> {
-        let (send, got) = mpsc::channel();
+        let (send, received) = mpsc::channel();
         thread::Builder::new().spawn(move || {
             let mut all = Vec::new();
             let read = self.0.take(limit as u64).read_to_end(&mut all);
             let _ = send.send(read.map(|_| all));
         })?;
-        got.recv_timeout(wait)
+        received
+            .recv_timeout(wait)
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
     }
 }

@@ -11,12 +11,12 @@ use std::path::PathBuf;
 /// The person's Downloads folder.
 #[cfg(not(windows))]
 pub fn downloads() -> Option<PathBuf> {
-    let home = PathBuf::from(env::var_os("HOME").filter(|h| !h.is_empty())?);
+    let home = PathBuf::from(env::var_os("HOME").filter(|home| !home.is_empty())?);
     if cfg!(target_os = "macos") {
         return Some(home.join("Downloads"));
     }
     let config = env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .map_or_else(|| home.join(".config"), PathBuf::from);
     let named = fs::read_to_string(config.join("user-dirs.dirs"))
         .ok()
@@ -28,12 +28,12 @@ pub fn downloads() -> Option<PathBuf> {
 #[cfg(not(windows))]
 fn user_dir(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
     let value = text.lines().rev().find_map(|line| {
-        let (k, v) = line.trim().split_once('=')?;
-        (k.trim() == key).then(|| v.trim().trim_matches('"'))
+        let (name, value) = line.trim().split_once('=')?;
+        (name.trim() == key).then(|| value.trim().trim_matches('"'))
     })?;
     match value.strip_prefix("$HOME") {
         Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
-        None => Some(PathBuf::from(value)).filter(|p| p.is_absolute()),
+        None => Some(PathBuf::from(value)).filter(|path| path.is_absolute()),
     }
 }
 

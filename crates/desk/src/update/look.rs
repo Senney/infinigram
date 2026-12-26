@@ -23,13 +23,13 @@ impl Updater {
         if checked {
             return;
         }
-        let intact = ready.as_ref().is_some_and(|r| {
-            release::newer(&r.version, &self.0.setup.version)
+        let intact = ready.as_ref().is_some_and(|update| {
+            release::newer(&update.version, &self.0.setup.version)
                 && self.0.setup.replaceable()
                 && if self.0.setup.platform == Platform::Mac {
-                    self.verify_app(&r.path).is_ok()
+                    self.verify_app(&update.path).is_ok()
                 } else {
-                    download::digest(&r.path).is_ok_and(|d| d == r.sha256)
+                    download::digest(&update.path).is_ok_and(|found| found == update.sha256)
                 }
         });
         {
@@ -52,13 +52,13 @@ impl Updater {
             .saved
             .ready
             .as_ref()
-            .and_then(|r| r.path.file_name().map(OsStr::to_os_string));
+            .and_then(|update| update.path.file_name().map(OsStr::to_os_string));
         for entry in fs::read_dir(self.folder()).into_iter().flatten().flatten() {
             if Some(entry.file_name()) == keep {
                 continue;
             }
             // A link is removed itself, never what it points to.
-            let _ = if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 fs::remove_dir_all(entry.path())
             } else {
                 fs::remove_file(entry.path())
@@ -71,7 +71,11 @@ impl Updater {
         let (waiting, phase) = {
             let state = updater::lock(&self.0.state);
             (
-                state.saved.ready.as_ref().map(|r| r.version.clone()),
+                state
+                    .saved
+                    .ready
+                    .as_ref()
+                    .map(|update| update.version.clone()),
                 state.phase,
             )
         };
@@ -81,7 +85,7 @@ impl Updater {
         let found = self.latest()?;
         updater::lock(&self.0.state).found = found.clone();
         let than = waiting.as_ref().unwrap_or(&setup.version);
-        let Some(found) = found.filter(|f| release::newer(&f.version, than)) else {
+        let Some(found) = found.filter(|release| release::newer(&release.version, than)) else {
             self.set(if waiting.is_some() {
                 phase
             } else {
@@ -129,13 +133,17 @@ impl Updater {
         let setup = &self.0.setup;
         let from = setup.test_origin();
         let feed = setup.feed().unwrap_or(FEED);
-        let and = if feed.contains('?') { '&' } else { '?' };
+        let separator = if feed.contains('?') { '&' } else { '?' };
         for page in 1..=PAGES {
-            let text = self.0.net.list(&format!("{feed}{and}page={page}"))?;
+            let text = self.0.net.list(&format!("{feed}{separator}page={page}"))?;
             let list: Value =
                 serde_json::from_str(&text).map_err(|_| release::UNREADABLE.to_owned())?;
             let best = release::newest(&list, setup.platform, &setup.version, from.as_deref())?;
-            if best.is_some() || list.as_array().is_none_or(|l| l.len() < PER_PAGE) {
+            if best.is_some()
+                || list
+                    .as_array()
+                    .is_none_or(|entries| entries.len() < PER_PAGE)
+            {
                 return Ok(best);
             }
         }

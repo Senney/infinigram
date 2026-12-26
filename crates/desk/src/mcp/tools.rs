@@ -25,11 +25,11 @@ fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
         }
         properties.insert(name.to_owned(), schema);
     }
-    let mut out = json!({ "type": "object", "properties": properties });
+    let mut schema = json!({ "type": "object", "properties": properties });
     if !required.is_empty() {
-        out["required"] = json!(required);
+        schema["required"] = json!(required);
     }
-    out
+    schema
 }
 
 /// The list of tools, with their input schemas.
@@ -43,17 +43,20 @@ pub(super) fn list() -> Value {
     let mut types: Vec<&str> = Vec::new();
     let shapes = LIBRARY
         .iter()
-        .flat_map(|(_, rows)| rows.iter().map(|r| r.label));
+        .flat_map(|(_, rows)| rows.iter().map(|row| row.label));
     let kinds = KINDS
         .iter()
-        .filter(|(k, _)| kinds::is_suggestable(*k))
+        .filter(|(kind, _)| kinds::is_suggestable(*kind))
         .map(|(_, label)| *label);
     for name in shapes.chain(kinds) {
         if !types.contains(&name) {
             types.push(name);
         }
     }
-    let mut colors: Vec<Value> = COLORS.iter().map(|(c, _)| json!(c.as_str())).collect();
+    let mut colors: Vec<Value> = COLORS
+        .iter()
+        .map(|(color, _)| json!(color.as_str()))
+        .collect();
     colors.push(json!("none"));
 
     let kind = || about(text(60), &format!("One of: {}", types.join(", ")));

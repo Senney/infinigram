@@ -62,7 +62,7 @@ pub(crate) struct Writer {
 impl Writer {
     pub fn new(notify: Notify) -> Writer {
         let (report, done) = channel();
-        let mut w = Writer {
+        let mut writer = Writer {
             jobs: None,
             done,
             thread: None,
@@ -70,7 +70,7 @@ impl Writer {
             notify,
         };
         let (jobs, todo) = channel::<Job>();
-        let (report, notify) = (w.report.clone(), w.notify.clone());
+        let (report, notify) = (writer.report.clone(), writer.notify.clone());
         let thread = thread::Builder::new().name("writer".into()).spawn(move || {
             for job in todo {
                 if let Some(done) = run(job) {
@@ -81,17 +81,17 @@ impl Writer {
         });
         // Without a thread, the work is done where it is asked for.
         if let Ok(thread) = thread {
-            w.jobs = Some(jobs);
-            w.thread = Some(thread);
+            writer.jobs = Some(jobs);
+            writer.thread = Some(thread);
         }
-        w
+        writer
     }
 
     pub fn put(&self, job: Job) {
         let job = match &self.jobs {
             Some(jobs) => match jobs.send(job) {
                 Ok(()) => return,
-                Err(e) => e.0,
+                Err(unsent) => unsent.0,
             },
             None => job,
         };
@@ -107,9 +107,9 @@ impl Writer {
 
     /// Waits until everything asked for is written.
     pub fn flush(&self) {
-        let (tx, rx) = channel();
-        self.put(Job::Flush(tx));
-        let _ = rx.recv();
+        let (answer, answered) = channel();
+        self.put(Job::Flush(answer));
+        let _ = answered.recv();
     }
 }
 
@@ -117,15 +117,16 @@ impl Drop for Writer {
     /// Quitting waits for what is being written.
     fn drop(&mut self) {
         self.jobs = None;
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
 }
 
 fn run(job: Job) -> Option<Done> {
-    let write =
-        |to: &PathBuf, data: &[u8]| settings::write_safely(to, data).map_err(|e| e.to_string());
+    let write = |to: &PathBuf, data: &[u8]| {
+        settings::write_safely(to, data).map_err(|error| error.to_string())
+    };
     match job {
         Job::Save { to, diagram, mark } => {
             let text = diagram.to_json();
@@ -152,8 +153,8 @@ fn run(job: Job) -> Option<Done> {
             let _ = fs::remove_file(path);
             None
         }
-        Job::Flush(tx) => {
-            let _ = tx.send(());
+        Job::Flush(answer) => {
+            let _ = answer.send(());
             None
         }
     }

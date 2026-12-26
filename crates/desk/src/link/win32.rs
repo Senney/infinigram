@@ -235,17 +235,17 @@ unsafe fn overlapped(
     let mut state: OVERLAPPED = unsafe { mem::zeroed() };
     state.hEvent = done.as_raw_handle();
     if start(handle, &mut state) == 0 {
-        let e = io::Error::last_os_error();
-        match e.raw_os_error().map(|c| c as u32) {
+        let error = io::Error::last_os_error();
+        match error.raw_os_error().map(|c| c as u32) {
             Some(ERROR_IO_PENDING) => {}
             // A client was there before the call, so there is nothing to wait for.
             Some(ERROR_PIPE_CONNECTED) => return Ok(0),
-            _ => return Err(e),
+            _ => return Err(error),
         }
     }
     let events = [
         done.as_raw_handle(),
-        stop.map_or(null_mut(), |s| s.as_raw_handle()),
+        stop.map_or(null_mut(), |event| event.as_raw_handle()),
     ];
     let count = if stop.is_some() { 2 } else { 1 };
     // SAFETY: the first `count` handles of the array are open, as they are borrowed from their owners.

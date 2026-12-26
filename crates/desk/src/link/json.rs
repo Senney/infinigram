@@ -12,34 +12,34 @@ pub(crate) fn parse_json(text: &str) -> Option<Value> {
 }
 
 fn mend(text: &str) -> String {
-    let b = text.as_bytes();
-    let unit = |at: usize| -> Option<u16> {
-        if b.get(at..at + 2)? != b"\\u" {
+    let bytes = text.as_bytes();
+    let unit_at = |at: usize| -> Option<u16> {
+        if bytes.get(at..at + 2)? != b"\\u" {
             return None;
         }
-        u16::from_str_radix(str::from_utf8(b.get(at + 2..at + 6)?).ok()?, 16).ok()
+        u16::from_str_radix(str::from_utf8(bytes.get(at + 2..at + 6)?).ok()?, 16).ok()
     };
-    let mut out = String::with_capacity(text.len());
-    let (mut kept, mut i) = (0, 0);
-    while i < b.len() {
-        if b[i] != b'\\' {
+    let mut mended = String::with_capacity(text.len());
+    let (mut copied, mut i) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] != b'\\' {
             i += 1;
             continue;
         }
-        match unit(i) {
-            Some(0xd800..=0xdbff) if matches!(unit(i + 6), Some(0xdc00..=0xdfff)) => i += 12,
+        match unit_at(i) {
+            Some(0xd800..=0xdbff) if matches!(unit_at(i + 6), Some(0xdc00..=0xdfff)) => i += 12,
             Some(0xd800..=0xdfff) => {
-                out.push_str(&text[kept..i]);
-                out.push_str("\\ufffd");
+                mended.push_str(&text[copied..i]);
+                mended.push_str("\\ufffd");
                 i += 6;
-                kept = i;
+                copied = i;
             }
             // Any other escape, so that `\\ud800` stays the plain text it is.
             _ => i += 2,
         }
     }
-    out.push_str(&text[kept.min(text.len())..]);
-    out
+    mended.push_str(&text[copied.min(text.len())..]);
+    mended
 }
 
 #[cfg(test)]

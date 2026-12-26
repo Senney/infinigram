@@ -2,8 +2,8 @@
 
 use std::io;
 
-pub(super) fn hex(bytes: usize) -> io::Result<String> {
-    let mut raw = vec![0; bytes];
-    getrandom::fill(&mut raw).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+pub(super) fn hex(length: usize) -> io::Result<String> {
+    let mut bytes = vec![0; length];
+    getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }

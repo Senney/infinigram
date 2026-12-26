@@ -13,12 +13,12 @@ impl Server {
         let version = &self.config.version;
         match method {
             "initialize" => {
-                let p = params.unwrap_or(&Value::Null);
+                let given = params.unwrap_or(&Value::Null);
                 let (Some(asked), true, Some(name), true) = (
-                    p["protocolVersion"].as_str(),
-                    p["capabilities"].is_object(),
-                    p["clientInfo"]["name"].as_str(),
-                    p["clientInfo"]["version"].is_string(),
+                    given["protocolVersion"].as_str(),
+                    given["capabilities"].is_object(),
+                    given["clientInfo"]["name"].as_str(),
+                    given["clientInfo"]["version"].is_string(),
                 ) else {
                     self.out.error(
                         id,

@@ -55,9 +55,9 @@ pub enum SaveStep {
 
 /// When a file was last changed, in milliseconds since 1970, as Node gives it.
 pub fn modified(path: &Path) -> Option<f64> {
-    let t = fs::metadata(path).ok()?.modified().ok()?;
-    let d = t.duration_since(UNIX_EPOCH).ok()?;
-    Some(d.as_secs() as f64 * 1e3 + f64::from(d.subsec_nanos()) / 1e6)
+    let time = fs::metadata(path).ok()?.modified().ok()?;
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    Some(since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6)
 }
 
 /// The file behind the open diagram.
@@ -144,7 +144,7 @@ impl Document {
     pub fn changed_elsewhere(&self) -> bool {
         self.path
             .as_deref()
-            .is_some_and(|p| modified(p).unwrap_or(0.0) > self.stamp + 1.0)
+            .is_some_and(|path| modified(path).unwrap_or(0.0) > self.stamp + 1.0)
     }
 
     /// What Save (or, with `save_as`, Save as) has to do. `name` is the file name offered for a new one.
@@ -193,7 +193,7 @@ pub fn read(path: &Path) -> Result<Diagram, String> {
 
 /// The same for the contents of a file called `name`.
 pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
-    Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|e| match e {
+    Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|error| match error {
         LoadError::Json | LoadError::NotADiagram => format!("{name} is not a diagram file."),
         other => other.to_string(),
     })
@@ -201,17 +201,17 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
 
 /// A new, empty diagram. Your icons come along from the one before.
 pub fn blank(before: Option<&Diagram>) -> Diagram {
-    let mut d = Diagram::blank();
+    let mut diagram = Diagram::blank();
     if let Some(before) = before {
-        let ops = before
+        let operations = before
             .assets()
             .iter()
-            .map(|(id, a)| Op::asset(id, Some(a.clone())))
+            .map(|(id, asset)| Op::asset(id, Some(asset.clone())))
             .collect();
         // Adding pictures to a new diagram cannot fail.
-        let _ = d.apply(ops);
+        let _ = diagram.apply(operations);
     }
-    d
+    diagram
 }
 
 /// The sample that the first launch shows.

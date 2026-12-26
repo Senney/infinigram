@@ -34,8 +34,10 @@ pub fn allowed(url: &str, test: Option<&str>) -> bool {
         return false;
     };
     uri.scheme_str() == Some("https")
-        && uri.host().is_some_and(|h| {
-            h == "github.com" || h == "api.github.com" || h.ends_with(".githubusercontent.com")
+        && uri.host().is_some_and(|host| {
+            host == "github.com"
+                || host == "api.github.com"
+                || host.ends_with(".githubusercontent.com")
         })
 }
 
@@ -43,8 +45,8 @@ pub fn allowed(url: &str, test: Option<&str>) -> bool {
 pub fn mac_proxy(scutil: &str) -> Option<String> {
     let value = |key: &str| {
         scutil.lines().find_map(|line| {
-            let (k, v) = line.split_once(" : ")?;
-            (k.trim() == key).then(|| v.trim().to_string())
+            let (name, value) = line.split_once(" : ")?;
+            (name.trim() == key).then(|| value.trim().to_string())
         })
     };
     if value("HTTPSEnable")? != "1" {
@@ -117,19 +119,19 @@ impl Http {
                 request = request.header("accept", accept);
             }
             let request = request.config().timeout_global(total).build();
-            let response = request.call().map_err(|e| e.to_string())?;
+            let response = request.call().map_err(|error| error.to_string())?;
             if !response.status().is_redirection() {
                 return Ok(response);
             }
             let to = response
                 .headers()
                 .get("location")
-                .and_then(|v| v.to_str().ok())
+                .and_then(|value| value.to_str().ok())
                 .ok_or("A redirect without a place to go.")?;
             url = if to.starts_with('/') && !to.starts_with("//") {
                 let uri: Uri = url.parse().map_err(|_| "A bad address.")?;
                 match (uri.scheme_str(), uri.authority()) {
-                    (Some(s), Some(a)) => format!("{s}://{a}{to}"),
+                    (Some(scheme), Some(authority)) => format!("{scheme}://{authority}{to}"),
                     _ => return Err("A bad address.".into()),
                 }
             } else {
@@ -154,22 +156,27 @@ fn system_proxy() -> Option<Proxy> {
 
 impl Net for Http {
     fn list(&self, url: &str) -> Result<String, String> {
-        let mut r = self.get(url, Some("application/vnd.github+json"), Some(LIST_TIMEOUT))?;
-        if !r.status().is_success() {
-            return Err(format!("GitHub answered {}.", r.status().as_u16()));
+        let mut response =
+            self.get(url, Some("application/vnd.github+json"), Some(LIST_TIMEOUT))?;
+        if !response.status().is_success() {
+            return Err(format!("GitHub answered {}.", response.status().as_u16()));
         }
-        r.body_mut()
+        response
+            .body_mut()
             .with_config()
             .limit(LIST_LIMIT)
             .read_to_string()
-            .map_err(|e| e.to_string())
+            .map_err(|error| error.to_string())
     }
 
     fn file(&self, url: &str) -> Result<Box<dyn Read>, String> {
-        let r = self.get(url, None, None)?;
-        if !r.status().is_success() {
-            return Err(format!("The download failed ({}).", r.status().as_u16()));
+        let response = self.get(url, None, None)?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "The download failed ({}).",
+                response.status().as_u16()
+            ));
         }
-        Ok(Box::new(r.into_body().into_reader()))
+        Ok(Box::new(response.into_body().into_reader()))
     }
 }

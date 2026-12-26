@@ -31,7 +31,7 @@ impl Server {
         let tools = tools::list();
         let Some(tool) = tools
             .as_array()
-            .and_then(|all| all.iter().find(|t| t["name"] == name))
+            .and_then(|all| all.iter().find(|tool| tool["name"] == name))
         else {
             return refuse(&format!("Tool {name} not found"));
         };
@@ -63,7 +63,7 @@ impl Server {
             return;
         }
         let client = meta
-            .and_then(|m| m[CLIENT_KEY]["name"].as_str())
+            .and_then(|meta| meta[CLIENT_KEY]["name"].as_str())
             .or(self.client.as_deref())
             .unwrap_or_default();
         // Sent from here, so that calls reach the app in the order they came.
@@ -93,14 +93,15 @@ impl Server {
         } else {
             let wait = Arc::new(Mutex::new(Some(wait)));
             let there = wait.clone();
-            let run = move |w: &Mutex<Option<_>>| w.lock().ok().and_then(|mut w| w.take());
+            let run =
+                move |slot: &Mutex<Option<_>>| slot.lock().ok().and_then(|mut slot| slot.take());
             let spawned = thread::Builder::new().spawn(move || {
                 if let Some(wait) = run(&there) {
                     wait();
                 }
             });
             if spawned.is_err()
-                && let Some(wait) = wait.lock().ok().and_then(|mut w| w.take())
+                && let Some(wait) = wait.lock().ok().and_then(|mut slot| slot.take())
             {
                 wait();
             }

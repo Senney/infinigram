@@ -16,7 +16,7 @@ pub(super) const CLIENT_WAIT: Duration = Duration::from_secs(75);
 
 /// A request that has been sent, waiting for its answer.
 pub(crate) struct Pending {
-    conn: sys::Client,
+    connection: sys::Client,
     pub(super) wait: Duration,
 }
 
@@ -32,21 +32,21 @@ pub(crate) fn open(dir: &Path, tool: &str, args: &Value, client: &str) -> Result
         "{}\n",
         json!({ "token": token, "tool": tool, "args": args, "client": client })
     );
-    let mut conn = sys::Client::connect(address).map_err(|_| closed())?;
-    conn.send(line.as_bytes()).map_err(|_| closed())?;
+    let mut connection = sys::Client::connect(address).map_err(|_| closed())?;
+    connection.send(line.as_bytes()).map_err(|_| closed())?;
     Ok(Pending {
-        conn,
+        connection,
         wait: CLIENT_WAIT,
     })
 }
 
 impl Pending {
     pub(crate) fn wait(self) -> Answer {
-        match self.conn.receive(self.wait, ANSWER_LIMIT) {
-            Ok(got) => Answer::parse(&got).unwrap_or_else(|| Answer::error(CLOSED)),
-            Err(e)
+        match self.connection.receive(self.wait, ANSWER_LIMIT) {
+            Ok(received) => Answer::parse(&received).unwrap_or_else(|| Answer::error(CLOSED)),
+            Err(error)
                 if matches!(
-                    e.kind(),
+                    error.kind(),
                     io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
                 ) =>
             {

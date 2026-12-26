@@ -12,12 +12,12 @@ use infinigram_core::place::EXPORT_HEAD;
 fn create(to: &Path, data: &[u8]) -> io::Result<()> {
     use std::io::Write as _;
 
-    let mut f = fs::OpenOptions::new()
+    let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(to)?;
-    f.write_all(data)?;
-    f.sync_all()
+    file.write_all(data)?;
+    file.sync_all()
 }
 
 fn earlier_export(to: &Path) -> io::Result<bool> {
@@ -35,17 +35,17 @@ fn earlier_export(to: &Path) -> io::Result<bool> {
 }
 
 /// What Node calls an error.
-fn code(e: &io::Error) -> String {
-    use io::ErrorKind as K;
-    match e.kind() {
-        K::PermissionDenied if cfg!(windows) => "EPERM".into(),
-        K::PermissionDenied => "EACCES".into(),
-        K::ReadOnlyFilesystem => "EROFS".into(),
-        K::StorageFull => "ENOSPC".into(),
-        K::IsADirectory => "EISDIR".into(),
-        K::NotADirectory => "ENOTDIR".into(),
-        K::InvalidFilename => "ENAMETOOLONG".into(),
-        _ => e.to_string(),
+fn code(error: &io::Error) -> String {
+    use io::ErrorKind as Kind;
+    match error.kind() {
+        Kind::PermissionDenied if cfg!(windows) => "EPERM".into(),
+        Kind::PermissionDenied => "EACCES".into(),
+        Kind::ReadOnlyFilesystem => "EROFS".into(),
+        Kind::StorageFull => "ENOSPC".into(),
+        Kind::IsADirectory => "EISDIR".into(),
+        Kind::NotADirectory => "ENOTDIR".into(),
+        Kind::InvalidFilename => "ENAMETOOLONG".into(),
+        _ => error.to_string(),
     }
 }
 
@@ -63,20 +63,20 @@ pub fn place_page(
     let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
     if wanted.is_empty() {
         for i in 1..1000 {
-            let n = if i > 1 {
+            let number = if i > 1 {
                 format!(" ({i})")
             } else {
                 String::new()
             };
-            let to = folder.join(format!("{name}{n}.html"));
+            let to = folder.join(format!("{name}{number}.html"));
             match create(&to, html.as_bytes()) {
                 Ok(()) => return Ok(to),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(e) => {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => {
                     return Err(format!(
                         "{} could not be written ({}).",
                         to.display(),
-                        code(&e)
+                        code(&error)
                     ));
                 }
             }
@@ -90,12 +90,12 @@ pub fn place_page(
     let shown = to.display();
     match create(&to, html.as_bytes()) {
         Ok(()) => return Ok(to),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let dir = to.parent().unwrap_or(&to);
             return Err(format!("There is no folder {}.", dir.display()));
         }
-        Err(e) => return Err(format!("{shown} could not be written ({}).", code(&e))),
+        Err(error) => return Err(format!("{shown} could not be written ({}).", code(&error))),
     }
     if !earlier_export(&to).unwrap_or(false) {
         return Err(format!(
@@ -108,6 +108,6 @@ pub fn place_page(
         ));
     }
     settings::write_safely(&to, html.as_bytes())
-        .map_err(|e| format!("{shown} could not be written ({}).", code(&e)))?;
+        .map_err(|error| format!("{shown} could not be written ({}).", code(&error)))?;
     Ok(to)
 }

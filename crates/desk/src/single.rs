@@ -90,8 +90,11 @@ pub fn file_from_args(args: &[OsString], cwd: &Path) -> Option<PathBuf> {
     args.iter()
         .skip(1)
         .map(Path::new)
-        .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("izd")))
-        .map(|p| cwd.join(p))
+        .find(|path| {
+            path.extension()
+                .is_some_and(|ending| ending.eq_ignore_ascii_case("izd"))
+        })
+        .map(|path| cwd.join(path))
 }
 
 /// Settles whether this is the only copy, and if not hands `files` (full paths) to the one that runs. `notify` is
@@ -115,7 +118,7 @@ pub fn start(
         match lock.try_lock() {
             Ok(()) => return listen(settings, lock, Arc::new(notify)).map(Start::First),
             Err(fs::TryLockError::WouldBlock) => {}
-            Err(fs::TryLockError::Error(e)) => return Err(e),
+            Err(fs::TryLockError::Error(error)) => return Err(error),
         }
         // The first one may still be starting, or may just have ended, which the next try at the lock finds.
         if hand_over(settings, files).is_ok() {
@@ -148,26 +151,29 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
     use interprocess::local_socket::traits::Stream as _;
     use std::io::{BufRead as _, Read as _, Write as _};
 
-    let a = read_address(settings)?;
+    let first = read_address(settings)?;
     let message = Message {
-        token: a.token,
-        files: files.iter().map(|f| f.clone().into_os_string()).collect(),
+        token: first.token,
+        files: files
+            .iter()
+            .map(|file| file.clone().into_os_string())
+            .collect(),
     };
     let mut line = serde_json::to_vec(&message)?;
     line.push(b'\n');
-    let (tx, rx) = channel();
+    let (send, receive) = channel();
     // On its own thread, so that a copy that hangs does not hang this one.
     thread::Builder::new().spawn(move || {
         let answer = (|| {
-            let mut s = Stream::connect(name_of(&a.address)?)?;
-            s.write_all(&line)?;
+            let mut stream = Stream::connect(name_of(&first.address)?)?;
+            stream.write_all(&line)?;
             let mut answer = String::new();
-            BufReader::new(s.take(8)).read_line(&mut answer)?;
+            BufReader::new(stream.take(8)).read_line(&mut answer)?;
             Ok::<_, io::Error>(answer)
         })();
-        let _ = tx.send(answer);
+        let _ = send.send(answer);
     })?;
-    match rx.recv_timeout(PATIENCE) {
+    match receive.recv_timeout(PATIENCE) {
         Ok(Ok(answer)) if answer.trim() == "ok" => Ok(()),
         _ => Err(io::ErrorKind::TimedOut.into()),
     }
@@ -175,8 +181,8 @@ fn hand_over(settings: &Settings, files: &[PathBuf]) -> io::Result<()> {
 
 fn random() -> io::Result<String> {
     let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// A socket in the settings folder, or in a private folder of its own where that path is too long for one.
@@ -189,21 +195,21 @@ fn new_address(settings: &Settings) -> io::Result<String> {
         remove_socket(&old.address);
     }
     let here = settings.path("single.sock");
-    if let Some(s) = here.to_str().filter(|s| s.len() < LONGEST) {
-        let _ = fs::remove_file(s);
-        return Ok(s.to_owned());
+    if let Some(path) = here.to_str().filter(|path| path.len() < LONGEST) {
+        let _ = fs::remove_file(path);
+        return Ok(path.to_owned());
     }
     let name = format!("infinigram-{}", &random()?[..16]);
     let mut dir = env::temp_dir().join(&name);
     if dir.as_os_str().len() + 2 >= LONGEST {
         dir = Path::new("/tmp").join(&name);
     }
-    let mut b = fs::DirBuilder::new();
+    let mut builder = fs::DirBuilder::new();
     {
         use std::os::unix::fs::DirBuilderExt as _;
-        b.mode(0o700);
+        builder.mode(0o700);
     }
-    b.create(&dir)?;
+    builder.create(&dir)?;
     dir.join("s")
         .into_os_string()
         .into_string()
@@ -219,19 +225,20 @@ fn new_address(_: &Settings) -> io::Result<String> {
 #[cfg(unix)]
 fn remove_socket(address: &str) {
     let path = Path::new(address);
-    let own_folder = path.parent().filter(|d| {
-        path.file_name().is_some_and(|f| f == "s")
-            && d.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with("infinigram-"))
+    let own_folder = path.parent().filter(|folder| {
+        path.file_name().is_some_and(|name| name == "s")
+            && folder
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("infinigram-"))
     });
     if path
         .file_name()
-        .is_some_and(|f| f == "s" || f == "single.sock")
+        .is_some_and(|name| name == "s" || name == "single.sock")
     {
         let _ = fs::remove_file(path);
     }
-    if let Some(d) = own_folder {
-        let _ = fs::remove_dir(d);
+    if let Some(folder) = own_folder {
+        let _ = fs::remove_dir(folder);
     }
 }
 
@@ -273,10 +280,13 @@ fn listen(
     }
     let note = settings.path(ADDRESS);
     write_note(&note, &address)?;
-    let (tx, events) = channel();
-    let opener = Opener { events: tx, notify };
+    let (send, events) = channel();
+    let opener = Opener {
+        events: send,
+        notify,
+    };
     let stop = Arc::new(AtomicBool::new(false));
-    let (to, stopped, token) = (opener.clone(), stop.clone(), address.token);
+    let (opener_there, stopped, token) = (opener.clone(), stop.clone(), address.token);
     let thread = thread::Builder::new()
         .name("single".into())
         .spawn(move || {
@@ -289,9 +299,9 @@ fn listen(
                     thread::sleep(Duration::from_millis(100));
                     continue;
                 };
-                let (to, token) = (to.clone(), token.clone());
+                let (opener_there, token) = (opener_there.clone(), token.clone());
                 // One that sends nothing does not keep the next one waiting.
-                let _ = thread::Builder::new().spawn(move || serve(stream, &token, &to));
+                let _ = thread::Builder::new().spawn(move || serve(stream, &token, &opener_there));
             }
         })?;
     Ok(Single {
@@ -305,7 +315,7 @@ fn listen(
     })
 }
 
-fn serve(stream: Stream, token: &str, to: &Opener) {
+fn serve(stream: Stream, token: &str, opener: &Opener) {
     use std::io::{BufRead as _, Read as _, Write as _};
 
     let mut reader = BufReader::new((&stream).take(MOST));
@@ -313,13 +323,13 @@ fn serve(stream: Stream, token: &str, to: &Opener) {
     if reader.read_until(b'\n', &mut line).is_err() {
         return;
     }
-    let Ok(m) = serde_json::from_slice::<Message>(&line) else {
+    let Ok(message) = serde_json::from_slice::<Message>(&line) else {
         return;
     };
-    if m.token != token {
+    if message.token != token {
         return;
     }
-    to.open(m.files.into_iter().map(PathBuf::from).collect());
+    opener.open(message.files.into_iter().map(PathBuf::from).collect());
     let _ = (&stream).write_all(b"ok\n");
 }
 
@@ -349,10 +359,10 @@ impl Drop for Single {
         // Wakes the thread from waiting for the next one. The line stays open until then: on Windows, one that is closed
         // before the thread has started waiting goes unnoticed.
         let woke = name_of(&self.address).and_then(Stream::connect);
-        if let Some(t) = self.thread.take()
+        if let Some(thread) = self.thread.take()
             && woke.is_ok()
         {
-            let _ = t.join();
+            let _ = thread.join();
         }
         drop(woke);
         remove_socket(&self.address);

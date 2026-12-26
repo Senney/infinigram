@@ -16,8 +16,8 @@ pub const PNG_SCALE: f64 = 2.0;
 pub fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     use image::ImageEncoder as _;
 
-    let mut out = Vec::new();
-    PngEncoder::new(&mut out)
+    let mut bytes = Vec::new();
+    PngEncoder::new(&mut bytes)
         .write_image(
             &image.rgba,
             image.width,
@@ -25,7 +25,7 @@ pub fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
             ExtendedColorType::Rgba8,
         )
         .map_err(|_| "The picture could not be made.")?;
-    Ok(out)
+    Ok(bytes)
 }
 
 fn render(scene: &Scene, style: &Style, on: &mut Offscreen, scale: f64) -> Result<Vec<u8>, String> {
@@ -33,7 +33,7 @@ fn render(scene: &Scene, style: &Style, on: &mut Offscreen, scale: f64) -> Resul
         .render(scene.w, scene.h, scale, |canvas| {
             Painter::default().paint(canvas, scene, style);
         })
-        .map_err(|e| format!("The picture could not be made: {e}"))?;
+        .map_err(|error| format!("The picture could not be made: {error}"))?;
     encode_png(&image)
 }
 
@@ -44,8 +44,8 @@ pub fn png(scene: &Scene, style: &Style, on: &mut Offscreen) -> Result<Vec<u8>, 
 
 /// One box, framed, as PNG, whatever is on screen. While a suggestion waits, give its diagram and marks.
 pub fn picture_of(
-    d: &Diagram,
-    n: BoxId,
+    diagram: &Diagram,
+    id: BoxId,
     marks: Option<&Marks>,
     style: &Style,
     (w, h): (f64, f64),
@@ -53,7 +53,12 @@ pub fn picture_of(
 ) -> Result<Vec<u8>, String> {
     let scene = Scene {
         marks,
-        ..Scene::new(d, infinigram_scene::picture_camera(d, n, w, h), w, h)
+        ..Scene::new(
+            diagram,
+            infinigram_scene::picture_camera(diagram, id, w, h),
+            w,
+            h,
+        )
     };
     render(&scene, style, on, 1.0)
 }

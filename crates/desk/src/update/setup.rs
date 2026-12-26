@@ -63,8 +63,12 @@ impl Setup {
 
     /// The .app folder on a Mac, or the folder with the program on Windows.
     pub(super) fn home(&self) -> PathBuf {
-        let up = if self.platform == Platform::Mac { 3 } else { 1 };
-        self.exe.ancestors().nth(up).unwrap_or(&self.exe).into()
+        let levels_up = if self.platform == Platform::Mac { 3 } else { 1 };
+        self.exe
+            .ancestors()
+            .nth(levels_up)
+            .unwrap_or(&self.exe)
+            .into()
     }
 
     /// A copy that was not installed, such as the single-file version or one run from source, cannot replace itself.

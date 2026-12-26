@@ -41,10 +41,10 @@ impl Settings {
     pub fn locate(args: &[OsString]) -> Option<Settings> {
         let named = args
             .iter()
-            .find_map(|a| a.to_str()?.strip_prefix(DIR_ARG))
+            .find_map(|arg| arg.to_str()?.strip_prefix(DIR_ARG))
             .map(PathBuf::from)
             .or_else(|| env::var_os(DIR_ENV).map(PathBuf::from))
-            .filter(|p| !p.as_os_str().is_empty());
+            .filter(|path| !path.as_os_str().is_empty());
         match named {
             Some(dir) => Some(Settings::at(path::absolute(&dir).unwrap_or(dir))),
             None => Some(Settings::at(config_dir()?.join(FOLDER))),
@@ -63,14 +63,14 @@ impl Settings {
 
     /// Makes the folder, for this person only.
     pub fn create(&self) -> io::Result<()> {
-        let mut b = fs::DirBuilder::new();
-        b.recursive(true);
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt as _;
-            b.mode(0o700);
+            builder.mode(0o700);
         }
-        b.create(&self.dir)
+        builder.create(&self.dir)
     }
 }
 
@@ -100,36 +100,36 @@ pub fn write_safely(to: &Path, data: &[u8]) -> io::Result<()> {
         Ok(m) if m.is_symlink() => fs::canonicalize(to)?,
         _ => to.to_owned(),
     };
-    let mut tmp = real.clone().into_os_string();
-    tmp.push(".saving");
-    let tmp = PathBuf::from(tmp);
+    let mut temporary = real.clone().into_os_string();
+    temporary.push(".saving");
+    let temporary = PathBuf::from(temporary);
     // Left behind by a crash. Making it anew never writes through a link someone put there.
-    let _ = fs::remove_file(&tmp);
+    let _ = fs::remove_file(&temporary);
     let written = (|| {
-        let mut f = fs::OpenOptions::new()
+        let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(&tmp)?;
+            .open(&temporary)?;
         // Windows keeps a file's rules with its folder, and a read-only one refuses the swap anyway.
         #[cfg(unix)]
         if let Ok(was) = fs::metadata(&real) {
-            f.set_permissions(was.permissions())?;
+            file.set_permissions(was.permissions())?;
         }
-        f.write_all(data)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, &real)
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, &real)
     })();
     if written.is_err() {
-        let _ = fs::remove_file(&tmp);
+        let _ = fs::remove_file(&temporary);
     }
     // So that the swap itself is on the disk. Not every file system lets a folder be synced.
     #[cfg(unix)]
     if written.is_ok()
         && let Some(dir) = real.parent()
-        && let Ok(d) = fs::File::open(dir)
+        && let Ok(folder) = fs::File::open(dir)
     {
-        let _ = d.sync_all();
+        let _ = folder.sync_all();
     }
     written
 }
@@ -155,7 +155,7 @@ impl Prefs {
     pub fn load(settings: &Settings) -> Prefs {
         fs::read(settings.path(Self::FILE))
             .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
 

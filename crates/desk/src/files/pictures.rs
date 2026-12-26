@@ -36,8 +36,9 @@ pub enum FileKind {
 }
 
 fn extension(path: &Path) -> String {
-    path.extension()
-        .map_or_else(String::new, |e| e.to_string_lossy().to_ascii_lowercase())
+    path.extension().map_or_else(String::new, |ending| {
+        ending.to_string_lossy().to_ascii_lowercase()
+    })
 }
 
 /// Sorts a file by its name.
@@ -56,10 +57,13 @@ pub fn kind_of(path: &Path) -> FileKind {
 fn stem(path: &Path) -> String {
     let name = session::base_name(path);
     match name.rsplit_once('.') {
-        Some((a, e))
-            if !e.is_empty() && e.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        Some((stem, ending))
+            if !ending.is_empty()
+                && ending
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') =>
         {
-            a.to_owned()
+            stem.to_owned()
         }
         _ => name,
     }
@@ -110,29 +114,29 @@ pub enum Taken {
 /// Sorts dropped files out: a diagram comes first, then a database script, and otherwise all are icons. While a
 /// suggestion waits, only the diagram may be taken.
 pub fn take(paths: &[PathBuf]) -> Taken {
-    if let Some(p) = paths.iter().find(|p| kind_of(p) == FileKind::Diagram) {
-        return Taken::Diagram(p.clone());
+    if let Some(path) = paths.iter().find(|path| kind_of(path) == FileKind::Diagram) {
+        return Taken::Diagram(path.clone());
     }
-    if let Some(p) = paths.iter().find(|p| kind_of(p) == FileKind::Sql) {
-        return match fs::read(p) {
+    if let Some(path) = paths.iter().find(|path| kind_of(path) == FileKind::Sql) {
+        return match fs::read(path) {
             Ok(bytes) => Taken::Sql {
                 text: String::from_utf8_lossy(&bytes).into_owned(),
-                name: stem(p),
+                name: stem(path),
             },
             Err(_) => Taken::Icons {
                 added: Vec::new(),
-                errors: vec![format!("{} could not be found.", session::base_name(p))],
+                errors: vec![format!("{} could not be found.", session::base_name(path))],
             },
         };
     }
     let (mut added, mut errors) = (Vec::new(), Vec::new());
-    for p in paths {
-        match icons(p) {
+    for path in paths {
+        match icons(path) {
             Ok(list) => added.extend(list.into_iter().map(|asset| Imported {
                 id: model::uid(),
                 asset,
             })),
-            Err(e) => errors.push(e),
+            Err(error) => errors.push(error),
         }
     }
     Taken::Icons { added, errors }
@@ -160,8 +164,8 @@ pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
     use image::ImageDecoder as _;
 
     let name = match stem(path) {
-        n if n.is_empty() => "Picture".to_owned(),
-        n => n,
+        text if text.is_empty() => "Picture".to_owned(),
+        text => text,
     };
     if extension(path) == "svg" {
         let svg = convert::clean_svg(&String::from_utf8_lossy(bytes))?;
@@ -175,30 +179,30 @@ pub fn picture_asset(path: &Path, bytes: &[u8]) -> Result<Asset, String> {
     let mut decoder = reader.into_decoder().map_err(unreadable)?;
     // Photos say which way up they are, and browsers listen.
     let turned = decoder.orientation().ok();
-    let mut img = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
-    if let Some(o) = turned {
-        img.apply_orientation(o);
+    let mut image = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+    if let Some(orientation) = turned {
+        image.apply_orientation(orientation);
     }
-    let (w, h) = (img.width(), img.height());
+    let (w, h) = (image.width(), image.height());
     if w == 0 || h == 0 {
         return Err(UNREADABLE.into());
     }
-    let k = (f64::from(LONGEST) / f64::from(w.max(h))).min(1.0);
+    let shrink = (f64::from(LONGEST) / f64::from(w.max(h))).min(1.0);
     // The canvas cannot show a BMP, so that is always written anew.
-    if k == 1.0 && format != ImageFormat::Bmp {
+    if shrink == 1.0 && format != ImageFormat::Bmp {
         let src = data_address(format.to_mime_type(), bytes);
         if src.len() < KEEP_UNDER {
             return Ok(Asset::new(name, src, Some(f64::from(h) / f64::from(w))));
         }
     }
-    let side = |v: u32| ((f64::from(v) * k).round() as u32).max(1);
+    let side = |length: u32| ((f64::from(length) * shrink).round() as u32).max(1);
     let (w, h) = (side(w), side(h));
-    let img = if (w, h) == (img.width(), img.height()) {
-        img
+    let image = if (w, h) == (image.width(), image.height()) {
+        image
     } else {
-        img.resize_exact(w, h, FilterType::Triangle)
+        image.resize_exact(w, h, FilterType::Triangle)
     };
-    let (mime, data) = encode(&img).ok_or("The picture could not be made.")?;
+    let (mime, data) = encode(&image).ok_or("The picture could not be made.")?;
     Ok(Asset::new(
         name,
         data_address(mime, &data),
@@ -214,13 +218,13 @@ fn data_address(mime: &str, bytes: &[u8]) -> String {
 
 /// The Electron app writes lossy WebP, which only a C library can. This writes WebP without loss, or JPEG when
 /// nothing is see-through and that is smaller.
-fn encode(img: &DynamicImage) -> Option<(&'static str, Vec<u8>)> {
-    let rgba = img.to_rgba8();
-    let clear = rgba.pixels().any(|p| p[3] < 255);
+fn encode(image: &DynamicImage) -> Option<(&'static str, Vec<u8>)> {
+    let rgba = image.to_rgba8();
+    let see_through = rgba.pixels().any(|pixel| pixel[3] < 255);
     let mut webp = Vec::new();
     rgba.write_with_encoder(WebPEncoder::new_lossless(&mut webp))
         .ok()?;
-    if !clear {
+    if !see_through {
         let mut jpeg = Vec::new();
         DynamicImage::ImageRgba8(rgba)
             .to_rgb8()

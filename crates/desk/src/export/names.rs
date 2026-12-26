@@ -4,8 +4,11 @@ use infinigram_core::model::Diagram;
 use infinigram_core::place;
 
 /// The file name offered for an export or a new save: the diagram's name with this ending.
-pub fn suggested_name(d: &Diagram, ending: &str) -> String {
-    format!("{}.{ending}", place::file_name(&d[d.root()].name))
+pub fn suggested_name(diagram: &Diagram, ending: &str) -> String {
+    format!(
+        "{}.{ending}",
+        place::file_name(&diagram[diagram.root()].name)
+    )
 }
 
 /// What the save window calls a file of this ending.

@@ -30,16 +30,16 @@ pub struct Os;
 
 impl System for Os {
     fn run(&self, program: &str, args: &[&OsStr]) -> Result<(), String> {
-        let out = Command::new(program)
+        let output = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("{program}: {e}"))?;
-        if out.status.success() {
+            .map_err(|error| format!("{program}: {error}"))?;
+        if output.status.success() {
             Ok(())
         } else {
-            let why = String::from_utf8_lossy(&out.stderr);
-            Err(format!("{program}: {} {}", out.status, why.trim()))
+            let why = String::from_utf8_lossy(&output.stderr);
+            Err(format!("{program}: {} {}", output.status, why.trim()))
         }
     }
 
@@ -58,8 +58,8 @@ impl System for Os {
             command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
             if launch.verbatim {
                 // The program's own name is quoted by the standard library; the rest goes as written.
-                for a in &launch.args {
-                    command.raw_arg(a);
+                for arg in &launch.args {
+                    command.raw_arg(arg);
                 }
             } else {
                 command.args(&launch.args);
@@ -75,6 +75,6 @@ impl System for Os {
                 command.process_group(0);
             }
         }
-        command.spawn().map(drop).map_err(|e| e.to_string())
+        command.spawn().map(drop).map_err(|error| error.to_string())
     }
 }

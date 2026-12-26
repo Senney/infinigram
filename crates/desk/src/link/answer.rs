@@ -46,26 +46,29 @@ impl Answer {
     }
 
     pub(super) fn line(&self) -> String {
-        let mut v = json!({ "text": self.text });
+        let mut message = json!({ "text": self.text });
         if let Some(image) = &self.image {
-            v["image"] = json!(image);
+            message["image"] = json!(image);
         }
         if self.error {
-            v["error"] = json!(true);
+            message["error"] = json!(true);
         }
-        format!("{v}\n")
+        format!("{message}\n")
     }
 
     pub(super) fn parse(text: &[u8]) -> Option<Answer> {
-        let v = json::parse_json(&String::from_utf8_lossy(text))?;
+        let message = json::parse_json(&String::from_utf8_lossy(text))?;
         Some(Answer {
-            text: v.get("text")?.as_str()?.to_owned(),
-            image: v
+            text: message.get("text")?.as_str()?.to_owned(),
+            image: message
                 .get("image")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+                .filter(|data| !data.is_empty())
                 .map(str::to_owned),
-            error: v.get("error").and_then(Value::as_bool).unwrap_or(false),
+            error: message
+                .get("error")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         })
     }
 }
