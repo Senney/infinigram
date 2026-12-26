@@ -6,6 +6,8 @@ use infinigram_core::icons;
 use infinigram_core::model::{Diagram, Op};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
 
 /// The page, ready to have a diagram put in it. `build.mjs` writes one file for each field.
 #[derive(Clone, Copy, Debug)]
@@ -24,24 +26,52 @@ pub struct PageParts<'a> {
     pub licenses: &'a str,
 }
 
+/// Why a file made of the parts would not work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartsError {
+    /// A browser reads the script with other line ends than these, and then its hash is not the one in the rules.
+    ScriptLineEnds,
+    /// The script holds what closes a `script` element, or opens a comment.
+    ScriptEndsElement,
+    /// The style or the fonts hold what closes a `style` element.
+    StyleEndsElement,
+    /// The licenses hold what closes a comment.
+    NoticesEndComment,
+}
+
+impl fmt::Display for PartsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::ScriptLineEnds => "The script has to have plain line ends.",
+            Self::ScriptEndsElement => "The script would end its own element.",
+            Self::StyleEndsElement => "The style would end its own element.",
+            Self::NoticesEndComment => "The notices would end the comment they are in.",
+        })
+    }
+}
+
+impl Error for PartsError {}
+
 impl PageParts<'_> {
     /// Whether no part would end the element it is put in, and the script keeps the hash it is named by. For the build
     /// and its tests.
-    pub fn check(&self) -> Result<(), &'static str> {
-        // A browser reads it with other line ends than these, and then its hash is not the one in the rules.
+    ///
+    /// # Errors
+    /// What is wrong with the first part that would not work.
+    pub fn check(&self) -> Result<(), PartsError> {
         if self.script.contains('\r') {
-            return Err("The script has to have plain line ends.");
+            return Err(PartsError::ScriptLineEnds);
         }
         let script = self.script.to_ascii_lowercase();
         if script.contains("</script") || script.contains("<!--") {
-            return Err("The script would end its own element.");
+            return Err(PartsError::ScriptEndsElement);
         }
         let styled = |s: &str| s.to_ascii_lowercase().contains("</style");
         if styled(self.style) || styled(self.fonts) {
-            return Err("The style would end its own element.");
+            return Err(PartsError::StyleEndsElement);
         }
         if self.licenses.contains("-->") || self.licenses.contains("--!>") {
-            return Err("The notices would end the comment they are in.");
+            return Err(PartsError::NoticesEndComment);
         }
         Ok(())
     }

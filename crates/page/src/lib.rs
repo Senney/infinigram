@@ -13,6 +13,6 @@ mod page;
 mod surface;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use assemble::{PageParts, assemble};
+pub use assemble::{PageParts, PartsError, assemble};
 pub use page::Page;
 pub use surface::{CanvasSurface, Host, op};

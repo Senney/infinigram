@@ -1,10 +1,11 @@
 //! What has to be true of every picture, whatever is in it.
 
 use std::cell::OnceCell;
-use std::panic;
+use std::error::Error;
 use std::sync::Once;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
+use std::{fmt, panic};
 
 use infinigram_core::model::{BoxId, BoxPatch, Diagram, EdgeId, Op, UNIT};
 use infinigram_core::{kinds, shapes};
@@ -26,6 +27,20 @@ pub struct Failure {
     /// The two pictures that should have been alike.
     pub pair: Option<Box<[Image; 2]>>,
 }
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "broke \"{}\": {}", self.rule, self.why)
+    }
+}
+
+impl fmt::Debug for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
+
+impl Error for Failure {}
 
 type Checked = Result<(), Failure>;
 

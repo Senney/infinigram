@@ -122,8 +122,8 @@ pub(crate) fn flatten(commands: &[Command], tolerance: f32) -> Vec<Contour> {
                 at = p(to);
             }
             Command::Close => {
-                if c.points.len() > 1 {
-                    if len(sub(c.points[0], *c.points.last().expect("not empty"))) <= 1e-4 {
+                if let [first, .., last] = c.points[..] {
+                    if len(sub(first, last)) <= 1e-4 {
                         c.points.pop();
                     }
                     c.closed = true;

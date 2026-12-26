@@ -236,6 +236,12 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
         let want = (self.layers.len() as u32).max(2);
         let fresh = !matches!(&self.texture, Some((_, n)) if *n >= want);
         if fresh {
+            self.texture = None;
+            for l in &mut self.layers {
+                l.dirty = Some((0, self.size));
+            }
+        }
+        let (texture, _) = self.texture.get_or_insert_with(|| {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("atlas"),
                 size: wgpu::Extent3d {
@@ -250,12 +256,8 @@ impl<K: Copy + Eq + Hash> Atlas<K> {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            self.texture = Some((texture, want));
-            for l in &mut self.layers {
-                l.dirty = Some((0, self.size));
-            }
-        }
-        let (texture, _) = self.texture.as_ref().expect("made above");
+            (texture, want)
+        });
         for (i, l) in self.layers.iter_mut().enumerate() {
             let Some((y0, y1)) = l.dirty.take() else {
                 continue;

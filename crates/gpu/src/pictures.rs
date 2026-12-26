@@ -1,5 +1,6 @@
 //! Imported pictures: read from their data addresses on another thread, so that a frame never waits for one.
 
+use std::mem;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -497,10 +498,11 @@ fn draw(tree: &usvg::Tree, w: u32, h: u32, max: u32) -> Option<Vec<Level>> {
 
 /// Adds each half size, so that a picture shown small stays smooth.
 fn with_smaller(first: Level) -> Vec<Level> {
-    let mut levels = vec![first];
+    let mut levels = Vec::new();
+    let mut last = first;
     loop {
-        let last = levels.last().expect("never empty");
         if last.w <= 1 && last.h <= 1 {
+            levels.push(last);
             return levels;
         }
         let (w, h) = ((last.w / 2).max(1), (last.h / 2).max(1));
@@ -519,7 +521,7 @@ fn with_smaller(first: Level) -> Vec<Level> {
                 }
             }
         }
-        levels.push(Level { w, h, data });
+        levels.push(mem::replace(&mut last, Level { w, h, data }));
     }
 }
 
@@ -560,9 +562,10 @@ mod tests {
 
     #[test]
     fn data_addresses() {
-        let (mime, bytes) = data_address("data:text/plain;base64,aGk=").unwrap();
+        let (mime, bytes) = data_address("data:text/plain;base64,aGk=").expect("a data address");
         assert_eq!((mime, bytes.as_slice()), ("text/plain", &b"hi"[..]));
-        let (_, bytes) = data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").unwrap();
+        let (_, bytes) =
+            data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").expect("a data address");
         assert_eq!(bytes, b"<svg> 100%");
         assert!(data_address("https://example.com/a.png").is_none());
     }
@@ -571,7 +574,7 @@ mod tests {
     fn svg_has_its_own_size() {
         let src =
             "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
-        let made = read(src, 4096).unwrap();
+        let made = read(src, 4096).expect("a picture");
         assert_eq!(made.size, (30.0, 20.0));
         assert_eq!((made.levels[0].w, made.levels[0].h), (30, 20));
         assert_eq!(made.levels.len(), 5);

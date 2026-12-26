@@ -9,12 +9,17 @@ fn what_went_wrong_before_is_fine() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("cases");
     let mut broken = Vec::new();
     let mut tried = 0;
-    for file in std::fs::read_dir(folder).unwrap() {
-        let path = file.unwrap().path();
-        let case: Case = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for file in std::fs::read_dir(folder).expect("the folder of cases") {
+        let path = file.expect("a file").path();
+        let case: Case =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("a file that reads"))
+                .expect("a saved case");
         tried += 1;
         if let Err(f) = infinigram_fuzz::check(&case) {
-            let name = path.file_stem().unwrap().to_string_lossy();
+            let name = path
+                .file_stem()
+                .expect("a file has a name")
+                .to_string_lossy();
             broken.push(format!("{name} broke \"{}\": {}", f.rule, f.why));
         }
     }
