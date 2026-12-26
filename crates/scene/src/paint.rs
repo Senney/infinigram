@@ -802,11 +802,7 @@ impl<'diagram, S: Surface + ?Sized> Draw<'diagram, '_, S> {
             }
             px *= 0.85;
         }
-        for (i, text_line) in lines
-            .iter()
-            .flat_map(|text_line| text_line.iter())
-            .enumerate()
-        {
+        for (i, text_line) in lines.as_deref().unwrap_or_default().iter().enumerate() {
             let y = bounds.y + bounds.h * 0.07 + (i as f64 + 0.5) * px * 1.3;
             words.put(self.surface, text_line, bounds.x + bounds.w * 0.07, y);
         }
