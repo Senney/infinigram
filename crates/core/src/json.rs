@@ -3,7 +3,8 @@
 //! The reader is driven by its caller, so that the tree of boxes is read without recursion and depth has no limit.
 
 use std::borrow::Cow;
-use std::{iter, str};
+use std::error::Error;
+use std::{fmt, iter, str};
 
 use serde_json::{Map, Number, Value};
 
@@ -13,6 +14,14 @@ const MAX_DEPTH: u32 = 256;
 /// The text is not JSON.
 #[derive(Debug)]
 pub(crate) struct Syntax;
+
+impl fmt::Display for Syntax {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("The text is not JSON.")
+    }
+}
+
+impl Error for Syntax {}
 
 pub(crate) type Read<T> = Result<T, Syntax>;
 

@@ -27,23 +27,23 @@ fn as_json(s: &Schema) -> Value {
 
 fn rename(n: &mut Value, ids: &mut HashMap<String, String>) {
     let new = format!("n{}", ids.len() + 1);
-    ids.insert(n["id"].as_str().unwrap().to_owned(), new.clone());
+    ids.insert(n["id"].as_str().expect("a string").to_owned(), new.clone());
     n["id"] = json!(new);
-    for k in n["kids"].as_array_mut().unwrap() {
+    for k in n["kids"].as_array_mut().expect("a list") {
         rename(k, ids);
     }
 }
 
 fn boxes(schema: &Schema, name: &str) -> Result<(Value, Value), String> {
     let (db, edges) = schema::schema_to_box(schema, name)?;
-    let mut db = serde_json::to_value(&db).unwrap();
+    let mut db = serde_json::to_value(&db).expect("it can be written as JSON");
     let mut ids = HashMap::new();
     rename(&mut db, &mut ids);
-    let mut edges = serde_json::to_value(&edges).unwrap();
-    for (i, e) in edges.as_array_mut().unwrap().iter_mut().enumerate() {
+    let mut edges = serde_json::to_value(&edges).expect("it can be written as JSON");
+    for (i, e) in edges.as_array_mut().expect("a list").iter_mut().enumerate() {
         e["id"] = json!(format!("e{}", i + 1));
         for end in ["from", "to"] {
-            e[end] = json!(ids[e[end].as_str().unwrap()]);
+            e[end] = json!(ids[e[end].as_str().expect("a string")]);
         }
     }
     Ok((db, edges))
@@ -54,8 +54,8 @@ fn recorded_schemas() {
     let (_, cases) = compare_json::recording("sql.json");
     let mut wrong = Vec::new();
     for c in &cases {
-        let name = c["name"].as_str().unwrap();
-        let schema = sql::parse_sql(c["sql"].as_str().unwrap());
+        let name = c["name"].as_str().expect("a string");
+        let schema = sql::parse_sql(c["sql"].as_str().expect("a string"));
         if let Some(d) = compare_json::differ(&as_json(&schema), &c["schema"], "schema") {
             wrong.push(format!("{name}: {d}"));
             continue;

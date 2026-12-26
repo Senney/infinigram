@@ -146,7 +146,7 @@ impl Maker {
 }
 
 fn plain(d: &Diagram) -> Value {
-    let mut v: Value = serde_json::from_str(&d.to_json()).unwrap();
+    let mut v: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
     // Pictures have no order that matters.
     v["assets"] = json!(v["assets"].as_object());
     v
@@ -165,7 +165,7 @@ fn index(d: &Diagram) -> Vec<(String, Vec<String>)> {
 }
 
 fn check_index(d: &Diagram) {
-    let fresh = Diagram::from_json(&d.to_json()).unwrap();
+    let fresh = Diagram::from_json(&d.to_json()).expect("the diagram loads");
     assert_eq!(index(d), index(&fresh));
 }
 
@@ -195,23 +195,23 @@ fn random_changes_undo_and_redo() {
             assert_eq!(plain(&d), before, "seed {seed}");
             check_index(&d);
 
-            let back = d.apply(ops).unwrap();
+            let back = d.apply(ops).expect("the changes fit the diagram");
             let after = plain(&d);
             check_index(&d);
 
-            let text = serde_json::to_string(&back).unwrap();
-            let back: Vec<Op> = serde_json::from_str(&text).unwrap();
-            let again = d.apply(back).unwrap();
+            let text = serde_json::to_string(&back).expect("it can be written as JSON");
+            let back: Vec<Op> = serde_json::from_str(&text).expect("valid JSON");
+            let again = d.apply(back).expect("the changes fit the diagram");
             assert_eq!(plain(&d), before, "seed {seed}");
             assert_eq!(numbers(&d), ids, "seed {seed}");
             check_index(&d);
 
-            history.push(d.apply(again).unwrap());
+            history.push(d.apply(again).expect("the changes fit the diagram"));
             assert_eq!(plain(&d), after, "seed {seed}");
             check_index(&d);
         }
         for back in history.into_iter().rev() {
-            d.apply(back).unwrap();
+            d.apply(back).expect("the changes fit the diagram");
         }
         assert_eq!(plain(&d), plain(&Diagram::blank()), "seed {seed}");
         check_index(&d);
@@ -223,7 +223,7 @@ fn many_arrows_put_between_two_others_stay_in_order() {
     let mut d = Diagram::blank();
     let tree = |id: &str| Tree::new(id, Kind::Service, 0.0, 0.0, 1.0, 1.0);
     d.apply(vec![Op::add("root", tree("a")), Op::add("root", tree("b"))])
-        .unwrap();
+        .expect("the changes fit the diagram");
     d.edges_in(d.root());
     for i in 0..100 {
         let e = EdgeData::new(format!("e{i}"), "a", "b");
@@ -231,7 +231,7 @@ fn many_arrows_put_between_two_others_stay_in_order() {
             e: Box::new(e),
             i: Some(1),
         };
-        d.apply(vec![op]).unwrap();
+        d.apply(vec![op]).expect("the changes fit the diagram");
     }
     assert_eq!(d.edges_in(d.root()), d.edges());
     check_index(&d);

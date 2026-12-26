@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 fn cases(file: &str) -> (Value, Vec<Value>) {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut all: Value = serde_json::from_str(&text).unwrap();
-    let cases = serde_json::from_value(all["cases"].take()).unwrap();
+    let mut all: Value = serde_json::from_str(&text).expect("valid JSON");
+    let cases = serde_json::from_value(all["cases"].take()).expect("the JSON has the right form");
     (all, cases)
 }
 
@@ -35,13 +35,13 @@ fn read_ops(v: &Value) -> Result<Vec<Op>, String> {
 #[test]
 fn changes() {
     for case in cases("ops.json").1 {
-        let name = case["name"].as_str().unwrap();
-        let mut d = load(&case["diagram"]).unwrap();
+        let name = case["name"].as_str().expect("a string");
+        let mut d = load(&case["diagram"]).expect("the diagram loads");
         same_file(&d, &case["diagram"], name);
         d.edges_in(d.root()); // so that the index is kept up through every change
-        for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+        for (i, step) in case["steps"].as_array().expect("a list").iter().enumerate() {
             let at = format!("{name}, step {i}: {}", step["ops"]);
-            let before: Value = serde_json::from_str(&d.to_json()).unwrap();
+            let before: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
             let made =
                 read_ops(&step["ops"]).and_then(|ops| d.apply(ops).map_err(|e| e.to_string()));
             let back = match made {
@@ -49,7 +49,7 @@ fn changes() {
                 Err(error) => {
                     assert_eq!(json!(error), step["error"], "{at}");
                     let want = Some(&step["after"]).filter(|v| !v.is_null());
-                    let now: Value = serde_json::from_str(&d.to_json()).unwrap();
+                    let now: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
                     assert_eq!(&now, want.unwrap_or(&before), "{at}");
                     assert_eq!(order(&d), step["order"], "{at}");
                     assert_eq!(json!(d.rev()), step["rev"], "{at}");
@@ -57,20 +57,24 @@ fn changes() {
                 }
             };
             assert_eq!(step["error"], Value::Null, "{at}");
-            assert_eq!(serde_json::to_value(&back).unwrap(), step["back"], "{at}");
+            assert_eq!(
+                serde_json::to_value(&back).expect("it can be written as JSON"),
+                step["back"],
+                "{at}"
+            );
             same_file(&d, &step["after"], &at);
             assert_eq!(order(&d), step["order"], "{at}");
             check_index(&d, &at);
 
-            let again = d.apply(back).unwrap();
-            let now: Value = serde_json::from_str(&d.to_json()).unwrap();
+            let again = d.apply(back).expect("the changes fit the diagram");
+            let now: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
             let want = Some(&step["undone"]).filter(|v| !v.is_null());
             assert_eq!(&now, want.unwrap_or(&before), "{at}");
             assert_eq!(order(&d), step["undoneOrder"], "{at}");
             check_index(&d, &at);
 
-            d.apply(again).unwrap();
-            let now: Value = serde_json::from_str(&d.to_json()).unwrap();
+            d.apply(again).expect("the changes fit the diagram");
+            let now: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
             let want = Some(&step["redone"]).filter(|v| !v.is_null());
             assert_eq!(&now, want.unwrap_or(&step["after"]), "{at}");
             assert_eq!(order(&d), step["redoneOrder"], "{at}");
@@ -80,9 +84,9 @@ fn changes() {
 }
 
 fn check_index(d: &Diagram, at: &str) {
-    let fresh = Diagram::from_json(&d.to_json()).unwrap();
+    let fresh = Diagram::from_json(&d.to_json()).expect("the diagram loads");
     for n in d.walk(d.root()) {
-        let twin = fresh.find(&d[n].id).unwrap();
+        let twin = fresh.find(&d[n].id).expect("the box is in the diagram");
         let ids = |d: &Diagram, n| -> Vec<String> {
             d.edges_in(n).iter().map(|&e| d[e].id.to_string()).collect()
         };
@@ -93,7 +97,7 @@ fn check_index(d: &Diagram, at: &str) {
 #[test]
 fn opening() {
     for case in cases("open.json").1 {
-        let name = case["name"].as_str().unwrap();
+        let name = case["name"].as_str().expect("a string");
         match load(&case["data"]) {
             Ok(d) => {
                 assert_eq!(case["error"], Value::Null, "{name}");
@@ -110,15 +114,18 @@ fn questions() {
     let (head, cases) = cases("queries.json");
     let mut diagrams = HashMap::new();
     for case in cases {
-        let name = case["name"].as_str().unwrap().to_owned();
-        let d = load(&case["diagram"]).unwrap();
+        let name = case["name"].as_str().expect("a string").to_owned();
+        let d = load(&case["diagram"]).expect("the diagram loads");
         let id = |n: BoxId| d[n].id.to_string();
         let edge = |e: EdgeId| d[e].id.to_string();
         let found = |v: &Value| -> Vec<BoxId> {
             v.as_array()
-                .unwrap()
+                .expect("a list")
                 .iter()
-                .map(|i| d.find(i.as_str().unwrap()).unwrap())
+                .map(|i| {
+                    d.find(i.as_str().expect("a string"))
+                        .expect("the box is in the diagram")
+                })
                 .collect()
         };
         // Only boxes with something to say are listed, outermost first.
@@ -131,7 +138,12 @@ fn questions() {
                 .collect()
         };
         let by_id = |v: &Value| {
-            let mut all: Vec<String> = v.as_array().unwrap().iter().map(Value::to_string).collect();
+            let mut all: Vec<String> = v
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(Value::to_string)
+                .collect();
             all.sort();
             all
         };
@@ -169,7 +181,7 @@ fn questions() {
             })
             .collect();
         assert_eq!(json!(ends), case["ends"], "{name}");
-        for set in case["wayOf"].as_array().unwrap() {
+        for set in case["wayOf"].as_array().expect("a list") {
             let boxes: HashSet<BoxId> = found(&set["boxes"]).into_iter().collect();
             let ways: Vec<Value> = d
                 .edges()
@@ -178,7 +190,7 @@ fn questions() {
                 .collect();
             assert_eq!(json!(ways), set["ways"], "{name}");
         }
-        for set in case["touching"].as_array().unwrap() {
+        for set in case["touching"].as_array().expect("a list") {
             let got: Vec<String> = d
                 .touching(&found(&set["boxes"]))
                 .into_iter()
@@ -188,16 +200,22 @@ fn questions() {
         }
         diagrams.insert(name, d);
     }
-    for c in head["conversions"].as_array().unwrap() {
-        let d = &diagrams[c["diagram"].as_str().unwrap()];
-        let find = |key: &str| d.find(c[key].as_str().unwrap()).unwrap();
-        let num = |v: &Value, i: usize| v[i].as_f64().unwrap();
+    for c in head["conversions"].as_array().expect("a list") {
+        let d = &diagrams[c["diagram"].as_str().expect("a string")];
+        let find = |key: &str| {
+            d.find(c[key].as_str().expect("a string"))
+                .expect("the box is in the diagram")
+        };
+        let num = |v: &Value, i: usize| v[i].as_f64().expect("a number");
         let (from, to) = (find("from"), find("to"));
         let got = d.convert([num(&c["p"], 0), num(&c["p"], 1)], from, to);
         for (i, got) in got.into_iter().enumerate() {
             let want = num(&c["out"], i);
             assert!((got - want).abs() <= 1e-6 * want.abs().max(1.0), "{c}");
         }
-        assert_eq!(&*d[d.shared(from, to)].id, c["shared"].as_str().unwrap());
+        assert_eq!(
+            &*d[d.shared(from, to)].id,
+            c["shared"].as_str().expect("a string")
+        );
     }
 }

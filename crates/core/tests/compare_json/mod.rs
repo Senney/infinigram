@@ -9,8 +9,8 @@ use std::fs;
 pub fn recording(file: &str) -> (Value, Vec<Value>) {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut all: Value = serde_json::from_str(&text).unwrap();
-    let cases = serde_json::from_value(all["cases"].take()).unwrap();
+    let mut all: Value = serde_json::from_str(&text).expect("valid JSON");
+    let cases = serde_json::from_value(all["cases"].take()).expect("the JSON has the right form");
     (all, cases)
 }
 
@@ -18,7 +18,7 @@ pub fn recording(file: &str) -> (Value, Vec<Value>) {
 pub fn differ(got: &Value, want: &Value, at: &str) -> Option<String> {
     match (got, want) {
         (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            let (a, b) = (a.as_f64().expect("a number"), b.as_f64().expect("a number"));
             ((a - b).abs() > 1e-6).then(|| format!("{at}: {a} instead of {b}"))
         }
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a

@@ -32,7 +32,9 @@ fn speed() {
     println!("{} boxes, {} bytes", d.len(), text.len());
     time("build", 5, || drop(hint::black_box(stress::stress())));
     let mut kept = Vec::new();
-    time("load", 15, || kept.push(Diagram::from_json(&text).unwrap()));
+    time("load", 15, || {
+        kept.push(Diagram::from_json(&text).expect("the diagram loads"))
+    });
     kept.clear();
     time("save", 15, || drop(hint::black_box(d.to_json())));
     time("copy", 5, || drop(hint::black_box(d.clone())));
@@ -50,8 +52,8 @@ fn speed() {
 
     let undo = |d: &mut Diagram, name: &str, ops: &dyn Fn() -> Vec<Op>| {
         time(name, 101, || {
-            let back = d.apply(ops()).unwrap();
-            d.apply(back).unwrap();
+            let back = d.apply(ops()).expect("the changes fit the diagram");
+            d.apply(back).expect("the changes fit the diagram");
         });
     };
     undo(&mut d, "apply + undo: rename a box", &|| {
@@ -63,7 +65,7 @@ fn speed() {
     undo(&mut d, "apply + undo: move a class", &|| {
         vec![Op::mv("b4", "b2100", None, BoxPatch::new())]
     });
-    let tree: Tree = d.tree(d.find("b4").unwrap());
+    let tree: Tree = d.tree(d.find("b4").expect("the box is in the diagram"));
     undo(&mut d, "apply + undo: add a box", &|| {
         let mut t = tree.clone();
         t.data.id = "new".into();
@@ -72,7 +74,7 @@ fn speed() {
     undo(&mut d, "apply + undo: delete a class", &|| {
         vec![Op::del("b5")]
     });
-    let b1 = d.find("b1").unwrap();
+    let b1 = d.find("b1").expect("the box is in the diagram");
     let edels: Vec<Op> = d
         .touching(&[b1])
         .iter()

@@ -12,8 +12,8 @@ fn recorded_libraries() {
     let (_, cases) = compare_json::recording("convert.json");
     let mut wrong = Vec::new();
     for c in &cases {
-        let name = c["name"].as_str().unwrap();
-        let got = convert::excalidraw_icons(c["text"].as_str().unwrap()).map(|list| {
+        let name = c["name"].as_str().expect("a string");
+        let got = convert::excalidraw_icons(c["text"].as_str().expect("a string")).map(|list| {
             list.iter()
                 .map(|a| json!({"name": a.name, "src": &*a.src, "ratio": a.ratio}))
                 .collect::<Vec<_>>()
@@ -34,30 +34,30 @@ fn recorded_libraries() {
 
 /// The SVG text in the data URL.
 fn cleaned(svg: &str) -> String {
-    let src = convert::clean_svg(svg).unwrap().src;
+    let src = convert::clean_svg(svg).expect("the SVG is accepted").src;
     let coded = src
         .strip_prefix("data:image/svg+xml;charset=utf-8,")
-        .unwrap();
+        .expect("a data URL of an SVG");
     let mut bytes = Vec::new();
     let mut rest = coded.as_bytes();
     while let Some((&b, after)) = rest.split_first() {
         if b == b'%' {
-            let hex = str::from_utf8(&after[..2]).unwrap();
-            bytes.push(u8::from_str_radix(hex, 16).unwrap());
+            let hex = str::from_utf8(&after[..2]).expect("the text is UTF-8");
+            bytes.push(u8::from_str_radix(hex, 16).expect("two hex digits"));
             rest = &after[2..];
         } else {
             bytes.push(b);
             rest = after;
         }
     }
-    String::from_utf8(bytes).unwrap()
+    String::from_utf8(bytes).expect("the text is UTF-8")
 }
 
 #[test]
 fn svg_size() {
     let svg =
         convert::clean_svg(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"/>"#)
-            .unwrap();
+            .expect("the SVG is accepted");
     assert_eq!(svg.ratio, 0.5);
     let out =
         cleaned(r#"<svg xmlns="http://www.w3.org/2000/svg" width="20px" height="40"><g/></svg>"#);

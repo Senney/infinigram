@@ -9,7 +9,9 @@ fn add(id: &str) -> Op {
 
 fn name(s: &Store, id: &str) -> String {
     let d = s.diagram();
-    d[d.find(id).unwrap()].name.clone()
+    d[d.find(id).expect("the box is in the diagram")]
+        .name
+        .clone()
 }
 
 #[test]
@@ -19,15 +21,16 @@ fn edits_with_one_tag_undo_together() {
     assert_eq!(s.change(vec![add("a")], None), Ok(Some(Event::Edit)));
     for text in ["h", "he", "hey"] {
         let op = Op::set("a", BoxPatch::new().name(text));
-        s.change(vec![op], Some("aname")).unwrap();
+        s.change(vec![op], Some("aname"))
+            .expect("the change is allowed");
     }
     assert!(s.dirty());
     assert_eq!(s.undo(), Ok(Some(Event::Edit)));
     assert_eq!(name(&s, "a"), "");
     assert_eq!(s.redo(), Ok(Some(Event::Edit)));
     assert_eq!(name(&s, "a"), "hey");
-    s.undo().unwrap();
-    s.undo().unwrap();
+    s.undo().expect("undo is allowed");
+    s.undo().expect("undo is allowed");
     assert!(s.diagram().find("a").is_none());
     assert_eq!(s.undo(), Ok(None));
     assert!(s.can_redo() && !s.can_undo());
@@ -36,12 +39,18 @@ fn edits_with_one_tag_undo_together() {
 #[test]
 fn selection_drops_what_is_gone_and_the_outermost_box() {
     let mut s = Store::default();
-    s.change(vec![add("a"), add("b")], None).unwrap();
+    s.change(vec![add("a"), add("b")], None)
+        .expect("the change is allowed");
     let d = s.diagram();
-    let (root, a, b) = (d.root(), d.find("a").unwrap(), d.find("b").unwrap());
+    let (root, a, b) = (
+        d.root(),
+        d.find("a").expect("the box is in the diagram"),
+        d.find("b").expect("the box is in the diagram"),
+    );
     assert_eq!(s.select(&[root, a, b], None), Some(Event::Select));
     assert_eq!(s.selected(), [a, b]);
-    s.change(vec![Op::del("a")], None).unwrap();
+    s.change(vec![Op::del("a")], None)
+        .expect("the change is allowed");
     assert_eq!(s.selected(), [b]);
 }
 
@@ -49,10 +58,11 @@ fn selection_drops_what_is_gone_and_the_outermost_box() {
 fn only_so_many_steps_are_kept() {
     let mut s = Store::default();
     for i in 0..UNDO_LIMIT + 5 {
-        s.change(vec![add(&format!("n{i}"))], None).unwrap();
+        s.change(vec![add(&format!("n{i}"))], None)
+            .expect("the change is allowed");
     }
     let mut steps = 0;
-    while s.undo().unwrap().is_some() {
+    while s.undo().expect("undo is allowed").is_some() {
         steps += 1;
     }
     assert_eq!(steps, UNDO_LIMIT);
@@ -61,10 +71,13 @@ fn only_so_many_steps_are_kept() {
 #[test]
 fn nothing_changes_while_suggestions_show() {
     let mut s = Store::default();
-    s.change(vec![add("a")], None).unwrap();
+    s.change(vec![add("a")], None)
+        .expect("the change is allowed");
     let mut shown = s.diagram().clone();
-    shown.apply(vec![add("b")]).unwrap();
-    let a = s.diagram().find("a").unwrap();
+    shown
+        .apply(vec![add("b")])
+        .expect("the changes fit the diagram");
+    let a = s.diagram().find("a").expect("the box is in the diagram");
     assert_eq!(s.show(shown), Event::Swap);
     assert!(s.suggesting() && s.real().find("b").is_none());
     assert_eq!(s.select(&[a], None), None);
@@ -73,7 +86,7 @@ fn nothing_changes_while_suggestions_show() {
     assert_eq!(s.hide(), Some(Event::Swap));
     assert_eq!(s.hide(), None);
     assert!(s.diagram().find("b").is_none());
-    s.undo().unwrap();
+    s.undo().expect("undo is allowed");
 
     s.set_read_only(true);
     assert_eq!(s.change(vec![add("c")], None), Ok(None));
