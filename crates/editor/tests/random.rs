@@ -517,6 +517,21 @@ fn same_text(now: &str, was: &str, what: &str) {
     );
 }
 
+/// Says which event it was, if it is dropped because that event panicked.
+struct TellWhere<'name> {
+    name: &'name str,
+    seed: u64,
+    event: usize,
+}
+
+impl Drop for TellWhere<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("{}, seed {}, event {}", self.name, self.seed, self.event);
+        }
+    }
+}
+
 fn run(name: &str, seed: u64, events: usize) -> usize {
     let start = match name {
         "sample" => sample(),
@@ -527,14 +542,9 @@ fn run(name: &str, seed: u64, events: usize) -> usize {
     let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut clip = None;
     let first = app.e.to_json();
-    for i in 0..events {
-        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            happen(&mut app, &mut dice, &mut clip);
-        }));
-        if let Err(why) = ran {
-            eprintln!("{name}, seed {seed}, event {i}");
-            std::panic::resume_unwind(why);
-        }
+    for event in 0..events {
+        let _tell = TellWhere { name, seed, event };
+        happen(&mut app, &mut dice, &mut clip);
     }
     settle(&mut app);
     // What was undone along the way is brought back first: the last diagram is the newest there is.

@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use common::*;
 use infinigram_core::model::{Diagram, Kind, Shape};
@@ -248,14 +248,20 @@ const FILE: &str = "recordings/looks/boxes.json";
 /// The tests run side by side, and with `UPDATE=1` each may write the one file.
 static TURN: Mutex<()> = Mutex::new(());
 
+/// Waits until no other test reads or writes the file.
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock()
+        .expect("the file is read and written without a panic")
+}
+
 fn recorded() -> Value {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _turn = turn();
     json(FILE)
 }
 
 /// Saves what came out now in the place of what was recorded under a name.
 fn keep(name: &str, got: Value) {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _turn = turn();
     let mut all = json(FILE);
     all[name] = ordered(&got, &all[name]);
     save(FILE, &pretty(&all));
