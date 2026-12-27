@@ -1,16 +1,17 @@
 //! Setting up Claude Code and Claude Desktop to use the app: what the "Connect Claude" window needs. The server they
 //! start is the app's own program, as `infinigram mcp`.
 
+use crate::files::settings;
+use std::env::consts;
 use std::ffi::OsStr;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{env, fs, io};
 
 use serde_json::{Value, json};
 
 /// What AI apps list the server under. A build to try out has a name of its own, so that it does not take the place of
 /// the released app there.
-pub const SERVER: &str = if crate::files::settings::RELEASE {
+pub const SERVER: &str = if settings::RELEASE {
     "infinigram"
 } else {
     "infinigram-rust-preview"
@@ -20,7 +21,7 @@ pub const SERVER: &str = if crate::files::settings::RELEASE {
 pub const EXTENSION: &str = "infinigram.mcpb";
 
 /// Everything the window shows or hands over.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Setup {
     /// The program that AI apps are told to start.
     pub program: PathBuf,
@@ -38,24 +39,21 @@ pub struct Setup {
 /// # Errors
 /// When the program or the extension cannot be written.
 pub fn prepare(settings: &Path, version: &str) -> io::Result<Setup> {
-    let here = std::env::current_exe()?;
+    let here = env::current_exe()?;
     let uninstaller = here
         .parent()
-        .is_some_and(|d| d.join("Uninstall.exe").is_file());
-    let appimage = std::env::var_os("APPIMAGE");
-    let program = match place(
-        &here,
-        std::env::consts::OS,
-        appimage.as_deref(),
-        uninstaller,
-    ) {
+        .is_some_and(|folder| folder.join("Uninstall.exe").is_file());
+    let appimage = env::var_os("APPIMAGE");
+    let program = match place(&here, consts::OS, appimage.as_deref(), uninstaller) {
         Place::Stays(path) => path,
         Place::Copy(from) => keep_copy(&from, settings)?,
     };
     let folder = settings.join("mcp");
     fs::create_dir_all(&folder)?;
     let file = folder.join(EXTENSION);
-    swap_in(&file, |tmp| fs::write(tmp, extension(&program, version)))?;
+    swap_in(&file, |temporary| {
+        fs::write(temporary, extension(&program, version))
+    })?;
     Ok(Setup {
         command: command_line(&program),
         config: config_json(&program),
@@ -75,6 +73,7 @@ pub enum Place {
 
 /// Decides for a program at `here`. `os` is as `std::env::consts::OS`; `appimage` is the `APPIMAGE` variable;
 /// `uninstaller` says whether `Uninstall.exe` lies beside the program, as after an installation on Windows.
+#[must_use]
 pub fn place(here: &Path, os: &str, appimage: Option<&OsStr>, uninstaller: bool) -> Place {
     let text = here.to_string_lossy();
     let stays = match os {
@@ -87,7 +86,7 @@ pub fn place(here: &Path, os: &str, appimage: Option<&OsStr>, uninstaller: bool)
         }
         // An AppImage runs from a folder that is new each time; the file itself is named by the version.
         _ => {
-            if let Some(file) = appimage.filter(|f| !f.is_empty()) {
+            if let Some(file) = appimage.filter(|file| !file.is_empty()) {
                 return Place::Copy(file.into());
             }
             text.starts_with("/usr/") || text.starts_with("/opt/")
@@ -102,11 +101,11 @@ pub fn place(here: &Path, os: &str, appimage: Option<&OsStr>, uninstaller: bool)
 
 /// Writes beside the target and then swaps, so a crash half-way never damages the old file.
 fn swap_in(to: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
-    let mut tmp = to.as_os_str().to_owned();
-    tmp.push(".saving");
-    let tmp = PathBuf::from(tmp);
-    write(&tmp)?;
-    if fs::rename(&tmp, to).is_ok() {
+    let mut temporary = to.as_os_str().to_owned();
+    temporary.push(".saving");
+    let temporary = PathBuf::from(temporary);
+    write(&temporary)?;
+    if fs::rename(&temporary, to).is_ok() {
         return Ok(());
     }
     // Windows does not replace a program that is running, but lets it be renamed.
@@ -114,7 +113,7 @@ fn swap_in(to: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result
     old.push(".old");
     let _ = fs::remove_file(&old);
     fs::rename(to, &old)?;
-    fs::rename(&tmp, to)
+    fs::rename(&temporary, to)
 }
 
 /// Copies the program to `settings/mcp`, unless the copy there is already the same.
@@ -129,16 +128,17 @@ pub fn keep_copy(from: &Path, settings: &Path) -> io::Result<PathBuf> {
     } else {
         "infinigram"
     });
-    let new = fs::metadata(from)?;
-    let changed = new.modified()?;
-    let same = fs::metadata(&to)
-        .is_ok_and(|old| old.len() == new.len() && old.modified().is_ok_and(|t| t == changed));
+    let source = fs::metadata(from)?;
+    let changed = source.modified()?;
+    let same = fs::metadata(&to).is_ok_and(|copy| {
+        copy.len() == source.len() && copy.modified().is_ok_and(|time| time == changed)
+    });
     if !same {
-        swap_in(&to, |tmp| {
-            fs::copy(from, tmp)?;
+        swap_in(&to, |temporary| {
+            fs::copy(from, temporary)?;
             fs::File::options()
                 .write(true)
-                .open(tmp)?
+                .open(temporary)?
                 .set_modified(changed)
         })?;
     }
@@ -146,6 +146,7 @@ pub fn keep_copy(from: &Path, settings: &Path) -> io::Result<PathBuf> {
 }
 
 /// The command that adds the server to Claude Code.
+#[must_use]
 pub fn command_line(program: &Path) -> String {
     let path = program.to_string_lossy();
     // Within double quotes a shell still reads these; a Windows path cannot hold a double quote.
@@ -158,20 +159,22 @@ pub fn command_line(program: &Path) -> String {
 }
 
 /// The same for an AI app that is set up in a JSON file.
+#[must_use]
 pub fn config_json(program: &Path) -> String {
-    let v = json!({ "mcpServers": { (SERVER): { "command": program.to_string_lossy(), "args": ["mcp"] } } });
-    format!("{v:#}")
+    let config = json!({ "mcpServers": { (SERVER): { "command": program.to_string_lossy(), "args": ["mcp"] } } });
+    format!("{config:#}")
 }
 
 /// The manifest of the extension: today's, naming the program on this computer instead of a script run by Node.js.
+#[must_use]
 pub fn manifest(program: &Path, version: &str) -> Value {
-    let mut m: Value =
+    let mut manifest: Value =
         serde_json::from_str(include_str!("../../../assets/extension-manifest.json"))
             .unwrap_or_else(|_| json!({}));
-    m["version"] = json!(version);
-    m["name"] = json!(SERVER);
-    m["display_name"] = json!(crate::files::settings::FOLDER);
-    m["server"] = json!({
+    manifest["version"] = json!(version);
+    manifest["name"] = json!(SERVER);
+    manifest["display_name"] = json!(settings::FOLDER);
+    manifest["server"] = json!({
         "type": "binary",
         "entry_point": ENTRY,
         "mcp_config": { "command": program.to_string_lossy(), "args": ["mcp"] },
@@ -184,13 +187,14 @@ pub fn manifest(program: &Path, version: &str) -> Value {
     } else {
         "linux"
     };
-    m["compatibility"] = json!({ "platforms": [platform] });
-    m
+    manifest["compatibility"] = json!({ "platforms": [platform] });
+    manifest
 }
 
 const ENTRY: &str = "server.txt";
 
 /// The extension file for Claude Desktop, a zip.
+#[must_use]
 pub fn extension(program: &Path, version: &str) -> Vec<u8> {
     let manifest = format!("{:#}", manifest(program, version));
     let note = format!(
@@ -205,9 +209,9 @@ pub fn extension(program: &Path, version: &str) -> Vec<u8> {
 }
 
 fn crc32(data: &[u8]) -> u32 {
-    !data.iter().fold(!0u32, |crc, &b| {
-        (0..8).fold(crc ^ u32::from(b), |c, _| {
-            (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1))
+    !data.iter().fold(!0u32, |crc, &byte| {
+        (0..8).fold(crc ^ u32::from(byte), |rest, _| {
+            (rest >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(rest & 1))
         })
     })
 }
@@ -217,42 +221,42 @@ fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
     // 1 January 1980, the first day a zip can name, so that the same input gives the same file.
     const DATE: u16 = 0x21;
     let (mut out, mut index) = (Vec::new(), Vec::new());
-    let put16 = |v: &mut Vec<u8>, n: u16| v.extend(n.to_le_bytes());
-    let put32 = |v: &mut Vec<u8>, n: u32| v.extend(n.to_le_bytes());
+    let put16 = |bytes: &mut Vec<u8>, number: u16| bytes.extend(number.to_le_bytes());
+    let put32 = |bytes: &mut Vec<u8>, number: u32| bytes.extend(number.to_le_bytes());
     for (name, data) in files {
-        let at = out.len() as u32;
+        let offset = out.len() as u32;
         // What both headers say about the file: version needed, flags, method, time, date, sums and lengths.
-        let mut about = Vec::new();
-        for n in [20, 0, 0, 0, DATE] {
-            put16(&mut about, n);
+        let mut common = Vec::new();
+        for number in [20, 0, 0, 0, DATE] {
+            put16(&mut common, number);
         }
-        for n in [crc32(data), data.len() as u32, data.len() as u32] {
-            put32(&mut about, n);
+        for number in [crc32(data), data.len() as u32, data.len() as u32] {
+            put32(&mut common, number);
         }
-        put16(&mut about, name.len() as u16);
-        put16(&mut about, 0); // no extra field
+        put16(&mut common, name.len() as u16);
+        put16(&mut common, 0); // no extra field
 
         put32(&mut out, 0x0403_4b50);
-        out.extend(&about);
+        out.extend(&common);
         out.extend(name.as_bytes());
         out.extend(*data);
 
         put32(&mut index, 0x0201_4b50);
         put16(&mut index, 0x0314); // made on Unix, so that the mode below counts
-        index.extend(&about);
-        for n in [0, 0, 0] {
-            put16(&mut index, n); // no comment, first disk, not text
+        index.extend(&common);
+        for number in [0, 0, 0] {
+            put16(&mut index, number); // no comment, first disk, not text
         }
         put32(&mut index, 0o100_644 << 16);
-        put32(&mut index, at);
+        put32(&mut index, offset);
         index.extend(name.as_bytes());
     }
     let (start, size) = (out.len() as u32, index.len() as u32);
     out.extend(index);
     put32(&mut out, 0x0605_4b50);
     let count = files.len() as u16;
-    for n in [0, 0, count, count] {
-        put16(&mut out, n);
+    for number in [0, 0, count, count] {
+        put16(&mut out, number);
     }
     put32(&mut out, size);
     put32(&mut out, start);
@@ -263,6 +267,7 @@ fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{env, process};
 
     #[test]
     fn sum() {
@@ -308,7 +313,7 @@ mod tests {
 
     #[test]
     fn a_copy_follows_the_program() {
-        let dir = std::env::temp_dir().join(format!("zl-copy-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("zl-copy-{}", process::id()));
         fs::create_dir_all(&dir).expect("folder");
         let from = dir.join("program");
         fs::write(&from, "one").expect("write");

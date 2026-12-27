@@ -1,6 +1,8 @@
 //! What the window system says, in the editor's words.
 
-use infinigram_editor::{Cursor, Key, Mods};
+use egui::CursorIcon;
+use infinigram_editor::{Button, Cursor, Key, Mods};
+use std::mem;
 use winit::event::{MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key as Logical, ModifiersState, NamedKey};
 
@@ -34,12 +36,12 @@ pub(super) fn mods(state: ModifiersState) -> Mods {
     }
 }
 
-pub(super) fn button(button: MouseButton) -> infinigram_editor::Button {
+pub(super) fn button(button: MouseButton) -> Button {
     match button {
-        MouseButton::Left => infinigram_editor::Button::Left,
-        MouseButton::Middle => infinigram_editor::Button::Middle,
-        MouseButton::Right => infinigram_editor::Button::Right,
-        _ => infinigram_editor::Button::Other,
+        MouseButton::Left => Button::Left,
+        MouseButton::Middle => Button::Middle,
+        MouseButton::Right => Button::Right,
+        _ => Button::Other,
     }
 }
 
@@ -73,7 +75,7 @@ pub(super) struct Clicked {
 }
 
 impl Clicked {
-    pub fn button(&mut self, button: u32, pressed: bool) {
+    pub(crate) fn button(&mut self, button: u32, pressed: bool) {
         // 4 to 7 are up, down, left and right.
         if (4..=7).contains(&button) {
             self.released = !pressed;
@@ -81,25 +83,28 @@ impl Clicked {
     }
 
     /// Whether the turn that has come is the release of the one before.
-    pub fn again(&mut self) -> bool {
-        std::mem::take(&mut self.released)
+    pub(crate) fn again(&mut self) -> bool {
+        mem::take(&mut self.released)
     }
 }
 
 /// What a pinch on a trackpad is as a turn of the wheel with Ctrl, as a browser does it.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(dead_code, reason = "only a Mac reports a pinch by itself")
+)]
 pub(super) fn pinch(magnification: f64) -> f64 {
     -100.0 * (1.0 + magnification).max(0.01).ln()
 }
 
-pub(super) fn cursor(c: Cursor) -> egui::CursorIcon {
+pub(super) fn cursor(c: Cursor) -> CursorIcon {
     match c {
-        Cursor::Default => egui::CursorIcon::Default,
-        Cursor::Text => egui::CursorIcon::Text,
-        Cursor::Crosshair => egui::CursorIcon::Crosshair,
-        Cursor::Grab => egui::CursorIcon::Grab,
-        Cursor::Grabbing => egui::CursorIcon::Grabbing,
-        Cursor::Move => egui::CursorIcon::Move,
+        Cursor::Default => CursorIcon::Default,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::Crosshair => CursorIcon::Crosshair,
+        Cursor::Grab => CursorIcon::Grab,
+        Cursor::Grabbing => CursorIcon::Grabbing,
+        Cursor::Move => CursorIcon::Move,
     }
 }
 

@@ -60,5 +60,8 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "w
 # Where the pointer is when a file is dropped, which winit does not say.
 x11rb = "0.13"
 
+[lints]
+workspace = true
+
 [build-dependencies]
 embed-resource = "3"

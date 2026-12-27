@@ -1,10 +1,8 @@
 //! What the build decides: the version, whether it is a release, the parts of the exported page, and on Windows the
 //! icon, version and manifest of the program.
 
-use std::env;
-use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{env, fs};
 
 /// The files `crates/page/build.mjs` makes, in the order of the fields of `PageParts`.
 const PARTS: [(&str, &str); 6] = [
@@ -39,6 +37,8 @@ fn main() {
 
 /// Writes `page.rs`, which holds the parts of the exported page if they were built.
 fn page(here: &Path, out: &Path, release: bool) {
+    use std::fmt::Write as _;
+
     let dist = here.join("../page/dist");
     println!("cargo:rerun-if-changed={}", dist.display());
     let mut missing = Vec::new();

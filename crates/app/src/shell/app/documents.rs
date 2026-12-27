@@ -1,21 +1,24 @@
 //! Opening, saving, leaving and exporting.
 
-use std::fs;
+use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs};
 
-use infinigram_desk::export::{PNG_SCALE, encode_png, kind_name, suggested_name, svg_with};
-use infinigram_desk::files::document::{CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING, parse};
-use infinigram_desk::files::pictures::{FileKind, kind_of, picture_asset};
-use infinigram_desk::files::session::base_name;
-use infinigram_desk::files::{Event as Written, SaveStep};
-use infinigram_draw::Pt;
+use infinigram_core::model::Asset;
+use infinigram_core::store::Changes;
+use infinigram_desk::export::{self, PNG_SCALE, PictureError};
+use infinigram_desk::files::document::{self, CHANGED_BUTTONS, CHANGED_DETAIL, CLOSING};
+use infinigram_desk::files::pictures::{self, AssetError, FileKind};
+use infinigram_desk::files::{self, Event as Written, SaveKind, SaveStep, session};
+use infinigram_draw::{Pt, Size};
 use infinigram_editor::{Editor, ExportKind, Incoming};
-use infinigram_gpu::{Image, Offscreen};
+use infinigram_gpu::{Canvas, Image, Offscreen};
 
-use super::{App, start_files};
+use super::export_error::ExportError;
+use super::{App, Pictures, app};
 use crate::shell::event::{Clip, Picture};
 use crate::shell::host::{About, FileDialog, Host, MessageBox, Purpose};
-use crate::shell::page::{self, assemble};
+use crate::shell::page::{self};
 use crate::ui::Unsaved;
 
 /// What the editor says when something would change the diagram while a suggestion is shown.
@@ -37,6 +40,13 @@ pub(super) enum Then {
     Open(PathBuf),
     /// A diagram dropped or pasted: it is read, and belongs to no file.
     Dropped(PathBuf),
+}
+
+/// What takes the place of the diagram on screen.
+#[derive(Clone, Copy)]
+enum Replacement {
+    Blank,
+    Sample,
 }
 
 /// The box of the system's that is open, and what its answer is for.
@@ -76,26 +86,26 @@ impl<H: Host> App<H> {
             return;
         };
         match answer {
-            Unsaved::Save => self.save(false, Some(then)),
+            Unsaved::Save => self.save(SaveKind::Save, Some(then)),
             Unsaved::Discard => {
                 if then == Then::Close {
                     self.files.discard();
                 }
                 self.proceed(then);
             }
-            Unsaved::Cancel => self.called_off(Some(then)),
+            Unsaved::Cancel => self.called_off(Some(&then)),
         }
     }
 
     fn proceed(&mut self, then: Then) {
         match then {
             Then::Close => self.close_now(),
-            Then::Blank => self.replace(false),
+            Then::Blank => self.replace(Replacement::Blank),
             Then::BlankWithSql => {
-                self.replace(false);
+                self.replace(Replacement::Blank);
                 self.ui.open_sql("", "Database");
             }
-            Then::Sample => self.replace(true),
+            Then::Sample => self.replace(Replacement::Sample),
             Then::ChooseOpen => {
                 self.native = Some(Native::Open);
                 self.host.choose(FileDialog {
@@ -110,12 +120,11 @@ impl<H: Host> App<H> {
     }
 
     /// Another diagram, of no file, takes this one's place.
-    fn replace(&mut self, with_sample: bool) {
+    fn replace(&mut self, with: Replacement) {
         self.files.forget();
-        if with_sample {
-            self.editor.open(infinigram_desk::files::sample(), false);
-        } else {
-            self.editor.new_diagram();
+        match with {
+            Replacement::Sample => self.editor.open(files::sample(), Changes::Saved),
+            Replacement::Blank => self.editor.new_diagram(),
         }
         self.files.keep(self.editor.store().real().clone());
         self.loaded();
@@ -123,25 +132,25 @@ impl<H: Host> App<H> {
 
     fn open(&mut self, path: &Path) {
         match self.files.open(path) {
-            Ok(d) => {
-                self.editor.open(d, false);
+            Ok(diagram) => {
+                self.editor.open(diagram, Changes::Saved);
                 self.loaded();
                 self.refresh_recent();
                 let name = self.files.document().name();
                 self.toast(format!("Opened {name}"));
             }
-            Err(why) => self.toast(why),
+            Err(why) => self.toast(why.to_string()),
         }
     }
 
     fn open_dropped(&mut self, path: &Path) {
-        let name = base_name(path);
+        let name = session::base_name(path);
         let read = fs::read(path)
             .map_err(|_| "That file could not be opened.".to_owned())
-            .and_then(|bytes| parse(&name, &bytes));
+            .and_then(|bytes| document::parse(&name, &bytes).map_err(|error| error.to_string()));
         match read {
-            Ok(d) => {
-                self.editor.open(d, false);
+            Ok(diagram) => {
+                self.editor.open(diagram, Changes::Saved);
                 self.files.forget();
                 self.files.keep(self.editor.store().real().clone());
                 self.loaded();
@@ -153,14 +162,14 @@ impl<H: Host> App<H> {
 
     // ---------- saving ----------
 
-    pub(super) fn save(&mut self, as_new: bool, then: Option<Then>) {
+    pub(super) fn save(&mut self, kind: SaveKind, then: Option<Then>) {
         if self.native.is_some() {
-            return self.called_off(then);
+            return self.called_off(then.as_ref());
         }
-        let name = suggested_name(self.editor.store().real(), "izd");
-        match self.files.save_step(as_new, &name) {
+        let name = export::suggested_name(self.editor.store().real(), "izd");
+        match self.files.save_step(kind, &name) {
             // One is being written already.
-            None => self.called_off(then),
+            None => self.called_off(then.as_ref()),
             Some(SaveStep::Write(path)) => self.write(&path, then),
             Some(SaveStep::AskWhere(start)) => self.ask_where(start, then),
             Some(SaveStep::ChangedElsewhere { path, message }) => {
@@ -193,9 +202,9 @@ impl<H: Host> App<H> {
     }
 
     /// Something that waited for a save will not happen.
-    fn called_off(&mut self, then: Option<Then>) {
+    fn called_off(&mut self, then: Option<&Then>) {
         self.updates.stay();
-        if then == Some(Then::Close) {
+        if then == Some(&Then::Close) {
             self.quitting = false;
         }
     }
@@ -217,7 +226,7 @@ impl<H: Host> App<H> {
                 Written::NotSaved(why) => {
                     self.toast(why);
                     let then = self.after_save.take();
-                    self.called_off(then);
+                    self.called_off(then.as_ref());
                 }
                 Written::Exported { name } => self.toast(format!("Saved {name}")),
                 Written::NotExported(why) => self.toast(why),
@@ -227,63 +236,42 @@ impl<H: Host> App<H> {
 
     // ---------- pictures and pages ----------
 
-    /// The device that draws pictures, opened when first needed.
-    pub(super) fn offscreen(&mut self) -> Result<&mut Offscreen, String> {
-        if self.offscreen.is_none() {
-            let made = self
-                .host
-                .offscreen()
-                .map_err(|e| format!("The picture could not be made: {e}"))?;
-            self.offscreen = Some((made, self.now));
-        }
-        match &mut self.offscreen {
-            Some((device, used)) => {
-                *used = self.now;
-                Ok(device)
-            }
-            None => Err("The picture could not be made.".to_owned()),
-        }
-    }
-
     /// Draws `width` by `height` points and gives the PNG.
     pub(super) fn png(
         &mut self,
         width: f64,
         height: f64,
         scale: f64,
-        paint: impl FnOnce(&mut Editor, &mut infinigram_gpu::Canvas),
-    ) -> Result<Vec<u8>, String> {
+        paint: impl FnOnce(&mut Editor, &mut Canvas),
+    ) -> Result<Vec<u8>, PictureError> {
         // The editor is borrowed by the drawing while the device is borrowed from the app.
-        self.offscreen()?;
-        let Some((device, _)) = &mut self.offscreen else {
-            return Err("The picture could not be made.".to_owned());
-        };
+        let device = offscreen(&mut self.offscreen, &mut self.host, self.now)?;
         let editor = &mut self.editor;
-        let image: Image = device
-            .render(width, height, scale, |canvas| paint(editor, canvas))
-            .map_err(|e| format!("The picture could not be made: {e}"))?;
-        encode_png(&image)
+        let image: Image = device.render(width, height, scale, |canvas| paint(editor, canvas))?;
+        export::encode_png(&image)
     }
 
-    fn svg(&mut self) -> Result<Vec<u8>, String> {
+    fn svg(&mut self) -> Result<Vec<u8>, PictureError> {
         let theme = self.theme();
-        let (w, h) = self.editor.export_size();
-        self.offscreen()?;
-        let Some((device, _)) = &mut self.offscreen else {
-            return Err("The picture could not be made.".to_owned());
-        };
+        let Size { w, h } = self.editor.export_size();
+        let device = offscreen(&mut self.offscreen, &mut self.host, self.now)?;
         let editor = &mut self.editor;
         let diagram = editor.diagram().clone();
-        let text = svg_with(&diagram, w, h, &mut device.canvas, |out| {
+        let text = export::svg_with(&diagram, w, h, &mut device.canvas, |out| {
             editor.paint_export(out, theme);
         });
         Ok(text.into_bytes())
     }
 
     /// The person's own diagram as one page.
-    pub(super) fn html(&self) -> Result<String, String> {
-        let parts = self.page.as_ref().ok_or(page::MISSING)?;
-        Ok(assemble(parts, self.editor.store().real(), None, None))
+    pub(super) fn html(&self) -> Result<String, ExportError> {
+        let parts = self.page.as_ref().ok_or(ExportError::NoPage)?;
+        Ok(page::assemble(
+            parts,
+            self.editor.store().real(),
+            None,
+            None,
+        ))
     }
 
     pub(super) fn export(&mut self, kind: ExportKind) {
@@ -292,22 +280,22 @@ impl<H: Host> App<H> {
         }
         self.editor.commit_text();
         let (ending, data) = match kind {
-            ExportKind::Svg => ("svg", self.svg()),
+            ExportKind::Svg => ("svg", self.svg().map_err(ExportError::from)),
             ExportKind::Png => {
                 let theme = self.theme();
-                let (w, h) = self.editor.export_size();
-                let data = self.png(w, h, PNG_SCALE, |ed, g| ed.paint_export(g, theme));
-                ("png", data)
+                let Size { w, h } = self.editor.export_size();
+                let data = self.png(w, h, PNG_SCALE, |editor, g| editor.paint_export(g, theme));
+                ("png", data.map_err(ExportError::from))
             }
             ExportKind::Html => ("html", self.html().map(String::into_bytes)),
         };
         match data {
             Ok(data) => {
-                let name = suggested_name(self.editor.diagram(), ending);
+                let name = export::suggested_name(self.editor.diagram(), ending);
                 self.native = Some(Native::Export(data));
                 self.host.choose(FileDialog {
                     purpose: Purpose::Export,
-                    filters: vec![(kind_name(ending), vec![ending])],
+                    filters: vec![(export::kind_name(ending), vec![ending])],
                     start: Some(name.into()),
                 });
             }
@@ -347,7 +335,7 @@ impl<H: Host> App<H> {
         });
     }
 
-    pub(super) fn chosen(&mut self, purpose: Purpose, paths: Vec<PathBuf>) {
+    pub(super) fn chosen(&mut self, purpose: Purpose, paths: &[PathBuf]) {
         let first = paths.first().cloned();
         match (purpose, self.native.take()) {
             (Purpose::Open, Some(Native::Open)) => {
@@ -357,7 +345,7 @@ impl<H: Host> App<H> {
             }
             (Purpose::Save, Some(Native::Save(then))) => match first {
                 Some(path) => self.write(&path, then),
-                None => self.called_off(then),
+                None => self.called_off(then.as_ref()),
             },
             (Purpose::Export, Some(Native::Export(data))) => {
                 if let Some(path) = first {
@@ -369,7 +357,7 @@ impl<H: Host> App<H> {
                     self.read_sql(&path);
                 }
             }
-            (Purpose::Icons, Some(Native::Icons)) => self.add_icons(&paths, None),
+            (Purpose::Icons, Some(Native::Icons)) => self.add_icons(paths, None),
             // Not the box that is open.
             (_, open) => self.native = open,
         }
@@ -382,21 +370,21 @@ impl<H: Host> App<H> {
                 Some(1) => self.ask_where(path, then),
                 // With no box to ask in, the save window does the asking: nothing is replaced unseen.
                 None => {
-                    let name = base_name(&path);
+                    let name = session::base_name(&path);
                     self.toast(format!("{name} was changed by another program."));
                     self.ask_where(path, then);
                 }
-                Some(_) => self.called_off(then),
+                Some(_) => self.called_off(then.as_ref()),
             },
             (About::Closing, Some(Native::Closing)) => match button {
-                Some(0) => self.save(false, Some(Then::Close)),
+                Some(0) => self.save(SaveKind::Save, Some(Then::Close)),
                 Some(1) => {
                     self.files.discard();
                     self.close_now();
                 }
                 // The panels can ask the same.
                 None => self.leave(Then::Close),
-                Some(_) => self.called_off(Some(Then::Close)),
+                Some(_) => self.called_off(Some(&Then::Close)),
             },
             (_, open) => self.native = open,
         }
@@ -413,13 +401,13 @@ impl<H: Host> App<H> {
                     .open_sql(&text, name.as_deref().unwrap_or("Database"));
                 self.changed = true;
             }
-            Err(_) => self.toast(format!("{} could not be found.", base_name(path))),
+            Err(_) => self.toast(format!("{} could not be found.", session::base_name(path))),
         }
     }
 
     /// Files dropped or pasted onto the canvas.
     pub(super) fn take_files(&mut self, paths: &[PathBuf], at: Pt) {
-        let of = |kind| paths.iter().find(|p| kind_of(p) == kind).cloned();
+        let of = |kind| paths.iter().find(|p| pictures::kind_of(p) == kind).cloned();
         if let Some(diagram) = of(FileKind::Diagram) {
             if self.native.is_none() {
                 self.leave(Then::Dropped(diagram));
@@ -436,11 +424,15 @@ impl<H: Host> App<H> {
     fn add_icons(&mut self, paths: &[PathBuf], at: Option<Pt>) {
         let mut incoming = Vec::new();
         for path in paths {
-            let name = base_name(path);
+            let name = session::base_name(path);
             let lower = name.to_lowercase();
             // The editor reads these itself. Pixel pictures are made ready here.
+            #[expect(
+                clippy::case_sensitive_file_extension_comparisons,
+                reason = "the name is already in lower case"
+            )]
             let as_text = lower.ends_with(".svg") || lower.ends_with(".excalidrawlib");
-            if !as_text && kind_of(path) != FileKind::Picture {
+            if !as_text && pictures::kind_of(path) != FileKind::Picture {
                 incoming.push(Incoming::Text {
                     file: name,
                     text: String::new(),
@@ -455,9 +447,9 @@ impl<H: Host> App<H> {
                 let text = String::from_utf8_lossy(&bytes).into_owned();
                 incoming.push(Incoming::Text { file: name, text });
             } else {
-                match picture_asset(path, &bytes) {
+                match pictures::picture_asset(path, &bytes) {
                     Ok(asset) => incoming.push(Incoming::Picture(asset)),
-                    Err(why) => self.toast(why),
+                    Err(why) => self.toast(why.to_string()),
                 }
             }
         }
@@ -481,7 +473,7 @@ impl<H: Host> App<H> {
                 Ok(asset) => self
                     .editor
                     .add_pictures(vec![Incoming::Picture(asset)], Some(self.pointer)),
-                Err(why) => self.toast(why),
+                Err(why) => self.toast(why.to_string()),
             }
         } else if let Some(text) = clip.text {
             self.editor.paste_text(&text);
@@ -560,7 +552,7 @@ impl<H: Host> App<H> {
         }
         self.window_open = true;
         self.files.flush();
-        let (files, restored) = start_files(self.files.settings().clone(), &self.post);
+        let (files, restored) = app::start_files(self.files.settings().clone(), &self.post);
         self.files = files;
         self.leaving = None;
         self.after_save = None;
@@ -573,15 +565,60 @@ impl<H: Host> App<H> {
 }
 
 fn diagrams() -> Vec<(String, Vec<&'static str>)> {
-    vec![(kind_name("izd"), vec!["izd", "json"])]
+    vec![(export::kind_name("izd"), vec!["izd", "json"])]
 }
 
 /// A picture from the clipboard as an icon, named as a browser names a pasted one.
-fn pasted_picture(p: Picture) -> Result<infinigram_core::model::Asset, String> {
-    let bytes = encode_png(&Image {
+fn pasted_picture(p: Picture) -> Result<Asset, PasteError> {
+    let bytes = export::encode_png(&Image {
         width: p.width,
         height: p.height,
         rgba: p.rgba,
-    })?;
-    picture_asset(Path::new("image.png"), &bytes)
+    })
+    .map_err(PasteError::Encode)?;
+    pictures::picture_asset(Path::new("image.png"), &bytes).map_err(PasteError::Asset)
+}
+
+/// Why a picture from the clipboard is not taken.
+#[derive(Debug)]
+enum PasteError {
+    Encode(PictureError),
+    Asset(AssetError),
+}
+
+impl fmt::Display for PasteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Encode(error) => error.fmt(f),
+            Self::Asset(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for PasteError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The text of what is held is this one's, so the chain goes on from there.
+        match self {
+            Self::Encode(error) => error.source(),
+            Self::Asset(error) => error.source(),
+        }
+    }
+}
+
+/// The device that draws pictures, opened when first needed. It takes the fields it needs, so that the editor can be
+/// borrowed beside it.
+fn offscreen<'app, H: Host>(
+    slot: &'app mut Option<Pictures>,
+    host: &mut H,
+    now: f64,
+) -> Result<&'app mut Offscreen, PictureError> {
+    let pictures = match slot {
+        Some(pictures) => pictures,
+        none @ None => none.insert(Pictures {
+            device: host.offscreen()?,
+            used: now,
+        }),
+    };
+    pictures.used = now;
+    Ok(&mut pictures.device)
 }

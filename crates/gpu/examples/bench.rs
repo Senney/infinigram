@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use infinigram_draw::{
     Align, Color, Ends, Face, Fill, Seg, Shape, Stroke, Surface, Text, pt, rect,
 };
-use infinigram_gpu::Canvas;
+use infinigram_gpu::{Canvas, Pace};
 
 const SIZE: (f64, f64) = (1920.0, 1200.0);
 const FRAMES: usize = 60;
@@ -17,11 +17,19 @@ fn scene(c: &mut Canvas, n: usize, labels: &[String], zoom: f64) {
     let across = (n as f64 * SIZE.0 / SIZE.1).sqrt().ceil() as usize;
     let cell = (SIZE.0 / across as f64, SIZE.1 / n.div_ceil(across) as f64);
     let white = Fill {
-        color: Color(255, 255, 255),
+        color: Color {
+            r: 255,
+            g: 255,
+            b: 255,
+        },
         alpha: 1.0,
     };
     let line = Stroke {
-        color: Color(163, 157, 148),
+        color: Color {
+            r: 163,
+            g: 157,
+            b: 148,
+        },
         alpha: 1.0,
         width: 1.25,
         ends: Ends::Butt,
@@ -40,13 +48,20 @@ fn scene(c: &mut Canvas, n: usize, labels: &[String], zoom: f64) {
         let p = z(x + 2.0, y + 2.0);
         let (w, h) = ((cell.0 - 6.0) * zoom, (cell.1 - 6.0) * zoom);
         c.shape(
-            Shape::Round(rect(p.x, p.y, w, h), 3.0 * zoom),
+            Shape::Round {
+                rect: rect(p.x, p.y, w, h),
+                radius: 3.0 * zoom,
+            },
             Some(white),
             Some(line),
         );
     }
     let ink = Fill {
-        color: Color(23, 21, 19),
+        color: Color {
+            r: 23,
+            g: 21,
+            b: 19,
+        },
         alpha: 1.0,
     };
     for i in 0..n {
@@ -106,8 +121,10 @@ fn median(mut v: Vec<Duration>) -> f64 {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let instance = infinigram_gpu::instance();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
     println!(
         "{}, {FRAMES} frames each, medians in ms",
         adapter.get_info().name
@@ -134,11 +151,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     1.0
                 };
                 let start = Instant::now();
-                canvas.begin(SIZE.0, SIZE.1, 1.0, moving);
+                canvas.begin(
+                    SIZE.0,
+                    SIZE.1,
+                    1.0,
+                    if moving { Pace::Moving } else { Pace::AtRest },
+                );
                 scene(&mut canvas, n, &labels, zoom);
                 canvas.finish();
                 let recorded = Instant::now();
-                let mut encoder = device.create_command_encoder(&Default::default());
+                let mut encoder =
+                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
                 canvas.prepare(&device, &queue, &mut encoder);
                 let done = Instant::now();
                 queue.submit([encoder.finish()]);

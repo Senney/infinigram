@@ -4,19 +4,19 @@ mod common;
 
 use std::collections::HashMap;
 
-use common::view::id;
-use common::*;
+use common::view;
 use infinigram_core::model::Diagram;
-use infinigram_scene::{Camera, Flight, View, Wheel, extent};
+use infinigram_scene::{Camera, Flight, Motion, View, Wheel, Wheeling};
 use serde_json::Value;
 
 fn diagrams(all: &Value) -> HashMap<&str, Diagram> {
     all["diagrams"]
         .as_object()
-        .unwrap()
+        .expect("the recording lists diagrams by name")
         .iter()
         .map(|(name, data)| {
-            let d = Diagram::from_json(&serde_json::to_string(data).unwrap()).unwrap();
+            let d = Diagram::from_json(&serde_json::to_string(data).expect("JSON can be written"))
+                .expect("a recorded diagram is valid");
             (name.as_str(), d)
         })
         .collect()
@@ -38,19 +38,23 @@ impl Cameras {
     /// `want` is `[box, x, y, k]`, from `at`.
     fn same(&mut self, what: impl Fn() -> String, d: &Diagram, ours: Camera, want: &[Value]) {
         self.checked += 1;
-        let theirs = [num(&want[1]), num(&want[2]), num(&want[3])];
-        let mine = [ours.x, ours.y, ours.k];
+        let theirs = [
+            common::num(&want[1]),
+            common::num(&want[2]),
+            common::num(&want[3]),
+        ];
+        let mine = [ours.x, ours.y, ours.scale];
         let close = mine
             .iter()
             .zip(theirs)
             .all(|(&a, b)| (a - b).abs() <= WITHIN * b.abs().max(1.0));
-        if *d[ours.f].id != *str(&want[0]) || !close {
+        if *d[ours.box_id].id != *common::str(&want[0]) || !close {
             if self.failed.len() < 30 {
                 self.failed.push(format!(
                     "{}: {} {mine:?} is not {} {theirs:?}",
                     what(),
-                    d[ours.f].id,
-                    str(&want[0])
+                    d[ours.box_id].id,
+                    common::str(&want[0])
                 ));
             }
         } else if mine == theirs {
@@ -60,57 +64,78 @@ impl Cameras {
 }
 
 fn view(d: &Diagram, c: &Value) -> View {
-    let mut view = View::new(d, num(&c["W"]), num(&c["H"]));
-    view.inset = num(&c["inset"]);
-    view.foot = num(&c["foot"]);
-    view.cam = view.frame(d, d.root());
+    let mut view = View::new(d, common::num(&c["W"]), common::num(&c["H"]));
+    view.inset = common::num(&c["inset"]);
+    view.foot = common::num(&c["foot"]);
+    view.camera = view.frame(d, d.root());
     view.rebase(d);
     view
 }
 
 fn camera(d: &Diagram, v: &Value) -> Camera {
     Camera {
-        f: id(d, &v[0]),
-        x: num(&v[1]),
-        y: num(&v[2]),
-        k: num(&v[3]),
+        box_id: view::id(d, &v[0]),
+        x: common::num(&v[1]),
+        y: common::num(&v[2]),
+        scale: common::num(&v[3]),
     }
 }
 
 #[test]
 fn moves_end_where_recorded() {
-    let all = json("recordings/camera.json");
+    let all = common::json("recordings/camera.json");
     let diagrams = diagrams(&all);
     let mut r = Cameras::default();
     let mut flags = Vec::new();
-    for c in list(&all["cases"]) {
-        let name = str(&c["name"]);
-        let d = &diagrams[str(&c["diagram"])];
+    for c in common::list(&all["cases"]) {
+        let name = common::str(&c["name"]);
+        let d = &diagrams[common::str(&c["diagram"])];
         let mut view = view(d, c);
-        r.same(|| format!("{name} start"), d, view.cam, list(&c["start"]));
-        for (i, m) in list(&c["moves"]).iter().enumerate() {
-            match str(&m["do"]) {
-                "zoomAt" => view.zoom_at(d, num(&m["px"]), num(&m["py"]), num(&m["z"])),
-                "pan" => view.pan(d, num(&m["dx"]), num(&m["dy"])),
+        r.same(
+            || format!("{name} start"),
+            d,
+            view.camera,
+            common::list(&c["start"]),
+        );
+        for (i, m) in common::list(&c["moves"]).iter().enumerate() {
+            match common::str(&m["do"]) {
+                "zoomAt" => view.zoom_at(
+                    d,
+                    common::num(&m["px"]),
+                    common::num(&m["py"]),
+                    common::num(&m["z"]),
+                ),
+                "pan" => view.pan(d, common::num(&m["dx"]), common::num(&m["dy"])),
                 "wheel" => {
                     let e = &m["e"];
                     let wheel = Wheel {
-                        delta_mode: num(&e["deltaMode"]) as u32,
-                        delta_x: num(&e["deltaX"]),
-                        delta_y: num(&e["deltaY"]),
+                        delta_mode: common::num(&e["deltaMode"]) as u32,
+                        delta_x: common::num(&e["deltaX"]),
+                        delta_y: common::num(&e["deltaY"]),
                         ctrl: e["ctrlKey"] == true,
                         meta: e["metaKey"] == true,
                         shift: e["shiftKey"] == true,
                     };
-                    view.wheel(d, wheel, num(&m["x"]), num(&m["y"]), m["pans"] == true);
+                    view.wheel(
+                        d,
+                        wheel,
+                        common::num(&m["x"]),
+                        common::num(&m["y"]),
+                        if m["pans"] == true {
+                            Wheeling::Pans
+                        } else {
+                            Wheeling::Zooms
+                        },
+                    );
                 }
                 "look" => view.look(d, camera(d, &m["to"])),
-                "go" => view.look(d, view.frame(d, id(d, &m["box"]))),
+                "go" => view.look(d, view.frame(d, view::id(d, &m["box"]))),
                 other => panic!("move {other}"),
             }
-            let what = || format!("{name} move {i} {}", str(&m["do"]));
-            r.same(what, d, view.cam, list(&m["cam"]));
-            if *d[view.here(d)].id != *str(&m["here"]) || view.is_fitted(d) != (m["fitted"] == true)
+            let what = || format!("{name} move {i} {}", common::str(&m["do"]));
+            r.same(what, d, view.camera, common::list(&m["cam"]));
+            if *d[view.here(d)].id != *common::str(&m["here"])
+                || view.is_fitted(d) != (m["fitted"] == true)
             {
                 flags.push(format!(
                     "{}: here {} fitted {}",
@@ -137,27 +162,27 @@ fn moves_end_where_recorded() {
 
 #[test]
 fn frames_are_as_recorded() {
-    let all = json("recordings/camera.json");
+    let all = common::json("recordings/camera.json");
     let diagrams = diagrams(&all);
     let mut r = Cameras::default();
-    for c in list(&all["frames"]) {
-        let name = str(&c["name"]);
-        let d = &diagrams[str(&c["diagram"])];
+    for c in common::list(&all["frames"]) {
+        let name = common::str(&c["name"]);
+        let d = &diagrams[common::str(&c["diagram"])];
         let view = view(d, c);
-        let e = extent(d, d.root());
+        let e = infinigram_scene::extent(d, d.root());
         for (ours, key) in [(e.x, "x"), (e.y, "y"), (e.w, "w"), (e.h, "h")] {
             assert!(
-                (ours - num(&c["extentRoot"][key])).abs() < 1e-9,
+                (ours - common::num(&c["extentRoot"][key])).abs() < 1e-9,
                 "{name} extent {key}"
             );
         }
-        for f in list(&c["frames"]) {
-            let asked = id(d, &f[0]);
+        for f in common::list(&c["frames"]) {
+            let asked = view::id(d, &f[0]);
             r.same(
-                || format!("{name} frame {}", str(&f[0])),
+                || format!("{name} frame {}", common::str(&f[0])),
                 d,
                 view.frame(d, asked),
-                &list(f)[1..],
+                &common::list(f)[1..],
             );
         }
     }
@@ -172,22 +197,46 @@ fn frames_are_as_recorded() {
 
 #[test]
 fn flights_pass_where_recorded() {
-    let all = json("recordings/camera.json");
+    let all = common::json("recordings/camera.json");
     let diagrams = diagrams(&all);
     let mut r = Cameras::default();
     let mut arrivals = Vec::new();
-    for c in list(&all["flights"]) {
-        let name = str(&c["name"]);
-        let d = &diagrams[str(&c["diagram"])];
+    for c in common::list(&all["flights"]) {
+        let name = common::str(&c["name"]);
+        let d = &diagrams[common::str(&c["diagram"])];
         let mut view = view(d, c);
-        view.look(d, view.frame(d, id(d, &c["from"])));
-        r.same(|| format!("{name} start"), d, view.cam, list(&c["start"]));
-        let mut flight = Flight::new(d, &mut view, id(d, &c["to"]), c["calm"] == true);
-        for (i, tick) in list(&c["ticks"]).iter().enumerate() {
-            flight.tick(d, &mut view, num(&tick[0]));
-            r.same(|| format!("{name} tick {i}"), d, view.cam, &list(tick)[1..]);
+        view.look(d, view.frame(d, view::id(d, &c["from"])));
+        r.same(
+            || format!("{name} start"),
+            d,
+            view.camera,
+            common::list(&c["start"]),
+        );
+        let mut flight = Flight::new(
+            d,
+            &mut view,
+            view::id(d, &c["to"]),
+            if c["calm"] == true {
+                Motion::Reduced
+            } else {
+                Motion::Animated
+            },
+        );
+        for (i, tick) in common::list(&c["ticks"]).iter().enumerate() {
+            flight.tick(d, &mut view, common::num(&tick[0]));
+            r.same(
+                || format!("{name} tick {i}"),
+                d,
+                view.camera,
+                &common::list(tick)[1..],
+            );
         }
-        r.same(|| format!("{name} end"), d, view.cam, list(&c["end"]));
+        r.same(
+            || format!("{name} end"),
+            d,
+            view.camera,
+            common::list(&c["end"]),
+        );
         if flight.done() != (c["arrived"] == true) {
             arrivals.push(name.to_owned());
         }

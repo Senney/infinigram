@@ -11,20 +11,20 @@ impl Hasher for Halves {
         self.0
     }
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = self.0.rotate_left(8) ^ u64::from(b);
+        for &byte in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(byte);
         }
     }
-    fn write_u32(&mut self, v: u32) {
-        self.0 = self.0.rotate_left(32) ^ u64::from(v);
+    fn write_u32(&mut self, half: u32) {
+        self.0 = self.0.rotate_left(32) ^ u64::from(half);
     }
 }
 
 #[inline]
 fn number(of: impl Hash) -> u64 {
-    let mut h = Halves::default();
-    of.hash(&mut h);
-    h.finish()
+    let mut halves = Halves::default();
+    of.hash(&mut halves);
+    halves.finish()
 }
 
 /// A place in the list, and whose it is.
@@ -33,7 +33,7 @@ fn place(key: u64) -> usize {
     (key >> 32) as usize
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Slot<V> {
     key: u64,
     stamp: u32,
@@ -41,6 +41,7 @@ struct Slot<V> {
 }
 
 /// A list by box or arrow number. It is emptied in one step, by moving on to the next stamp.
+#[derive(Debug, Clone)]
 pub(crate) struct Slots<V> {
     list: Vec<Slot<V>>,
     stamp: u32,
@@ -48,7 +49,7 @@ pub(crate) struct Slots<V> {
 
 impl<V> Default for Slots<V> {
     fn default() -> Self {
-        Slots {
+        Self {
             list: Vec::new(),
             stamp: 1,
         }
@@ -56,7 +57,7 @@ impl<V> Default for Slots<V> {
 }
 
 impl<V: Copy + Default> Slots<V> {
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.stamp = self.stamp.wrapping_add(1);
         if self.stamp == 0 {
             self.list.clear();
@@ -65,13 +66,13 @@ impl<V: Copy + Default> Slots<V> {
     }
 
     #[inline]
-    pub fn get(&self, id: impl Hash) -> Option<V> {
+    pub(crate) fn get(&self, id: impl Hash) -> Option<V> {
         let key = number(id);
-        let s = self.list.get(place(key))?;
-        (s.stamp == self.stamp && s.key == key).then_some(s.value)
+        let slot = self.list.get(place(key))?;
+        (slot.stamp == self.stamp && slot.key == key).then_some(slot.value)
     }
 
-    pub fn set(&mut self, id: impl Hash, value: V) {
+    pub(crate) fn set(&mut self, id: impl Hash, value: V) {
         let key = number(id);
         let at = place(key);
         // Numbers are handed out in a row from 0, so this only fails for the number that stands for "no box".

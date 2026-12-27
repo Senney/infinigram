@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::case::Case;
+use crate::check::{self, Failure};
 
 /// How many smaller cases are tried at most.
 const TRIES: usize = 600;
@@ -52,10 +53,10 @@ fn all(v: &Value, wanted: impl Fn(&Value) -> bool) -> Vec<Way> {
     out
 }
 
-struct Shrinker<'a> {
+struct Shrinker<'test> {
     best: Value,
     left: usize,
-    fails: &'a mut dyn FnMut(&Case) -> bool,
+    fails: &'test mut dyn FnMut(&Case) -> bool,
 }
 
 impl Shrinker<'_> {
@@ -126,7 +127,8 @@ impl Shrinker<'_> {
             let Some(Value::Object(map)) = reach(&mut self.best, &way) else {
                 continue;
             };
-            for key in map.keys().cloned().collect::<Vec<_>>() {
+            let keys: Vec<String> = map.keys().cloned().collect();
+            for key in keys {
                 any |= self.keep(|v| {
                     if let Some(Value::Object(map)) = reach(v, &way) {
                         map.remove(&key);
@@ -179,13 +181,24 @@ impl Shrinker<'_> {
     }
 }
 
+/// The smallest case found that breaks the same rule.
+///
+/// # Panics
+/// Not for a case that was made or read: every case is JSON.
+#[must_use]
+pub fn shrink(case: &Case, failure: &Failure) -> Case {
+    smallest(case, &mut |c| {
+        check::check(c).is_err_and(|f| f.rule == failure.rule)
+    })
+}
+
 /// The smallest case found for which `fails` still holds.
-pub fn shrink(case: &Case, fails: &mut dyn FnMut(&Case) -> bool) -> Case {
-    let mut s = Shrinker {
+fn smallest(case: &Case, fails: &mut dyn FnMut(&Case) -> bool) -> Case {
+    let mut shrinker = Shrinker {
         best: serde_json::to_value(case).expect("a case is JSON"),
         left: TRIES,
         fails,
     };
-    while s.left > 0 && (s.lists() | s.keys() | s.values()) {}
-    serde_json::from_value(s.best).expect("only cases are kept")
+    while shrinker.left > 0 && (shrinker.lists() | shrinker.keys() | shrinker.values()) {}
+    serde_json::from_value(shrinker.best).expect("only cases are kept")
 }

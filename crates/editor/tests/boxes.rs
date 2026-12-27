@@ -3,11 +3,12 @@
 
 mod common;
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
-use common::*;
+use common::{App, Report};
 use infinigram_core::model::{Diagram, Kind, Shape};
-use infinigram_editor::*;
+use infinigram_draw::Pt;
+use infinigram_editor::{Command, Item, Key, LibraryItem, OutlineRow};
 use serde_json::{Map, Value, json};
 
 const KINDS: [&str; 19] = [
@@ -46,15 +47,19 @@ fn made(kind: &str, at: [f64; 4], more: &Value) -> Value {
         extra["sw"] = 3.into();
         extra["pts"] = json!([0, 0, 300, (900.0 * h) / w, 600, 100, 1000, (1000.0 * h) / w]);
     }
-    for (k, v) in more.as_object().unwrap() {
+    for (k, v) in more.as_object().expect("an object") {
         extra[k] = v.clone();
     }
-    node("one", kind, at, extra)
+    common::node("one", kind, at, extra)
 }
 
 /// Opens a diagram with one unit as one pixel.
 fn open(kids: Vec<Value>) -> App {
-    let mut app = App::new(diagram_of(kids, json!([]), 1000.0, 800.0), 1280.0, 800.0);
+    let mut app = App::new(
+        common::diagram_of(kids, json!([]), 1000.0, 800.0),
+        1280.0,
+        800.0,
+    );
     app.look("root", 540.0, 340.0, 1.0);
     app
 }
@@ -65,14 +70,14 @@ fn rounded(v: f64) -> i64 {
 
 /// How many boxes there are and what is selected.
 fn state(app: &App) -> Value {
-    let d = app.e.diagram();
+    let diagram = app.editor.diagram();
     let chosen: Vec<Value> = app
-        .e
+        .editor
         .store()
         .selected()
         .iter()
         .map(|&n| {
-            let b = &d[n];
+            let b = &diagram[n];
             let mut v = json!({"kind": b.kind.as_str(), "name": b.name});
             if let Some(shape) = b.shape {
                 v["shape"] = shape.as_str().into();
@@ -80,22 +85,29 @@ fn state(app: &App) -> Value {
             if let Some(icon) = &b.icon {
                 v["icon"] = icon.as_str().into();
             }
-            if let Some(fs) = b.fs.filter(|&v| v != 0.0) {
+            if let Some(fs) = b.font_size.filter(|&v| v != 0.0) {
                 v["fs"] = rounded(fs).into();
             }
             v["size"] = json!([rounded(b.w), rounded(b.h)]);
-            v["in"] = d[d.up(n).unwrap()].name.as_str().into();
+            v["in"] = diagram[diagram.up(n).expect("the box is not the outermost one")]
+                .name
+                .as_str()
+                .into();
             v
         })
         .collect();
-    json!({"boxes": d.walk(d.root()).count(), "chosen": chosen})
+    json!({"boxes": diagram.walk(diagram.root()).count(), "chosen": chosen})
 }
 
 fn corner(app: &App) -> (f64, f64) {
-    let r = app.e.view().rect(app.e.diagram(), app.box_of("one"));
+    let r = app
+        .editor
+        .view()
+        .rect(app.editor.diagram(), app.box_of("one"));
     (r.right(), r.bottom())
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 /// All that can be done to one closed box.
 fn try_out(kind: &str, more: Value) -> Value {
     let (w, h) = (
@@ -108,7 +120,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     );
     let described = || {
         let mut extra = json!({"name": "One", "desc": "Words"});
-        for (k, v) in more.as_object().unwrap() {
+        for (k, v) in more.as_object().expect("an object") {
             extra[k] = v.clone();
         }
         vec![made(kind, [400.0, 300.0, w, h], &extra)]
@@ -122,12 +134,12 @@ fn try_out(kind: &str, more: Value) -> Value {
             app.middle("one")
         }
     };
-    let mut got = serde_json::Map::new();
+    let mut got = Map::new();
 
     let mut app = open(described());
     let (x, y) = spot(&app);
     app.click(x, y);
-    let properties = app.e.properties();
+    let properties = app.editor.properties();
     let mut panel = Vec::new();
     if let Some(p) = &properties {
         for (name, shown) in [
@@ -149,13 +161,13 @@ fn try_out(kind: &str, more: Value) -> Value {
         .map(|one| one.kind.as_str());
     got.insert(
         "click".into(),
-        json!({"chosen": app.e.store().selected().len(), "panel": panel, "type": shown_type}),
+        json!({"chosen": app.editor.store().selected().len(), "panel": panel, "type": shown_type}),
     );
     app.wait(400.0);
     let (x, y) = spot(&app);
     let menu: Vec<&str> = app
-        .e
-        .context_menu(infinigram_draw::Pt { x, y })
+        .editor
+        .context_menu(Pt { x, y })
         .iter()
         .filter_map(|item| match item {
             Item::Entry { text, .. } => Some(*text),
@@ -168,42 +180,46 @@ fn try_out(kind: &str, more: Value) -> Value {
     app.select(&["one"]);
     let c = corner(&app);
     app.drag(c, (c.0 + 60.0, c.1 + 10.0));
-    let resized = state(&app)["chosen"].as_array().unwrap().first().map(|n| {
-        let mut size = n["size"].as_array().unwrap().clone();
-        if let Some(fs) = n.get("fs") {
-            size.push(fs.clone());
-        }
-        Value::Array(size)
-    });
+    let resized = state(&app)["chosen"]
+        .as_array()
+        .expect("a list")
+        .first()
+        .map(|n| {
+            let mut size = n["size"].as_array().expect("a list").clone();
+            if let Some(fs) = n.get("fs") {
+                size.push(fs.clone());
+            }
+            Value::Array(size)
+        });
     got.insert("resized".into(), resized.unwrap_or(Value::Null));
 
     let mut app = open(described());
     app.select(&["one"]);
     let m = app.middle("one");
     app.drag((m.0 + w / 2.0 + 16.0, m.1), (m.0 + 330.0, m.1 + 4.0));
-    if app.e.text_field().is_some() {
+    if app.editor.text_field().is_some() {
         app.key(Key::Escape);
     }
     let mut pulled = state(&app);
-    pulled["arrows"] = app.e.diagram().edges().len().into();
+    pulled["arrows"] = app.editor.diagram().edges().len().into();
     got.insert("pulled".into(), pulled);
 
     let mut app = open(described());
     app.select(&["one"]);
     app.key(Key::F2);
-    let renames = app.e.text_field().is_some();
+    let renames = app.editor.text_field().is_some();
     got.insert("renames".into(), renames.into());
     if renames {
-        app.e.set_text("Now two");
+        app.editor.set_text("Now two");
         app.mods.shift = true;
         // Where Shift+Enter is not taken, the text field gets it and makes a new line.
         let taken = app.key(Key::Enter);
         app.mods.shift = false;
         if !taken {
-            app.e.set_text("Now two\nlines");
+            app.editor.set_text("Now two\nlines");
             app.key(Key::Enter);
         }
-        assert!(app.e.text_field().is_none());
+        assert!(app.editor.text_field().is_none());
         got.insert("renamed".into(), state(&app)["chosen"][0].clone());
     }
 
@@ -218,16 +234,23 @@ fn try_out(kind: &str, more: Value) -> Value {
     };
     app.click(x, y);
     app.click(x, y);
-    let double = if app.e.text_field().is_some() {
+    let double = if app.editor.text_field().is_some() {
         "renames".to_owned()
     } else {
         app.wait(2200.0);
-        format!("in {}", app.e.breadcrumbs().last().unwrap().label)
+        format!(
+            "in {}",
+            app.editor
+                .breadcrumbs()
+                .last()
+                .expect("the way has at least the whole diagram")
+                .label
+        )
     };
     got.insert("doubleClick".into(), double.into());
 
     let mut extra = json!({"name": "One"});
-    for (k, v) in more.as_object().unwrap() {
+    for (k, v) in more.as_object().expect("an object") {
         if k != "icon" {
             extra[k] = v.clone();
         }
@@ -235,7 +258,7 @@ fn try_out(kind: &str, more: Value) -> Value {
     let mut app = open(vec![made(kind, [200.0, 150.0, 700.0, 480.0], &extra)]);
     app.ch('b');
     app.drag((480.0, 420.0), (620.0, 520.0));
-    if app.e.text_field().is_some() {
+    if app.editor.text_field().is_some() {
         app.key(Key::Enter);
     }
     got.insert("drawnInside".into(), state(&app)["chosen"].clone());
@@ -248,17 +271,24 @@ const FILE: &str = "recordings/looks/boxes.json";
 /// The tests run side by side, and with `UPDATE=1` each may write the one file.
 static TURN: Mutex<()> = Mutex::new(());
 
-fn recorded() -> Value {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    json(FILE)
+/// Waits until no other test reads or writes the file.
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock()
+        .expect("the file is read and written without a panic")
 }
 
+fn recorded() -> Value {
+    let _turn = turn();
+    common::json(FILE)
+}
+
+#[expect(clippy::needless_pass_by_value, reason = "made where it is passed")]
 /// Saves what came out now in the place of what was recorded under a name.
 fn keep(name: &str, got: Value) {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut all = json(FILE);
+    let _turn = turn();
+    let mut all = common::json(FILE);
     all[name] = ordered(&got, &all[name]);
-    save(FILE, &pretty(&all));
+    common::save(FILE, &common::pretty(&all));
 }
 
 /// With the keys in the order they were in, so that only what changed shows as changed.
@@ -281,7 +311,7 @@ fn ordered(got: &Value, was: &Value) -> Value {
 
 /// The same as recorded, or with `UPDATE=1` recorded anew.
 fn check(was: &Value, name: &str, got: Value) {
-    if updating() && sorted(&got) != sorted(&was[name]) {
+    if common::updating() && sorted(&got) != sorted(&was[name]) {
         keep(name, got);
     } else {
         assert_eq!(sorted(&got), sorted(&was[name]), "{name}");
@@ -291,27 +321,24 @@ fn check(was: &Value, name: &str, got: Value) {
 /// Compares with what is recorded under a name, telling each part that differs.
 fn same(report: &mut Report, was: &Value, name: &str, got: Value) {
     let expected = &was[name];
-    if updating() && got != *expected {
+    if common::updating() && got != *expected {
         return keep(name, got);
     }
-    match (got.as_object(), expected.as_object()) {
-        (Some(got), Some(expected)) => {
-            let mut keys: Vec<&String> = got.keys().chain(expected.keys()).collect();
-            keys.sort();
-            keys.dedup();
-            for key in keys {
-                report.checked += 1;
-                report.same(
-                    || format!("{name} {key}"),
-                    got.get(key).map(Value::to_string),
-                    expected.get(key).map(Value::to_string),
-                );
-            }
-        }
-        _ => {
+    if let (Some(got), Some(expected)) = (got.as_object(), expected.as_object()) {
+        let mut keys: Vec<&String> = got.keys().chain(expected.keys()).collect();
+        keys.sort();
+        keys.dedup();
+        for key in keys {
             report.checked += 1;
-            report.same(|| name.to_owned(), got.to_string(), expected.to_string());
+            report.same(
+                || format!("{name} {key}"),
+                got.get(key).map(Value::to_string),
+                expected.get(key).map(Value::to_string),
+            );
         }
+    } else {
+        report.checked += 1;
+        report.same(|| name.to_owned(), got.to_string(), expected.to_string());
     }
 }
 
@@ -351,15 +378,15 @@ fn types_and_shapes_do_what_they_did() {
 fn everything_in_the_library_is_placed_as_before() {
     let was = recorded();
     let mut app = open(Vec::new());
-    let shelf = app.e.shelf("");
+    let shelf = app.editor.shelf("");
     assert!(shelf.add_own && shelf.prompt.is_none() && shelf.nothing.is_none());
     let mut placed = Map::new();
     let items: Vec<&LibraryItem> = shelf.sections.iter().flat_map(|s| &s.items).collect();
     for (i, item) in items.into_iter().enumerate() {
-        app.e.pick_item(item);
+        app.editor.pick_item(item);
         app.drain();
-        let d = app.e.diagram();
-        let b = &d[app.e.store().selected()[0]];
+        let diagram = app.editor.diagram();
+        let b = &diagram[app.editor.store().selected()[0]];
         let mut parts = vec![b.kind.as_str().to_owned()];
         parts.extend(b.shape.map(|s| s.as_str().to_owned()));
         parts.extend(b.icon.clone());
@@ -367,7 +394,7 @@ fn everything_in_the_library_is_placed_as_before() {
         parts.extend(b.color.map(|c| c.as_str().to_owned()));
         placed.insert(format!("{i} {}", item.name), parts.join(", ").into());
         app.command('z');
-        assert_eq!(app.e.diagram().len(), 1);
+        assert_eq!(app.editor.diagram().len(), 1);
     }
     check(&was, "library", placed.into());
 }
@@ -375,7 +402,7 @@ fn everything_in_the_library_is_placed_as_before() {
 #[test]
 fn the_type_list_and_changing_a_type() {
     let was = recorded();
-    let list: Vec<String> = kind_options()
+    let list: Vec<String> = infinigram_editor::kind_options()
         .map(|(k, label)| format!("{}: {label}", k.as_str()))
         .collect();
     check(&was, "type list", json!(list));
@@ -386,9 +413,12 @@ fn the_type_list_and_changing_a_type() {
     )]);
     app.select(&["one"]);
     app.run(Command::SetKind(Kind::Table));
-    assert_eq!(app.e.diagram()[app.box_of("one")].kind, Kind::Table);
+    assert_eq!(app.editor.diagram()[app.box_of("one")].kind, Kind::Table);
     app.run(Command::SetShape(Some(Shape::Pill)));
-    assert_eq!(app.e.diagram()[app.box_of("one")].shape, Some(Shape::Pill));
+    assert_eq!(
+        app.editor.diagram()[app.box_of("one")].shape,
+        Some(Shape::Pill)
+    );
 }
 
 fn all_kinds() -> App {
@@ -410,7 +440,7 @@ fn ink_text_and_notes_are_not_in_the_outline_but_can_be_found() {
     let was = recorded();
     let mut app = all_kinds();
     let rows: Vec<String> = app
-        .e
+        .editor
         .outline()
         .rows
         .iter()
@@ -421,7 +451,7 @@ fn ink_text_and_notes_are_not_in_the_outline_but_can_be_found() {
         .collect();
     check(&was, "outline", json!(rows));
     let found: Vec<String> = app
-        .e
+        .editor
         .find("my")
         .iter()
         .map(|f| format!("{}\n{}", f.name, f.about))
@@ -438,16 +468,20 @@ fn tidy_leaves_notes_beside_their_boxes_and_lays_rows_in_a_column() {
         let mut app = open(vec![outer]);
         app.run(Command::Tidy);
         // And again from inside it.
-        let r = app.e.view().frame(app.e.diagram(), app.box_of("host"));
-        app.e.look(r);
+        let r = app
+            .editor
+            .view()
+            .frame(app.editor.diagram(), app.box_of("host"));
+        app.editor.look(r);
         app.select(&[]);
         app.run(Command::Tidy);
-        let d = app.e.diagram();
+        let diagram = app.editor.diagram();
         json!(
-            d.kids(app.box_of("host"))
+            diagram
+                .kids(app.box_of("host"))
                 .iter()
                 .map(|&k| {
-                    let b = &d[k];
+                    let b = &diagram[k];
                     json!([
                         b.kind.as_str(),
                         rounded(b.x),
@@ -501,8 +535,8 @@ fn tidy_leaves_notes_beside_their_boxes_and_lays_rows_in_a_column() {
 #[test]
 fn a_diagram_can_be_empty() {
     let mut app = App::new(Diagram::blank(), 800.0, 600.0);
-    assert!(app.e.find("x").is_empty());
-    assert_eq!(app.e.breadcrumbs().len(), 1);
+    assert_eq!(app.editor.find("x"), [] as [infinigram_editor::Found; 0]);
+    assert_eq!(app.editor.breadcrumbs().len(), 1);
     app.run(Command::LevelAbove);
     assert_eq!(
         app.notices,

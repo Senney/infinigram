@@ -100,7 +100,7 @@
     if (!c) colors.set(v, (c = '#' + v.toString(16).padStart(6, '0')));
     return c;
   };
-  /** Plays back the calls of a frame. The numbers are the same as in surface.rs. */
+  /** Plays back the calls of a frame. The numbers are the same as in canvas_surface.rs. */
   function play(at, length) {
     const f = new Float64Array(memory.buffer, at, length);
     let i = 0,

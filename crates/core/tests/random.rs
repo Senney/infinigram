@@ -4,7 +4,9 @@
 use infinigram_core::model::{
     Asset, BoxId, BoxPatch, Color, Diagram, EdgeData, EdgePatch, Kind, Op, Tree,
 };
+use infinigram_draw::pt;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// xorshift64*
 struct Random(u64);
@@ -50,7 +52,7 @@ impl Maker {
     fn batch(&mut self, d: &Diagram) -> Vec<Op> {
         let mut copy = d.clone();
         let mut ops = Vec::new();
-        for _ in 0..1 + self.random.below(5) {
+        for _ in 0..=self.random.below(5) {
             let next = self.change(&copy);
             copy.apply(next.clone()).expect("a change that fits");
             ops.extend(next);
@@ -62,24 +64,24 @@ impl Maker {
         let all: Vec<BoxId> = d.walk(d.root()).collect();
         let others = &all[1..];
         let edges = d.edges();
-        let id = |n: BoxId| d[n].id.clone();
+        let id = |n: BoxId| Arc::clone(&d[n].id);
         let any = self.random.pick(&all);
         let at = self.random.below(d.kids(any).len() + 1);
         let at = (self.random.below(4) > 0).then_some(at);
         match self.random.below(12) {
             0 | 1 => vec![Op::Add {
-                p: id(any),
-                i: at,
-                n: Box::new(self.tree(2)),
+                parent: id(any),
+                index: at,
+                tree: Box::new(self.tree(2)),
             }],
             2 if !others.is_empty() => {
                 let n = self.random.pick(others);
                 let mut ops: Vec<Op> = d
                     .touching(&[n])
                     .iter()
-                    .map(|&e| Op::edel(d[e].id.clone()))
+                    .map(|&e| Op::delete_edge(Arc::clone(&d[e].id)))
                     .collect();
-                ops.push(Op::del(id(n)));
+                ops.push(Op::delete(id(n)));
                 ops
             }
             3 => {
@@ -100,7 +102,7 @@ impl Maker {
                 let len = d.kids(any).len() - usize::from(d.up(n) == Some(any));
                 let v = BoxPatch::new().y(self.random.below(100) as f64);
                 let i = at.map(|i| i.min(len));
-                vec![Op::mv(id(n), id(any), i, v)]
+                vec![Op::move_into(id(n), id(any), i, v)]
             }
             6 | 7 if others.len() > 1 => {
                 let (a, b) = (self.random.pick(others), self.random.pick(others));
@@ -110,19 +112,22 @@ impl Maker {
                 let e = EdgeData::new(self.id("e"), id(a), id(b));
                 let i = self.random.below(edges.len() + 1);
                 let i = (self.random.below(2) > 0).then_some(i);
-                vec![Op::Eadd { e: Box::new(e), i }]
+                vec![Op::AddEdge {
+                    edge: Box::new(e),
+                    index: i,
+                }]
             }
             8 if !edges.is_empty() => {
-                vec![Op::edel(d[self.random.pick(edges)].id.clone())]
+                vec![Op::delete_edge(Arc::clone(&d[self.random.pick(edges)].id))]
             }
             9 if !edges.is_empty() => {
                 let e = &d[self.random.pick(edges)];
                 let via = self
                     .random
-                    .pick(&[None, Some([[1.0, 2.0], [30.5, 40.0]])])
+                    .pick(&[None, Some([pt(1.0, 2.0), pt(30.5, 40.0)])])
                     .map(|v| v.as_slice().into());
                 let v = EdgePatch::new().via(via).label(Some(self.id("label ")));
-                vec![Op::eset(e.id.clone(), v)]
+                vec![Op::set_edge(Arc::clone(&e.id), v)]
             }
             10 if !edges.is_empty() && others.len() > 1 => {
                 let e = &d[self.random.pick(edges)];
@@ -130,7 +135,7 @@ impl Maker {
                 if id(to) == e.from {
                     return vec![];
                 }
-                vec![Op::eset(e.id.clone(), EdgePatch::new().to(id(to)))]
+                vec![Op::set_edge(Arc::clone(&e.id), EdgePatch::new().to(id(to)))]
             }
             11 => {
                 let v = self
@@ -146,7 +151,7 @@ impl Maker {
 }
 
 fn plain(d: &Diagram) -> Value {
-    let mut v: Value = serde_json::from_str(&d.to_json()).unwrap();
+    let mut v: Value = serde_json::from_str(&d.to_json()).expect("valid JSON");
     // Pictures have no order that matters.
     v["assets"] = json!(v["assets"].as_object());
     v
@@ -165,7 +170,7 @@ fn index(d: &Diagram) -> Vec<(String, Vec<String>)> {
 }
 
 fn check_index(d: &Diagram) {
-    let fresh = Diagram::from_json(&d.to_json()).unwrap();
+    let fresh = Diagram::from_json(&d.to_json()).expect("the diagram loads");
     assert_eq!(index(d), index(&fresh));
 }
 
@@ -190,28 +195,28 @@ fn random_changes_undo_and_redo() {
 
             // The same batch with something that cannot work at its end changes nothing.
             let mut failing = ops.clone();
-            failing.push(Op::del("no such box"));
+            failing.push(Op::delete("no such box"));
             assert!(d.apply(failing).is_err());
             assert_eq!(plain(&d), before, "seed {seed}");
             check_index(&d);
 
-            let back = d.apply(ops).unwrap();
+            let back = d.apply(ops).expect("the changes fit the diagram");
             let after = plain(&d);
             check_index(&d);
 
-            let text = serde_json::to_string(&back).unwrap();
-            let back: Vec<Op> = serde_json::from_str(&text).unwrap();
-            let again = d.apply(back).unwrap();
+            let text = serde_json::to_string(&back).expect("it can be written as JSON");
+            let back: Vec<Op> = serde_json::from_str(&text).expect("valid JSON");
+            let again = d.apply(back).expect("the changes fit the diagram");
             assert_eq!(plain(&d), before, "seed {seed}");
             assert_eq!(numbers(&d), ids, "seed {seed}");
             check_index(&d);
 
-            history.push(d.apply(again).unwrap());
+            history.push(d.apply(again).expect("the changes fit the diagram"));
             assert_eq!(plain(&d), after, "seed {seed}");
             check_index(&d);
         }
         for back in history.into_iter().rev() {
-            d.apply(back).unwrap();
+            d.apply(back).expect("the changes fit the diagram");
         }
         assert_eq!(plain(&d), plain(&Diagram::blank()), "seed {seed}");
         check_index(&d);
@@ -223,15 +228,15 @@ fn many_arrows_put_between_two_others_stay_in_order() {
     let mut d = Diagram::blank();
     let tree = |id: &str| Tree::new(id, Kind::Service, 0.0, 0.0, 1.0, 1.0);
     d.apply(vec![Op::add("root", tree("a")), Op::add("root", tree("b"))])
-        .unwrap();
+        .expect("the changes fit the diagram");
     d.edges_in(d.root());
     for i in 0..100 {
         let e = EdgeData::new(format!("e{i}"), "a", "b");
-        let op = Op::Eadd {
-            e: Box::new(e),
-            i: Some(1),
+        let op = Op::AddEdge {
+            edge: Box::new(e),
+            index: Some(1),
         };
-        d.apply(vec![op]).unwrap();
+        d.apply(vec![op]).expect("the changes fit the diagram");
     }
     assert_eq!(d.edges_in(d.root()), d.edges());
     check_index(&d);

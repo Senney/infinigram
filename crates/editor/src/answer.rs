@@ -2,17 +2,82 @@
 //! `electron/link.ts` hands them on. Making pictures and writing files is left to the window. Ported from
 //! `src/link.ts`.
 
-use infinigram_core::ask::{find, locate, outline, path_of, read, tag};
+use std::sync::Arc;
+
+use std::error::Error;
+use std::fmt;
+
+use infinigram_core::ask::{self, LocateError};
 use infinigram_core::model::{BoxId, Diagram, Id};
-use infinigram_core::propose::parse_edits;
-use infinigram_draw::Surface;
-use infinigram_scene::{Painter, Scene, Style, Theme, picture_camera};
+use infinigram_core::propose::{self, ProposeError};
+use infinigram_draw::{Size, Surface};
+use infinigram_scene::{Painter, Scene, Style, Theme};
 use serde_json::{Value, json};
 
 use crate::review::State;
 use crate::{Editor, Effect};
 
 const FAILED: &str = "That did not work.";
+
+/// Why a request is turned down. It is shown to the AI app.
+#[derive(Debug)]
+enum Refusal {
+    /// The person is in the middle of something.
+    Busy,
+    /// Another suggestion is waiting, and this one was not to take its place.
+    StillWaiting,
+    /// A suggestion without changes.
+    NoChanges,
+    /// A request that this version does not have.
+    Unknown,
+    /// The suggestion was taken and then was not there. This would be a fault here.
+    Lost,
+    /// The box a request names was not found.
+    NotFound(LocateError),
+    /// The suggested changes cannot be read or made.
+    Unfit(ProposeError),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotFound(error) => return error.fmt(f),
+            Self::Unfit(error) => return error.fmt(f),
+            Self::Busy => "The person is in the middle of something in the app. Try again later.",
+            Self::StillWaiting => {
+                "A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer."
+            }
+            Self::NoChanges => "There are no changes in that.",
+            Self::Unknown => {
+                "This version of the app does not know that request. Update the app or the MCP server."
+            }
+            Self::Lost => FAILED,
+        })
+    }
+}
+
+impl Error for Refusal {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        // The text of what is held is this one's, so the chain goes on from there.
+        match self {
+            Self::NotFound(error) => error.source(),
+            Self::Unfit(error) => error.source(),
+            _ => None,
+        }
+    }
+}
+
+impl From<LocateError> for Refusal {
+    fn from(error: LocateError) -> Self {
+        Self::NotFound(error)
+    }
+}
+
+impl From<ProposeError> for Refusal {
+    fn from(error: ProposeError) -> Self {
+        Self::Unfit(error)
+    }
+}
 
 /// What goes back to the AI app.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,8 +91,8 @@ pub struct Answer {
 }
 
 impl Answer {
-    fn text(text: impl Into<String>) -> Answer {
-        Answer {
+    fn text(text: impl Into<String>) -> Self {
+        Self {
             text: text.into(),
             image: None,
             error: false,
@@ -35,12 +100,12 @@ impl Answer {
     }
 
     /// A request that failed, such as when a picture could not be made.
-    pub fn failed(why: impl Into<String>) -> Answer {
+    pub fn failed(why: impl Into<String>) -> Self {
         let mut text = why.into();
         if text.is_empty() {
             text = FAILED.into();
         }
-        Answer {
+        Self {
             text,
             image: None,
             error: true,
@@ -48,15 +113,16 @@ impl Answer {
     }
 
     /// The form that the MCP server reads.
+    #[must_use]
     pub fn to_value(&self) -> Value {
-        let mut v = json!({ "text": self.text });
+        let mut value = json!({ "text": self.text });
         if let Some(image) = &self.image {
-            v["image"] = image.as_str().into();
+            value["image"] = image.as_str().into();
         }
         if self.error {
-            v["error"] = true.into();
+            value["error"] = true.into();
         }
-        v
+        value
     }
 }
 
@@ -72,9 +138,13 @@ pub struct PictureJob {
 
 impl PictureJob {
     /// The width and height of the picture.
-    pub const SIZE: (f64, f64) = (1200.0, 800.0);
+    pub const SIZE: Size = Size {
+        w: 1200.0,
+        h: 800.0,
+    };
 
     /// The answer, with the PNG in base64.
+    #[must_use]
     pub fn answer(&self, png: String) -> Answer {
         Answer {
             image: Some(png),
@@ -108,6 +178,7 @@ pub enum Reply {
     Later(u64),
 }
 
+#[derive(Debug)]
 pub(crate) struct Waiting {
     ticket: u64,
     /// When to answer at the latest.
@@ -124,22 +195,22 @@ fn who(client: &str) -> String {
 }
 
 /// A value as JavaScript's `Number` reads it.
-fn number(v: &Value) -> f64 {
-    match v {
+fn number(value: &Value) -> f64 {
+    match value {
         Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-        Value::String(s) if s.trim().is_empty() => 0.0,
-        Value::String(s) => s.trim().parse().unwrap_or(f64::NAN),
-        Value::Bool(b) => f64::from(u8::from(*b)),
+        Value::String(words) if words.trim().is_empty() => 0.0,
+        Value::String(words) => words.trim().parse().unwrap_or(f64::NAN),
+        Value::Bool(flag) => f64::from(u8::from(*flag)),
         Value::Null | Value::Array(_) | Value::Object(_) => f64::NAN,
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v {
+fn truthy(value: &Value) -> bool {
+    match value {
         Value::Null => false,
-        Value::Bool(b) => *b,
+        Value::Bool(flag) => *flag,
         Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
+        Value::String(words) => !words.is_empty(),
         Value::Array(_) | Value::Object(_) => true,
     }
 }
@@ -149,12 +220,12 @@ fn text(v: &Value) -> &str {
 }
 
 /// The box a request means, or the outermost one when it names none.
-fn at(d: &Diagram, v: &Value) -> Result<BoxId, String> {
-    let name = text(v);
+fn at(diagram: &Diagram, value: &Value) -> Result<BoxId, LocateError> {
+    let name = text(value);
     if name.trim().is_empty() {
-        Ok(d.root())
+        Ok(diagram.root())
     } else {
-        locate(d, name)
+        ask::locate(diagram, name)
     }
 }
 
@@ -165,7 +236,7 @@ impl Editor {
         let args = &request["args"];
         let client = text(&request["client"]);
         self.answer_tool(tool, args, client, now)
-            .unwrap_or_else(|why| Reply::Now(Answer::failed(why)))
+            .unwrap_or_else(|why| Reply::Now(Answer::failed(why.to_string())))
     }
 
     fn answer_tool(
@@ -174,8 +245,8 @@ impl Editor {
         args: &Value,
         client: &str,
         now: f64,
-    ) -> Result<Reply, String> {
-        let d = self.store.real();
+    ) -> Result<Reply, Refusal> {
+        let diagram = self.store.real();
         let said = |text: String| Ok(Reply::Now(Answer::text(text)));
         match tool {
             "outline" => {
@@ -186,58 +257,71 @@ impl Editor {
                     depth
                 };
                 let depth = depth.clamp(1.0, 6.0).ceil() as usize;
-                said(outline(d, at(d, &args["box"])?, depth))
+                said(ask::outline(diagram, at(diagram, &args["box"])?, depth))
             }
-            "find" => said(find(d, text(&args["text"]), text(&args["type"]))),
-            "read" => said(read(d, at(d, &args["box"])?)),
+            "find" => said(ask::find(
+                diagram,
+                text(&args["text"]),
+                args["type"].as_str(),
+            )),
+            "read" => said(ask::read(diagram, at(diagram, &args["box"])?)),
             "picture" => {
-                let plan = self.review.waiting().map(|s| &s.plan);
-                let shown = plan.map_or(d, |p| &p.diagram);
-                let n = at(shown, &args["box"])?;
-                let mut about = path_of(shown, n);
+                let plan = self.review.waiting().map(|suggestion| &suggestion.plan);
+                let shown = plan.map_or(diagram, |p| &p.diagram);
+                let node = at(shown, &args["box"])?;
+                let mut about = ask::path_of(shown, node);
                 about.push_str(if plan.is_some() {
                     ". This includes the suggestion that is waiting, marked + ~ → and ×."
                 } else {
                     "."
                 });
                 Ok(Reply::Picture(PictureJob {
-                    of: shown[n].id.clone(),
+                    of: Arc::clone(&shown[node].id),
                     suggested: plan.is_some(),
                     text: about,
                 }))
             }
             "show" => {
-                let n = at(d, &args["box"])?;
+                let node = at(diagram, &args["box"])?;
                 if self.drag.is_some() || self.dialog {
-                    return Err(
-                        "The person is in the middle of something in the app. Try again later."
-                            .into(),
-                    );
+                    return Err(Refusal::Busy);
                 }
                 let shown = self.store.diagram();
-                let seen = shown.find(&d[n].id).unwrap_or(shown.root());
-                let reply = format!("The app now shows {}.", tag(d, n));
+                let seen = shown
+                    .find(&diagram[node].id)
+                    .unwrap_or_else(|| shown.root());
+                let reply = format!("The app now shows {}.", ask::tag(diagram, node));
                 self.fly_to(seen);
                 said(reply)
             }
             "suggest_changes" => {
                 if self.review.waiting().is_some() && !truthy(&args["replace"]) {
-                    return Err("A suggestion is still waiting for the person. Set replace to true to put this one in its place, or wait for their answer.".into());
+                    return Err(Refusal::StillWaiting);
                 }
                 let changes = &args["changes"];
                 if changes.as_array().is_none_or(Vec::is_empty) {
-                    return Err("There are no changes in that.".into());
+                    return Err(Refusal::NoChanges);
                 }
-                let edits = parse_edits(changes)?;
+                let edits = propose::parse_edits(changes)?;
                 self.suggest(edits, text(&args["summary"]), &who(client))?;
-                let Some(s) = &self.review.last else {
-                    return Err(FAILED.into());
+                let Some(suggestion) = &self.review.last else {
+                    return Err(Refusal::Lost);
                 };
-                let lines: Vec<String> = s.plan.lines.iter().map(|l| format!("- {l}")).collect();
-                let notes: String = s.plan.notes.iter().map(|l| format!("{l}\n")).collect();
+                let lines: Vec<String> = suggestion
+                    .plan
+                    .lines
+                    .iter()
+                    .map(|l| format!("- {l}"))
+                    .collect();
+                let notes: String = suggestion
+                    .plan
+                    .notes
+                    .iter()
+                    .flat_map(|l| [l.as_str(), "\n"])
+                    .collect();
                 said(format!(
                     "Suggestion {} is now shown in the app. The diagram has not changed: the person has to accept it.\n{}\n{notes}\nUse picture to check how it looks, and suggestion_status to see what the person decides.",
-                    s.id,
+                    suggestion.id,
                     lines.join("\n")
                 ))
             }
@@ -261,22 +345,22 @@ impl Editor {
                 path: text(&args["path"]).trim().to_owned(),
                 replace: args["replace"] == Value::Bool(true),
             })),
-            _ => Err("This version of the app does not know that request. Update the app or the MCP server.".into()),
+            _ => Err(Refusal::Unknown),
         }
     }
 
     /// What became of the last suggestion.
     fn status(&self) -> String {
-        let Some(s) = &self.review.last else {
+        let Some(suggestion) = &self.review.last else {
             return "Nothing has been suggested since the app was opened.".into();
         };
-        let what = match s.state {
+        let what = match suggestion.state {
             State::Waiting => "is waiting for the person to accept or reject it in the app. The diagram has not changed.".into(),
             State::Accepted => "was accepted. The diagram now has those changes.".into(),
             State::Rejected => "was rejected. The diagram did not change. Ask the person what they would like instead.".into(),
-            State::Dropped => format!("is gone, and the diagram did not change. {}", s.fate),
+            State::Dropped => format!("is gone, and the diagram did not change. {}", suggestion.fate),
         };
-        format!("Suggestion {} {what}", s.id)
+        format!("Suggestion {} {what}", suggestion.id)
     }
 
     fn send_status(&mut self, ticket: u64) {
@@ -286,15 +370,15 @@ impl Editor {
 
     /// The person decided: whoever waits for that hears it.
     pub(crate) fn answer_decided(&mut self) {
-        for w in std::mem::take(&mut self.waiting) {
-            self.send_status(w.ticket);
+        for waiting in std::mem::take(&mut self.waiting) {
+            self.send_status(waiting.ticket);
         }
     }
 
     pub(crate) fn answer_due(&mut self, now: f64) {
-        while let Some(i) = self.waiting.iter().position(|w| now >= w.until) {
-            let w = self.waiting.remove(i);
-            self.send_status(w.ticket);
+        while let Some(i) = self.waiting.iter().position(|waiting| now >= waiting.until) {
+            let waiting = self.waiting.remove(i);
+            self.send_status(waiting.ticket);
         }
     }
 
@@ -321,7 +405,7 @@ impl Editor {
     pub fn paint_picture<S: Surface + ?Sized>(
         &mut self,
         job: &PictureJob,
-        g: &mut S,
+        surface: &mut S,
         theme: Theme,
     ) {
         let plan = self
@@ -329,25 +413,33 @@ impl Editor {
             .waiting()
             .map(|s| &s.plan)
             .filter(|_| job.suggested);
-        let d = plan.map_or(self.store.real(), |p| &p.diagram);
-        let n = d.find(&job.of).unwrap_or(d.root());
-        let (w, h) = PictureJob::SIZE;
-        let mut scene = Scene::new(d, picture_camera(d, n, w, h), w, h);
+        let diagram = plan.map_or_else(|| self.store.real(), |p| &p.diagram);
+        let node = diagram.find(&job.of).unwrap_or_else(|| diagram.root());
+        let Size { w, h } = PictureJob::SIZE;
+        let mut scene = Scene::new(
+            diagram,
+            infinigram_scene::picture_camera(diagram, node, w, h),
+            w,
+            h,
+        );
         scene.marks = plan.map(|p| &p.marks);
-        Painter::default().paint(g, &scene, &Style::new(theme));
+        Painter::default().paint(surface, &scene, &Style::new(theme));
     }
 
     /// The width and height of an SVG or PNG of what is on screen.
-    pub fn export_size(&self) -> (f64, f64) {
-        (self.view.w.round(), self.view.h.round())
+    pub fn export_size(&self) -> Size {
+        Size {
+            w: self.view.w.round(),
+            h: self.view.h.round(),
+        }
     }
 
     /// Draws what is on screen for a picture file: without the selection or anything else of the editor's.
-    pub fn paint_export<S: Surface + ?Sized>(&mut self, g: &mut S, theme: Theme) {
-        let d = self.store.diagram();
-        let (w, h) = self.export_size();
-        let mut scene = Scene::new(d, self.view.cam, w, h);
+    pub fn paint_export<S: Surface + ?Sized>(&mut self, surface: &mut S, theme: Theme) {
+        let diagram = self.store.diagram();
+        let Size { w, h } = self.export_size();
+        let mut scene = Scene::new(diagram, self.view.camera, w, h);
         scene.marks = self.review.marks(&self.store);
-        Painter::default().paint(g, &scene, &Style::new(theme));
+        Painter::default().paint(surface, &scene, &Style::new(theme));
     }
 }

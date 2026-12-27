@@ -1,22 +1,43 @@
 //! The panels without a window, for tests and pictures: events go in as a window would send them, what is on
 //! screen is read from what screen readers are told, and frames are drawn on a device of their own.
 
+use egui::epaint::ClippedShape;
+use egui::{
+    ClippedPrimitive, Context, Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
+    Pos2, RawInput, Rect, TexturesDelta, TouchPhase, ViewportId, pos2, vec2,
+};
+use egui_wgpu::{RendererOptions, ScreenDescriptor};
+use image::{ColorType, ImageError};
 use std::collections::HashMap;
+use std::mem;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::Instant;
+use wgpu::{CommandEncoderDescriptor, TextureViewDescriptor};
 
-use egui::accesskit::{Node as AccessNode, NodeId, Toggled};
-use egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect, TexturesDelta, pos2, vec2};
+use egui::accesskit::{Node as AccessNode, NodeId, Role, Toggled};
 use infinigram_core::model::Diagram;
+use infinigram_core::store::Changes;
 use infinigram_draw::Pt;
 use infinigram_editor::{Button, Command, Editor, Effect, Key, Mods, Pointer, PointerKind, Theme};
-use infinigram_gpu::{Image, Offscreen, TextRuler};
+use infinigram_gpu::{Handles, Image, Offscreen, TextRuler};
 
 use super::{Ask, Claude, Facts, Ui};
+
+/// Which way the Tab key moves the focus.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    /// On to the next.
+    Forward,
+    /// Back to the one before.
+    Back,
+}
 
 /// Something on screen, as screen readers know it.
 #[derive(Clone, Debug)]
 pub struct Node {
     /// What it is.
-    pub role: egui::accesskit::Role,
+    pub role: Role,
     /// Its name.
     pub name: String,
     /// What it holds, for fields and choices.
@@ -59,7 +80,7 @@ pub struct Screen {
     order: Vec<NodeId>,
     focus: Option<NodeId>,
     textures: TexturesDelta,
-    shapes: Vec<egui::epaint::ClippedShape>,
+    shapes: Vec<ClippedShape>,
     wants_more: bool,
     pointer: Pos2,
     modifiers: Modifiers,
@@ -71,18 +92,18 @@ fn ms(now: f64) -> f64 {
 
 impl Screen {
     /// A window of `width` by `height` points showing `diagram`, with nothing selected.
-    pub fn new(width: f32, height: f32, diagram: Diagram) -> Screen {
+    pub fn new(width: f32, height: f32, diagram: Diagram) -> Self {
         let ctx = Context::default();
         ctx.enable_accesskit();
         let ruler = TextRuler::new(|| {});
-        let mut ed = Editor::new(
+        let mut editor = Editor::new(
             Diagram::blank(),
             f64::from(width),
             f64::from(height),
             Box::new(ruler),
         );
-        ed.set_reduced_motion(true);
-        ed.open(diagram, false);
+        editor.set_reduced_motion(true);
+        editor.open(diagram, Changes::Saved);
         let ui = Ui::new(&ctx);
         let facts = Facts {
             claude: Claude {
@@ -93,10 +114,10 @@ impl Screen {
             },
             ..Facts::default()
         };
-        let mut screen = Screen {
+        let mut screen = Self {
             ctx,
             ui,
-            ed,
+            ed: editor,
             facts,
             asks: Vec::new(),
             effects: Vec::new(),
@@ -121,8 +142,9 @@ impl Screen {
     }
 
     /// The sample shop.
-    pub fn sample(width: f32, height: f32) -> Screen {
-        Screen::new(width, height, infinigram_desk::files::sample())
+    #[must_use]
+    pub fn sample(width: f32, height: f32) -> Self {
+        Self::new(width, height, infinigram_desk::files::sample())
     }
 
     /// Pixels per point of what [`Screen::render`] draws.
@@ -141,7 +163,7 @@ impl Screen {
         self.now += 16.0;
         self.ed.tick(self.now);
         let screen_rect = Rect::from_min_size(Pos2::ZERO, vec2(self.size.0, self.size.1));
-        let mut input = egui::RawInput {
+        let mut input = RawInput {
             screen_rect: Some(screen_rect),
             time: Some(ms(self.now)),
             events,
@@ -150,7 +172,7 @@ impl Screen {
         };
         input
             .viewports
-            .entry(egui::ViewportId::ROOT)
+            .entry(ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(self.scale);
         input
@@ -159,7 +181,7 @@ impl Screen {
         let mut free = None;
         let ctx = self.ctx.clone();
         let out = ctx.run_pass(input, |ctx| {
-            let start = std::time::Instant::now();
+            let start = Instant::now();
             let shown = self.ui.show(ctx, &mut self.ed, &self.facts, self.now);
             self.show_ms = start.elapsed().as_secs_f64() * 1000.0;
             self.slowest_ms = self.slowest_ms.max(self.show_ms);
@@ -196,7 +218,7 @@ impl Screen {
         self.shapes = out.shapes;
         let soon = out
             .viewport_output
-            .get(&egui::ViewportId::ROOT)
+            .get(&ViewportId::ROOT)
             .is_some_and(|v| v.repaint_delay.is_zero());
         self.wants_more = soon || effects_changed;
     }
@@ -236,7 +258,7 @@ impl Screen {
                 });
                 Some(Node {
                     role: n.role(),
-                    name: name.clone().or_else(|| value.clone()).unwrap_or_default(),
+                    name: name.or_else(|| value.clone()).unwrap_or_default(),
                     value: value.unwrap_or_default(),
                     rect,
                     on: n
@@ -253,7 +275,6 @@ impl Screen {
 
     /// The first thing with exactly this name, a control before anything else.
     pub fn find(&self, name: &str) -> Option<Node> {
-        use egui::accesskit::Role;
         let mut named: Vec<Node> = self
             .nodes()
             .into_iter()
@@ -304,7 +325,7 @@ impl Screen {
 
     fn pointer_event(&mut self, at: Pos2, button: Button, down: Option<bool>) {
         let covered = self.ui.covers(&self.ctx, f64::from(at.x), f64::from(at.y));
-        let p = Pointer {
+        let pointer = Pointer {
             id: 1,
             kind: PointerKind::Mouse,
             at: Pt {
@@ -316,9 +337,9 @@ impl Screen {
             time: self.now,
         };
         match down {
-            Some(true) if !covered => self.ed.pointer_down(p),
-            Some(false) => self.ed.pointer_up(p),
-            None if !covered || self.ed.pressed() => self.ed.pointer_move(p, &[]),
+            Some(true) if !covered => self.ed.pointer_down(pointer),
+            Some(false) => self.ed.pointer_up(pointer),
+            None if !covered || self.ed.pressed() => self.ed.pointer_move(pointer, &[]),
             _ => {}
         }
     }
@@ -397,10 +418,10 @@ impl Screen {
     pub fn scroll_at(&mut self, x: f32, y: f32, down: f32) {
         self.hover(x, y);
         self.frame(vec![Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
+            unit: MouseWheelUnit::Point,
             delta: vec2(0.0, -down),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Unknown,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
             modifiers: self.modifiers,
         }]);
         for _ in 0..30 {
@@ -414,31 +435,34 @@ impl Screen {
     ///
     /// When there is no box of that name.
     pub fn place(&mut self, name: &str) -> Pos2 {
-        let d = self.ed.diagram();
-        let mut left = vec![d.root()];
+        let diagram = self.ed.diagram();
+        let mut left = vec![diagram.root()];
         let mut found = None;
         while let Some(n) = left.pop() {
-            if d[n].name == name {
+            if diagram[n].name == name {
                 found = Some(n);
                 break;
             }
-            left.extend(d.kids(n));
+            left.extend(diagram.kids(n));
         }
         let n = found.unwrap_or_else(|| panic!("no box called {name:?}"));
-        let r = self.ed.view().rect(self.ed.diagram(), n);
-        pos2((r.x + r.w / 2.0) as f32, (r.y + r.h / 2.0) as f32)
+        let rect = self.ed.view().rect(self.ed.diagram(), n);
+        pos2(
+            (rect.x + rect.w / 2.0) as f32,
+            (rect.y + rect.h / 2.0) as f32,
+        )
     }
 
     /// Selects the boxes with these names.
     pub fn select(&mut self, names: &[&str]) {
-        let d = self.ed.diagram();
-        let mut left = vec![d.root()];
+        let diagram = self.ed.diagram();
+        let mut left = vec![diagram.root()];
         let mut found = Vec::new();
         while let Some(n) = left.pop() {
-            if names.contains(&d[n].name.as_str()) {
+            if names.contains(&diagram[n].name.as_str()) {
                 found.push(n);
             }
-            left.extend(d.kids(n));
+            left.extend(diagram.kids(n));
         }
         self.ed.select(&found, None);
         self.settle();
@@ -472,10 +496,10 @@ impl Screen {
         self.settle();
     }
 
-    /// The Tab key, backwards with `shift`. Only the panels use it.
-    pub fn tab(&mut self, shift: bool) {
+    /// The Tab key, with Shift to go back. Only the panels use it.
+    pub fn tab(&mut self, tab: Tab) {
         let modifiers = Modifiers {
-            shift,
+            shift: tab == Tab::Back,
             ..Modifiers::NONE
         };
         self.modifiers = modifiers;
@@ -505,15 +529,15 @@ impl Screen {
             Theme::Light
         };
         let (w, h) = (f64::from(self.size.0), f64::from(self.size.1));
-        let ed = &mut self.ed;
+        let editor = &mut self.ed;
         let canvas = painter
             .canvas
-            .render(w, h, f64::from(self.scale), |c| ed.paint(c, theme))
+            .render(w, h, f64::from(self.scale), |c| editor.paint(c, theme))
             .expect("the canvas was not drawn");
         let primitives = self.ctx.tessellate(self.shapes.clone(), self.scale);
-        let mut delta = std::mem::take(&mut self.textures);
+        let mut delta = mem::take(&mut self.textures);
         // Textures are kept by the renderer, so one painter is for one screen.
-        let image = painter.over(canvas, &primitives, &delta, self.scale);
+        let image = painter.over(&canvas, &primitives, &delta, self.scale);
         delta.clear();
         image
     }
@@ -564,12 +588,13 @@ pub struct Painter {
 
 impl Painter {
     /// On the device that all tests share. `None` when there is no adapter, not even a software one.
-    pub fn new() -> Option<Painter> {
+    #[must_use]
+    pub fn new() -> Option<Self> {
         let canvas = Offscreen::shared().ok()?;
-        let (device, queue) = canvas.device();
+        let Handles { device, queue } = canvas.device();
         let (device, queue) = (device.clone(), queue.clone());
-        let egui = egui_wgpu::Renderer::new(&device, FORMAT, Default::default());
-        Some(Painter {
+        let egui = egui_wgpu::Renderer::new(&device, FORMAT, RendererOptions::default());
+        Some(Self {
             canvas,
             device,
             queue,
@@ -580,8 +605,8 @@ impl Painter {
     /// The panels over a picture of the canvas.
     fn over(
         &mut self,
-        ground: Image,
-        primitives: &[egui::ClippedPrimitive],
+        ground: &Image,
+        primitives: &[ClippedPrimitive],
         textures: &TexturesDelta,
         scale: f32,
     ) -> Image {
@@ -626,16 +651,18 @@ impl Painter {
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let screen = egui_wgpu::ScreenDescriptor {
+        let screen = ScreenDescriptor {
             size_in_pixels: [w, h],
             pixels_per_point: scale,
         };
-        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
         let extra =
             self.egui
                 .update_buffers(&self.device, &self.queue, &mut encoder, primitives, &screen);
         {
-            let view = target.create_view(&Default::default());
+            let view = target.create_view(&TextureViewDescriptor::default());
             let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("screen"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -672,7 +699,7 @@ impl Painter {
         for id in &textures.free {
             self.egui.free_texture(id);
         }
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = mpsc::channel();
         buffer.map_async(wgpu::MapMode::Read, .., move |r| {
             let _ = tx.send(r);
         });
@@ -702,13 +729,12 @@ impl Painter {
 /// # Errors
 ///
 /// When the file cannot be written.
-pub fn save_png(image: &Image, path: &std::path::Path) -> Result<(), String> {
+pub fn save_png(image: &Image, path: &Path) -> Result<(), ImageError> {
     image::save_buffer(
         path,
         &image.rgba,
         image.width,
         image.height,
-        image::ColorType::Rgba8,
+        ColorType::Rgba8,
     )
-    .map_err(|e| e.to_string())
 }

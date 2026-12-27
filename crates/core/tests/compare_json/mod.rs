@@ -1,23 +1,23 @@
 //! Loading recordings, and comparing JSON with numbers allowed to differ by 1e-6.
 
-// Each test file uses its own part of this.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test file uses its own part of this")]
 
 use serde_json::Value;
+use std::fs;
 
-pub fn recording(file: &str) -> (Value, Vec<Value>) {
+pub(crate) fn recording(file: &str) -> (Value, Vec<Value>) {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut all: Value = serde_json::from_str(&text).unwrap();
-    let cases = serde_json::from_value(all["cases"].take()).unwrap();
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut all: Value = serde_json::from_str(&text).expect("valid JSON");
+    let cases = serde_json::from_value(all["cases"].take()).expect("the JSON has the right form");
     (all, cases)
 }
 
 /// The first place where the two differ.
-pub fn differ(got: &Value, want: &Value, at: &str) -> Option<String> {
+pub(crate) fn differ(got: &Value, want: &Value, at: &str) -> Option<String> {
     match (got, want) {
         (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            let (a, b) = (a.as_f64().expect("a number"), b.as_f64().expect("a number"));
             ((a - b).abs() > 1e-6).then(|| format!("{at}: {a} instead of {b}"))
         }
         (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
@@ -40,7 +40,11 @@ pub fn differ(got: &Value, want: &Value, at: &str) -> Option<String> {
 }
 
 /// Fails with the names of the cases that differ, and what differs in the first few.
-pub fn report(total: usize, wrong: Vec<String>) {
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a test is done with its list when it reports it"
+)]
+pub(crate) fn report(total: usize, wrong: Vec<String>) {
     assert!(
         wrong.is_empty(),
         "{} of {total} cases differ:\n{}",
@@ -50,16 +54,16 @@ pub fn report(total: usize, wrong: Vec<String>) {
 }
 
 /// A small seeded generator for made-up input.
-pub struct Rng(pub u64);
+pub(crate) struct Rng(pub u64);
 
 impl Rng {
-    pub fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
         ((self.0 >> 33) % n as u64) as usize
     }
 
     /// Up to `most` of these pieces, one after another.
-    pub fn text(&mut self, pieces: &[&str], most: usize) -> String {
+    pub(crate) fn text(&mut self, pieces: &[&str], most: usize) -> String {
         (0..self.below(most))
             .map(|_| pieces[self.below(pieces.len())])
             .collect()

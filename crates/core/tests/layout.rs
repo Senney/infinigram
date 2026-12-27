@@ -5,20 +5,23 @@
 
 use std::collections::HashMap;
 use std::time::Instant;
+use std::{fs, hint, thread};
 
-use infinigram_core::layout::arrange;
+use infinigram_core::layout::{Direction, Link};
 use infinigram_core::model::{BoxId, Diagram};
-use infinigram_core::tidy::tidy_ops;
+use infinigram_core::tidy::Scope;
+use infinigram_core::{layout, tidy};
+use infinigram_draw::Size;
 use serde_json::Value;
 
 fn read(file: &str) -> Value {
     let path = format!("{}/../../recordings/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    serde_json::from_str(&text).unwrap()
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    serde_json::from_str(&text).expect("valid JSON")
 }
 
 fn num(v: &Value) -> f64 {
-    v.as_f64().unwrap()
+    v.as_f64().expect("a number")
 }
 
 /// Equal in value and order, but for numbers within 1e-6 of each other.
@@ -50,31 +53,46 @@ fn same(got: &Value, want: &Value, at: &str) {
 #[test]
 fn layouts() {
     let all = read("layout.json");
-    let cases = all["cases"].as_array().unwrap();
-    assert!(!cases.is_empty());
+    let cases = all["cases"].as_array().expect("a list");
+    assert_ne!(cases.len(), 0, "the recording has calls");
     for case in cases {
-        let name = case["name"].as_str().unwrap();
-        let items = case["items"].as_array().unwrap();
+        let name = case["name"].as_str().expect("a string");
+        let items = case["items"].as_array().expect("a list");
         let place: HashMap<&str, usize> = items
             .iter()
             .enumerate()
-            .map(|(i, v)| (v["id"].as_str().unwrap(), i))
+            .map(|(i, v)| (v["id"].as_str().expect("a string"), i))
             .collect();
-        let sizes: Vec<(f64, f64)> = items.iter().map(|v| (num(&v["w"]), num(&v["h"]))).collect();
+        let sizes: Vec<Size> = items
+            .iter()
+            .map(|v| Size {
+                w: num(&v["w"]),
+                h: num(&v["h"]),
+            })
+            .collect();
         // A link to something that is not there is left out, as the app does.
-        let links: Vec<(usize, usize)> = case["links"]
+        let links: Vec<Link> = case["links"]
             .as_array()
-            .unwrap()
+            .expect("a list")
             .iter()
             .filter_map(|l| {
-                Some((
-                    *place.get(l[0].as_str().unwrap())?,
-                    *place.get(l[1].as_str().unwrap())?,
-                ))
+                Some(Link {
+                    from: *place.get(l[0].as_str().expect("a string"))?,
+                    to: *place.get(l[1].as_str().expect("a string"))?,
+                })
             })
             .collect();
         let aspect = case["aspect"].as_f64().unwrap_or(1.4);
-        let plan = arrange(&sizes, &links, aspect, case["across"].as_bool().unwrap());
+        let plan = layout::arrange(
+            &sizes,
+            &links,
+            aspect,
+            if case["across"].as_bool().expect("true or false") {
+                Direction::Across
+            } else {
+                Direction::ByShape
+            },
+        );
         let close = |got: f64, want: &Value, what: &str| {
             assert!(
                 (got - num(want)).abs() <= 1e-6,
@@ -83,10 +101,10 @@ fn layouts() {
         };
         close(plan.w, &case["w"], "width");
         close(plan.h, &case["h"], "height");
-        let at = case["at"].as_array().unwrap();
+        let at = case["at"].as_array().expect("a list");
         assert_eq!(plan.at.len(), at.len(), "{name}");
         for (got, want) in plan.at.iter().zip(at) {
-            let id = want[0].as_str().unwrap();
+            let id = want[0].as_str().expect("a string");
             close(got.x, &want[1], id);
             close(got.y, &want[2], id);
         }
@@ -96,21 +114,47 @@ fn layouts() {
 #[test]
 fn tidying() {
     let all = read("tidy.json");
-    let cases = all["cases"].as_array().unwrap();
-    assert!(!cases.is_empty());
+    let cases = all["cases"].as_array().expect("a list");
+    assert_ne!(cases.len(), 0, "the recording has calls");
     let diagrams: HashMap<&str, Diagram> = all["diagrams"]
         .as_object()
-        .unwrap()
+        .expect("an object")
         .iter()
-        .map(|(name, v)| (name.as_str(), Diagram::from_json(&v.to_string()).unwrap()))
+        .map(|(name, v)| {
+            (
+                name.as_str(),
+                Diagram::from_json(&v.to_string()).expect("the diagram loads"),
+            )
+        })
         .collect();
     for case in cases {
-        let name = case["name"].as_str().unwrap();
-        let d = &diagrams[case["diagram"].as_str().unwrap()];
-        let find = |v: &Value| -> BoxId { d.find(v.as_str().unwrap()).unwrap() };
-        let ns: Vec<BoxId> = case["ns"].as_array().unwrap().iter().map(find).collect();
-        let ops = tidy_ops(d, find(&case["p"]), &ns, case["partial"].as_bool().unwrap());
-        same(&serde_json::to_value(&ops).unwrap(), &case["ops"], name);
+        let name = case["name"].as_str().expect("a string");
+        let d = &diagrams[case["diagram"].as_str().expect("a string")];
+        let find = |v: &Value| -> BoxId {
+            d.find(v.as_str().expect("a string"))
+                .expect("the box is in the diagram")
+        };
+        let ns: Vec<BoxId> = case["ns"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(find)
+            .collect();
+        let ops = tidy::tidy_ops(
+            d,
+            find(&case["p"]),
+            &ns,
+            if case["partial"].as_bool().expect("true or false") {
+                Scope::Selection
+            } else {
+                Scope::Level
+            },
+        );
+        same(
+            &serde_json::to_value(&ops).expect("it can be written as JSON"),
+            &case["ops"],
+            name,
+        );
     }
 }
 
@@ -130,12 +174,15 @@ impl Random {
     }
 }
 
-type Case = (Vec<(f64, f64)>, Vec<(usize, usize)>);
+type Case = (Vec<Size>, Vec<Link>);
 
 fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
     let mut r = Random(seed * 0x9e37_79b9 + 1);
     let sizes = (0..items)
-        .map(|_| (100.0 + 200.0 * r.next(), 40.0 + 150.0 * r.next()))
+        .map(|_| Size {
+            w: 100.0 + 200.0 * r.next(),
+            h: 40.0 + 150.0 * r.next(),
+        })
         .collect();
     let links = (0..links)
         .map(|_| {
@@ -144,7 +191,7 @@ fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
                 Some(near) => (a + 1 + r.below(near)) % items,
                 None => r.below(items),
             };
-            (a, b)
+            Link { from: a, to: b }
         })
         .collect();
     (sizes, links)
@@ -152,14 +199,16 @@ fn made(seed: u64, items: usize, links: usize, near: Option<usize>) -> Case {
 
 #[test]
 fn a_long_chain_does_not_run_out_of_stack() {
-    let sizes = vec![(100.0, 50.0); 3_000];
-    let links: Vec<(usize, usize)> = (1..sizes.len()).map(|i| (i - 1, i)).collect();
-    let small = std::thread::Builder::new().stack_size(96 * 1024);
+    let sizes = vec![Size { w: 100.0, h: 50.0 }; 3_000];
+    let links: Vec<Link> = (1..sizes.len())
+        .map(|i| Link { from: i - 1, to: i })
+        .collect();
+    let small = thread::Builder::new().stack_size(96 * 1024);
     let plan = small
-        .spawn(move || arrange(&sizes, &links, 1.4, false))
-        .unwrap()
+        .spawn(move || layout::arrange(&sizes, &links, 1.4, Direction::ByShape))
+        .expect("a thread starts")
         .join()
-        .unwrap();
+        .expect("the thread does not panic");
     assert_eq!(plan.at.len(), 3_000);
 }
 
@@ -179,10 +228,10 @@ fn speed() {
         for seed in 0..15 {
             let (sizes, mut links) = made(seed, items, links, near);
             if links.is_empty() {
-                links = (1..items).map(|i| (i - 1, i)).collect();
+                links = (1..items).map(|i| Link { from: i - 1, to: i }).collect();
             }
             let start = Instant::now();
-            std::hint::black_box(arrange(&sizes, &links, 1.4, false));
+            hint::black_box(layout::arrange(&sizes, &links, 1.4, Direction::ByShape));
             times.push(start.elapsed().as_secs_f64() * 1000.0);
         }
         times.sort_by(f64::total_cmp);

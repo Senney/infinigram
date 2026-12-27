@@ -1,9 +1,10 @@
 //! The notice about a new version, the entry in the menu, and installing when the app ends. Ported from
 //! `src/update.ts`; the finding and fetching are `infinigram-desk`'s.
 
-use infinigram_desk::update::{
-    LOOKING, Phase, Status, Updater, downloading, downloading_keep_working,
-};
+use infinigram_desk::update::{self, LOOKING, Phase, Reached, Status, Updater};
+use std::sync::Arc;
+use std::thread;
+use ui::{Notice, Update};
 
 use super::App;
 use crate::shell::event::Event;
@@ -16,45 +17,45 @@ pub(super) struct Updates {
     /// The notice that was waved away, by its key.
     dismissed: String,
     /// A check was asked for from the menu, and whether the person was told it is downloading.
-    asking: Option<bool>,
+    asking: Option<Reached>,
 }
 
 impl Updates {
-    pub fn new(updater: Option<Updater>) -> Updates {
-        Updates {
+    pub(crate) fn new(updater: Option<Updater>) -> Self {
+        Self {
             updater,
             dismissed: String::new(),
             asking: None,
         }
     }
 
-    pub fn start(&self) {
+    pub(crate) fn start(&self) {
         if let Some(u) = &self.updater {
             u.start();
         }
     }
 
-    pub fn status(&self) -> Option<Status> {
+    pub(crate) fn status(&self) -> Option<Status> {
         self.updater.as_ref().map(Updater::status)
     }
 
-    pub fn set_auto(&self, on: bool) {
+    pub(crate) fn set_auto(&self, on: bool) {
         if let Some(u) = &self.updater {
             u.set_auto(on);
         }
     }
 
-    pub fn restarting(&self) -> bool {
+    pub(crate) fn restarting(&self) -> bool {
         self.updater.as_ref().is_some_and(Updater::is_restarting)
     }
 
-    pub fn stay(&self) {
+    pub(crate) fn stay(&self) {
         if let Some(u) = &self.updater {
             u.stay();
         }
     }
 
-    pub fn install(&self) {
+    pub(crate) fn install(&self) {
         if let Some(u) = &self.updater {
             u.install();
         }
@@ -68,11 +69,13 @@ fn key(phase: Phase, version: &str) -> String {
 impl<H: Host> App<H> {
     /// Puts where updating stands into what the panels show.
     fn show_update(&mut self, status: &Status) {
-        let notice = status
-            .notice()
-            .map(|n| (n.text, n.button.to_owned(), key(n.key.0, &n.key.1)));
-        self.facts.update = ui::Update {
-            notice: notice.filter(|n| n.2 != self.updates.dismissed),
+        let notice = status.notice().map(|n| Notice {
+            text: n.text,
+            button: n.button.to_owned(),
+            key: key(n.key.0, &n.key.1),
+        });
+        self.facts.update = Update {
+            notice: notice.filter(|n| n.key != self.updates.dismissed),
             menu: Some(status.menu_label()),
             automatic: status.auto,
         };
@@ -81,9 +84,9 @@ impl<H: Host> App<H> {
 
     pub(super) fn update_changed(&mut self, status: &Status) {
         self.show_update(status);
-        if self.updates.asking == Some(false) && status.phase == Phase::Downloading {
-            self.updates.asking = Some(true);
-            self.toast(downloading_keep_working(&status.version));
+        if self.updates.asking == Some(Reached::Looking) && status.phase == Phase::Downloading {
+            self.updates.asking = Some(Reached::Downloading);
+            self.toast(update::downloading_keep_working(&status.version));
         }
     }
 
@@ -99,13 +102,13 @@ impl<H: Host> App<H> {
         self.updates.dismissed.clear();
         self.show_update(&status);
         if status.phase == Phase::Downloading {
-            return self.toast(downloading(&status.version));
+            return self.toast(update::downloading(&status.version));
         }
         self.toast(LOOKING);
-        self.updates.asking = Some(false);
+        self.updates.asking = Some(Reached::Looking);
         let done = updater.check_in_background();
-        let post = self.post.clone();
-        let _ = std::thread::Builder::new().spawn(move || {
+        let post = Arc::clone(&self.post);
+        let _ = thread::Builder::new().spawn(move || {
             if let Ok(status) = done.recv() {
                 post(Event::UpdateLooked(status));
             }
@@ -113,9 +116,9 @@ impl<H: Host> App<H> {
     }
 
     pub(super) fn update_looked(&mut self, status: &Status) {
-        let told = self.updates.asking.take().unwrap_or(false);
+        let reached = self.updates.asking.take().unwrap_or(Reached::Looking);
         self.show_update(status);
-        if let Some(text) = status.answer(told) {
+        if let Some(text) = status.answer(reached) {
             self.toast(text);
         }
     }

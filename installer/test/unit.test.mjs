@@ -40,7 +40,7 @@ test('a release keeps the names that installed copies know', () => {
 });
 
 test('the program and the installer mean the same mutex and folder', () => {
-  const running = read('crates/desk/src/running.rs'),
+  const running = read('crates/desk/src/running/mutex.rs'),
     settings = read('crates/desk/src/files/settings.rs');
   for (const release of [true, false]) {
     const kind = flavour(release);

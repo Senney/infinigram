@@ -5,97 +5,103 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use crate::{Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Stroke, Surface, Text};
-
-impl<R: Ruler + ?Sized> Ruler for &mut R {
-    fn width(&mut self, text: &str, face: Face, px: f64) -> f64 {
-        (**self).width(text, face, px)
-    }
-
-    fn revision(&self) -> u64 {
-        (**self).revision()
-    }
-}
+use crate::{
+    Align, Color, Ends, Face, Fill, Pt, Rect, Ruler, Seg, Shape, Size, Stroke, Surface, Text,
+};
 
 /// `v.toFixed(places)`: the nearest number with that many decimals, a tie going away from zero.
-fn to_fixed(v: f64, places: i32) -> String {
+fn to_fixed(value: f64, places: i32) -> String {
     // Only a number with few enough binary places can be exactly halfway, and then it is this odd number of halves.
-    let halves = v * f64::from(1 << (places + 1));
+    let halves = value * f64::from(1 << (places + 1));
     let scale = 10f64.powi(places);
     if halves == halves.trunc() && halves.abs() < 1e15 && (halves as i64) % 2 != 0 {
-        let up = (v.abs() * scale + 0.5).floor() / scale;
-        let sign = if v < 0.0 { "-" } else { "" };
+        let up = (value.abs() * scale + 0.5).floor() / scale;
+        let sign = if value < 0.0 { "-" } else { "" };
         return format!("{sign}{up:.*}", places as usize);
     }
-    format!("{v:.*}", places as usize)
+    format!("{value:.*}", places as usize)
 }
 
 /// Writes `+v.toFixed(places)`, as JavaScript writes a number.
-fn number(out: &mut String, v: f64, places: i32) {
+fn rounded(out: &mut String, value: f64, places: i32) {
     // Numbers this large have no decimals, and JavaScript writes very large ones with an exponent.
-    if v.abs() >= 1e15 {
-        if v.abs() >= 1e21 {
-            let s = format!("{v:e}");
-            out.push_str(&s.replace('e', "e+").replace("e+-", "e-"));
+    if value.abs() >= 1e15 {
+        if value.abs() >= 1e21 {
+            let written = format!("{value:e}");
+            out.push_str(&written.replace('e', "e+").replace("e+-", "e-"));
         } else {
-            let _ = write!(out, "{v}");
+            let _ = write!(out, "{value}");
         }
         return;
     }
-    let s = to_fixed(v, places);
-    let s = if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.')
+    let written = to_fixed(value, places);
+    let written = if written.contains('.') {
+        written.trim_end_matches('0').trim_end_matches('.')
     } else {
-        &s
+        &written
     };
-    out.push_str(if s == "-0" { "0" } else { s });
+    out.push_str(if written == "-0" { "0" } else { written });
 }
 
-fn n(out: &mut String, v: f64) {
-    number(out, v, 2);
+fn number(out: &mut String, value: f64) {
+    rounded(out, value, 2);
 }
 
 /// Numbers with a space between.
-fn ns(out: &mut String, values: &[f64]) {
+fn numbers(out: &mut String, values: &[f64]) {
     for (i, &v) in values.iter().enumerate() {
         if i > 0 {
             out.push(' ');
         }
-        n(out, v);
+        number(out, v);
     }
 }
 
-fn escape(out: &mut String, s: &str) {
-    for c in s.chars() {
-        match c {
+fn escape(out: &mut String, text: &str) {
+    for character in text.chars() {
+        match character {
             '&' | '<' | '>' | '"' | '\'' => {
-                let _ = write!(out, "&#{};", u32::from(c));
+                let _ = write!(out, "&#{};", u32::from(character));
             }
             '\0'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' => {}
-            _ => out.push(c),
+            _ => out.push(character),
         }
     }
 }
 
-fn color(out: &mut String, c: Color) {
+fn color(out: &mut String, color: Color) {
     // Black is only used for the shadow of a card, which the TypeScript app writes short.
-    if c == Color(0, 0, 0) {
+    if color == Color::hex(0x000000) {
         out.push_str("#000");
     } else {
-        let _ = write!(out, "#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+        let _ = write!(out, "#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
     }
 }
 
 fn opacity(out: &mut String, alpha: f64) {
     if alpha < 1.0 {
         out.push_str(" opacity=\"");
-        n(out, alpha);
+        number(out, alpha);
         out.push('"');
     }
 }
 
+/// Which of the two arcs between two points, as SVG's large-arc flag says it.
+#[derive(Clone, Copy)]
+enum ArcSize {
+    Small,
+    Large,
+}
+
+/// Which way round an arc goes on screen, as SVG's sweep flag says it.
+#[derive(Clone, Copy)]
+enum Sweep {
+    Counterclockwise,
+    Clockwise,
+}
+
 /// The path being put together.
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct PathData {
     d: String,
     /// Where the pen is, for rounding corners.
@@ -110,7 +116,7 @@ impl PathData {
 
     fn command(&mut self, letter: char, values: &[f64]) {
         self.d.push(letter);
-        ns(&mut self.d, values);
+        numbers(&mut self.d, values);
     }
 
     fn move_to(&mut self, p: Pt) {
@@ -124,55 +130,84 @@ impl PathData {
         self.at = p;
     }
 
-    fn arc(&mut self, radii: Pt, large: bool, sweep: u8, to: Pt) {
+    fn arc(&mut self, radii: Pt, size: ArcSize, sweep: Sweep, to: Pt) {
         self.d.push('A');
-        ns(&mut self.d, &[radii.x, radii.y]);
-        let _ = write!(self.d, " 0 {} {sweep} ", u8::from(large));
-        ns(&mut self.d, &[to.x, to.y]);
+        numbers(&mut self.d, &[radii.x, radii.y]);
+        let _ = write!(self.d, " 0 {} {} ", size as u8, sweep as u8);
+        numbers(&mut self.d, &[to.x, to.y]);
     }
 
-    fn corner(&mut self, at: Pt, towards: Pt, r: f64) {
+    fn corner(&mut self, at: Pt, towards: Pt, radius: f64) {
         // Only used for right-angled corners, where the curve starts and ends r away from the corner.
         let from = self.at;
         let or_one = |v: f64| if v == 0.0 || v.is_nan() { 1.0 } else { v };
-        let a = or_one((from.x - at.x).hypot(from.y - at.y));
-        let b = or_one((towards.x - at.x).hypot(towards.y - at.y));
+        let back = or_one((from.x - at.x).hypot(from.y - at.y));
+        let onward = or_one((towards.x - at.x).hypot(towards.y - at.y));
         self.line_to(Pt {
-            x: at.x + ((from.x - at.x) / a) * r,
-            y: at.y + ((from.y - at.y) / a) * r,
+            x: at.x + ((from.x - at.x) / back) * radius,
+            y: at.y + ((from.y - at.y) / back) * radius,
         });
         let end = Pt {
-            x: at.x + ((towards.x - at.x) / b) * r,
-            y: at.y + ((towards.y - at.y) / b) * r,
+            x: at.x + ((towards.x - at.x) / onward) * radius,
+            y: at.y + ((towards.y - at.y) / onward) * radius,
         };
-        let turn = u8::from(
-            (at.x - from.x) * (towards.y - at.y) - (at.y - from.y) * (towards.x - at.x) > 0.0,
+        let turn =
+            if (at.x - from.x) * (towards.y - at.y) - (at.y - from.y) * (towards.x - at.x) > 0.0 {
+                Sweep::Clockwise
+            } else {
+                Sweep::Counterclockwise
+            };
+        self.arc(
+            Pt {
+                x: radius,
+                y: radius,
+            },
+            ArcSize::Small,
+            turn,
+            end,
         );
-        self.arc(Pt { x: r, y: r }, false, turn, end);
         self.at = end;
     }
 
-    fn round_rect(&mut self, rect: Rect, r: f64) {
+    fn round_rect(&mut self, rect: Rect, radius: f64) {
         let Rect { x, y, w, h } = rect;
-        let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
-        let radii = Pt { x: r, y: r };
+        let radius = radius.min(w / 2.0).min(h / 2.0).max(0.0);
+        let radii = Pt {
+            x: radius,
+            y: radius,
+        };
         let to = |x: f64, y: f64| Pt { x, y };
-        self.command('M', &[x + r, y]);
-        self.command('H', &[x + w - r]);
-        self.arc(radii, false, 1, to(x + w, y + r));
-        self.command('V', &[y + h - r]);
-        self.arc(radii, false, 1, to(x + w - r, y + h));
-        self.command('H', &[x + r]);
-        self.arc(radii, false, 1, to(x, y + h - r));
-        self.command('V', &[y + r]);
-        self.arc(radii, false, 1, to(x + r, y));
+        self.command('M', &[x + radius, y]);
+        self.command('H', &[x + w - radius]);
+        self.arc(
+            radii,
+            ArcSize::Small,
+            Sweep::Clockwise,
+            to(x + w, y + radius),
+        );
+        self.command('V', &[y + h - radius]);
+        self.arc(
+            radii,
+            ArcSize::Small,
+            Sweep::Clockwise,
+            to(x + w - radius, y + h),
+        );
+        self.command('H', &[x + radius]);
+        self.arc(
+            radii,
+            ArcSize::Small,
+            Sweep::Clockwise,
+            to(x, y + h - radius),
+        );
+        self.command('V', &[y + radius]);
+        self.arc(radii, ArcSize::Small, Sweep::Clockwise, to(x + radius, y));
         self.d.push('Z');
     }
 
-    fn ellipse(&mut self, c: Pt, r: Pt, from: f64, to: f64) {
+    fn ellipse(&mut self, center: Pt, radii: Pt, from: f64, to: f64) {
         let on = |a: f64| Pt {
-            x: c.x + r.x * a.cos(),
-            y: c.y + r.y * a.sin(),
+            x: center.x + radii.x * a.cos(),
+            y: center.y + radii.y * a.sin(),
         };
         let start = on(from);
         let letter = if !self.d.is_empty() && !self.d.ends_with('Z') {
@@ -181,16 +216,21 @@ impl PathData {
             'M'
         };
         self.command(letter, &[start.x, start.y]);
-        let arc = |p: &mut PathData, a: f64, b: f64| {
+        let arc = |p: &mut Self, a: f64, b: f64| {
             // A renderer works out the centre from the ends, all rounded. For half an ellipse the last digit of a radius
             // that is too large moves the centre by pixels. One that is too small is made to fit.
             let half = (b - a - PI).abs() < 1e-6;
             let by = if half { 0.012 } else { 0.0 };
-            let r = Pt {
-                x: (r.x - by).max(0.0),
-                y: (r.y - by).max(0.0),
+            let radii = Pt {
+                x: (radii.x - by).max(0.0),
+                y: (radii.y - by).max(0.0),
             };
-            p.arc(r, b - a > PI + 1e-6, 1, on(b));
+            let size = if b - a > PI + 1e-6 {
+                ArcSize::Large
+            } else {
+                ArcSize::Small
+            };
+            p.arc(radii, size, Sweep::Clockwise, on(b));
         };
         if to - from >= 2.0 * PI - 1e-6 {
             arc(self, from, from + PI);
@@ -200,7 +240,7 @@ impl PathData {
         }
     }
 
-    fn set(&mut self, shape: Shape) {
+    fn set(&mut self, shape: Shape<'_>) {
         self.clear();
         match shape {
             Shape::Rect(r) => {
@@ -219,14 +259,17 @@ impl PathData {
                 });
                 self.d.push('Z');
             }
-            Shape::Round(r, radius) => self.round_rect(r, radius),
-            Shape::Ellipse(c, r) => self.ellipse(c, r, 0.0, 2.0 * PI),
+            Shape::Round { rect: r, radius } => self.round_rect(r, radius),
+            Shape::Ellipse {
+                center: c,
+                radii: r,
+            } => self.ellipse(c, r, 0.0, 2.0 * PI),
             Shape::Path(segs) => {
                 for &seg in segs {
                     match seg {
                         Seg::Move(p) => self.move_to(p),
                         Seg::Line(p) => self.line_to(p),
-                        Seg::Quad(c, p) => {
+                        Seg::Quad { control: c, to: p } => {
                             self.command('Q', &[c.x, c.y, p.x, p.y]);
                             self.at = p;
                         }
@@ -250,6 +293,7 @@ impl PathData {
 }
 
 /// A [`Surface`] that writes SVG. Text is measured by the [`Ruler`] it is given.
+#[derive(Debug)]
 pub struct SvgSurface<R: Ruler> {
     w: f64,
     h: f64,
@@ -257,13 +301,13 @@ pub struct SvgSurface<R: Ruler> {
     out: String,
     path: PathData,
     clips: u32,
-    pictures: HashMap<String, (f64, f64)>,
+    pictures: HashMap<String, Size>,
 }
 
 impl<R: Ruler> SvgSurface<R> {
     /// An empty picture of this size. The app rounds the window's size to whole numbers.
     pub fn new(w: f64, h: f64, ruler: R) -> Self {
-        SvgSurface {
+        Self {
             w,
             h,
             ruler,
@@ -275,19 +319,19 @@ impl<R: Ruler> SvgSurface<R> {
     }
 
     /// The natural size of an imported picture, which decides how it is placed. A picture without one is left out.
-    pub fn set_picture_size(&mut self, id: impl Into<String>, w: f64, h: f64) {
-        self.pictures.insert(id.into(), (w, h));
+    pub fn set_picture_size(&mut self, id: impl Into<String>, size: Size) {
+        self.pictures.insert(id.into(), size);
     }
 
     /// The finished file, with `style` in a style block when it is not empty. See [`font_css`].
     pub fn into_svg(self, style: &str) -> String {
         let mut out = String::with_capacity(self.out.len() + style.len() + 200);
         out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ");
-        ns(&mut out, &[self.w, self.h]);
+        numbers(&mut out, &[self.w, self.h]);
         out.push_str("\" width=\"");
-        n(&mut out, self.w);
+        number(&mut out, self.w);
         out.push_str("\" height=\"");
-        n(&mut out, self.h);
+        number(&mut out, self.h);
         out.push_str("\">");
         if !style.is_empty() {
             let _ = write!(out, "<style>{style}</style>");
@@ -315,7 +359,7 @@ impl<R: Ruler> SvgSurface<R> {
     fn line_look(&mut self, stroke: Stroke) {
         color(&mut self.out, stroke.color);
         self.out.push_str("\" stroke-width=\"");
-        n(&mut self.out, stroke.width);
+        number(&mut self.out, stroke.width);
         let (cap, join) = match stroke.ends {
             Ends::Butt => ("butt", "miter"),
             Ends::Round => ("round", "round"),
@@ -333,17 +377,22 @@ impl<R: Ruler> SvgSurface<R> {
         self.line_look(stroke);
         if let Some(dash) = stroke.dash {
             self.out.push_str(" stroke-dasharray=\"");
-            ns(&mut self.out, &dash);
+            numbers(&mut self.out, &dash);
             self.out.push('"');
         }
         opacity(&mut self.out, stroke.alpha);
         self.out.push_str("/>\n");
     }
 
-    fn box_attrs(&mut self, r: Rect) {
-        for (name, v) in [("x", r.x), ("y", r.y), ("width", r.w), ("height", r.h)] {
+    fn box_attrs(&mut self, bounds: Rect) {
+        for (name, value) in [
+            ("x", bounds.x),
+            ("y", bounds.y),
+            ("width", bounds.w),
+            ("height", bounds.h),
+        ] {
             let _ = write!(self.out, " {name}=\"");
-            n(&mut self.out, v);
+            number(&mut self.out, value);
             self.out.push('"');
         }
     }
@@ -360,7 +409,7 @@ impl<R: Ruler> Ruler for SvgSurface<R> {
 }
 
 impl<R: Ruler> Surface for SvgSurface<R> {
-    fn shape(&mut self, shape: Shape, fill: Option<Fill>, stroke: Option<Stroke>) {
+    fn shape(&mut self, shape: Shape<'_>, fill: Option<Fill>, stroke: Option<Stroke>) {
         if let Shape::Rect(r) = shape
             && let Some(fill) = fill
         {
@@ -386,7 +435,7 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         }
     }
 
-    fn text(&mut self, text: Text) {
+    fn text(&mut self, text: Text<'_>) {
         if text
             .text
             .chars()
@@ -397,7 +446,7 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         let Text { at, px, face, .. } = text;
         if text.up {
             self.out.push_str("<g transform=\"rotate(-90 ");
-            ns(&mut self.out, &[at.x, at.y]);
+            numbers(&mut self.out, &[at.x, at.y]);
             self.out.push_str(")\">\n");
         }
         let (family, weight) = match face {
@@ -408,9 +457,9 @@ impl<R: Ruler> Surface for SvgSurface<R> {
             Face::MonoSemi => (MONO, 600),
         };
         self.out.push_str("<text x=\"");
-        n(&mut self.out, at.x);
+        number(&mut self.out, at.x);
         self.out.push_str("\" y=\"");
-        n(&mut self.out, at.y);
+        number(&mut self.out, at.y);
         self.out.push_str("\" dy=\".34em\" font-family=\"");
         escape(&mut self.out, family);
         let _ = write!(
@@ -434,15 +483,15 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         }
     }
 
-    fn icon(&mut self, path: &'static str, at: Pt, size: f64, c: Color, alpha: f64) {
+    fn icon(&mut self, path: &'static str, at: Pt, size: f64, tint: Color, alpha: f64) {
         self.out.push_str("<path d=\"");
         self.out.push_str(path);
         self.out.push_str("\" transform=\"translate(");
-        ns(&mut self.out, &[at.x, at.y]);
+        numbers(&mut self.out, &[at.x, at.y]);
         self.out.push_str(") scale(");
-        number(&mut self.out, size / 24.0, 4);
+        rounded(&mut self.out, size / 24.0, 4);
         self.out.push_str(")\" fill=\"none\" stroke=\"");
-        color(&mut self.out, c);
+        color(&mut self.out, tint);
         self.out.push_str(
             "\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
         );
@@ -450,7 +499,7 @@ impl<R: Ruler> Surface for SvgSurface<R> {
         self.out.push_str("/>\n");
     }
 
-    fn picture_size(&mut self, id: &str, _src: &str) -> Option<(f64, f64)> {
+    fn picture_size(&mut self, id: &str, _src: &str) -> Option<Size> {
         self.pictures.get(id).copied()
     }
 
@@ -467,7 +516,10 @@ impl<R: Ruler> Surface for SvgSurface<R> {
     fn clip(&mut self, to: Rect) {
         self.clips += 1;
         let id = self.clips;
-        self.path.set(Shape::Round(to, 0.0));
+        self.path.set(Shape::Round {
+            rect: to,
+            radius: 0.0,
+        });
         let _ = writeln!(
             self.out,
             "<clipPath id=\"clip{id}\"><path d=\"{}\"/></clipPath><g clip-path=\"url(#clip{id})\">",
@@ -486,13 +538,13 @@ const MONO: &str = "\"JetBrains Mono\",ui-monospace,monospace";
 fn base64(out: &mut String, data: &[u8]) {
     const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for chunk in data.chunks(3) {
-        let v = chunk
+        let bits = chunk
             .iter()
             .enumerate()
-            .fold(0u32, |v, (i, &b)| v | u32::from(b) << (16 - 8 * i));
+            .fold(0u32, |bits, (i, &b)| bits | u32::from(b) << (16 - 8 * i));
         for i in 0..4 {
             out.push(if i <= chunk.len() {
-                char::from(DIGITS[(v >> (18 - 6 * i)) as usize & 63])
+                char::from(DIGITS[(bits >> (18 - 6 * i)) as usize & 63])
             } else {
                 '='
             });
@@ -502,6 +554,7 @@ fn base64(out: &mut String, data: &[u8]) {
 
 /// The bundled fonts as a style block for [`SvgSurface::into_svg`], so that an exported picture looks the same
 /// anywhere.
+#[must_use]
 pub fn font_css() -> String {
     macro_rules! font {
         ($file:literal) => {
@@ -553,7 +606,7 @@ mod tests {
 
     fn written(v: f64) -> String {
         let mut s = String::new();
-        n(&mut s, v);
+        number(&mut s, v);
         s
     }
 

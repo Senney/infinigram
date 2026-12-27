@@ -88,7 +88,7 @@ pub enum Event {
 }
 
 /// What the clipboard holds.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Clip {
     /// Files that were copied.
     pub files: Vec<PathBuf>,
@@ -99,7 +99,7 @@ pub struct Clip {
 }
 
 /// A picture from the clipboard: straight RGBA, row by row.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
     /// Width in pixels.
     pub width: u32,

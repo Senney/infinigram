@@ -1,9 +1,8 @@
 //! The folder the app keeps its settings in, safe writing, and the small choices kept between launches.
 
 use std::ffi::OsString;
-use std::fs;
-use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::{env, fs, io, path};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -33,47 +32,56 @@ pub struct Settings {
 
 impl Settings {
     /// Uses this folder. It is made when something is first written.
-    pub fn at(dir: impl Into<PathBuf>) -> Settings {
-        Settings { dir: dir.into() }
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
     }
 
     /// The folder named by the arguments or the environment, else [`FOLDER`]. `None` when the
     /// system does not say where a person's files are.
-    pub fn locate(args: &[OsString]) -> Option<Settings> {
+    pub fn locate(args: &[OsString]) -> Option<Self> {
         let named = args
             .iter()
-            .find_map(|a| a.to_str()?.strip_prefix(DIR_ARG))
+            .find_map(|arg| arg.to_str()?.strip_prefix(DIR_ARG))
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os(DIR_ENV).map(PathBuf::from))
-            .filter(|p| !p.as_os_str().is_empty());
+            .or_else(|| env::var_os(DIR_ENV).map(PathBuf::from))
+            .filter(|path| !path.as_os_str().is_empty());
         match named {
-            Some(dir) => Some(Settings::at(std::path::absolute(&dir).unwrap_or(dir))),
-            None => Some(Settings::at(config_dir()?.join(FOLDER))),
+            Some(dir) => Some(Self::at(path::absolute(&dir).unwrap_or(dir))),
+            None => Some(Self::at(config_dir()?.join(FOLDER))),
         }
     }
 
     /// The folder.
+    #[must_use]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// A file in the folder.
+    #[must_use]
     pub fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
 
     /// Makes the folder, for this person only.
+    ///
+    /// # Errors
+    ///
+    /// When the folder cannot be made.
     pub fn create(&self) -> io::Result<()> {
-        let mut b = fs::DirBuilder::new();
-        b.recursive(true);
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-        b.create(&self.dir)
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        builder.create(&self.dir)
     }
 }
 
 fn var_dir(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
+    env::var_os(name)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }
@@ -91,41 +99,47 @@ fn config_dir() -> Option<PathBuf> {
 
 /// Writes beside the target and then swaps, so a crash half-way never damages the old file. A file that was there
 /// keeps its permissions, and a link to a file stays a link.
+///
+/// # Errors
+///
+/// When the new file cannot be written or put in place of the old one, which is then left as it was.
 pub fn write_safely(to: &Path, data: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+
     let real = match fs::symlink_metadata(to) {
         Ok(m) if m.is_symlink() => fs::canonicalize(to)?,
         _ => to.to_owned(),
     };
-    let mut tmp = real.clone().into_os_string();
-    tmp.push(".saving");
-    let tmp = PathBuf::from(tmp);
+    let mut temporary = real.clone().into_os_string();
+    temporary.push(".saving");
+    let temporary = PathBuf::from(temporary);
     // Left behind by a crash. Making it anew never writes through a link someone put there.
-    let _ = fs::remove_file(&tmp);
+    let _ = fs::remove_file(&temporary);
     let written = (|| {
-        let mut f = fs::OpenOptions::new()
+        let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(&tmp)?;
+            .open(&temporary)?;
         // Windows keeps a file's rules with its folder, and a read-only one refuses the swap anyway.
         #[cfg(unix)]
         if let Ok(was) = fs::metadata(&real) {
-            f.set_permissions(was.permissions())?;
+            file.set_permissions(was.permissions())?;
         }
-        f.write_all(data)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, &real)
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, &real)
     })();
     if written.is_err() {
-        let _ = fs::remove_file(&tmp);
+        let _ = fs::remove_file(&temporary);
     }
     // So that the swap itself is on the disk. Not every file system lets a folder be synced.
     #[cfg(unix)]
     if written.is_ok()
         && let Some(dir) = real.parent()
-        && let Ok(d) = fs::File::open(dir)
+        && let Ok(folder) = fs::File::open(dir)
     {
-        let _ = d.sync_all();
+        let _ = folder.sync_all();
     }
     written
 }
@@ -148,20 +162,26 @@ impl Prefs {
     const FILE: &str = "prefs.json";
 
     /// What was kept, or the defaults. Nothing may depend on it.
-    pub fn load(settings: &Settings) -> Prefs {
+    #[must_use]
+    pub fn load(settings: &Settings) -> Self {
         fs::read(settings.path(Self::FILE))
             .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
 
     /// Keeps them.
+    ///
+    /// # Errors
+    ///
+    /// When the folder or the file cannot be written.
     pub fn save(&self, settings: &Settings) -> io::Result<()> {
         settings.create()?;
         write_safely(&settings.path(Self::FILE), &serde_json::to_vec(self)?)
     }
 
     /// Whether scrolling moves the view rather than zooming.
+    #[must_use]
     pub fn wheel_pans(&self) -> bool {
         self.wheel == "pan"
     }

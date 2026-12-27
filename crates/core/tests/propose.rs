@@ -2,62 +2,103 @@
 
 mod compare_json;
 
-use compare_json::{Rng, differ, recording, report};
+use compare_json::Rng;
 use infinigram_core::model::Diagram;
-use infinigram_core::propose::{parse_edits, propose};
+use infinigram_core::propose;
 use serde_json::{Map, Value, json};
 
 fn worked(d: &Diagram, edits: &Value, ids: &mut Vec<String>) -> Result<Value, String> {
-    let p = propose(d, &parse_edits(edits)?, ids)?;
+    let edits = propose::parse_edits(edits).map_err(|error| error.to_string())?;
+    let p = propose::propose(d, &edits, ids).map_err(|error| error.to_string())?;
     Ok(json!({
         "ops": p.ops,
         "lines": p.lines,
         "notes": p.notes,
         "marks": p.marks.iter().map(|(id, m)| json!([id, m.as_str()])).collect::<Vec<_>>(),
         "places": p.places.iter().map(|p| &**p).collect::<Vec<_>>(),
-        "after": serde_json::from_str::<Value>(&p.diagram.to_json()).unwrap(),
+        "after": serde_json::from_str::<Value>(&p.diagram.to_json()).expect("a diagram saves as JSON"),
     }))
 }
 
 fn diagrams(all: &Value) -> Vec<(String, Diagram)> {
     all["diagrams"]
         .as_object()
-        .unwrap()
+        .expect("the diagrams by name")
         .iter()
-        .map(|(k, v)| (k.clone(), Diagram::from_json(&v.to_string()).unwrap()))
+        .map(|(k, v)| {
+            (
+                k.clone(),
+                Diagram::from_json(&v.to_string()).expect("a recorded diagram loads"),
+            )
+        })
         .collect()
 }
 
 #[test]
 fn recorded_suggestions() {
-    let (all, cases) = recording("propose.json");
+    let (all, cases) = compare_json::recording("propose.json");
     let diagrams = diagrams(&all);
-    let ids: Vec<String> = serde_json::from_value(all["ids"].clone()).unwrap();
+    let ids: Vec<String> = serde_json::from_value(all["ids"].clone()).expect("the recorded ids");
     let mut wrong = Vec::new();
     for c in &cases {
-        let name = c["name"].as_str().unwrap();
+        let name = c["name"].as_str().expect("a case has a name");
         let d = &diagrams
             .iter()
             .find(|(k, _)| c["diagram"] == **k)
-            .unwrap()
+            .expect("the diagram of the case")
             .1;
         let got = worked(d, &c["edits"], &mut ids.clone()).unwrap_or_else(|e| json!({"error": e}));
-        let mut want: Map<String, Value> = c.as_object().unwrap().clone();
+        let mut want: Map<String, Value> = c.as_object().expect("a case is an object").clone();
         for key in ["name", "diagram", "edits"] {
             want.remove(key);
         }
-        if let Some(d) = differ(&got, &Value::Object(want), "") {
+        if let Some(d) = compare_json::differ(&got, &Value::Object(want), "") {
             wrong.push(format!("{name}: {d}"));
         }
     }
-    report(cases.len(), wrong);
+    compare_json::report(cases.len(), wrong);
 }
 
+const KEYS: &[&str] = &[
+    "in",
+    "box",
+    "name",
+    "key",
+    "type",
+    "description",
+    "code",
+    "color",
+    "icon",
+    "near",
+    "from",
+    "to",
+    "label",
+    "tail",
+    "head",
+    "arrow",
+    "side",
+    "beside",
+];
+const DOES: &[&str] = &[
+    "add",
+    "add",
+    "add",
+    "set",
+    "move",
+    "connect",
+    "set_arrow",
+    "delete",
+    "tidy",
+    "x",
+];
 #[test]
 fn odd_changes_do_not_panic() {
-    let (all, _) = recording("propose.json");
+    let (all, _) = compare_json::recording("propose.json");
     let diagrams = diagrams(&all);
-    let (_, d) = diagrams.iter().find(|(k, _)| k == "small").unwrap();
+    let (_, d) = diagrams
+        .iter()
+        .find(|(k, _)| k == "small")
+        .expect("the small diagram");
     let names: Vec<String> = d
         .by_age()
         .iter()
@@ -92,42 +133,10 @@ fn odd_changes_do_not_panic() {
         "😀 é",
         "\u{0}",
     ]);
-    const KEYS: &[&str] = &[
-        "in",
-        "box",
-        "name",
-        "key",
-        "type",
-        "description",
-        "code",
-        "color",
-        "icon",
-        "near",
-        "from",
-        "to",
-        "label",
-        "tail",
-        "head",
-        "arrow",
-        "side",
-        "beside",
-    ];
-    const DOES: &[&str] = &[
-        "add",
-        "add",
-        "add",
-        "set",
-        "move",
-        "connect",
-        "set_arrow",
-        "delete",
-        "tidy",
-        "x",
-    ];
     let mut r = Rng(3);
     let mut worked_out = 0;
     for _ in 0..1500 {
-        let edits: Vec<Value> = (0..1 + r.below(5))
+        let edits: Vec<Value> = (0..=r.below(5))
             .map(|_| {
                 let mut e = Map::new();
                 e.insert("do".into(), json!(DOES[r.below(DOES.len())]));

@@ -1,18 +1,24 @@
 //! Writes on a thread of its own, in order, so that a big diagram never holds up drawing.
 
-use std::fs;
+use super::{document, settings};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
+use std::{fs, io, thread};
 
 use infinigram_core::model::Diagram;
 
-use super::document::{Mark, modified};
-use super::settings::write_safely;
+use super::document::Mark;
 
 /// Told that something is done, so that the window can ask for it.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+/// A file of our own and what is to be in it.
+pub(crate) struct SmallFile {
+    pub to: PathBuf,
+    pub data: Vec<u8>,
+}
 
 /// Something to write.
 pub(crate) enum Job {
@@ -26,7 +32,7 @@ pub(crate) enum Job {
     Draft {
         to: PathBuf,
         diagram: Box<Diagram>,
-        then: (PathBuf, Vec<u8>),
+        session: SmallFile,
     },
     /// A small file of our own.
     Bytes { to: PathBuf, data: Vec<u8> },
@@ -43,11 +49,11 @@ pub(crate) enum Done {
     Saved {
         to: PathBuf,
         mark: Mark,
-        result: Result<f64, String>,
+        result: io::Result<f64>,
     },
     Exported {
         to: PathBuf,
-        result: Result<(), String>,
+        result: io::Result<()>,
     },
 }
 
@@ -60,40 +66,38 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    pub fn new(notify: Notify) -> Writer {
-        let (report, done) = channel();
-        let mut w = Writer {
+    pub(crate) fn new(notify: Notify) -> Self {
+        let (report, done) = mpsc::channel();
+        let mut writer = Self {
             jobs: None,
             done,
             thread: None,
             report,
             notify,
         };
-        let (jobs, todo) = channel::<Job>();
-        let (report, notify) = (w.report.clone(), w.notify.clone());
-        let thread = std::thread::Builder::new()
-            .name("writer".into())
-            .spawn(move || {
-                for job in todo {
-                    if let Some(done) = run(job) {
-                        let _ = report.send(done);
-                        notify();
-                    }
+        let (jobs, todo) = mpsc::channel::<Job>();
+        let (report, notify) = (writer.report.clone(), Arc::clone(&writer.notify));
+        let thread = thread::Builder::new().name("writer".into()).spawn(move || {
+            for job in todo {
+                if let Some(done) = run(job) {
+                    let _ = report.send(done);
+                    notify();
                 }
-            });
+            }
+        });
         // Without a thread, the work is done where it is asked for.
         if let Ok(thread) = thread {
-            w.jobs = Some(jobs);
-            w.thread = Some(thread);
+            writer.jobs = Some(jobs);
+            writer.thread = Some(thread);
         }
-        w
+        writer
     }
 
-    pub fn put(&self, job: Job) {
+    pub(crate) fn put(&self, job: Job) {
         let job = match &self.jobs {
             Some(jobs) => match jobs.send(job) {
                 Ok(()) => return,
-                Err(e) => e.0,
+                Err(unsent) => unsent.0,
             },
             None => job,
         };
@@ -103,15 +107,15 @@ impl Writer {
         }
     }
 
-    pub fn take(&self) -> Option<Done> {
+    pub(crate) fn take(&self) -> Option<Done> {
         self.done.try_recv().ok()
     }
 
     /// Waits until everything asked for is written.
-    pub fn flush(&self) {
-        let (tx, rx) = channel();
-        self.put(Job::Flush(tx));
-        let _ = rx.recv();
+    pub(crate) fn flush(&self) {
+        let (answer, answered) = mpsc::channel();
+        self.put(Job::Flush(answer));
+        let _ = answered.recv();
     }
 }
 
@@ -119,24 +123,29 @@ impl Drop for Writer {
     /// Quitting waits for what is being written.
     fn drop(&mut self) {
         self.jobs = None;
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
 }
 
 fn run(job: Job) -> Option<Done> {
-    let write = |to: &PathBuf, data: &[u8]| write_safely(to, data).map_err(|e| e.to_string());
+    let write = |to: &PathBuf, data: &[u8]| settings::write_safely(to, data);
     match job {
         Job::Save { to, diagram, mark } => {
             let text = diagram.to_json();
-            let result = write(&to, text.as_bytes()).map(|()| modified(&to).unwrap_or(0.0));
+            let result =
+                write(&to, text.as_bytes()).map(|()| document::modified(&to).unwrap_or(0.0));
             Some(Done::Saved { to, mark, result })
         }
-        Job::Draft { to, diagram, then } => {
+        Job::Draft {
+            to,
+            diagram,
+            session,
+        } => {
             // Nothing is said when this fails, as in the Electron app. The session only speaks of a copy that is there.
             if write(&to, diagram.to_json().as_bytes()).is_ok() {
-                let _ = write(&then.0, &then.1);
+                let _ = write(&session.to, &session.data);
             }
             None
         }
@@ -152,8 +161,8 @@ fn run(job: Job) -> Option<Done> {
             let _ = fs::remove_file(path);
             None
         }
-        Job::Flush(tx) => {
-            let _ = tx.send(());
+        Job::Flush(answer) => {
+            let _ = answer.send(());
             None
         }
     }

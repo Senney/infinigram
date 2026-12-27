@@ -1,11 +1,13 @@
 //! Changes suggested by an AI app: shown in place, then accepted or rejected by the person. Nothing else can apply
 //! them.
 
-use infinigram_core::model::BoxId;
-use infinigram_core::propose::{Edit, Marks, Proposal, propose};
+use infinigram_core::model::{BoxId, Diagram};
+use infinigram_core::propose;
+use infinigram_core::propose::{Edit, Marks, Proposal, ProposeError};
 use infinigram_core::store::Store;
 use infinigram_scene::Camera;
 
+use crate::field::Typed;
 use crate::gesture::Gesture;
 use crate::{Editor, Effect};
 
@@ -18,6 +20,16 @@ pub(crate) enum State {
     Dropped,
 }
 
+/// Which copy of the diagram to have on screen.
+#[derive(Clone, Copy)]
+enum Onscreen {
+    /// The one with the suggested changes in it.
+    Suggestion,
+    /// The person's own.
+    Own,
+}
+
+#[derive(Debug)]
 pub(crate) struct Suggestion {
     pub id: u64,
     who: String,
@@ -33,7 +45,7 @@ pub(crate) struct Suggestion {
     pub fate: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Review {
     pub last: Option<Suggestion>,
     count: u64,
@@ -49,11 +61,11 @@ pub(crate) struct Review {
 const BAR: f64 = 150.0;
 
 impl Review {
-    pub fn marks(&self, store: &Store) -> Option<&Marks> {
+    pub(crate) fn marks(&self, store: &Store) -> Option<&Marks> {
         self.shown.as_ref().filter(|_| store.suggesting())
     }
 
-    pub fn waiting(&self) -> Option<&Suggestion> {
+    pub(crate) fn waiting(&self) -> Option<&Suggestion> {
         self.last.as_ref().filter(|s| s.state == State::Waiting)
     }
 }
@@ -99,18 +111,23 @@ impl Editor {
 
     /// The bar to show for a suggestion that is waiting.
     pub fn review_bar(&self) -> Option<ReviewBar> {
-        let s = self.review.waiting()?;
-        let n = s.plan.lines.len();
+        let suggestion = self.review.waiting()?;
+        let changes = suggestion.plan.lines.len();
         Some(ReviewBar {
-            title: format!("{} suggests changes", s.who),
-            why: s.why.chars().take(600).collect(),
-            count: if n == 1 {
+            title: format!("{} suggests changes", suggestion.who),
+            why: suggestion.why.chars().take(600).collect(),
+            count: if changes == 1 {
                 "1 change".into()
             } else {
-                format!("{n} changes")
+                format!("{changes} changes")
             },
-            lines: s.plan.lines.iter().map(|l| without_ids(l)).collect(),
-            next: s.plan.places.len() > 1,
+            lines: suggestion
+                .plan
+                .lines
+                .iter()
+                .map(|l| without_ids(l))
+                .collect(),
+            next: suggestion.plan.places.len() > 1,
             shown: self.store.suggesting(),
         })
     }
@@ -128,9 +145,14 @@ impl Editor {
     }
 
     /// Offers changes for the person to accept. An error leaves everything as it is.
-    pub(crate) fn suggest(&mut self, edits: Vec<Edit>, why: &str, who: &str) -> Result<(), String> {
+    pub(crate) fn suggest(
+        &mut self,
+        edits: Vec<Edit>,
+        why: &str,
+        who: &str,
+    ) -> Result<(), ProposeError> {
         let mut ids = Vec::new();
-        let plan = propose(self.store.real(), &edits, &mut ids)?;
+        let plan = propose::propose(self.store.real(), &edits, &mut ids)?;
         if self.waiting_suggestion() {
             self.finish_review(State::Dropped, "It was replaced by a newer suggestion.");
         }
@@ -160,24 +182,24 @@ impl Editor {
     /// Works the suggestion out again if the diagram changed since. False when there is none left.
     fn current_plan(&mut self) -> bool {
         let rev = self.store.real().rev();
-        let Some(s) = self
+        let Some(suggestion) = self
             .review
             .last
             .as_mut()
-            .filter(|s| s.state == State::Waiting)
+            .filter(|suggestion| suggestion.state == State::Waiting)
         else {
             return false;
         };
-        if s.rev == rev {
+        if suggestion.rev == rev {
             return true;
         }
-        match propose(self.store.real(), &s.edits, &mut s.ids) {
+        match propose::propose(self.store.real(), &suggestion.edits, &mut suggestion.ids) {
             Ok(plan) => {
-                (s.plan, s.rev) = (plan, rev);
+                (suggestion.plan, suggestion.rev) = (plan, rev);
                 true
             }
-            Err(e) => {
-                let why = format!("The diagram changed, and it no longer fits. {e}");
+            Err(error) => {
+                let why = format!("The diagram changed, and it no longer fits. {error}");
                 self.finish_review(State::Dropped, &why);
                 self.notice("That suggestion no longer fits the diagram, so it was removed.");
                 false
@@ -185,73 +207,78 @@ impl Editor {
         }
     }
 
-    /// The same view, on the other copy of the diagram: the suggestion's, or with `false` the person's own.
-    fn swap(&mut self, to_suggestion: bool) {
+    /// The same view, on the other copy of the diagram.
+    fn swap(&mut self, to: Onscreen) {
         self.stop();
         self.take_back();
         // What was picked up belongs to the copy that goes away.
         if self
             .drag
             .as_ref()
-            .is_some_and(|p| !matches!(p.gesture, Gesture::Panning { .. }))
+            .is_some_and(|press| !matches!(press.gesture, Gesture::Panning { .. }))
         {
             self.cancel_press();
         }
-        let Some(plan) = self.review.waiting().map(|s| &s.plan) else {
-            if to_suggestion {
+        let Some(plan) = self.review.waiting().map(|suggestion| &suggestion.plan) else {
+            if matches!(to, Onscreen::Suggestion) {
                 return;
             }
             return self.swap_to(None);
         };
-        let suggestion = to_suggestion.then(|| (plan.diagram.clone(), plan.marks.clone()));
+        let suggestion = match to {
+            Onscreen::Suggestion => Some((plan.diagram.clone(), plan.marks.clone())),
+            Onscreen::Own => None,
+        };
         self.swap_to(suggestion);
     }
 
-    fn swap_to(&mut self, suggestion: Option<(infinigram_core::model::Diagram, Marks)>) {
+    fn swap_to(&mut self, suggestion: Option<(Diagram, Marks)>) {
         let was = self.store.diagram();
         let to = match &suggestion {
-            Some((d, _)) => d,
+            Some((copy, _)) => copy,
             None => self.store.real(),
         };
-        let mut n = self.view.cam.f;
+        let mut node = self.view.camera.box_id;
         let mut kept = true;
         let same: BoxId = loop {
-            if let Some(same) = to.find(&was[n].id) {
+            if let Some(same) = to.find(&was[node].id) {
                 break same;
             }
             kept = false;
-            let Some(p) = was.up(n) else { break to.root() };
-            n = p;
+            let Some(parent) = was.up(node) else {
+                break to.root();
+            };
+            node = parent;
         };
-        let cam = if kept {
+        let camera = if kept {
             Camera {
-                f: same,
-                ..self.view.cam
+                box_id: same,
+                ..self.view.camera
             }
         } else {
             Camera {
-                f: same,
+                box_id: same,
                 x: 0.0,
                 y: 0.0,
-                k: 1.0,
+                scale: 1.0,
             }
         };
-        let lost = cam.k == 1.0 && cam.x == 0.0 && cam.y == 0.0;
+        let lost = camera.scale == 1.0 && camera.x == 0.0 && camera.y == 0.0;
         let event = match suggestion {
-            Some((d, marks)) => {
+            Some((copy, marks)) => {
                 self.review.shown = Some(marks);
-                Some(self.store.show(d))
+                Some(self.store.show(copy))
             }
             None => self.store.hide(),
         };
         let Some(event) = event else { return };
-        self.view.cam = cam;
+        self.view.camera = camera;
         self.painter.forget();
         self.icon_for = None;
         self.effect(Effect::ClosePopups);
         self.changed(event);
         if lost {
-            self.view.cam = self.view.frame(self.store.diagram(), same);
+            self.view.camera = self.view.frame(self.store.diagram(), same);
             self.redraw();
         }
     }
@@ -260,17 +287,17 @@ impl Editor {
         if self.store.suggesting() || !self.current_plan() {
             return;
         }
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         // Closing the text field may have changed something.
         if self.current_plan() {
-            self.swap(true);
+            self.swap(Onscreen::Suggestion);
         }
     }
 
     pub(crate) fn hide_suggestion(&mut self) {
         if self.store.suggesting() {
-            self.close_edit(true);
-            self.swap(false);
+            self.close_edit(Typed::Keep);
+            self.swap(Onscreen::Own);
         }
     }
 
@@ -285,18 +312,18 @@ impl Editor {
         if !self.store.suggesting() {
             return;
         }
-        let Some(s) = self.review.waiting() else {
+        let Some(suggestion) = self.review.waiting() else {
             return;
         };
-        let places = &s.plan.places;
+        let places = &suggestion.plan.places;
         if places.is_empty() {
             return;
         }
         let place = self.review.place.map_or(0, |p| (p + 1) % places.len());
-        let n = self.store.diagram().find(&places[place]);
+        let node = self.store.diagram().find(&places[place]);
         self.review.place = Some(place);
-        if let Some(n) = n {
-            self.fly_to(n);
+        if let Some(node) = node {
+            self.fly_to(node);
         }
     }
 
@@ -305,9 +332,9 @@ impl Editor {
             return;
         }
         self.hide_suggestion();
-        if let Some(s) = &mut self.review.last {
-            s.state = state;
-            fate.clone_into(&mut s.fate);
+        if let Some(suggestion) = &mut self.review.last {
+            suggestion.state = state;
+            fate.clone_into(&mut suggestion.fate);
         }
         self.review.shown = None;
         self.view.foot = 0.0;
@@ -325,7 +352,11 @@ impl Editor {
         if !self.current_plan() {
             return;
         }
-        let Some(ops) = self.review.waiting().map(|s| s.plan.ops.clone()) else {
+        let Some(ops) = self
+            .review
+            .waiting()
+            .map(|suggestion| suggestion.plan.ops.clone())
+        else {
             return;
         };
         self.finish_review(State::Accepted, "");

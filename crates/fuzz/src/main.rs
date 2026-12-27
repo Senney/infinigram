@@ -8,7 +8,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use infinigram_fuzz::{Case, Failure, check, make, picture, shrink};
+use infinigram_fuzz::{Case, Failure};
 use infinigram_gpu::Image;
 
 /// The two pictures that should have been alike, side by side, or what the case looks like.
@@ -16,7 +16,7 @@ fn save_picture(case: &Case, failure: &Failure, to: &Path) {
     let both = match failure.pair.as_deref() {
         Some([a, b]) => vec![a, b],
         None if failure.rule.starts_with("no panic") => return,
-        None => match &picture(case) {
+        None => match &infinigram_fuzz::picture(case) {
             Some(p) => return save(&[p], to),
             None => return,
         },
@@ -46,10 +46,10 @@ fn replay(files: &[String], draw: bool) -> Result<bool, Box<dyn Error>> {
     let mut good = true;
     for file in files {
         let case: Case = serde_json::from_str(&std::fs::read_to_string(file)?)?;
-        match check(&case) {
+        match infinigram_fuzz::check(&case) {
             Ok(()) => {
                 println!("{file}: fine");
-                if draw && let Some(p) = picture(&case) {
+                if draw && let Some(p) = infinigram_fuzz::picture(&case) {
                     save(&[&p], &Path::new(file).with_extension("png"));
                 }
             }
@@ -70,7 +70,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (mut from, mut cases, mut minutes, mut each) = (0u64, u64::MAX, None, 3usize);
     let mut out = PathBuf::from("target/fuzz");
     while let Some(a) = args.next() {
-        let mut value = || args.next().ok_or(format!("{a} needs a value"));
+        let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
         match a.as_str() {
             "--draw" => draw = true,
             "--from" => from = value()?.parse()?,
@@ -95,8 +95,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     while tried < cases && end.is_none_or(|end| Instant::now() < end) {
         let seed = from + tried;
         tried += 1;
-        let case = make(seed);
-        let Err(failure) = check(&case) else {
+        let case = infinigram_fuzz::make(seed);
+        let Err(failure) = infinigram_fuzz::check(&case) else {
             continue;
         };
         let n = broken.entry(failure.rule.clone()).or_default();
@@ -104,15 +104,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         if *n > each {
             continue;
         }
-        let small = shrink(&case, &failure);
-        let failure = check(&small).err().unwrap_or(failure);
+        let small = infinigram_fuzz::shrink(&case, &failure);
+        let failure = infinigram_fuzz::check(&small).err().unwrap_or(failure);
         let name: String = failure
             .rule
             .chars()
             .map(|c| if c.is_alphanumeric() { c } else { '-' })
             .collect();
         let file = out.join(format!("{name}-{seed}.json"));
-        std::fs::write(&file, serde_json::to_string_pretty(&small)? + "\n")?;
+        std::fs::write(
+            &file,
+            format!("{}\n", serde_json::to_string_pretty(&small)?),
+        )?;
         save_picture(&case, &failure, &file.with_extension("png"));
         println!(
             "seed {seed} broke \"{}\": {}\n  {}",

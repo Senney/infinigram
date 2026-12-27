@@ -3,8 +3,10 @@
 //!
 //! winit installs a delegate of its own, so the methods are added to its class.
 
+use std::ffi::CStr;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::{mem, ptr};
 
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{MainThreadMarker, msg_send, sel};
@@ -55,46 +57,72 @@ pub(super) fn install(to: Post) {
         return;
     }
     let app = NSApplication::sharedApplication(mtm);
-    // SAFETY: each function's signature is that of the method it is added as, and the types say so. The delegate
-    // is set again because which methods it has is noted when it is set.
+    // SAFETY: every NSApplication has `delegate`, which gives an object or nil.
+    let delegate: *mut AnyObject = unsafe { msg_send![&app, delegate] };
+    // SAFETY: the delegate is winit's, which the event loop keeps for as long as it lives.
+    let Some(delegate) = (unsafe { delegate.as_ref() }) else {
+        return;
+    };
+    let class = ptr::from_ref::<AnyClass>(delegate.class()).cast_mut();
+    // SAFETY: a method is called by the signature it was added with, which each call of `add_method` below states.
+    // The pointer itself is only kept.
+    let open_urls = unsafe {
+        mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, &NSArray<NSURL>), Imp>(
+            open_urls,
+        )
+    };
+    // SAFETY: as above.
+    let reopen = unsafe {
+        mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, Bool) -> Bool, Imp>(
+            reopen,
+        )
+    };
+    // SAFETY: as above.
+    let should_terminate = unsafe {
+        mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize, Imp>(
+            should_terminate,
+        )
+    };
+    // How the runtime writes a BOOL differs between the processors.
+    let reopen_types = if cfg!(target_arch = "aarch64") {
+        c"B@:@B"
+    } else {
+        c"c@:@c"
+    };
+    // SAFETY: the class is that of a live object, and `open_urls` takes what `application:openURLs:` is sent.
+    unsafe { add_method(class, sel!(application:openURLs:), open_urls, c"v@:@@") };
+    // SAFETY: the class is that of a live object, and `reopen` takes and gives what this method does.
     unsafe {
-        let delegate: *mut AnyObject = msg_send![&app, delegate];
-        let Some(delegate) = delegate.as_ref() else {
-            return;
-        };
-        let class = std::ptr::from_ref::<AnyClass>(delegate.class()).cast_mut();
-        let add = |name: Sel, function: Imp, types: &std::ffi::CStr| {
-            objc2::ffi::class_addMethod(class, name, function, types.as_ptr());
-        };
-        add(
-            sel!(application:openURLs:),
-            std::mem::transmute::<
-                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, &NSArray<NSURL>),
-                Imp,
-            >(open_urls),
-            c"v@:@@",
-        );
-        add(
+        add_method(
+            class,
             sel!(applicationShouldHandleReopen:hasVisibleWindows:),
-            std::mem::transmute::<
-                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, Bool) -> Bool,
-                Imp,
-            >(reopen),
-            if cfg!(target_arch = "aarch64") {
-                c"B@:@B"
-            } else {
-                c"c@:@c"
-            },
+            reopen,
+            reopen_types,
         );
-        add(
+    }
+    // SAFETY: the class is that of a live object, and `should_terminate` takes and gives what this method does.
+    unsafe {
+        add_method(
+            class,
             sel!(applicationShouldTerminate:),
-            std::mem::transmute::<
-                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize,
-                Imp,
-            >(should_terminate),
+            should_terminate,
             c"Q@:@",
         );
-        let () = msg_send![&app, setDelegate: std::ptr::null::<AnyObject>()];
-        let () = msg_send![&app, setDelegate: delegate];
     }
+    // The delegate is set again because which methods it has is noted when it is set.
+    // SAFETY: an application may be without a delegate for a moment.
+    let () = unsafe { msg_send![&app, setDelegate: ptr::null::<AnyObject>()] };
+    // SAFETY: it is the delegate it had.
+    let () = unsafe { msg_send![&app, setDelegate: delegate] };
+}
+
+/// Adds a method to a class, unless it has one of that name.
+///
+/// # Safety
+///
+/// `class` must be a registered class, and `function` must have the signature that `types` describes, which must be
+/// the one the method `name` is called with.
+unsafe fn add_method(class: *mut AnyClass, name: Sel, function: Imp, types: &CStr) {
+    // SAFETY: the caller answers for the class and the signature, and `types` ends in a nul.
+    unsafe { objc2::ffi::class_addMethod(class, name, function, types.as_ptr()) };
 }

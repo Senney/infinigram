@@ -3,11 +3,15 @@
 
 mod common;
 
-use common::*;
+use common::App;
 use infinigram_core::model::{Diagram, End, Kind, Op};
-use infinigram_draw::Pt;
+use infinigram_core::store::Changes;
 use infinigram_draw::svg::SvgSurface;
-use infinigram_editor::*;
+use infinigram_draw::{Pt, Rect, Size, pt};
+use infinigram_editor::{
+    Align, Button, Command, Effect, Incoming, Item, Key, LibraryItem, OutlineRow, Panel, Theme,
+    Wheel,
+};
 use serde_json::{Value, json};
 
 const WIDTH: f64 = 1280.0;
@@ -15,21 +19,24 @@ const HEIGHT: f64 = 800.0;
 
 /// The sample in a window with the library open at its side.
 fn shop() -> App {
-    let mut app = App::new(sample(), WIDTH, HEIGHT);
-    app.e.resize(WIDTH, HEIGHT, 276.0);
+    let mut app = App::new(common::sample(), WIDTH, HEIGHT);
+    app.editor.resize(WIDTH, HEIGHT, 276.0);
     app.drain();
     app
 }
 
 fn go(app: &mut App, id: &str) {
-    app.e.stop();
-    let at = app.e.view().frame(app.e.diagram(), app.box_of(id));
-    app.e.look(at);
+    app.editor.stop();
+    let at = app
+        .editor
+        .view()
+        .frame(app.editor.diagram(), app.box_of(id));
+    app.editor.look(at);
     app.drain();
 }
 
-fn rect(app: &App, id: &str) -> infinigram_draw::Rect {
-    app.e.view().rect(app.e.diagram(), app.box_of(id))
+fn rect(app: &App, id: &str) -> Rect {
+    app.editor.view().rect(app.editor.diagram(), app.box_of(id))
 }
 
 fn click_on(app: &mut App, id: &str) {
@@ -38,31 +45,40 @@ fn click_on(app: &mut App, id: &str) {
 }
 
 fn count(app: &App) -> usize {
-    app.e.diagram().len()
+    app.editor.diagram().len()
 }
 
 fn saved(app: &App) -> Value {
-    serde_json::from_str(&app.e.to_json()).unwrap()
+    serde_json::from_str(&app.editor.to_json()).expect("a saved diagram is JSON")
 }
 
 fn crumbs(app: &App) -> Vec<String> {
-    app.e.breadcrumbs().into_iter().map(|c| c.label).collect()
+    app.editor
+        .breadcrumbs()
+        .into_iter()
+        .map(|c| c.label)
+        .collect()
 }
 
 /// Lets the field that is open take these words, then presses Enter.
 fn write(app: &mut App, text: &str) {
-    assert!(app.e.text_field().is_some(), "no text field for {text}");
-    app.e.set_text(text);
+    assert!(
+        app.editor.text_field().is_some(),
+        "no text field for {text}"
+    );
+    app.editor.set_text(text);
     app.key(Key::Enter);
-    assert!(app.e.text_field().is_none());
+    assert!(app.editor.text_field().is_none());
 }
 
 /// The name, the id of what holds it, and the kind of the first selected box.
 fn first(app: &App) -> (String, String, Kind) {
-    let d = app.e.diagram();
-    let n = app.e.store().selected()[0];
-    let up = d[d.up(n).unwrap()].id.to_string();
-    (d[n].name.clone(), up, d[n].kind)
+    let diagram = app.editor.diagram();
+    let n = app.editor.store().selected()[0];
+    let up = diagram[diagram.up(n).expect("the box is not the outermost one")]
+        .id
+        .to_string();
+    (diagram[n].name.clone(), up, diagram[n].kind)
 }
 
 fn arrows(app: &App) -> Vec<Value> {
@@ -71,12 +87,16 @@ fn arrows(app: &App) -> Vec<Value> {
 
 /// The arrow that is selected, as the file has it.
 fn picked(app: &App) -> Value {
-    let e = app.e.store().selected_edge().expect("no arrow selected");
-    let id = app.e.diagram()[e].id.to_string();
+    let e = app
+        .editor
+        .store()
+        .selected_edge()
+        .expect("no arrow selected");
+    let id = app.editor.diagram()[e].id.to_string();
     arrows(app)
         .into_iter()
         .find(|v| v["id"] == id.as_str())
-        .unwrap()
+        .expect("the arrow is saved")
 }
 
 /// Every text of a picture with where it is.
@@ -85,19 +105,26 @@ fn texts(svg: &str) -> Vec<(String, f64, f64)> {
         .skip(1)
         .map(|part| {
             let of = |name: &str| {
-                let from = &part[part.find(&format!("{name}=\"")).unwrap() + name.len() + 2..];
-                from[..from.find('"').unwrap()].parse::<f64>().unwrap()
+                let from = &part[part
+                    .find(&format!("{name}=\""))
+                    .expect("the element has that attribute")
+                    + name.len()
+                    + 2..];
+                from[..from.find('"').expect("the quote is closed")]
+                    .parse::<f64>()
+                    .expect("the attribute is a number")
             };
-            let body = &part[part.find('>').unwrap() + 1..part.find("</text>").unwrap()];
+            let body = &part[part.find('>').expect("the tag is closed") + 1
+                ..part.find("</text>").expect("the text is closed")];
             (body.to_owned(), of("x"), of("y"))
         })
         .collect()
 }
 
 fn export(app: &mut App) -> String {
-    let (w, h) = app.e.export_size();
-    let mut surface = SvgSurface::new(w, h, measured());
-    app.e.paint_export(&mut surface, Theme::Light);
+    let Size { w, h } = app.editor.export_size();
+    let mut surface = SvgSurface::new(w, h, common::measured());
+    app.editor.paint_export(&mut surface, Theme::Light);
     surface.into_svg("")
 }
 
@@ -105,13 +132,13 @@ fn export(app: &mut App) -> String {
 fn a_blank_start_and_an_old_file() {
     let mut app = App::new(Diagram::blank(), WIDTH, HEIGHT);
     assert_eq!(count(&app), 1);
-    assert!(!app.e.store().dirty());
+    assert!(!app.editor.store().dirty());
     app.ch('b');
     app.drag((500.0, 300.0), (700.0, 450.0));
     write(&mut app, "API");
     assert_eq!(count(&app), 2);
     // What the window asks before it throws the work away.
-    assert!(app.e.store().dirty());
+    assert!(app.editor.store().dirty());
     app.command('n');
     assert!(app.effects.contains(&Effect::New));
     assert_eq!(count(&app), 2);
@@ -124,14 +151,21 @@ fn a_blank_start_and_an_old_file() {
         ]},
         "edges": [{"id": "e", "from": "a", "to": "b", "heads": "both"}],
     });
-    app.e
-        .open(Diagram::from_json(&old.to_string()).unwrap(), false);
+    app.editor.open(
+        Diagram::from_json(&old.to_string()).expect("the test's diagram is sound"),
+        Changes::Saved,
+    );
     app.drain();
-    assert_eq!(app.e.diagram_name(), "Old one");
+    assert_eq!(app.editor.diagram_name(), "Old one");
     app.pick("e");
-    let arrow = app.e.properties().unwrap().arrow.unwrap();
+    let arrow = app
+        .editor
+        .properties()
+        .expect("something is selected")
+        .arrow
+        .expect("an arrow is selected");
     assert_eq!((arrow.tail, arrow.head), (End::Arrow, End::Arrow));
-    let bad = Diagram::from_json("{\"a\":1}").err().unwrap();
+    let bad = Diagram::from_json("{\"a\":1}").expect_err("the file is refused");
     assert!(bad.to_string().contains("not a diagram"), "{bad}");
 }
 
@@ -155,7 +189,7 @@ fn zooming_flying_drawing_and_joining() {
             delta_y: -120.0,
             ..Wheel::default()
         };
-        app.e.wheel(turn, Pt { x: c.0, y: c.1 });
+        app.editor.wheel(turn, Pt { x: c.0, y: c.1 });
         app.drain();
     }
     let v = at(&app);
@@ -173,12 +207,12 @@ fn zooming_flying_drawing_and_joining() {
 
     // A closed box is dragged, and undo puts it back exactly.
     go(&mut app, "root");
-    let was = app.e.to_json();
+    let was = app.editor.to_json();
     let c = app.middle("stripe");
     app.drag(c, (c.0 + 60.0, c.1 + 45.0));
-    assert_ne!(app.e.to_json(), was);
+    assert_ne!(app.editor.to_json(), was);
     app.command('z');
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
     app.key(Key::Escape);
 
     // A box drawn deep inside lands in the right box.
@@ -197,10 +231,13 @@ fn zooming_flying_drawing_and_joining() {
 
     // The arrow tool joins two boxes and takes a label.
     app.key(Key::Escape);
-    let d = app.e.diagram();
-    let last = d[*d.kids(app.box_of("checkout")).last().unwrap()]
-        .id
-        .to_string();
+    let diagram = app.editor.diagram();
+    let last = diagram[*diagram
+        .kids(app.box_of("checkout"))
+        .last()
+        .expect("it has a box in it")]
+    .id
+    .to_string();
     let e = arrows(&app).len();
     app.ch('a');
     let (from, to) = (app.middle(&last), app.middle("PayClient"));
@@ -212,7 +249,7 @@ fn zooming_flying_drawing_and_joining() {
 
     // Words and the pen work at depth.
     app.run(Command::Escape);
-    app.e.set_field_focus(false);
+    app.editor.set_field_focus(false);
     app.key(Key::Escape);
     app.key(Key::Escape);
     let r = rect(&app, "checkout");
@@ -231,7 +268,7 @@ fn zooming_flying_drawing_and_joining() {
 }
 
 fn shelf_item(app: &App, name: &str) -> LibraryItem {
-    app.e
+    app.editor
         .shelf("")
         .sections
         .into_iter()
@@ -247,14 +284,14 @@ fn the_library_moving_between_boxes_and_find() {
     // A shape dragged from the library lands under the cursor.
     go(&mut app, "root");
     let cache = shelf_item(&app, "Cache");
-    app.e.drop_item(&cache, Pt { x: 340.0, y: 600.0 });
+    app.editor.drop_item(&cache, Pt { x: 340.0, y: 600.0 });
     app.drain();
     let (name, up, _) = first(&app);
     assert_eq!((name.as_str(), up.as_str()), ("Cache", "root"));
     // Clicking a shape places it once.
     let c = count(&app);
     let queue = shelf_item(&app, "Queue");
-    app.e.pick_item(&queue);
+    app.editor.pick_item(&queue);
     app.drain();
     assert_eq!(count(&app), c + 1);
     app.key(Key::Delete);
@@ -270,8 +307,12 @@ fn the_library_moving_between_boxes_and_find() {
         (wide.x + wide.w + 90.0, a.y + a.h / 2.0),
     );
     let up = |app: &App| {
-        let d = app.e.diagram();
-        d[d.up(app.box_of("history")).unwrap()].id.to_string()
+        let diagram = app.editor.diagram();
+        diagram[diagram
+            .up(app.box_of("history"))
+            .expect("the box is not the outermost one")]
+        .id
+        .to_string()
     };
     assert_eq!(up(&app), "root");
     assert!((rect(&app, "history").w - a.w).abs() < 0.5);
@@ -310,8 +351,8 @@ fn the_library_moving_between_boxes_and_find() {
     // Find jumps to a nested item.
     app.command('k');
     assert!(app.effects.contains(&Effect::OpenPanel(Panel::Find)));
-    let found = app.e.find("stockledger");
-    app.e.go_to(found[0].n);
+    let found = app.editor.find("stockledger");
+    app.editor.go_to(found[0].node);
     app.drain();
     app.wait(3200.0);
     assert!(crumbs(&app).contains(&"StockLedger".to_owned()));
@@ -337,7 +378,7 @@ fn imports_icons_the_clipboard_and_far_places() {
         file: file.to_owned(),
         text,
     };
-    app.e.add_pictures(
+    app.editor.add_pictures(
         vec![
             file("x.excalidrawlib", lib.to_string()),
             file("dot.svg", svg.to_owned()),
@@ -345,11 +386,14 @@ fn imports_icons_the_clipboard_and_far_places() {
         None,
     );
     app.drain();
-    assert_eq!(saved(&app)["assets"].as_object().unwrap().len(), 2);
+    assert_eq!(
+        saved(&app)["assets"].as_object().expect("an object").len(),
+        2
+    );
     go(&mut app, "root");
     let c = count(&app);
     let robot = shelf_item(&app, "Robot <b>");
-    app.e.pick_item(&robot);
+    app.editor.pick_item(&robot);
     app.drain();
     assert_eq!(count(&app), c + 1);
     app.key(Key::Delete);
@@ -360,19 +404,19 @@ fn imports_icons_the_clipboard_and_far_places() {
     click_on(&mut app, "stripe");
     app.run(Command::PickIcon);
     assert!(app.effects.contains(&Effect::OpenPanel(Panel::Library)));
-    assert!(app.e.picking_icon());
+    assert!(app.editor.picking_icon());
     let landmark = app
-        .e
+        .editor
         .shelf("landmark")
         .sections
         .into_iter()
         .flat_map(|s| s.items)
         .find(|i| i.name.eq_ignore_ascii_case("landmark"))
-        .unwrap();
-    app.e.pick_item(&landmark);
+        .expect("the library has a landmark");
+    app.editor.pick_item(&landmark);
     app.drain();
     assert_eq!(
-        app.e.diagram()[app.box_of("stripe")].icon.as_deref(),
+        app.editor.diagram()[app.box_of("stripe")].icon.as_deref(),
         Some("landmark")
     );
 
@@ -384,15 +428,15 @@ fn imports_icons_the_clipboard_and_far_places() {
     app.wait(400.0);
     click_on(&mut app, "stripe");
     let w = rect(&app, "stripe").w;
-    let clip = app.e.clip_text().unwrap();
+    let clip = app.editor.clip_text().expect("a box is selected");
     go(&mut app, "checkout");
     let r = rect(&app, "checkout");
     app.move_to(r.x + 110.0, r.y + r.h - 120.0);
-    app.e.paste_text(&clip);
+    app.editor.paste_text(&clip);
     app.drain();
     assert_eq!(first(&app).1, "checkout");
-    let n = app.e.store().selected()[0];
-    assert!((app.e.view().rect(app.e.diagram(), n).w - w).abs() < 0.5);
+    let n = app.editor.store().selected()[0];
+    assert!((app.editor.view().rect(app.editor.diagram(), n).w - w).abs() < 0.5);
     app.key(Key::Delete);
 
     // Undo all the way back, then redo all the way forward.
@@ -403,15 +447,16 @@ fn imports_icons_the_clipboard_and_far_places() {
     app.key(Key::Escape);
     let a = saved(&app);
     let mut k = 0;
-    while app.e.enabled(&Command::Undo) && k < 200 {
+    while app.editor.enabled(&Command::Undo) && k < 200 {
         app.run(Command::Undo);
         k += 1;
     }
     assert_eq!(
         saved(&app),
-        serde_json::from_str::<Value>(&sample().to_json()).unwrap()
+        serde_json::from_str::<Value>(&common::sample().to_json())
+            .expect("a saved diagram is JSON")
     );
-    while app.e.enabled(&Command::Redo) {
+    while app.editor.enabled(&Command::Redo) {
         app.run(Command::Redo);
     }
     assert_eq!(saved(&app), a);
@@ -425,10 +470,12 @@ fn imports_icons_the_clipboard_and_far_places() {
     ];
     let kids = far
         .iter()
-        .map(|&(id, x, y)| node(id, "group", [x, y, 300.0, 200.0], json!({})))
+        .map(|&(id, x, y)| common::node(id, "group", [x, y, 300.0, 200.0], json!({})))
         .collect();
-    app.e
-        .open(diagram_of(kids, json!([]), 1000.0, 640.0), false);
+    app.editor.open(
+        common::diagram_of(kids, json!([]), 1000.0, 640.0),
+        Changes::Saved,
+    );
     for (id, ..) in far {
         go(&mut app, id);
         let r = rect(&app, "root");
@@ -446,7 +493,7 @@ fn a_hundred_and_twenty_levels_deep_stays_exact() {
     let mut inner: Vec<Value> = Vec::new();
     for i in (1..=120).rev() {
         let more = json!({"name": format!("Level {i}"), "kids": inner});
-        inner = vec![node(
+        inner = vec![common::node(
             &format!("d{i}"),
             "component",
             [300.123, 210.7, 333.3, 240.0],
@@ -460,11 +507,14 @@ fn a_hundred_and_twenty_levels_deep_stays_exact() {
         Value::Array(inner)
     );
     let mut app = shop();
-    app.e.open(Diagram::from_json(&text).unwrap(), false);
+    app.editor.open(
+        Diagram::from_json(&text).expect("the test's diagram is sound"),
+        Changes::Saved,
+    );
     go(&mut app, "d120");
     let a = rect(&app, "d120");
     go(&mut app, "root");
-    app.e.fly_to(app.box_of("d30"));
+    app.editor.fly_to(app.box_of("d30"));
     app.land();
     let f = rect(&app, "d30");
     go(&mut app, "d30");
@@ -481,10 +531,10 @@ fn a_hundred_and_twenty_levels_deep_stays_exact() {
         delta_y: -100.0,
         ..Wheel::default()
     };
-    app.e.wheel(turn, Pt { x: 700.0, y: 400.0 });
+    app.editor.wheel(turn, Pt { x: 700.0, y: 400.0 });
     app.drain();
-    assert!(app.e.zoom_label().ends_with('%') || !app.e.zoom_label().is_empty());
-    assert!(app.e.to_json().contains("Level 120"));
+    assert!(app.editor.zoom_label().ends_with('%') || !app.editor.zoom_label().is_empty());
+    assert!(app.editor.to_json().contains("Level 120"));
 }
 
 #[test]
@@ -493,29 +543,29 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
 
     // Tidy lays out a level without overlaps, as one undo step.
     go(&mut app, "orders");
-    let was = app.e.to_json();
+    let was = app.editor.to_json();
     let orders = app.box_of("orders");
     let heap: Vec<Op> = app
-        .e
+        .editor
         .diagram()
         .kids(orders)
         .iter()
         .map(|&k| {
-            let id = app.e.diagram()[k].id.to_string();
+            let id = app.editor.diagram()[k].id.to_string();
             serde_json::from_value(json!({"t": "set", "id": id, "v": {"x": 300, "y": 200}}))
-                .unwrap()
+                .expect("the change is one that is known")
         })
         .collect();
-    app.e.apply_for_tests(heap);
+    app.editor.apply_for_tests(heap);
     app.run(Command::Tidy);
     {
-        let d = app.e.diagram();
-        let host = &d[orders];
+        let diagram = app.editor.diagram();
+        let host = &diagram[orders];
         let height = 1000.0 * host.h / host.w;
-        let kids: Vec<_> = d
+        let kids: Vec<_> = diagram
             .kids(orders)
             .iter()
-            .map(|&k| &d[k])
+            .map(|&k| &diagram[k])
             .filter(|k| !["note", "text", "ink"].contains(&k.kind.as_str()))
             .collect();
         for (i, a) in kids.iter().enumerate() {
@@ -532,7 +582,7 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     }
     app.command('z');
     app.command('z');
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
     go(&mut app, "root");
     app.mods.shift = true;
     app.ch('T');
@@ -540,7 +590,7 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     app.ch('0');
     app.wait(900.0);
     app.command('z');
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 
     // A level added above keeps everything, and undoes in one step.
     go(&mut app, "root");
@@ -548,16 +598,22 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     app.run(Command::LevelAbove);
     app.wait(1500.0);
     {
-        let d = app.e.diagram();
-        let kids = d.kids(d.root());
+        let diagram = app.editor.diagram();
+        let kids = diagram.kids(diagram.root());
         assert_eq!(kids.len(), 1);
-        assert_eq!(d[kids[0]].kind, Kind::System);
-        assert_eq!(d[kids[0]].name, "Online shop");
-        assert_eq!(d[d.up(app.box_of("orders")).unwrap()].name, "Online shop");
+        assert_eq!(diagram[kids[0]].kind, Kind::System);
+        assert_eq!(diagram[kids[0]].name, "Online shop");
+        assert_eq!(
+            diagram[diagram
+                .up(app.box_of("orders"))
+                .expect("the box is not the outermost one")]
+            .name,
+            "Online shop"
+        );
     }
     assert_eq!(count(&app), before + 1);
     app.command('z');
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 
     // Pulling a dot into empty space makes a joined box.
     app.key(Key::Escape);
@@ -583,9 +639,9 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     let browses = arrows(&app)
         .iter()
         .find(|e| e["label"] == "browses")
-        .unwrap()["id"]
+        .expect("the arrow labelled \"browses\" is saved")["id"]
         .as_str()
-        .unwrap()
+        .expect("an id is a string")
         .to_owned();
     app.pick(&browses);
     app.run(Command::SetTail(End::ZeroMany));
@@ -599,14 +655,14 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     for _ in 0..3 {
         app.run(Command::Undo);
     }
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 
     // Lining up.
     app.select(&["web", "mobile", "events"]);
     app.run(Command::Align(Align::Left));
     let xs: Vec<f64> = ["web", "mobile", "events"]
         .iter()
-        .map(|id| app.e.diagram()[app.box_of(id)].x)
+        .map(|id| app.editor.diagram()[app.box_of(id)].x)
         .collect();
     assert!(xs.windows(2).all(|p| p[0] == p[1]), "{xs:?}");
     app.run(Command::Undo);
@@ -614,13 +670,17 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     // The outline opens, jumps and follows.
     app.key(Key::Escape);
     let row = |app: &mut App, want: &str| {
-        app.e.outline().rows.into_iter().find_map(|row| match row {
-            OutlineRow::Box { n, name, .. } if name == want => Some(n),
-            _ => None,
-        })
+        app.editor
+            .outline()
+            .rows
+            .into_iter()
+            .find_map(|row| match row {
+                OutlineRow::Box { node, name, .. } if name == want => Some(node),
+                _ => None,
+            })
     };
-    let n = row(&mut app, "Orders service").unwrap();
-    app.e.go_to(n);
+    let n = row(&mut app, "Orders service").expect("the outline lists it");
+    app.editor.go_to(n);
     app.drain();
     app.wait(1500.0);
     assert!(crumbs(&app).contains(&"Orders service".to_owned()));
@@ -640,18 +700,18 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
 
     // The outline lists the links of a box and follows them.
     app.select(&["orders"]);
-    let properties = app.e.properties().unwrap();
+    let properties = app.editor.properties().expect("something is selected");
     assert_eq!(properties.links.as_deref(), Some("1 inbound, 2 outbound"));
-    let list = app.e.links().unwrap();
+    let list = app.editor.links().expect("one box is selected");
     assert_eq!(list.title, "Links of Orders service");
     let titles: Vec<&str> = list.groups.iter().map(|g| g.title.as_str()).collect();
     assert_eq!(titles, ["Inbound (1)", "Outbound (2)"]);
-    app.e.follow_link(list.groups[0].rows[0].other);
+    app.editor.follow_link(list.groups[0].rows[0].other);
     app.drain();
     app.wait(2600.0);
     assert_eq!(app.selected(), ["web_checkout"]);
     assert!(
-        app.e
+        app.editor
             .outline()
             .rows
             .iter()
@@ -659,26 +719,26 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
     );
     // And back again, along the same line.
     let back = app
-        .e
+        .editor
         .links()
-        .unwrap()
+        .expect("one box is selected")
         .groups
         .into_iter()
         .flat_map(|g| g.rows)
         .find(|r| r.about.contains("places orders"))
-        .unwrap();
-    app.e.follow_link(back.other);
+        .expect("the link back is listed");
+    app.editor.follow_link(back.other);
     app.drain();
     app.wait(2600.0);
     assert_eq!(app.selected(), ["OrdersCtl"]);
     app.select(&[]);
-    assert!(app.e.links().is_none());
+    assert!(app.editor.links().is_none());
 
     // The right-click menu.
     go(&mut app, "root");
     let (x, y) = app.middle("stripe");
     app.down(x, y, Button::Right);
-    let menu = app.e.context_menu(Pt { x, y });
+    let menu = app.editor.context_menu(Pt { x, y });
     app.up(Button::Right);
     let duplicate = menu
         .into_iter()
@@ -690,7 +750,7 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
             } => Some(command),
             _ => None,
         })
-        .unwrap();
+        .expect("the menu offers it");
     let c = count(&app);
     app.run(duplicate);
     assert_eq!(count(&app), c + 1);
@@ -702,23 +762,31 @@ fn tidying_a_level_above_pulling_lining_up_and_the_outline() {
 fn sql_a_small_window_and_the_export() {
     let mut app = shop();
     let path = format!("{}/tests/data/shop.sql", env!("CARGO_MANIFEST_DIR"));
-    let sql = std::fs::read_to_string(path).unwrap();
+    let sql = std::fs::read_to_string(path).expect("the SQL file of the tests is there");
 
     go(&mut app, "root");
-    let error = app.e.import_sql("nothing here", "").unwrap_err();
-    assert!(error.contains("No CREATE TABLE"), "{error}");
-    app.e.import_sql(&sql, "Warehouse").unwrap();
+    let error = app
+        .editor
+        .import_sql("nothing here", "")
+        .expect_err("there is no table in it");
+    assert!(error.to_string().contains("No CREATE TABLE"), "{error}");
+    app.editor
+        .import_sql(&sql, "Warehouse")
+        .expect("the SQL has tables");
     app.drain();
     app.wait(2600.0);
     {
-        let d = app.e.diagram();
-        let db = *d.kids(d.root()).last().unwrap();
-        assert_eq!(d[db].name, "Warehouse");
-        assert_eq!(d.kids(db).len(), 7);
-        let inside = |id: &str| d.walk(db).any(|n| &*d[n].id == id);
+        let diagram = app.editor.diagram();
+        let db = *diagram
+            .kids(diagram.root())
+            .last()
+            .expect("it has a box in it");
+        assert_eq!(diagram[db].name, "Warehouse");
+        assert_eq!(diagram.kids(db).len(), 7);
+        let inside = |id: &str| diagram.walk(db).any(|n| &*diagram[n].id == id);
         let ours: Vec<Value> = arrows(&app)
             .into_iter()
-            .filter(|e| inside(e["from"].as_str().unwrap()))
+            .filter(|e| inside(e["from"].as_str().expect("a string")))
             .collect();
         assert_eq!(ours.len(), 7);
         let mut ends: Vec<String> = ours
@@ -726,8 +794,8 @@ fn sql_a_small_window_and_the_export() {
             .map(|e| {
                 format!(
                     "{}>{}",
-                    e["tail"].as_str().unwrap(),
-                    e["head"].as_str().unwrap()
+                    e["tail"].as_str().expect("a string"),
+                    e["head"].as_str().expect("a string")
                 )
             })
             .collect();
@@ -735,22 +803,32 @@ fn sql_a_small_window_and_the_export() {
         let mut want = vec!["zero-many>one"; 5];
         want.extend(["zero-many>zero-one", "zero-one>one"]);
         assert_eq!(ends, want);
-        let named = |of, name: &str| *d.kids(of).iter().find(|&&n| d[n].name == name).unwrap();
+        let named = |of, name: &str| {
+            *diagram
+                .kids(of)
+                .iter()
+                .find(|&&n| diagram[n].name == name)
+                .expect("there is such a one")
+        };
         let status = named(named(db, "orders"), "status");
-        let states: Vec<&str> = d.kids(status).iter().map(|&n| d[n].name.as_str()).collect();
+        let states: Vec<&str> = diagram
+            .kids(status)
+            .iter()
+            .map(|&n| diagram[n].name.as_str())
+            .collect();
         assert_eq!(states, ["new", "paid", "shipped", "returned"]);
     }
     app.command('z');
-    assert!(!app.e.to_json().contains("Warehouse"));
+    assert!(!app.editor.to_json().contains("Warehouse"));
 
     // A very small window does not lose the view.
     app.key(Key::Escape);
     app.ch('0');
     app.wait(1200.0);
     for (w, h) in [(300.0, 100.0), (WIDTH, HEIGHT)] {
-        app.e.resize(w, h, 276.0);
+        app.editor.resize(w, h, 276.0);
         app.wait(200.0);
-        assert!(app.e.view().cam.k > 0.0);
+        assert!(app.editor.view().camera.scale > 0.0);
     }
 
     // The export is well formed and shows what is on screen.
@@ -766,23 +844,27 @@ fn sql_a_small_window_and_the_export() {
 fn three() -> App {
     let kids = [("left", 50.0), ("mid", 420.0), ("right", 790.0)]
         .iter()
-        .map(|&(id, x)| node(id, "service", [x, 200.0, 160.0, 120.0], json!({})))
+        .map(|&(id, x)| common::node(id, "service", [x, 200.0, 160.0, 120.0], json!({})))
         .collect();
     let edges = json!([{"id": "e", "from": "left", "to": "right", "label": "calls"}]);
-    let mut app = App::new(diagram_of(kids, edges, 1000.0, 700.0), WIDTH, HEIGHT);
+    let mut app = App::new(
+        common::diagram_of(kids, edges, 1000.0, 700.0),
+        WIDTH,
+        HEIGHT,
+    );
     go(&mut app, "root");
     app.pick("e");
     app
 }
 
-fn via(app: &App) -> Vec<[f64; 2]> {
-    let d = app.e.diagram();
-    let e = d.find_edge("e").unwrap();
-    d[e].via.as_deref().unwrap_or(&[]).to_vec()
+fn via(app: &App) -> Vec<Pt> {
+    let diagram = app.editor.diagram();
+    let e = diagram.find_edge("e").expect("the diagram has that arrow");
+    diagram[e].via.as_deref().unwrap_or(&[]).to_vec()
 }
 
-fn near(a: [f64; 2], b: [f64; 2], within: f64) -> bool {
-    (a[0] - b[0]).abs() < within && (a[1] - b[1]).abs() < within
+fn near(a: Pt, b: Pt, within: f64) -> bool {
+    (a.x - b.x).abs() < within && (a.y - b.y).abs() < within
 }
 
 #[test]
@@ -793,34 +875,39 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
         (r.x + x * r.w / 1000.0, r.y + y * r.w / 1000.0)
     };
     let dot = |app: &mut App, solid: bool, i: usize| {
-        let dots = app.e.overlay(Theme::Light).dots;
-        let at = dots.iter().filter(|d| d.solid == solid).nth(i).unwrap().at;
+        let dots = app.editor.overlay(Theme::Light).dots;
+        let at = dots
+            .iter()
+            .filter(|d| d.solid == solid)
+            .nth(i)
+            .expect("the arrow has that dot")
+            .at;
         (at.x, at.y)
     };
-    let was = app.e.to_json();
+    let was = app.editor.to_json();
 
-    let from = dot(&mut app, false, 0);
+    let from = dot(&mut app, /* solid */ false, 0);
     let to = spot(&app, 480.0, 450.0);
     app.drag(from, to);
-    assert!(via(&app).len() == 1 && near(via(&app)[0], [480.0, 450.0], 1.0));
+    assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 450.0), 1.0));
     app.wait(400.0);
-    let from = dot(&mut app, true, 0);
+    let from = dot(&mut app, /* solid */ true, 0);
     let to = spot(&app, 480.0, 550.0);
     app.drag(from, to);
-    assert!(via(&app).len() == 1 && near(via(&app)[0], [480.0, 550.0], 1.0));
+    assert!(via(&app).len() == 1 && near(via(&app)[0], pt(480.0, 550.0), 1.0));
     // A second point, further along the line.
     app.wait(400.0);
     let (from, to) = (spot(&app, 700.0, 550.0), spot(&app, 700.0, 420.0));
     app.drag(from, to);
     let v = via(&app);
     assert!(
-        v.len() == 2 && near(v[0], [480.0, 550.0], 1.0) && near(v[1], [700.0, 420.0], 12.0),
+        v.len() == 2 && near(v[0], pt(480.0, 550.0), 1.0) && near(v[1], pt(700.0, 420.0), 12.0),
         "{v:?}"
     );
 
     // Both boxes move, and the points with them.
-    let both = app.e.to_json();
-    let [x2, y2] = v[1];
+    let both = app.editor.to_json();
+    let Pt { x: x2, y: y2 } = v[1];
     app.select(&["left", "right"]);
     let l = app.middle("left");
     app.mods.alt = true;
@@ -829,17 +916,20 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     let k = rect(&app, "root").w / 1000.0;
     let v = via(&app);
     assert!(
-        near(v[0], [480.0 + 20.0 / k, 550.0 + 30.0 / k], 1.0)
-            && near(v[1], [x2 + 20.0 / k, y2 + 30.0 / k], 1.0),
+        near(v[0], pt(480.0 + 20.0 / k, 550.0 + 30.0 / k), 1.0)
+            && near(v[1], pt(x2 + 20.0 / k, y2 + 30.0 / k), 1.0),
         "{v:?}"
     );
     app.command('z');
-    assert_eq!(app.e.to_json(), both);
+    assert_eq!(app.editor.to_json(), both);
     app.command('d');
-    let copy = arrows(&app).last().unwrap()["via"][0].clone();
-    let copy = [copy[0].as_f64().unwrap(), copy[1].as_f64().unwrap()];
+    let copy = arrows(&app).last().expect("there is an arrow")["via"][0].clone();
+    let copy = pt(
+        copy[0].as_f64().expect("a number"),
+        copy[1].as_f64().expect("a number"),
+    );
     assert!(
-        near(copy, [480.0 + 18.0 / k, 550.0 + 18.0 / k], 1.0),
+        near(copy, pt(480.0 + 18.0 / k, 550.0 + 18.0 / k), 1.0),
         "{copy:?}"
     );
     app.command('z');
@@ -847,32 +937,46 @@ fn a_line_can_be_pulled_and_moves_along_with_its_boxes() {
     // A double-click on a dot takes it out, and "Automatic path" takes out the rest.
     app.pick("e");
     app.wait(400.0);
-    let at = dot(&mut app, true, 1);
+    let at = dot(&mut app, /* solid */ true, 1);
     app.click(at.0, at.1);
     app.click(at.0, at.1);
     let v = via(&app);
-    assert!(v.len() == 1 && near(v[0], [480.0, 550.0], 1.0), "{v:?}");
+    assert!(v.len() == 1 && near(v[0], pt(480.0, 550.0), 1.0), "{v:?}");
     assert_eq!(picked(&app)["id"], "e");
-    assert!(app.e.properties().unwrap().arrow.unwrap().steered);
+    assert!(
+        app.editor
+            .properties()
+            .expect("something is selected")
+            .arrow
+            .expect("an arrow is selected")
+            .steered
+    );
     app.run(Command::AutomaticPath);
-    assert!(via(&app).is_empty());
-    assert!(!app.e.properties().unwrap().arrow.unwrap().steered);
+    assert_eq!(via(&app), []);
+    assert!(
+        !app.editor
+            .properties()
+            .expect("something is selected")
+            .arrow
+            .expect("an arrow is selected")
+            .steered
+    );
     for _ in 0..5 {
         app.command('z');
     }
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
 }
 
 #[test]
 fn arrows_between_the_same_two_boxes_come_apart_and_each_can_be_clicked() {
     let kids = [("left", 50.0), ("right", 750.0)]
         .iter()
-        .map(|&(id, x)| node(id, "service", [x, 300.0, 200.0, 200.0], json!({})))
+        .map(|&(id, x)| common::node(id, "service", [x, 300.0, 200.0, 200.0], json!({})))
         .collect();
     let edges: Vec<Value> = (1..=5)
         .map(|i| json!({"id": format!("e{i}"), "from": "left", "to": "right", "label": format!("call {i}")}))
         .collect();
-    let diagram = diagram_of(kids, Value::Array(edges), 1000.0, 800.0);
+    let diagram = common::diagram_of(kids, Value::Array(edges), 1000.0, 800.0);
     let mut app = App::new(diagram, WIDTH, HEIGHT);
     go(&mut app, "root");
     let spots: Vec<(String, f64, f64)> = texts(&export(&mut app))
@@ -890,9 +994,9 @@ fn arrows_between_the_same_two_boxes_come_apart_and_each_can_be_clicked() {
 #[test]
 fn when_only_looking_nothing_can_be_changed() {
     let mut app = shop();
-    app.e.set_read_only(true);
+    app.editor.set_read_only(true);
     app.drain();
-    let was = app.e.to_json();
+    let was = app.editor.to_json();
 
     // Zooming, flying, stepping out and finding still work.
     go(&mut app, "root");
@@ -904,7 +1008,7 @@ fn when_only_looking_nothing_can_be_changed() {
         delta_y: -200.0,
         ..Wheel::default()
     };
-    app.e.wheel(turn, Pt { x: at.0, y: at.1 });
+    app.editor.wheel(turn, Pt { x: at.0, y: at.1 });
     app.drain();
     assert!(rect(&app, "orders").w > w * 1.3);
     go(&mut app, "root");
@@ -921,11 +1025,16 @@ fn when_only_looking_nothing_can_be_changed() {
     app.wait(400.0);
     click_on(&mut app, "stripe");
     assert_eq!(
-        app.e.properties().unwrap().one.unwrap().name,
+        app.editor
+            .properties()
+            .expect("something is selected")
+            .one
+            .expect("one box is selected")
+            .name,
         "Card provider"
     );
     app.key(Key::Escape);
-    assert!(app.e.properties().is_none());
+    assert!(app.editor.properties().is_none());
 
     app.ch('0');
     app.wait(1500.0);
@@ -935,7 +1044,7 @@ fn when_only_looking_nothing_can_be_changed() {
     app.key(Key::Delete);
     app.key(Key::Backspace);
     app.key(Key::F2);
-    assert!(app.e.text_field().is_none());
+    assert!(app.editor.text_field().is_none());
     app.ch('b');
     app.command('d');
     app.command('z');
@@ -944,7 +1053,7 @@ fn when_only_looking_nothing_can_be_changed() {
     app.ch('T');
     app.mods.shift = false;
     app.drag((x, y), (x - 90.0, y - 60.0));
-    assert_eq!(app.e.to_json(), was);
+    assert_eq!(app.editor.to_json(), was);
     // It panned instead.
     let now = app.middle("stripe");
     assert!(

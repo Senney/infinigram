@@ -1,5 +1,8 @@
 //! The built-in icons.
 
+#[cfg(feature = "given-icons")]
+use std::sync::OnceLock;
+
 /// One icon, drawn as a path on a 24 by 24 grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Icon {
@@ -16,7 +19,7 @@ include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 /// The icons handed over at start, sorted by name.
 #[cfg(feature = "given-icons")]
-static GIVEN: std::sync::OnceLock<Vec<Icon>> = std::sync::OnceLock::new();
+static GIVEN: OnceLock<Vec<Icon>> = OnceLock::new();
 
 /// Sets the icons there are, once, in a build without the built-in ones. Later calls change nothing.
 #[cfg(feature = "given-icons")]
@@ -27,12 +30,14 @@ pub fn provide(mut icons: Vec<Icon>) {
 
 /// Every icon, in the order the app lists them.
 #[cfg(not(feature = "given-icons"))]
+#[must_use]
 pub fn all() -> &'static [Icon] {
     ALL
 }
 
 /// The icon with this name.
 #[cfg(not(feature = "given-icons"))]
+#[must_use]
 pub fn get(name: &str) -> Option<&'static Icon> {
     BY_NAME
         .binary_search_by(|&i| ALL[usize::from(i)].name.cmp(name))
@@ -48,6 +53,7 @@ pub fn all() -> &'static [Icon] {
 
 /// The icon with this name.
 #[cfg(feature = "given-icons")]
+#[must_use]
 pub fn get(name: &str) -> Option<&'static Icon> {
     let all = all();
     all.binary_search_by(|i| i.name.cmp(name))

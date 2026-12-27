@@ -1,0 +1,8 @@
+allow-unwrap-in-tests = false
+# `std::mem::take` is fine, `infinigram_core::model::BoxId` is imported.
+absolute-paths-max-segments = 3
+
+disallowed-methods = [
+    { path = "std::panic::catch_unwind", reason = "a thread that is joined, or a value that is dropped, also sees a panic" },
+    { path = "std::sync::PoisonError::into_inner", reason = "what a poisoned lock guards may be half changed" },
+]

@@ -2,10 +2,12 @@
 //!
 //! `cargo run -p infinigram-app --example shots -- <folder> [state,state]`
 
+use std::error::Error;
 use std::path::PathBuf;
+use std::{env, fs};
 
-use infinigram_app::ui::testing::{Painter, Screen, save_png};
-use infinigram_app::ui::{Recent, Update};
+use infinigram_app::ui::testing::{self, Painter, Screen, Tab};
+use infinigram_app::ui::{Notice, Recent, Update};
 use infinigram_editor::{Command, Key, Mods};
 use serde_json::json;
 
@@ -195,7 +197,11 @@ fn arrange(screen: &mut Screen, state: &str) {
         }
         "update" | "updatemenu" => {
             screen.facts.update = Update {
-                notice: Some(("Update ready".into(), "Restart now".into(), "0.6.0".into())),
+                notice: Some(Notice {
+                    text: "Update ready".into(),
+                    button: "Restart now".into(),
+                    key: "0.6.0".into(),
+                }),
                 menu: Some("Restart to update to 0.6.0".into()),
                 automatic: true,
             };
@@ -223,8 +229,8 @@ fn arrange(screen: &mut Screen, state: &str) {
         "focus" => {
             close_side(screen);
             screen.select(&["Orders service"]);
-            screen.tab(false);
-            screen.tab(false);
+            screen.tab(Tab::Forward);
+            screen.tab(Tab::Forward);
         }
         "select" => {
             close_side(screen);
@@ -243,11 +249,11 @@ fn arrange(screen: &mut Screen, state: &str) {
     screen.settle();
 }
 
-fn main() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = env::args().skip(1);
     let out = PathBuf::from(args.next().unwrap_or_else(|| "shots".into()));
     let only = args.next();
-    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&out)?;
     for &state in STATES {
         if only
             .as_ref()
@@ -263,7 +269,7 @@ fn main() -> Result<(), String> {
                 let mut painter = Painter::new().ok_or("no graphics adapter")?;
                 let image = screen.render(&mut painter);
                 let theme = if dark { "dark" } else { "light" };
-                save_png(&image, &out.join(format!("{state}-{size}-{theme}.png")))?;
+                testing::save_png(&image, &out.join(format!("{state}-{size}-{theme}.png")))?;
             }
         }
     }

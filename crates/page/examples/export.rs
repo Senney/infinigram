@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use infinigram_core::model::Diagram;
-use infinigram_page::{PageParts, assemble};
+use infinigram_page::PageParts;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "sample" => Diagram::from_json(infinigram_core::sample())?,
         file => Diagram::from_json(&std::fs::read_to_string(file)?)?,
     };
-    let page = assemble(
+    let page = infinigram_page::assemble(
         &PageParts {
             script: &script,
             wasm_gz: &wasm,

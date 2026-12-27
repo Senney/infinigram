@@ -1,4 +1,4 @@
-//! What is drawn over the diagram during and after the recorded gestures of `data/tests/gestures.json`.
+//! What is drawn over the diagram during and after the recorded gestures of `recordings/tests/gestures.json`.
 //!
 //! The gestures themselves are the app's. Here the diagram, the camera and the selection of each moment are rebuilt from
 //! its line in `recordings/looks/gestures.json`, and whether the pointer is down from the steps. Guide lines and the box a
@@ -7,16 +7,16 @@
 
 mod common;
 
-use common::*;
+use common::Report;
 use infinigram_core::model::{BoxId, Diagram};
 use infinigram_draw::svg::SvgSurface;
 use infinigram_draw::{Pt, Rect, pt, rect};
-use infinigram_scene::{Camera, Drag, Layouter, Pull, Stroking, Theme, View, look, paint_overlay};
+use infinigram_scene::{Camera, Drag, Guide, Layouter, Pull, Stroking, Theme, View};
 use serde_json::{Value, json};
 
 /// Takes the box with an id out of the tree.
 fn take_box(tree: &mut Value, id: &str) -> Option<(Value, String, usize)> {
-    let parent = tree["id"].as_str().unwrap().to_owned();
+    let parent = tree["id"].as_str().expect("a box has an id").to_owned();
     let kids = tree.get_mut("kids")?.as_array_mut()?;
     if let Some(i) = kids.iter().position(|k| k["id"] == id) {
         return Some((kids.remove(i), parent, i));
@@ -35,7 +35,9 @@ fn find_box<'a>(tree: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 }
 
 fn numbers(s: &str) -> Vec<f64> {
-    s.split(',').map(|v| v.parse().unwrap()).collect()
+    s.split(',')
+        .map(|v| v.parse().expect("a recorded number"))
+        .collect()
 }
 
 /// One line of the recording, taken apart.
@@ -48,7 +50,10 @@ struct State {
 
 fn state(base: &Value, line: &str) -> State {
     let mut diagram = base.clone();
-    let line = line.split_once(": ").unwrap().1;
+    let line = line
+        .split_once(": ")
+        .expect("a line starts with its moment")
+        .1;
     let (mut boxes, mut edge, mut root) = (Vec::new(), None, [0.0; 3]);
     for part in line.split("; ") {
         if let Some(what) = part.strip_prefix("selected ") {
@@ -58,20 +63,22 @@ fn state(base: &Value, line: &str) -> State {
                 boxes = what.split(' ').map(str::to_owned).collect();
             }
         } else if let Some(at) = part.strip_prefix("root at ") {
-            root = numbers(at).try_into().unwrap();
+            root = numbers(at).try_into().expect("the root has x, y and width");
         } else if let Some((id, what)) = part.split_once(": ") {
-            let edges = diagram["edges"].as_array_mut().unwrap();
+            let edges = diagram["edges"]
+                .as_array_mut()
+                .expect("the diagram has a list of arrows");
             if what == "gone" {
                 edges.retain(|e| e["id"] != id);
                 take_box(&mut diagram["root"], id);
             } else if let Some(arrow) = what.strip_prefix("arrow ") {
                 let (ends, via) = arrow.split_once(" through ").unwrap_or((arrow, ""));
-                let (from, to) = ends.split_once(" to ").unwrap();
+                let (from, to) = ends.split_once(" to ").expect("an arrow has two ends");
                 let at = edges.iter().position(|e| e["id"] == id).unwrap_or_else(|| {
                     edges.push(json!({"id": id, "label": ""}));
                     edges.len() - 1
                 });
-                let e = edges[at].as_object_mut().unwrap();
+                let e = edges[at].as_object_mut().expect("an arrow is an object");
                 e.insert("from".into(), from.into());
                 e.insert("to".into(), to.into());
                 e.remove("via");
@@ -80,12 +87,19 @@ fn state(base: &Value, line: &str) -> State {
                     e.insert("via".into(), json!(via));
                 }
             } else {
-                let (kind, rest) = what.split_once(' ').unwrap();
-                let (name, rest) = rest[1..].split_once("\" in ").unwrap();
-                let (parent, rest) = rest.split_once(" at ").unwrap();
+                let (kind, rest) = what
+                    .split_once(' ')
+                    .expect("a box's line starts with its kind");
+                let (name, rest) = rest[1..]
+                    .split_once("\" in ")
+                    .expect("the name ends before its parent");
+                let (parent, rest) = rest
+                    .split_once(" at ")
+                    .expect("the parent is followed by the place");
                 let mut words = rest.split(' ');
-                let at = numbers(words.next().unwrap());
-                let size = (words.next() == Some("size")).then(|| words.next().unwrap());
+                let at = numbers(words.next().expect("the place follows"));
+                let size =
+                    (words.next() == Some("size")).then(|| words.next().expect("a size follows"));
                 let had = take_box(&mut diagram["root"], id);
                 let (mut b, was, index) = had.unwrap_or_else(|| {
                     let new = json!({"id": id, "desc": "", "code": "", "kids": []});
@@ -97,15 +111,16 @@ fn state(base: &Value, line: &str) -> State {
                     b[key] = (*v).into();
                 }
                 if let Some(size) = size {
-                    b["fs"] = size.parse::<f64>().unwrap().into();
+                    b["fs"] = size.parse::<f64>().expect("a recorded size").into();
                 }
                 if kind == "ink" && b.get("pts").is_none() {
                     b["pts"] = json!([0, 0, 1000, 1000]);
                     b["sw"] = 2.into();
                 }
-                let kids = find_box(&mut diagram["root"], parent).unwrap()["kids"]
+                let kids = find_box(&mut diagram["root"], parent)
+                    .expect("the parent is in the tree")["kids"]
                     .as_array_mut()
-                    .unwrap();
+                    .expect("a box has a list of boxes");
                 let index = if was == parent { index } else { kids.len() };
                 kids.insert(index, b);
             }
@@ -147,7 +162,7 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
     let mut out = Vec::new();
     let mut now = Pointer::default();
     let (mut tool, mut shift, mut space, mut picked, mut fingers) = ('v', false, false, false, 0);
-    let place = |x: &Value, y: &Value| pt(num(x), num(y));
+    let place = |x: &Value, y: &Value| pt(common::num(x), common::num(y));
     let press = |at: Pt, tool: char, shift: bool, pans: bool, steers: bool| Press {
         at,
         now: at,
@@ -172,7 +187,9 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
         if let Some(key) = step.as_str() {
             match key {
                 "see" | "picture" => out.push(now.clone()),
-                "a" | "b" | "p" | "t" | "v" => tool = key.chars().next().unwrap(),
+                "a" | "b" | "p" | "t" | "v" => {
+                    tool = key.chars().next().expect("the key is one letter");
+                }
                 "+Shift" => shift = true,
                 "-Shift" => shift = false,
                 "+Space" => space = true,
@@ -184,8 +201,8 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
             }
             continue;
         }
-        let a = list(step);
-        match str(&a[0]) {
+        let a = common::list(step);
+        match common::str(&a[0]) {
             "down" => {
                 let at = place(&a[1], &a[2]);
                 let button = a.get(3).and_then(Value::as_str).unwrap_or("left");
@@ -211,14 +228,24 @@ fn moments(steps: &[Value]) -> Vec<Pointer> {
             }
             "pick" => picked = true,
             "select" => picked = false,
-            "dot" => now.press = Some(press(pt(0.0, 0.0), tool, shift, false, true)),
+            "dot" => {
+                now.press = Some(press(
+                    pt(0.0, 0.0),
+                    tool,
+                    shift,
+                    /* pans */ false,
+                    /* steers */ true,
+                ));
+            }
             "touch" => {
                 let down = a.len() - 1;
                 if down == 0 || down > 1 {
                     now = Pointer::default();
                 } else if fingers == 0 {
                     let at = place(&a[1][0], &a[1][1]);
-                    now.press = Some(press(at, tool, false, false, picked));
+                    now.press = Some(press(
+                        at, tool, false, /* pans */ false, /* steers */ picked,
+                    ));
                     now.line = vec![at];
                 } else if fingers == 1 {
                     go(&mut now, place(&a[1][0], &a[1][1]));
@@ -239,12 +266,16 @@ fn attr<'a>(line: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// The guide lines in a recorded overlay.
-fn guides(svg: &str) -> Vec<[f64; 4]> {
+fn guides(svg: &str) -> Vec<Guide> {
     svg.lines()
         .filter(|l| attr(l, "stroke-width") == Some("1"))
         .map(|l| {
-            let (_, n) = split_numbers(attr(l, "d").unwrap());
-            n.try_into().unwrap()
+            let (_, n) = common::split_numbers(attr(l, "d").expect("a guide is a path"));
+            let [x1, y1, x2, y2] = n.try_into().expect("a guide has two ends");
+            Guide {
+                from: pt(x1, y1),
+                to: pt(x2, y2),
+            }
         })
         .collect()
 }
@@ -252,7 +283,7 @@ fn guides(svg: &str) -> Vec<[f64; 4]> {
 /// The box that a recorded overlay marks as the one to drop into.
 fn drop_target(svg: &str, view: &View, d: &Diagram) -> Option<Rect> {
     let line = svg.lines().find(|l| attr(l, "stroke-width") == Some("3"))?;
-    let (_, n) = split_numbers(attr(line, "d").unwrap());
+    let (_, n) = common::split_numbers(attr(line, "d").expect("an outline is a path"));
     let (x, y) = (n[0], n[1]);
     let mut all = vec![d.root()];
     let mut i = 0;
@@ -271,43 +302,51 @@ fn drop_target(svg: &str, view: &View, d: &Diagram) -> Option<Rect> {
 
 #[test]
 fn overlays_are_as_recorded() {
-    let all = json("recordings/tests/gestures.json");
-    let lines = json("recordings/looks/gestures.json");
-    let (w, h) = (num(&all["W"]), num(&all["H"]));
+    let all = common::json("recordings/tests/gestures.json");
+    let lines = common::json("recordings/looks/gestures.json");
+    let (w, h) = (common::num(&all["W"]), common::num(&all["H"]));
     let mut r = Report::default();
     let mut moments_checked = 0;
-    for case in list(&all["cases"]) {
-        let name = str(&case["name"]);
-        let recorded = list(&case["overlays"]);
-        let states: Vec<&str> = list(&lines[name])
+    for case in common::list(&all["cases"]) {
+        let name = common::str(&case["name"]);
+        let recorded = common::list(&case["overlays"]);
+        let states: Vec<&str> = common::list(&lines[name])
             .iter()
-            .map(str)
+            .map(common::str)
             .filter(|l| l.starts_with("then: ") || l.starts_with("in the end: "))
             .collect();
-        let pointers = moments(list(&case["steps"]));
+        let pointers = moments(common::list(&case["steps"]));
         r.same(|| format!("{name} lines"), states.len(), recorded.len());
         r.same(|| format!("{name} moments"), pointers.len(), recorded.len());
         for (i, ((line, overlay), pointer)) in states.iter().zip(recorded).zip(pointers).enumerate()
         {
             moments_checked += 1;
-            let overlay = str(overlay);
+            let overlay = common::str(overlay);
             let s = state(&all["diagram"], line);
-            let d = Diagram::from_json(&s.diagram.to_string()).unwrap();
+            let d =
+                Diagram::from_json(&s.diagram.to_string()).expect("the rebuilt diagram is valid");
             let [x, y, wide] = s.root;
             let k = wide / 1000.0;
             let cam = Camera {
-                f: d.root(),
+                box_id: d.root(),
                 x: (w / 2.0 - x) / k,
                 y: (h / 2.0 - y) / k,
-                k,
+                scale: k,
             };
             let mut view = View::at(w, h, cam);
             view.rebase(&d);
-            let boxes: Vec<BoxId> = s.boxes.iter().map(|b| d.find(b).unwrap()).collect();
-            let edge = s.edge.as_deref().map(|e| d.find_edge(e).unwrap());
+            let boxes: Vec<BoxId> = s
+                .boxes
+                .iter()
+                .map(|b| d.find(b).expect("the selected box is in the diagram"))
+                .collect();
+            let edge = s.edge.as_deref().map(|e| {
+                d.find_edge(e)
+                    .expect("the selected arrow is in the diagram")
+            });
             let mut layouter = Layouter::default();
             let scene = view.scene(&d, &boxes, edge, None);
-            let layout = layouter.layout(&scene, &mut measured());
+            let layout = layouter.layout(&scene, &mut common::measured());
             let drag = pointer.press.map(|p| Drag {
                 moved: p.moved,
                 keeps_dots: p.steers || p.pans,
@@ -347,14 +386,14 @@ fn overlays_are_as_recorded() {
                 } else if p.tool == 'p' {
                     let inside = view.room(&d, p.at.x, p.at.y, |_| false);
                     over.ink = Some(Stroking {
-                        pts: pointer.line.clone(),
-                        color: look(Theme::Light, &d, inside).ink,
+                        points: pointer.line,
+                        color: Theme::Light.look(&d, inside).ink,
                     });
                 }
             }
-            let mut surface = SvgSurface::new(w, h, measured());
-            paint_overlay(&mut surface, &over, Theme::Light, w, h);
-            compare_svg(
+            let mut surface = SvgSurface::new(w, h, common::measured());
+            infinigram_scene::paint_overlay(&mut surface, &over, Theme::Light, w, h);
+            common::compare_svg(
                 &mut r,
                 &format!("{name} #{i}"),
                 &surface.into_svg(""),

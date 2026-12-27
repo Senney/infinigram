@@ -1,12 +1,13 @@
 //! What is known about the file the open diagram belongs to, and the rules for opening, saving and leaving it.
 
-use std::fs;
+use super::session;
+use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use std::{fmt, fs, io};
 
 use infinigram_core::model::{Diagram, LoadError, Op};
-
-use super::session::base_name;
+use infinigram_core::store::Changes;
 
 /// A question to ask, with its buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,15 @@ pub const CHANGED_BUTTONS: [&str; 3] = ["Replace", "Save a copy…", "Cancel"];
 /// What is said under its message.
 pub const CHANGED_DETAIL: &str = "Saving now replaces those changes.";
 
+/// Which of the two ways of saving is asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SaveKind {
+    /// Save: to the diagram's file, if it has one.
+    Save,
+    /// Save as: ask where.
+    SaveAs,
+}
+
 /// What has to happen next for a save.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaveStep {
@@ -55,10 +65,11 @@ pub enum SaveStep {
 }
 
 /// When a file was last changed, in milliseconds since 1970, as Node gives it.
+#[must_use]
 pub fn modified(path: &Path) -> Option<f64> {
-    let t = fs::metadata(path).ok()?.modified().ok()?;
-    let d = t.duration_since(UNIX_EPOCH).ok()?;
-    Some(d.as_secs() as f64 * 1e3 + f64::from(d.subsec_nanos()) / 1e6)
+    let time = fs::metadata(path).ok()?.modified().ok()?;
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    Some(since.as_secs() as f64 * 1e3 + f64::from(since.subsec_nanos()) / 1e6)
 }
 
 /// The file behind the open diagram.
@@ -82,16 +93,19 @@ pub struct Mark {
 
 impl Document {
     /// The file, if the diagram belongs to one.
+    #[must_use]
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
 
     /// When the file was last written by us or read.
+    #[must_use]
     pub fn stamp(&self) -> f64 {
         self.stamp
     }
 
     /// Whether there are changes that are not in the file.
+    #[must_use]
     pub fn is_dirty(&self) -> bool {
         self.dirty
     }
@@ -100,10 +114,11 @@ impl Document {
     pub fn name(&self) -> String {
         self.path
             .as_deref()
-            .map_or_else(|| "Untitled".into(), base_name)
+            .map_or_else(|| "Untitled".into(), session::base_name)
     }
 
     /// The window's title.
+    #[must_use]
     pub fn title(&self) -> String {
         let dot = if self.dirty { "• " } else { "" };
         format!("{dot}{} - Infinigram", self.name())
@@ -117,9 +132,9 @@ impl Document {
 
     /// Another diagram takes this one's place, and it belongs to no file: new, the sample, or a dropped file.
     pub fn forget(&mut self) {
-        *self = Document {
+        *self = Self {
             generation: self.generation + 1,
-            ..Document::default()
+            ..Self::default()
         };
     }
 
@@ -131,9 +146,9 @@ impl Document {
     }
 
     /// Takes up where the last launch left off.
-    pub fn restore(&mut self, path: Option<PathBuf>, stamp: f64, dirty: bool) {
+    pub fn restore(&mut self, path: Option<PathBuf>, stamp: f64, changes: Changes) {
         self.forget();
-        (self.path, self.stamp, self.dirty) = (path, stamp, dirty);
+        (self.path, self.stamp, self.dirty) = (path, stamp, changes == Changes::Unsaved);
     }
 
     /// The changes are given up, when closing.
@@ -142,25 +157,33 @@ impl Document {
     }
 
     /// Whether another program has written the file since we read or wrote it.
+    #[must_use]
     pub fn changed_elsewhere(&self) -> bool {
         self.path
             .as_deref()
-            .is_some_and(|p| modified(p).unwrap_or(0.0) > self.stamp + 1.0)
+            .is_some_and(|path| modified(path).unwrap_or(0.0) > self.stamp + 1.0)
     }
 
-    /// What Save (or, with `save_as`, Save as) has to do. `name` is the file name offered for a new one.
-    pub fn save_step(&self, save_as: bool, name: &str) -> SaveStep {
+    /// What Save or Save as has to do. `name` is the file name offered for a new one.
+    #[must_use]
+    pub fn save_step(&self, kind: SaveKind, name: &str) -> SaveStep {
         match &self.path {
-            Some(path) if !save_as && self.changed_elsewhere() => SaveStep::ChangedElsewhere {
-                path: path.clone(),
-                message: format!("{} was changed by another program.", base_name(path)),
-            },
-            Some(path) if !save_as => SaveStep::Write(path.clone()),
+            Some(path) if kind == SaveKind::Save && self.changed_elsewhere() => {
+                SaveStep::ChangedElsewhere {
+                    path: path.clone(),
+                    message: format!(
+                        "{} was changed by another program.",
+                        session::base_name(path)
+                    ),
+                }
+            }
+            Some(path) if kind == SaveKind::Save => SaveStep::Write(path.clone()),
             path => SaveStep::AskWhere(path.clone().unwrap_or_else(|| name.into())),
         }
     }
 
     /// To be kept while a save runs.
+    #[must_use]
     pub fn mark(&self) -> Mark {
         Mark {
             edits: self.edits,
@@ -182,37 +205,94 @@ impl Document {
     }
 }
 
-/// Reads a diagram file, of this or an earlier version. The errors are what the app says.
-pub fn read(path: &Path) -> Result<Diagram, String> {
-    let name = base_name(path);
-    let bytes = fs::read(path).map_err(|_| format!("{name} could not be found."))?;
-    parse(&name, &bytes)
+/// Why a diagram file was not read. The text is what the app says.
+#[derive(Debug)]
+pub enum ReadError {
+    /// The file could not be read from disk.
+    NotFound {
+        /// The file's name.
+        name: String,
+        /// What the system said.
+        error: io::Error,
+    },
+    /// The file is not JSON, or not of a diagram.
+    NotADiagram {
+        /// The file's name.
+        name: String,
+        /// What was wrong with it.
+        error: LoadError,
+    },
+    /// Why it cannot be loaded, in the words of [`LoadError`].
+    Load(LoadError),
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { name, .. } => write!(f, "{name} could not be found."),
+            Self::NotADiagram { name, .. } => write!(f, "{name} is not a diagram file."),
+            Self::Load(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for ReadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::NotFound { error, .. } => Some(error),
+            Self::NotADiagram { error, .. } => Some(error),
+            // Its text is this one's.
+            Self::Load(error) => error.source(),
+        }
+    }
+}
+
+/// Reads a diagram file, of this or an earlier version.
+///
+/// # Errors
+///
+/// [`ReadError::NotFound`] if the file cannot be read, or as [`parse`] says.
+pub fn read(path: &Path) -> Result<Diagram, ReadError> {
+    let name = session::base_name(path);
+    match fs::read(path) {
+        Ok(bytes) => parse(&name, &bytes),
+        Err(error) => Err(ReadError::NotFound { name, error }),
+    }
 }
 
 /// The same for the contents of a file called `name`.
-pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, String> {
-    Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|e| match e {
-        LoadError::Json | LoadError::NotADiagram => format!("{name} is not a diagram file."),
-        other => other.to_string(),
+///
+/// # Errors
+///
+/// If the text is not a diagram, or is one of a later version.
+pub fn parse(name: &str, bytes: &[u8]) -> Result<Diagram, ReadError> {
+    Diagram::from_json(&String::from_utf8_lossy(bytes)).map_err(|error| match error {
+        LoadError::Json | LoadError::NotADiagram => ReadError::NotADiagram {
+            name: name.to_owned(),
+            error,
+        },
+        other => ReadError::Load(other),
     })
 }
 
 /// A new, empty diagram. Your icons come along from the one before.
+#[must_use]
 pub fn blank(before: Option<&Diagram>) -> Diagram {
-    let mut d = Diagram::blank();
+    let mut diagram = Diagram::blank();
     if let Some(before) = before {
-        let ops = before
+        let operations = before
             .assets()
             .iter()
-            .map(|(id, a)| Op::asset(id, Some(a.clone())))
+            .map(|(id, asset)| Op::asset(id, Some(asset.clone())))
             .collect();
         // Adding pictures to a new diagram cannot fail.
-        let _ = d.apply(ops);
+        let _ = diagram.apply(operations);
     }
-    d
+    diagram
 }
 
 /// The sample that the first launch shows.
+#[must_use]
 pub fn sample() -> Diagram {
     // It is part of the program, and core's tests read it.
     Diagram::from_json(infinigram_core::sample()).unwrap_or_else(|_| Diagram::blank())

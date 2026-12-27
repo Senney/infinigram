@@ -1,56 +1,85 @@
 //! Puts a diagram and the page together as one HTML file that needs nothing else.
 
-use std::collections::BTreeSet;
-use std::fmt::Write as _;
-use std::io::Write as _;
-
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use infinigram_core::icons;
 use infinigram_core::model::{Diagram, Op};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
 
 /// The page, ready to have a diagram put in it. `build.mjs` writes one file for each field.
-#[derive(Clone, Copy, Debug)]
-pub struct PageParts<'a> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageParts<'built> {
     /// `viewer.js`.
-    pub script: &'a str,
+    pub script: &'built str,
     /// `viewer.wasm.gz`: the WebAssembly, gzipped.
-    pub wasm_gz: &'a [u8],
+    pub wasm_gz: &'built [u8],
     /// `style.css`.
-    pub style: &'a str,
+    pub style: &'built str,
     /// `fonts.css`: the five fonts, inline.
-    pub fonts: &'a str,
+    pub fonts: &'built str,
     /// `body.html`.
-    pub body: &'a str,
+    pub body: &'built str,
     /// `licenses.txt`: notices for what every file contains.
-    pub licenses: &'a str,
+    pub licenses: &'built str,
 }
+
+/// Why a file made of the parts would not work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartsError {
+    /// A browser reads the script with other line ends than these, and then its hash is not the one in the rules.
+    ScriptLineEnds,
+    /// The script holds what closes a `script` element, or opens a comment.
+    ScriptEndsElement,
+    /// The style or the fonts hold what closes a `style` element.
+    StyleEndsElement,
+    /// The licenses hold what closes a comment.
+    NoticesEndComment,
+}
+
+impl fmt::Display for PartsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::ScriptLineEnds => "The script has to have plain line ends.",
+            Self::ScriptEndsElement => "The script would end its own element.",
+            Self::StyleEndsElement => "The style would end its own element.",
+            Self::NoticesEndComment => "The notices would end the comment they are in.",
+        })
+    }
+}
+
+impl Error for PartsError {}
 
 impl PageParts<'_> {
     /// Whether no part would end the element it is put in, and the script keeps the hash it is named by. For the build
     /// and its tests.
-    pub fn check(&self) -> Result<(), &'static str> {
-        // A browser reads it with other line ends than these, and then its hash is not the one in the rules.
+    ///
+    /// # Errors
+    /// What is wrong with the first part that would not work.
+    pub fn check(&self) -> Result<(), PartsError> {
         if self.script.contains('\r') {
-            return Err("The script has to have plain line ends.");
+            return Err(PartsError::ScriptLineEnds);
         }
         let script = self.script.to_ascii_lowercase();
         if script.contains("</script") || script.contains("<!--") {
-            return Err("The script would end its own element.");
+            return Err(PartsError::ScriptEndsElement);
         }
         let styled = |s: &str| s.to_ascii_lowercase().contains("</style");
         if styled(self.style) || styled(self.fonts) {
-            return Err("The style would end its own element.");
+            return Err(PartsError::StyleEndsElement);
         }
         if self.licenses.contains("-->") || self.licenses.contains("--!>") {
-            return Err("The notices would end the comment they are in.");
+            return Err(PartsError::NoticesEndComment);
         }
         Ok(())
     }
 }
 
 fn escape(s: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -82,6 +111,8 @@ fn base64(out: &mut String, data: &[u8]) {
 }
 
 fn gzip(data: &[u8]) -> Vec<u8> {
+    use std::io::Write as _;
+
     let mut to = GzEncoder::new(Vec::new(), Compression::new(9));
     // Writing into memory cannot fail.
     let _ = to.write_all(data);
@@ -89,27 +120,29 @@ fn gzip(data: &[u8]) -> Vec<u8> {
 }
 
 /// The diagram with only the pictures that it shows, and the icons that it uses. Pictures nobody placed stay private.
-fn contents(d: &Diagram) -> (String, String) {
+fn contents(diagram: &Diagram) -> (String, String) {
+    use std::fmt::Write as _;
+
     let mut names = BTreeSet::new();
     let mut shown = BTreeSet::new();
-    for n in d.walk(d.root()) {
-        if let Some(icon) = &d[n].icon {
+    for node in diagram.walk(diagram.root()) {
+        if let Some(icon) = &diagram[node].icon {
             names.insert(icon.as_str());
         }
-        if let Some(img) = &d[n].img {
+        if let Some(img) = &diagram[node].image {
             shown.insert(img.as_str());
         }
     }
-    let spare: Vec<String> = d
+    let spare: Vec<String> = diagram
         .assets()
         .iter()
         .filter(|(id, _)| !shown.contains(id))
         .map(|(id, _)| id.to_owned())
         .collect();
     let json = if spare.is_empty() {
-        d.to_json()
+        diagram.to_json()
     } else {
-        let mut copy = d.clone();
+        let mut copy = diagram.clone();
         let ops = spare.into_iter().map(|id| Op::asset(id, None)).collect();
         // Taking a picture away cannot fail. Were it to, nothing of the diagram goes out rather than all of it.
         match copy.apply(ops) {
@@ -118,7 +151,8 @@ fn contents(d: &Diagram) -> (String, String) {
         }
     };
     let mut list = String::new();
-    for icon in names.iter().filter_map(|n| icons::get(n)) {
+    let used = names.iter().filter_map(|name| icons::get(name));
+    for icon in used {
         let _ = writeln!(list, "{}\t{}", icon.name, icon.path);
     }
     (json, list)
@@ -127,7 +161,7 @@ fn contents(d: &Diagram) -> (String, String) {
 /// The whole diagram as one page that anyone can open and explore, but not change. The title is the diagram's name
 /// unless another is given. `start` is the file id of a box to open on, instead of the whole diagram.
 pub fn assemble(
-    parts: &PageParts,
+    parts: &PageParts<'_>,
     diagram: &Diagram,
     title: Option<&str>,
     start: Option<&str>,

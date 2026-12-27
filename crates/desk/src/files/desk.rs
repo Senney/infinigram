@@ -1,17 +1,18 @@
 //! The session, the document and the writer together: what the window calls.
 
-use std::fs;
-use std::io;
+use super::{document, session};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use std::{fs, io, path};
 
 use infinigram_core::model::Diagram;
+use infinigram_core::store::Changes;
 
-use super::document::{Document, SaveStep, parse, read};
-use super::session::{Recent, Session, base_name};
+use super::document::{Document, ReadError, SaveKind, SaveStep};
+use super::session::{Recent, Session};
 use super::settings::Settings;
-use super::writer::{Done, Job, Notify, Writer};
+use super::writer::{Done, Job, Notify, SmallFile, Writer};
 
 const DRAFT: &str = "draft.json";
 /// How long after a change the recovery copy is written.
@@ -58,7 +59,7 @@ pub enum Event {
 pub struct Files {
     settings: Settings,
     session: Session,
-    doc: Document,
+    document: Document,
     writer: Writer,
     saving: bool,
     draft_due: Option<Instant>,
@@ -69,20 +70,20 @@ impl Files {
     pub fn start(
         settings: Settings,
         notify: impl Fn() + Send + Sync + 'static,
-    ) -> (Files, Restored) {
+    ) -> (Self, Restored) {
         // Failing to make it shows up at the first save of anything.
         let _ = settings.create();
-        let known = Session::load(&settings);
+        let remembered = Session::load(&settings);
         let notify: Notify = Arc::new(notify);
-        let mut files = Files {
-            session: known.clone().unwrap_or_default(),
+        let mut files = Self {
+            session: remembered.clone().unwrap_or_default(),
             settings,
-            doc: Document::default(),
+            document: Document::default(),
             writer: Writer::new(notify),
             saving: false,
             draft_due: None,
         };
-        let restored = match known {
+        let restored = match remembered {
             None => Restored::FirstLaunch,
             Some(_) => files.restore(),
         };
@@ -90,33 +91,38 @@ impl Files {
     }
 
     fn restore(&mut self) -> Restored {
-        let s = &self.session;
-        let file = s
+        let session = &self.session;
+        let file = session
             .file
             .as_deref()
-            .filter(|f| !f.is_empty())
+            .filter(|file| !file.is_empty())
             .map(PathBuf::from);
         match file {
-            Some(path) if !s.dirty => match read(&path) {
-                Ok(d) => {
-                    self.doc.opened(path);
+            Some(path) if !session.dirty => match document::read(&path) {
+                Ok(diagram) => {
+                    self.document.opened(path);
                     self.belongs();
-                    Restored::File(Box::new(d))
+                    Restored::File(Box::new(diagram))
                 }
                 Err(_) => Restored::Nothing,
             },
             file => {
-                let (stamp, dirty) = (s.stamp, s.dirty);
+                let stamp = session.stamp;
+                let changes = if session.dirty {
+                    Changes::Unsaved
+                } else {
+                    Changes::Saved
+                };
                 let Some(text) = fs::read(self.settings.path(DRAFT))
                     .ok()
-                    .filter(|t| !t.is_empty())
+                    .filter(|text| !text.is_empty())
                 else {
                     return Restored::Nothing;
                 };
-                match parse(DRAFT, &text) {
-                    Ok(d) => {
-                        self.doc.restore(file, stamp, dirty);
-                        Restored::Draft(Box::new(d))
+                match document::parse(DRAFT, &text) {
+                    Ok(diagram) => {
+                        self.document.restore(file, stamp, changes);
+                        Restored::Draft(Box::new(diagram))
                     }
                     // It stays tied to no file, so that Save cannot put the sample over one.
                     Err(_) => Restored::Unreadable(
@@ -128,21 +134,25 @@ impl Files {
     }
 
     /// The settings folder.
+    #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
 
     /// The file behind the open diagram.
+    #[must_use]
     pub fn document(&self) -> &Document {
-        &self.doc
+        &self.document
     }
 
     /// What is remembered between launches.
+    #[must_use]
     pub fn session(&self) -> &Session {
         &self.session
     }
 
     /// The recent files that are still there.
+    #[must_use]
     pub fn recent(&self) -> Vec<Recent> {
         self.session.recent_there()
     }
@@ -154,10 +164,13 @@ impl Files {
     }
 
     fn session_bytes(&mut self) -> Vec<u8> {
-        let path = self.doc.path().map(|p| p.to_string_lossy().into_owned());
+        let path = self
+            .document
+            .path()
+            .map(|path| path.to_string_lossy().into_owned());
         self.session.file = path;
-        self.session.stamp = self.doc.stamp();
-        self.session.dirty = self.doc.is_dirty();
+        self.session.stamp = self.document.stamp();
+        self.session.dirty = self.document.is_dirty();
         self.session.to_json()
     }
 
@@ -168,38 +181,43 @@ impl Files {
     }
 
     fn belongs(&mut self) {
-        if let Some(p) = self.doc.path() {
-            self.session.add_recent(&p.to_string_lossy());
+        if let Some(path) = self.document.path() {
+            self.session.add_recent(&path.to_string_lossy());
         }
         self.remember();
     }
 
     /// Opens a file: from the Open window, the recent list, a double click or a second start. Ask about unsaved
-    /// changes first. On an error nothing has changed, and the text says what to tell.
-    pub fn open(&mut self, path: &Path) -> Result<Diagram, String> {
-        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-        let d = read(&path)?;
+    /// changes first. On an error nothing has changed, and its text says what to tell.
+    ///
+    /// # Errors
+    ///
+    /// As [`document::read`].
+    pub fn open(&mut self, path: &Path) -> Result<Diagram, ReadError> {
+        let path = path::absolute(path).unwrap_or_else(|_| path.to_owned());
+        let diagram = document::read(&path)?;
         self.draft_due = None;
-        self.doc.opened(path);
+        self.document.opened(path);
         self.belongs();
-        Ok(d)
+        Ok(diagram)
     }
 
     /// Another diagram takes this one's place: new, sample, import into a blank one, or a dropped file. Call
     /// [`Files::keep`] with it next.
     pub fn forget(&mut self) {
-        self.doc.forget();
+        self.document.forget();
         self.draft_due = None;
         self.remember();
     }
 
     /// The diagram of `boxes` boxes was changed. The recovery copy is due a while after the last change.
     pub fn edited(&mut self, boxes: usize, now: Instant) {
-        self.doc.edited();
+        self.document.edited();
         self.draft_due = Some(now + if boxes > BIG { LATER } else { SOON });
     }
 
     /// When to call [`Files::keep`], if a change is waiting for its copy.
+    #[must_use]
     pub fn draft_due(&self) -> Option<Instant> {
         self.draft_due
     }
@@ -207,31 +225,36 @@ impl Files {
     /// Writes the recovery copy. Give it the diagram as it is, without a waiting suggestion.
     pub fn keep(&mut self, snapshot: Diagram) {
         self.draft_due = None;
-        let then = (self.settings.path(Session::FILE), self.session_bytes());
+        let session = SmallFile {
+            to: self.settings.path(Session::FILE),
+            data: self.session_bytes(),
+        };
         self.writer.put(Job::Draft {
             to: self.settings.path(DRAFT),
             diagram: Box::new(snapshot),
-            then,
+            session,
         });
     }
 
     /// Whether a save is being written. Another one has to wait.
+    #[must_use]
     pub fn is_saving(&self) -> bool {
         self.saving
     }
 
     /// What Save has to do next, or `None` while one is being written. `name` is offered for a new file.
-    pub fn save_step(&self, save_as: bool, name: &str) -> Option<SaveStep> {
-        (!self.saving).then(|| self.doc.save_step(save_as, name))
+    #[must_use]
+    pub fn save_step(&self, kind: SaveKind, name: &str) -> Option<SaveStep> {
+        (!self.saving).then(|| self.document.save_step(kind, name))
     }
 
     /// Writes the diagram to `to`, which then is its file. [`Files::poll`] says how it went.
     pub fn save_to(&mut self, to: &Path, snapshot: Diagram) {
         self.saving = true;
         self.writer.put(Job::Save {
-            to: std::path::absolute(to).unwrap_or_else(|_| to.to_owned()),
+            to: path::absolute(to).unwrap_or_else(|_| to.to_owned()),
             diagram: Box::new(snapshot),
-            mark: self.doc.mark(),
+            mark: self.document.mark(),
         });
     }
 
@@ -252,20 +275,20 @@ impl Files {
                     self.saving = false;
                     match result {
                         Ok(stamp) => {
-                            let name = base_name(&to);
+                            let name = session::base_name(&to);
                             self.session.add_recent(&to.to_string_lossy());
-                            self.doc.saved(mark, to, stamp);
+                            self.document.saved(mark, to, stamp);
                             self.remember();
                             Event::Saved { name }
                         }
-                        Err(e) => Event::NotSaved(format!("Not saved: {e}")),
+                        Err(error) => Event::NotSaved(format!("Not saved: {error}")),
                     }
                 }
                 Done::Exported { to, result } => match result {
                     Ok(()) => Event::Exported {
-                        name: base_name(&to),
+                        name: session::base_name(&to),
                     },
-                    Err(e) => Event::NotExported(format!("Not exported: {e}")),
+                    Err(error) => Event::NotExported(format!("Not exported: {error}")),
                 },
             });
         }
@@ -275,10 +298,10 @@ impl Files {
     /// The window closes without saving, as asked for.
     pub fn discard(&mut self) {
         self.draft_due = None;
-        self.doc.discard();
+        self.document.discard();
         self.remember();
         // It was never in a file, so let it go.
-        if self.doc.path().is_none() {
+        if self.document.path().is_none() {
             self.writer.put(Job::Remove(self.settings.path(DRAFT)));
         }
     }
@@ -289,6 +312,10 @@ impl Files {
     }
 
     /// Makes sure the folder is there, for callers that write their own files in it.
+    ///
+    /// # Errors
+    ///
+    /// When the folder cannot be made.
     pub fn create_folder(&self) -> io::Result<()> {
         self.settings.create()
     }

@@ -1,13 +1,25 @@
 //! The open diagram, what is selected, and the undo history.
 
 use std::collections::VecDeque;
-use std::fmt;
+use std::error::Error;
 use std::sync::Arc;
+use std::{fmt, mem};
 
-use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError, Pt};
+use infinigram_draw::Pt;
+
+use crate::model::{BoxId, Diagram, EdgeId, Id, Op, OpError};
 
 /// Most undo steps kept.
 pub const UNDO_LIMIT: usize = 500;
+
+/// Whether a diagram has changes that are in no file.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Changes {
+    /// It is as its file has it.
+    Saved,
+    /// There are some.
+    Unsaved,
+}
 
 /// What a call changed, so that the caller can react.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,17 +46,17 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EditError::Blocked => f.write_str("Accept or reject the suggested changes first."),
-            EditError::Op(e) => e.fmt(f),
+            Self::Blocked => f.write_str("Accept or reject the suggested changes first."),
+            Self::Op(e) => e.fmt(f),
         }
     }
 }
 
-impl std::error::Error for EditError {}
+impl Error for EditError {}
 
 impl From<OpError> for EditError {
     fn from(e: OpError) -> Self {
-        EditError::Op(e)
+        Self::Op(e)
     }
 }
 
@@ -54,6 +66,13 @@ struct Step {
     ops: Vec<Op>,
 }
 
+#[derive(Debug)]
+struct SelectedEdge {
+    number: EdgeId,
+    /// Kept to find the arrow again after a change, which can give it another number.
+    id: Id,
+}
+
 /// One open diagram.
 #[derive(Debug)]
 pub struct Store {
@@ -61,7 +80,7 @@ pub struct Store {
     /// The person's own diagram, set only while suggested changes are shown.
     truth: Option<Diagram>,
     selected: Vec<BoxId>,
-    edge: Option<(EdgeId, Id)>,
+    edge: Option<SelectedEdge>,
     past: VecDeque<Step>,
     future: Vec<Step>,
     read_only: bool,
@@ -70,14 +89,14 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store::new(Diagram::blank())
+        Self::new(Diagram::blank())
     }
 }
 
 impl Store {
     /// A store with this diagram open.
-    pub fn new(diagram: Diagram) -> Store {
-        Store {
+    pub fn new(diagram: Diagram) -> Self {
+        Self {
             shown: diagram,
             truth: None,
             selected: Vec::new(),
@@ -111,7 +130,7 @@ impl Store {
 
     /// The selected arrow.
     pub fn selected_edge(&self) -> Option<EdgeId> {
-        self.edge.as_ref().map(|(e, _)| *e)
+        self.edge.as_ref().map(|edge| edge.number)
     }
 
     /// Whether the diagram can only be looked at.
@@ -145,26 +164,31 @@ impl Store {
     }
 
     /// Opens another diagram. Read it with `Diagram::from_json` first, so that a bad file loses nothing.
-    pub fn load(&mut self, diagram: Diagram, dirty: bool) -> Event {
+    pub fn load(&mut self, diagram: Diagram, changes: Changes) -> Event {
         let read_only = self.read_only;
-        *self = Store::new(diagram);
-        (self.read_only, self.dirty) = (read_only, dirty);
+        *self = Self::new(diagram);
+        (self.read_only, self.dirty) = (read_only, changes == Changes::Unsaved);
         Event::Load
     }
 
     fn after(&mut self) -> Event {
-        let d = &self.shown;
-        self.selected.retain(|&n| d.contains(n));
-        self.edge = self
-            .edge
-            .take()
-            .and_then(|(_, id)| Some((d.find_edge(&id)?, id)));
+        let diagram = &self.shown;
+        self.selected.retain(|&box_id| diagram.contains(box_id));
+        self.edge = self.edge.take().and_then(|SelectedEdge { id, .. }| {
+            let number = diagram.find_edge(&id)?;
+            Some(SelectedEdge { number, id })
+        });
         self.dirty = true;
         Event::Edit
     }
 
     /// Makes a change that can be undone. Edits that share a tag (typing in one field) undo as one step.
     /// `Ok(None)` when there was nothing to do.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Blocked`] while suggested changes are shown, and [`EditError::Op`] when a change does not fit, which
+    /// leaves the diagram as it was.
     pub fn change(&mut self, ops: Vec<Op>, tag: Option<&str>) -> Result<Option<Event>, EditError> {
         if ops.is_empty() || self.read_only {
             return Ok(None);
@@ -193,6 +217,10 @@ impl Store {
     /// Changes the diagram without a place in the undo history, to show a gesture while it is made.
     /// Returns the changes that take it back again, which the caller gives to this method before it
     /// does anything with the history.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Store::change`].
     pub fn preview(&mut self, ops: Vec<Op>) -> Result<Vec<Op>, EditError> {
         if self.read_only {
             return Ok(Vec::new());
@@ -204,6 +232,10 @@ impl Store {
     }
 
     /// Takes the last change back.
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::Blocked`] while suggested changes are shown, and [`EditError::Op`] when the step no longer fits.
     pub fn undo(&mut self) -> Result<Option<Event>, EditError> {
         if self.truth.is_some() {
             return Err(EditError::Blocked);
@@ -217,6 +249,10 @@ impl Store {
     }
 
     /// Makes an undone change again.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Store::undo`].
     pub fn redo(&mut self) -> Result<Option<Event>, EditError> {
         if self.truth.is_some() {
             return Err(EditError::Blocked);
@@ -235,19 +271,22 @@ impl Store {
         if self.truth.is_some() {
             return None;
         }
-        let d = &self.shown;
+        let diagram = &self.shown;
         self.selected = boxes
             .iter()
             .copied()
-            .filter(|&n| d.up(n).is_some())
+            .filter(|&box_id| diagram.up(box_id).is_some())
             .collect();
-        self.edge = edge.and_then(|e| Some((e, d.edge(e)?.id.clone())));
+        self.edge = edge.and_then(|number| {
+            let id = Arc::clone(&diagram.edge(number)?.id);
+            Some(SelectedEdge { number, id })
+        });
         Some(Event::Select)
     }
 
     /// Puts a diagram with suggested changes on screen. The person's own is kept aside until `hide`.
     pub fn show(&mut self, suggestion: Diagram) -> Event {
-        let was = std::mem::replace(&mut self.shown, suggestion);
+        let was = mem::replace(&mut self.shown, suggestion);
         self.truth.get_or_insert(was);
         self.selected.clear();
         self.edge = None;
@@ -263,16 +302,16 @@ impl Store {
     }
 
     /// `Diagram::set_geometry_direct`, for dragging. Ignored when nothing can be edited.
-    pub fn set_geometry_direct(&mut self, n: BoxId, x: f64, y: f64, w: f64, h: f64) {
+    pub fn set_geometry_direct(&mut self, box_id: BoxId, x: f64, y: f64, w: f64, h: f64) {
         if self.editable() {
-            self.shown.set_geometry_direct(n, x, y, w, h);
+            self.shown.set_geometry_direct(box_id, x, y, w, h);
         }
     }
 
     /// `Diagram::set_font_size_direct`, for dragging.
-    pub fn set_font_size_direct(&mut self, n: BoxId, fs: Option<f64>) {
+    pub fn set_font_size_direct(&mut self, box_id: BoxId, font_size: Option<f64>) {
         if self.editable() {
-            self.shown.set_font_size_direct(n, fs);
+            self.shown.set_font_size_direct(box_id, font_size);
         }
     }
 

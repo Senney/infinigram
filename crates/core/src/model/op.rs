@@ -1,27 +1,28 @@
 //! Changes to a diagram, and why one can fail.
 
+use std::error::Error;
 use std::fmt;
 
 use super::data::{Asset, EdgeData, Id, Tree};
-use super::fields::{BoxPatch, EdgePatch};
+use super::patch::{BoxPatch, EdgePatch};
 
 /// One change. `Diagram::apply` gives back the changes that undo it.
 ///
 /// In JSON these have the same form as in the TypeScript app: `{"t":"set","id":"a","v":{"name":"x"}}`.
 /// A field that is taken away is written as null.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Op {
-    /// Puts a box, with all that is in it, into the box `p`, at place `i` among its boxes or at the end.
+    /// Puts a box, with all that is in it, into the box `parent`, at place `index` among its boxes or at the end.
     Add {
         /// Id of the box it goes into.
-        p: Id,
+        parent: Id,
         /// Place among its boxes.
-        i: Option<usize>,
+        index: Option<usize>,
         /// What is added.
-        n: Box<Tree>,
+        tree: Box<Tree>,
     },
     /// Takes a box out, with all that is in it. Arrows to it stay, so remove those first.
-    Del {
+    Delete {
         /// Id of the box.
         id: Id,
     },
@@ -30,100 +31,112 @@ pub enum Op {
         /// Id of the box.
         id: Id,
         /// New values.
-        v: BoxPatch,
+        patch: BoxPatch,
     },
-    /// Moves a box into the box `p`, which can be the one it is in, to change its order.
-    Mv {
+    /// Moves a box into the box `parent`, which can be the one it is in, to change its order.
+    Move {
         /// Id of the box.
         id: Id,
         /// Id of the box it goes into.
-        p: Id,
+        parent: Id,
         /// Place among its boxes, counted without the moved one.
-        i: Option<usize>,
+        index: Option<usize>,
         /// New values, usually its place and size.
-        v: BoxPatch,
+        patch: BoxPatch,
     },
     /// Adds an arrow.
-    Eadd {
+    AddEdge {
         /// The arrow.
-        e: Box<EdgeData>,
+        edge: Box<EdgeData>,
         /// Place in the list of arrows.
-        i: Option<usize>,
+        index: Option<usize>,
     },
     /// Takes an arrow out.
-    Edel {
+    DeleteEdge {
         /// Id of the arrow.
         id: Id,
     },
     /// Changes fields of an arrow.
-    Eset {
+    SetEdge {
         /// Id of the arrow.
         id: Id,
         /// New values.
-        v: EdgePatch,
+        patch: EdgePatch,
     },
-    /// Adds or replaces a picture, or removes it when there is no `v`.
+    /// Adds or replaces a picture, or removes it when there is no `asset`.
     Asset {
         /// Id of the picture.
         id: Id,
         /// The picture.
-        v: Option<Box<Asset>>,
+        asset: Option<Box<Asset>>,
     },
 }
 
 impl Op {
-    /// Adds `tree` at the end of box `p`.
-    pub fn add(p: impl Into<Id>, tree: Tree) -> Op {
-        Op::Add {
-            p: p.into(),
-            i: None,
-            n: Box::new(tree),
+    /// Adds `tree` at the end of the box `parent`.
+    pub fn add(parent: impl Into<Id>, tree: Tree) -> Self {
+        Self::Add {
+            parent: parent.into(),
+            index: None,
+            tree: Box::new(tree),
         }
     }
 
     /// Takes a box out.
-    pub fn del(id: impl Into<Id>) -> Op {
-        Op::Del { id: id.into() }
+    pub fn delete(id: impl Into<Id>) -> Self {
+        Self::Delete { id: id.into() }
     }
 
     /// Changes fields of a box.
-    pub fn set(id: impl Into<Id>, v: BoxPatch) -> Op {
-        Op::Set { id: id.into(), v }
+    pub fn set(id: impl Into<Id>, patch: BoxPatch) -> Self {
+        Self::Set {
+            id: id.into(),
+            patch,
+        }
     }
 
     /// Moves a box.
-    pub fn mv(id: impl Into<Id>, p: impl Into<Id>, i: Option<usize>, v: BoxPatch) -> Op {
-        Op::Mv {
+    pub fn move_into(
+        id: impl Into<Id>,
+        parent: impl Into<Id>,
+        index: Option<usize>,
+        patch: BoxPatch,
+    ) -> Self {
+        Self::Move {
             id: id.into(),
-            p: p.into(),
-            i,
-            v,
+            parent: parent.into(),
+            index,
+            patch,
         }
     }
 
     /// Adds an arrow at the end of the list.
-    pub fn eadd(e: EdgeData) -> Op {
-        Op::Eadd {
-            e: Box::new(e),
-            i: None,
+    #[must_use]
+    pub fn add_edge(edge: EdgeData) -> Self {
+        Self::AddEdge {
+            edge: Box::new(edge),
+            index: None,
         }
     }
 
     /// Takes an arrow out.
-    pub fn edel(id: impl Into<Id>) -> Op {
-        Op::Edel { id: id.into() }
+    pub fn delete_edge(id: impl Into<Id>) -> Self {
+        Self::DeleteEdge { id: id.into() }
     }
 
     /// Changes fields of an arrow.
-    pub fn eset(id: impl Into<Id>, v: EdgePatch) -> Op {
-        Op::Eset { id: id.into(), v }
+    pub fn set_edge(id: impl Into<Id>, patch: EdgePatch) -> Self {
+        Self::SetEdge {
+            id: id.into(),
+            patch,
+        }
     }
 
     /// Adds, replaces or removes a picture.
-    pub fn asset(id: impl Into<Id>, v: Option<Asset>) -> Op {
-        Op::Asset {
+    pub fn asset(id: impl Into<Id>, asset: Option<Asset>) -> Self {
+        Self::Asset {
             id: id.into(),
-            v: v.map(Box::new),
+            asset: asset.map(Box::new),
         }
     }
 }
@@ -144,14 +157,14 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LoadError::Json | LoadError::NotADiagram => f.write_str("This is not a diagram file."),
-            LoadError::NoSize(name) => write!(f, "Box \"{name}\" has no usable size or position."),
-            LoadError::SharedId(id) => write!(f, "Two boxes share the id {id}"),
+            Self::Json | Self::NotADiagram => f.write_str("This is not a diagram file."),
+            Self::NoSize(name) => write!(f, "Box \"{name}\" has no usable size or position."),
+            Self::SharedId(id) => write!(f, "Two boxes share the id {id}"),
         }
     }
 }
 
-impl std::error::Error for LoadError {}
+impl Error for LoadError {}
 
 /// Why a change could not be made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,14 +186,14 @@ pub enum OpError {
 impl fmt::Display for OpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OpError::NoBox(id) => write!(f, "No box with id {id}"),
-            OpError::NoArrow(id) => write!(f, "No arrow with id {id}"),
-            OpError::DeleteRoot => f.write_str("The outermost box cannot be deleted."),
-            OpError::IntoItself => f.write_str("A box cannot go inside itself."),
-            OpError::SharedArrow(id) => write!(f, "Two arrows share the id {id}"),
-            OpError::Box(e) => e.fmt(f),
+            Self::NoBox(id) => write!(f, "No box with id {id}"),
+            Self::NoArrow(id) => write!(f, "No arrow with id {id}"),
+            Self::DeleteRoot => f.write_str("The outermost box cannot be deleted."),
+            Self::IntoItself => f.write_str("A box cannot go inside itself."),
+            Self::SharedArrow(id) => write!(f, "Two arrows share the id {id}"),
+            Self::Box(e) => e.fmt(f),
         }
     }
 }
 
-impl std::error::Error for OpError {}
+impl Error for OpError {}

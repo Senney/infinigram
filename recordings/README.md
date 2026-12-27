@@ -125,7 +125,7 @@ Recorded in headless Chromium with the bundled fonts loaded and `--font-render-h
 
 The `suggest-*` views are what the app shows while a suggestion waits. `suggest-add-3` is framed as the `picture` tool frames it (`pictureOf`).
 
-**`hits.json`**: `{view, segments: [[edge, p, q]], anchors: [[edge, top, a, b] | [edge, null]], points: [{p, hit, room, edge, movable, grab?}]}`. After drawing the named view: `segments` is the layout's `hits` in order, `anchors` is `Where.anchor(end, top)` for both ends of each arrow, and for each point `hit(p).id`, `room(p).id`, `hitEdge(p)?.id`, `movable(hit)`. `grab` (only with a selected arrow) is `grab(x, y, 10)`.
+**`hits.json`**: `{view, segments: [[edge, p, q]], anchors: [[edge, top, a, b] | [edge, null]], points: [{p, hit, room, edge, movable, grab?}]}`. After drawing the named view: `segments` is the layout's `hits` in order, `anchors` is `Positions::anchor(end, top)` for both ends of each arrow, and for each point `hit(p).id`, `room(p).id`, `hitEdge(p)?.id`, `movable(hit)`. `grab` (only with a selected arrow) is `grab(x, y, 10)`.
 
 **`widths.json`** (keys `sizes`, `faces`): `{s, w, measure, fallback}`. `w[face][size]` is the canvas width of `s` with the font `"<weight> <size.toFixed(1)>px <family>"`, as `SvgSurface.measureText` has it. `measure` is `measure(s, 100)` (sans, weight 500). `fallback: true` marks text with characters outside the bundled fonts, whose width depends on the machine.
 

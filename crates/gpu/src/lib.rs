@@ -6,14 +6,15 @@
 mod atlas;
 mod canvas;
 mod error;
+mod fonts;
 mod offscreen;
 mod path;
 mod pictures;
-mod record;
+mod recorder;
 mod renderer;
-mod text;
+mod text_ruler;
 
-pub use canvas::{Canvas, Stats};
+pub use canvas::{Canvas, Pace, Stats};
 pub use error::Error;
-pub use offscreen::{Image, Offscreen, instance};
-pub use text::TextRuler;
+pub use offscreen::{Handles, Image, Offscreen, instance};
+pub use text_ruler::TextRuler;

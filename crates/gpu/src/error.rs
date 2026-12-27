@@ -1,3 +1,5 @@
+//! Why the graphics card cannot draw.
+
 use std::fmt;
 
 /// Why nothing can be drawn.
@@ -8,7 +10,14 @@ pub enum Error {
     /// The adapter would not give a device.
     Device(String),
     /// The picture asked for is larger than the device can draw.
-    TooLarge { width: u32, height: u32, max: u32 },
+    TooLarge {
+        /// The width asked for, in pixels.
+        width: u32,
+        /// The height asked for.
+        height: u32,
+        /// The longest side the device draws.
+        max: u32,
+    },
     /// The device stopped answering.
     Lost(String),
 }

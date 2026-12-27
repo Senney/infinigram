@@ -1,10 +1,15 @@
 //! Everything that a key, a menu, the right-click menu or a button can do, the keys that do it, and the right-click
 //! menu.
 
-use infinigram_core::kinds::{is_frame, is_ink, is_leaf};
-use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
-use infinigram_scene::{Dot, carried, shifted, to_units};
+use std::sync::Arc;
 
+use infinigram_core::model::{BoxId, BoxPatch, Color, EdgePatch, End, Kind, Op, Shape};
+use infinigram_draw::Pt;
+use infinigram_scene::Dot;
+
+use crate::edit::Stack;
+use crate::editor::History;
+use crate::field::Typed;
 use crate::{Cursor, Editor, Effect, ExportKind, Panel, Tool};
 
 /// How much the zoom buttons zoom.
@@ -35,42 +40,44 @@ pub enum Align {
 
 impl Align {
     /// In the order of the buttons.
-    pub const ALL: [Align; 8] = [
-        Align::Left,
-        Align::Center,
-        Align::Right,
-        Align::Across,
-        Align::Top,
-        Align::Middle,
-        Align::Bottom,
-        Align::Down,
+    pub const ALL: [Self; 8] = [
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::Across,
+        Self::Top,
+        Self::Middle,
+        Self::Bottom,
+        Self::Down,
     ];
 
     /// What its button is called.
+    #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Align::Left => "Left edges",
-            Align::Center => "Centres, side to side",
-            Align::Right => "Right edges",
-            Align::Across => "Space evenly across",
-            Align::Top => "Top edges",
-            Align::Middle => "Centres, up and down",
-            Align::Bottom => "Bottom edges",
-            Align::Down => "Space evenly down",
+            Self::Left => "Left edges",
+            Self::Center => "Centres, side to side",
+            Self::Right => "Right edges",
+            Self::Across => "Space evenly across",
+            Self::Top => "Top edges",
+            Self::Middle => "Centres, up and down",
+            Self::Bottom => "Bottom edges",
+            Self::Down => "Space evenly down",
         }
     }
 
     /// The name of its icon.
+    #[must_use]
     pub fn icon(self) -> &'static str {
         match self {
-            Align::Left => "align-start-vertical",
-            Align::Center => "align-center-vertical",
-            Align::Right => "align-end-vertical",
-            Align::Across => "align-horizontal-space-between",
-            Align::Top => "align-start-horizontal",
-            Align::Middle => "align-center-horizontal",
-            Align::Bottom => "align-end-horizontal",
-            Align::Down => "align-vertical-space-between",
+            Self::Left => "align-start-vertical",
+            Self::Center => "align-center-vertical",
+            Self::Right => "align-end-vertical",
+            Self::Across => "align-horizontal-space-between",
+            Self::Top => "align-start-horizontal",
+            Self::Middle => "align-center-horizontal",
+            Self::Bottom => "align-end-horizontal",
+            Self::Down => "align-vertical-space-between",
         }
     }
 }
@@ -106,8 +113,8 @@ pub enum Command {
         dx: i8,
         /// -1, 0 or 1.
         dy: i8,
-        /// Twenty times as far.
-        big: bool,
+        /// How far.
+        stride: Stride,
     },
     /// Arrange the selected boxes, or all on the level looked at.
     Tidy,
@@ -158,9 +165,9 @@ pub enum Command {
     /// Give it a point to pass.
     AddPoint {
         /// Where in its list of points.
-        i: usize,
+        index: usize,
         /// The point, in the units it is kept in.
-        at: [f64; 2],
+        at: Pt,
     },
     /// Take one of its points out.
     RemovePoint(usize),
@@ -261,65 +268,102 @@ const fn with_command(c: char) -> Chord {
         shift: None,
     }
 }
-const fn shifted_chord(mut chord: Chord, shift: bool) -> Chord {
-    chord.shift = Some(shift);
+/// The chord that is only typed with Shift.
+const fn with_shift(mut chord: Chord) -> Chord {
+    chord.shift = Some(true);
     chord
 }
-const fn nudge(key: Key, dx: i8, dy: i8, big: bool) -> (Chord, Command) {
-    (
-        shifted_chord(plain(key), big),
-        Command::Nudge { dx, dy, big },
+/// How far the arrow keys move something.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stride {
+    /// One unit.
+    Small,
+    /// Twenty times as far, with Shift.
+    Big,
+}
+
+const fn nudge(key: Key, dx: i8, dy: i8, stride: Stride) -> Binding {
+    bind(
+        Chord {
+            shift: Some(matches!(stride, Stride::Big)),
+            ..plain(key)
+        },
+        Command::Nudge { dx, dy, stride },
     )
 }
 
+/// A key, and what it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Binding {
+    /// The key, with what is held.
+    pub chord: Chord,
+    /// What it does.
+    pub command: Command,
+}
+
+const fn bind(chord: Chord, command: Command) -> Binding {
+    Binding { chord, command }
+}
+
 /// Which key does what. The first that fits counts. Space held pans, and is not in the list.
-pub const BINDINGS: &[(Chord, Command)] = &[
-    (with_command('k'), Command::Find),
-    (shifted_chord(with_command('s'), true), Command::SaveAs),
-    (with_command('s'), Command::Save),
-    (with_command('o'), Command::Open),
-    (with_command('n'), Command::New),
-    (plain(Key::Escape), Command::Escape),
-    (shifted_chord(with_command('z'), true), Command::Redo),
-    (with_command('z'), Command::Undo),
-    (with_command('y'), Command::Redo),
-    (with_command('d'), Command::Duplicate),
-    (with_command('g'), Command::Group),
-    (with_command('a'), Command::SelectAll),
-    (with_command('c'), Command::Copy),
-    (with_command('x'), Command::Cut),
-    (with_command('v'), Command::Paste),
-    (shifted_chord(plain(Key::Char('t')), true), Command::Tidy),
-    (plain(Key::Char('v')), Command::Tool(Tool::Move)),
-    (plain(Key::Char('b')), Command::Tool(Tool::Box)),
-    (plain(Key::Char('a')), Command::Tool(Tool::Arrow)),
-    (plain(Key::Char('t')), Command::Tool(Tool::Text)),
-    (plain(Key::Char('p')), Command::Tool(Tool::Pen)),
-    (plain(Key::Delete), Command::Delete),
-    (plain(Key::Backspace), Command::Delete),
-    (plain(Key::F2), Command::Rename),
-    (plain(Key::Enter), Command::Enter),
-    (plain(Key::Char('+')), Command::ZoomBy(ZOOM_KEY)),
-    (plain(Key::Char('=')), Command::ZoomBy(ZOOM_KEY)),
-    (plain(Key::Char('-')), Command::ZoomBy(1.0 / ZOOM_KEY)),
-    (plain(Key::Char('0')), Command::Fit),
-    (plain(Key::Char(']')), Command::BringToFront),
-    (plain(Key::Char('[')), Command::SendToBack),
-    nudge(Key::Left, -1, 0, false),
-    nudge(Key::Left, -1, 0, true),
-    nudge(Key::Right, 1, 0, false),
-    nudge(Key::Right, 1, 0, true),
-    nudge(Key::Up, 0, -1, false),
-    nudge(Key::Up, 0, -1, true),
-    nudge(Key::Down, 0, 1, false),
-    nudge(Key::Down, 0, 1, true),
+pub const BINDINGS: &[Binding] = &[
+    bind(with_command('k'), Command::Find),
+    bind(with_shift(with_command('s')), Command::SaveAs),
+    bind(with_command('s'), Command::Save),
+    bind(with_command('o'), Command::Open),
+    bind(with_command('n'), Command::New),
+    bind(plain(Key::Escape), Command::Escape),
+    bind(with_shift(with_command('z')), Command::Redo),
+    bind(with_command('z'), Command::Undo),
+    bind(with_command('y'), Command::Redo),
+    bind(with_command('d'), Command::Duplicate),
+    bind(with_command('g'), Command::Group),
+    bind(with_command('a'), Command::SelectAll),
+    bind(with_command('c'), Command::Copy),
+    bind(with_command('x'), Command::Cut),
+    bind(with_command('v'), Command::Paste),
+    bind(with_shift(plain(Key::Char('t'))), Command::Tidy),
+    bind(plain(Key::Char('v')), Command::Tool(Tool::Move)),
+    bind(plain(Key::Char('b')), Command::Tool(Tool::Box)),
+    bind(plain(Key::Char('a')), Command::Tool(Tool::Arrow)),
+    bind(plain(Key::Char('t')), Command::Tool(Tool::Text)),
+    bind(plain(Key::Char('p')), Command::Tool(Tool::Pen)),
+    bind(plain(Key::Delete), Command::Delete),
+    bind(plain(Key::Backspace), Command::Delete),
+    bind(plain(Key::F2), Command::Rename),
+    bind(plain(Key::Enter), Command::Enter),
+    bind(plain(Key::Char('+')), Command::ZoomBy(ZOOM_KEY)),
+    bind(plain(Key::Char('=')), Command::ZoomBy(ZOOM_KEY)),
+    bind(plain(Key::Char('-')), Command::ZoomBy(1.0 / ZOOM_KEY)),
+    bind(plain(Key::Char('0')), Command::Fit),
+    bind(plain(Key::Char(']')), Command::BringToFront),
+    bind(plain(Key::Char('[')), Command::SendToBack),
+    nudge(Key::Left, -1, 0, Stride::Small),
+    nudge(Key::Left, -1, 0, Stride::Big),
+    nudge(Key::Right, 1, 0, Stride::Small),
+    nudge(Key::Right, 1, 0, Stride::Big),
+    nudge(Key::Up, 0, -1, Stride::Small),
+    nudge(Key::Up, 0, -1, Stride::Big),
+    nudge(Key::Down, 0, 1, Stride::Small),
+    nudge(Key::Down, 0, 1, Stride::Big),
 ];
 
+/// One line of the shortcuts window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shortcut {
+    /// The keys, as they are written.
+    pub keys: String,
+    /// What they do.
+    pub does: &'static str,
+}
+
 /// What the shortcuts window lists: keys and what they do.
-pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
-    let m = if mac { "⌘" } else { "Ctrl+" };
-    let plain = |keys: &str, does| (keys.to_owned(), does);
-    let with = |key: &str, does| (format!("{m}{key}"), does);
+#[must_use]
+pub fn shortcuts(mac: bool) -> Vec<Shortcut> {
+    let modifier = if mac { "⌘" } else { "Ctrl+" };
+    let line = |keys: String, does| Shortcut { keys, does };
+    let plain = |keys: &str, does| line(keys.to_owned(), does);
+    let with = |key: &str, does| line(format!("{modifier}{key}"), does);
     vec![
         plain("V B A T P", "Move, box, arrow, text, pen"),
         plain("Double-click", "Fly into a box"),
@@ -328,7 +372,7 @@ pub fn shortcuts(mac: bool) -> Vec<(String, &'static str)> {
         plain("F2", "Rename"),
         plain("Shift+T", "Tidy this level"),
         with("K", "Find"),
-        (format!("{m}Z / {m}Shift+Z"), "Undo / redo"),
+        line(format!("{modifier}Z / {modifier}Shift+Z"), "Undo / redo"),
         with("C / X / V", "Copy, cut, paste"),
         with("D", "Duplicate"),
         with("G", "Wrap in a box"),
@@ -370,12 +414,12 @@ impl Editor {
             let multiline = field.multiline;
             return match key {
                 Key::Escape => {
-                    self.close_edit(false);
+                    self.close_edit(Typed::Forget);
                     self.effect(Effect::FocusCanvas);
                     true
                 }
                 Key::Enter if !(multiline && mods.shift) => {
-                    self.close_edit(true);
+                    self.close_edit(Typed::Keep);
                     self.effect(Effect::FocusCanvas);
                     true
                 }
@@ -387,7 +431,7 @@ impl Editor {
             Key::Char(c) => Key::Char(c.to_ascii_lowercase()),
             other => other,
         };
-        let found = BINDINGS.iter().find(|(chord, _)| {
+        let found = BINDINGS.iter().find(|Binding { chord, .. }| {
             chord.key == typed
                 && (!chord.command || held)
                 && chord.shift.is_none_or(|s| s == mods.shift)
@@ -402,11 +446,14 @@ impl Editor {
         };
         if self.in_field {
             return match found {
-                Some((_, c)) if anywhere(c) => {
+                Some(Binding { command: c, .. }) if anywhere(c) => {
                     self.run(c.clone());
                     true
                 }
-                Some((_, Command::Escape)) => {
+                Some(Binding {
+                    command: Command::Escape,
+                    ..
+                }) => {
                     if self.icon_for.is_some() {
                         self.set_icon_for(None);
                     } else {
@@ -423,7 +470,7 @@ impl Editor {
             self.cursor = Cursor::Grab;
             return true;
         }
-        let Some((_, command)) = found else {
+        let Some(Binding { command, .. }) = found else {
             return false;
         };
         let used = match command {
@@ -447,7 +494,7 @@ impl Editor {
     /// The one selected box.
     pub(crate) fn single_selected(&self) -> Option<BoxId> {
         match self.store.selected() {
-            &[n] => Some(n),
+            &[node] => Some(node),
             _ => None,
         }
     }
@@ -455,36 +502,42 @@ impl Editor {
     /// Does it.
     pub fn run(&mut self, command: Command) {
         if command == Command::Escape && self.field.is_some() {
-            self.close_edit(false);
+            self.close_edit(Typed::Forget);
             self.effect(Effect::FocusCanvas);
             return;
         }
         // A menu or button takes the keyboard from the text field, which keeps what was typed.
-        self.close_edit(true);
+        self.close_edit(Typed::Keep);
         match command {
-            Command::Undo => self.step(true),
-            Command::Redo => self.step(false),
-            Command::Copy => self.copy(false),
-            Command::Cut => self.copy(true),
+            Command::Undo => self.step(History::Undo),
+            Command::Redo => self.step(History::Redo),
+            Command::Copy => {
+                self.copy();
+            }
+            Command::Cut => {
+                if self.copy() {
+                    self.remove();
+                }
+            }
             Command::Paste => self.effect(Effect::RequestPaste),
             Command::Duplicate => self.duplicate(),
             Command::Delete => self.remove(),
             Command::Group => self.group(),
             Command::Align(how) => self.align(how),
-            Command::BringToFront => self.stack(true),
-            Command::SendToBack => self.stack(false),
-            Command::Nudge { dx, dy, big } => self.nudge(f64::from(dx), f64::from(dy), big),
+            Command::BringToFront => self.stack(Stack::Front),
+            Command::SendToBack => self.stack(Stack::Back),
+            Command::Nudge { dx, dy, stride } => self.nudge(f64::from(dx), f64::from(dy), stride),
             Command::Tidy => self.tidy(),
             Command::LevelAbove => self.level_above(),
             Command::Fit => self.fly_to(self.store.diagram().root()),
-            Command::FlyTo(n) => self.fly_to(n),
-            Command::FlyInto(n) => self.fly_into(n),
+            Command::FlyTo(node) => self.fly_to(node),
+            Command::FlyInto(node) => self.fly_into(node),
             Command::Enter => {
-                if let Some(n) = self.single_selected() {
-                    if is_leaf(self.store.diagram()[n].kind) {
-                        self.rename(n);
+                if let Some(node) = self.single_selected() {
+                    if (self.store.diagram()[node].kind).is_leaf() {
+                        self.rename(node);
                     } else {
-                        self.fly_into(n);
+                        self.fly_into(node);
                     }
                 }
             }
@@ -500,17 +553,21 @@ impl Editor {
                 self.set_selected("kind", BoxPatch::new().kind(kind));
             }
             Command::SetShape(shape) => {
-                if let Some(n) = self.single_selected() {
-                    self.set_box(n, BoxPatch::new().shape(shape), None);
+                if let Some(node) = self.single_selected() {
+                    self.set_box(node, BoxPatch::new().shape(shape), None);
                 }
             }
-            Command::SetName(v) => self.set_selected("name", BoxPatch::new().name(v)),
-            Command::SetDescription(v) => self.set_selected("desc", BoxPatch::new().desc(v)),
-            Command::SetCode(v) => self.set_selected("code", BoxPatch::new().code(v)),
-            Command::SetLabel(v) => self.set_arrow(Some("l"), EdgePatch::new().label(Some(v))),
-            Command::SetDiagramName(v) => {
+            Command::SetName(name) => self.set_selected("name", BoxPatch::new().name(name)),
+            Command::SetDescription(words) => {
+                self.set_selected("desc", BoxPatch::new().description(words));
+            }
+            Command::SetCode(code) => self.set_selected("code", BoxPatch::new().code(code)),
+            Command::SetLabel(label) => {
+                self.set_arrow(Some("l"), EdgePatch::new().label(Some(label)));
+            }
+            Command::SetDiagramName(name) => {
                 let root = self.store.diagram().root();
-                self.set_box(root, BoxPatch::new().name(v), Some("dname"));
+                self.set_box(root, BoxPatch::new().name(name), Some("dname"));
             }
             Command::SetDashed(on) => {
                 self.set_arrow(None, EdgePatch::new().dash(on.then_some(1.0)));
@@ -519,20 +576,20 @@ impl Editor {
             Command::SetHead(end) => self.set_ends(None, Some(end)),
             Command::SwapDirection => self.swap_direction(),
             Command::AutomaticPath => self.set_arrow(None, EdgePatch::new().via(None)),
-            Command::AddPoint { i, at } => self.add_point(i, at),
+            Command::AddPoint { index, at } => self.add_point(index, at),
             Command::RemovePoint(i) => {
-                if let Some(e) = self.store.selected_edge() {
-                    self.remove_point(e, i);
+                if let Some(edge) = self.store.selected_edge() {
+                    self.remove_point(edge, i);
                 }
             }
             Command::Rename => {
-                if let Some(n) = self.single_selected() {
-                    self.rename(n);
+                if let Some(node) = self.single_selected() {
+                    self.rename(node);
                 }
             }
             Command::PickIcon => {
-                if let Some(n) = self.single_selected() {
-                    self.set_icon_for(Some(n));
+                if let Some(node) = self.single_selected() {
+                    self.set_icon_for(Some(node));
                 }
             }
             Command::RemoveIcon => self.remove_icon(),
@@ -547,8 +604,8 @@ impl Editor {
             Command::NextChange => self.next_change(),
             Command::Accept => self.accept(),
             Command::Reject => self.reject(),
-            Command::Save => self.effect(Effect::Save { as_new: false }),
-            Command::SaveAs => self.effect(Effect::Save { as_new: true }),
+            Command::Save => self.effect(Effect::Save),
+            Command::SaveAs => self.effect(Effect::SaveAs),
             Command::Open => self.effect(Effect::Open),
             Command::New => self.effect(Effect::New),
             Command::Export(kind) => self.effect(Effect::Export(kind)),
@@ -557,7 +614,7 @@ impl Editor {
 
     /// Whether a command would do something now, for showing it greyed out.
     pub fn enabled(&self, command: &Command) -> bool {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let edit = !self.store.read_only();
         let boxes = !self.store.selected().is_empty();
         let edge = self.store.selected_edge();
@@ -566,19 +623,16 @@ impl Editor {
             Command::Undo => edit && self.store.can_undo(),
             Command::Redo => edit && self.store.can_redo(),
             Command::Copy => boxes,
-            Command::Cut => edit && boxes,
-            Command::Duplicate => edit && boxes && edge.is_none(),
-            Command::Group => edit && boxes && edge.is_none(),
-            Command::Delete => edit && (boxes || edge.is_some()),
+            Command::Cut | Command::BringToFront | Command::SendToBack => edit && boxes,
+            Command::Duplicate | Command::Group => edit && boxes && edge.is_none(),
+            Command::Delete | Command::SetColor(_) => edit && (boxes || edge.is_some()),
             Command::Align(_) => edit && self.roots().len() > 1,
-            Command::BringToFront | Command::SendToBack => edit && boxes,
             Command::Paste | Command::Tidy | Command::LevelAbove | Command::SetDiagramName(_) => {
                 edit
             }
-            Command::FlyTo(n) | Command::FlyInto(n) => d.contains(*n),
+            Command::FlyTo(node) | Command::FlyInto(node) => diagram.contains(*node),
             Command::Enter => single.is_some(),
-            Command::StepOut => self.here() != d.root(),
-            Command::SetColor(_) => edit && (boxes || edge.is_some()),
+            Command::StepOut => self.here() != diagram.root(),
             Command::SetKind(_)
             | Command::SetShape(_)
             | Command::SetName(_)
@@ -591,10 +645,10 @@ impl Editor {
             | Command::SwapDirection
             | Command::AddPoint { .. } => edit && edge.is_some(),
             Command::AutomaticPath | Command::RemovePoint(_) => {
-                edit && edge.is_some_and(|e| d[e].via.is_some())
+                edit && edge.is_some_and(|edge| diagram[edge].via.is_some())
             }
-            Command::Rename => edit && single.is_some_and(|n| !is_ink(d[n].kind)),
-            Command::PickIcon => edit && single.is_some_and(|n| !is_leaf(d[n].kind)),
+            Command::Rename => edit && single.is_some_and(|node| !diagram[node].kind.is_ink()),
+            Command::PickIcon => edit && single.is_some_and(|node| !diagram[node].kind.is_leaf()),
             Command::RemoveIcon => edit && self.icon_for.is_some(),
             Command::ShowSuggestion => self.waiting_suggestion() && !self.store.suggesting(),
             Command::HideSuggestion => self.store.suggesting(),
@@ -615,17 +669,17 @@ impl Editor {
         }
     }
 
-    fn fly_into(&mut self, n: BoxId) {
+    fn fly_into(&mut self, node: BoxId) {
         self.stop();
         self.select(&[], None);
-        self.fly_to(n);
+        self.fly_to(node);
     }
 
     fn step_out(&mut self) {
         let up = self.store.diagram().up(self.here());
         self.stop();
-        if let Some(p) = up {
-            self.fly_to(p);
+        if let Some(parent) = up {
+            self.fly_to(parent);
         }
     }
 
@@ -641,8 +695,11 @@ impl Editor {
         }
     }
 
-    fn nudge(&mut self, dx: f64, dy: f64, big: bool) {
-        let step = if big { 20.0 } else { 1.0 };
+    fn nudge(&mut self, dx: f64, dy: f64, stride: Stride) {
+        let step = match stride {
+            Stride::Small => 1.0,
+            Stride::Big => 20.0,
+        };
         if self.store.selected().is_empty() {
             self.stop();
             self.view.pan(self.store.diagram(), -dx * 70.0, -dy * 70.0);
@@ -650,34 +707,46 @@ impl Editor {
             return;
         }
         let roots = self.roots();
-        let d = self.store.diagram();
-        let mut ops: Vec<Op> = carried(&self.view, d, &roots)
+        let diagram = self.store.diagram();
+        let mut ops: Vec<Op> = self
+            .view
+            .carried(diagram, &roots)
             .into_iter()
             .map(|c| {
-                let via = shifted(&c.via, dx * step, dy * step, c.k);
-                Op::eset(d[c.e].id.clone(), EdgePatch::new().via(Some(via.into())))
+                let via = infinigram_scene::shifted(&c.via, dx * step, dy * step, c.scale);
+                Op::set_edge(
+                    Arc::clone(&diagram[c.edge].id),
+                    EdgePatch::new().via(Some(via.into())),
+                )
             })
             .collect();
-        for &q in &roots {
-            let Some(p) = d.up(q) else { continue };
-            let u = self.view.space(d, p).k;
-            let v = BoxPatch::new()
-                .x(d[q].x + dx * step / u)
-                .y(d[q].y + dy * step / u);
-            ops.push(Op::set(d[q].id.clone(), v));
+        for &node in &roots {
+            let Some(parent) = diagram.up(node) else {
+                continue;
+            };
+            let scale = self.view.space(diagram, parent).scale;
+            let patch = BoxPatch::new()
+                .x(diagram[node].x + dx * step / scale)
+                .y(diagram[node].y + dy * step / scale);
+            ops.push(Op::set(Arc::clone(&diagram[node].id), patch));
         }
-        let ids: Vec<&str> = self.store.selected().iter().map(|&q| &*d[q].id).collect();
+        let ids: Vec<&str> = self
+            .store
+            .selected()
+            .iter()
+            .map(|&node| &*diagram[node].id)
+            .collect();
         let tag = format!("nudge{}", ids.join(","));
         self.change(ops, Some(&tag));
     }
 
     /// The entries of the right-click menu for what is selected. `dot` is the arrow dot under the pointer.
     pub(crate) fn menu_items(&self, dot: Option<Dot>) -> Vec<Item> {
-        let d = self.store.diagram();
+        let diagram = self.store.diagram();
         let selected = self.store.selected();
         let edge = self.store.selected_edge();
-        let n = self.single_selected();
-        let m = if self.mac { "⌘" } else { "Ctrl+" };
+        let node = self.single_selected();
+        let modifier = if self.mac { "⌘" } else { "Ctrl+" };
         let entry = |text, keys: &str, command| Item::Entry {
             text,
             keys: keys.to_owned(),
@@ -685,18 +754,20 @@ impl Editor {
         };
         let cmd = |text, key: &str, command| Item::Entry {
             text,
-            keys: format!("{m}{key}"),
+            keys: format!("{modifier}{key}"),
             command,
         };
         let mut items = Vec::new();
-        if let Some(n) = n.filter(|&n| !is_leaf(d[n].kind)) {
-            items.push(entry("Zoom in", "Enter", Command::FlyInto(n)));
+        if let Some(node) = node.filter(|&node| !diagram[node].kind.is_leaf()) {
+            items.push(entry("Zoom in", "Enter", Command::FlyInto(node)));
         }
-        if n.is_some_and(|n| !is_ink(d[n].kind)) {
+        if node.is_some_and(|node| !diagram[node].kind.is_ink()) {
             items.push(entry("Rename", "F2", Command::Rename));
         }
         if !selected.is_empty() {
-            let boundary = n.is_some_and(|n| is_frame(d[n].kind) && !d.kids(n).is_empty());
+            let boundary = node.is_some_and(|node| {
+                diagram[node].kind.is_frame() && !diagram.kids(node).is_empty()
+            });
             let wrap = if boundary {
                 "Remove this boundary"
             } else {
@@ -711,7 +782,9 @@ impl Editor {
                 entry("Send to back", "[", Command::SendToBack),
             ]);
         }
-        if edge.is_none() && (selected.len() != 1 || n.is_some_and(|n| !d.kids(n).is_empty())) {
+        if edge.is_none()
+            && (selected.len() != 1 || node.is_some_and(|node| !diagram.kids(node).is_empty()))
+        {
             let text = if selected.len() > 1 {
                 "Tidy these"
             } else {
@@ -726,16 +799,20 @@ impl Editor {
                 entry("Add a level above", "", Command::LevelAbove),
             ]);
         }
-        if let Some(e) = edge {
+        if let Some(edge) = edge {
             if let Some(dot) = dot {
                 items.push(if dot.solid {
                     entry("Remove this point", "", Command::RemovePoint(dot.i))
                 } else {
-                    let at = to_units(&self.view, d, e, dot.at);
-                    entry("Add a point here", "", Command::AddPoint { i: dot.i, at })
+                    let at = self.view.to_units(diagram, edge, dot.at);
+                    entry(
+                        "Add a point here",
+                        "",
+                        Command::AddPoint { index: dot.i, at },
+                    )
                 });
             }
-            if d[e].via.is_some() {
+            if diagram[edge].via.is_some() {
                 items.push(entry("Automatic path", "", Command::AutomaticPath));
             }
             items.push(entry("Swap direction", "", Command::SwapDirection));

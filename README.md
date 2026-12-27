@@ -95,6 +95,7 @@ The result is in `installer/dist/`. It is a preview, "Infinigram Rust preview", 
 | --- | --- |
 | `cargo test --workspace` | The diagram, drawing, editing, panels, files, updates and the MCP server, without opening a window. Build the page first |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | Lints and formatting |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items` | The links in the doc comments |
 | `node crates/page/tests/page.mjs` | Opens exported pages in a real browser. Run `npx playwright install chromium` once first |
 | `node --test installer/test/unit.test.mjs installer/test/version.test.mjs` | Installer names, licences and version numbers |
 | `node crates/desk/tests/mcp.mjs`, after `cargo test --workspace` | Talks to the MCP server with a real MCP client. Linux and Mac |
@@ -122,6 +123,8 @@ Much of what is checked is compared with what was recorded before, in [recording
 [DECISIONS.md](DECISIONS.md) lists the choices made and why. [ARCHITECTURE.md](ARCHITECTURE.md) covers how it is built, speed and MCP.
 
 ## Pull requests
+
+Rust code follows [STYLE.md](STYLE.md).
 
 A pull request that changes how something looks must include one or more screenshots in its description that show the change working. Put the pictures in `docs/screenshots/` and link them from the description.
 

@@ -1,8 +1,9 @@
 //! The one pipeline everything is drawn with, and its buffers.
 
 use crate::pictures::Pictures;
-use crate::record::{Batch, Instance, NO_PICTURE};
+use crate::recorder::{Batch, Instance, NO_PICTURE};
 
+#[derive(Debug)]
 pub(crate) struct Renderer {
     pipeline: wgpu::RenderPipeline,
     frame_layout: wgpu::BindGroupLayout,
@@ -16,7 +17,7 @@ pub(crate) struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("shapes"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
@@ -83,7 +84,7 @@ impl Renderer {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: size_of::<Instance>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
@@ -99,7 +100,7 @@ impl Renderer {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("fs"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
                     blend: Some(wgpu::BlendState {
@@ -145,7 +146,7 @@ impl Renderer {
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::TextureView(
-                    &blank.create_view(&Default::default()),
+                    &blank.create_view(&wgpu::TextureViewDescriptor::default()),
                 ),
             }],
         });
@@ -162,15 +163,15 @@ impl Renderer {
         }
     }
 
-    pub fn picture_layout(&self) -> &wgpu::BindGroupLayout {
+    pub(crate) fn picture_layout(&self) -> &wgpu::BindGroupLayout {
         &self.picture_layout
     }
 
-    pub fn is_bound(&self) -> bool {
+    pub(crate) fn is_bound(&self) -> bool {
         self.frame.is_some()
     }
 
-    pub fn bind(
+    pub(crate) fn bind(
         &mut self,
         device: &wgpu::Device,
         masks: &wgpu::TextureView,
@@ -200,7 +201,7 @@ impl Renderer {
         }));
     }
 
-    pub fn upload(
+    pub(crate) fn upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -237,7 +238,12 @@ impl Renderer {
         }
     }
 
-    pub fn paint(&self, pass: &mut wgpu::RenderPass<'_>, batches: &[Batch], pictures: &Pictures) {
+    pub(crate) fn paint(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        batches: &[Batch],
+        pictures: &Pictures,
+    ) {
         let (Some(frame), Some(instances)) = (&self.frame, &self.instances) else {
             return;
         };

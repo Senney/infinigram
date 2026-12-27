@@ -7,15 +7,37 @@ use std::sync::{Arc, Mutex};
 use egui::Context;
 use egui::epaint::text::{FontPriority, GlyphBitmap, GlyphRasterizer, RasterizedGlyph};
 
-use super::icons::{commands, coverage, white};
+use super::icons;
 
-/// Characters that were asked for and that nothing could draw.
-pub(crate) type Missing = Arc<Mutex<BTreeSet<char>>>;
+/// Characters that were asked for and that nothing could draw. Its clones share them: the fonts note them from
+/// inside `egui`.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Missing(Arc<Mutex<BTreeSet<char>>>);
 
-/// A symbol in a square of 1000 units to the size of the font, with the baseline at 0: its advance, the width
-/// of its lines (0 to fill) and its path.
-fn shape(c: char) -> Option<(f64, f64, &'static str)> {
-    Some(match c {
+impl Missing {
+    pub(crate) fn chars(&self) -> Vec<char> {
+        self.0
+            .lock()
+            .map_or_default(|set| set.iter().copied().collect())
+    }
+
+    pub(crate) fn clear(&self) {
+        if let Ok(mut set) = self.0.lock() {
+            set.clear();
+        }
+    }
+}
+
+/// A symbol in a square of 1000 units to the size of the font, with the baseline at 0.
+struct Symbol {
+    advance: f64,
+    /// The width of its lines, or 0 to fill.
+    pen: f64,
+    path: &'static str,
+}
+
+fn shape(c: char) -> Option<Symbol> {
+    let (advance, pen, path) = match c {
         '→' => (1000.0, 68.0, "M90 -330H890M640 -560L890 -330L640 -100"),
         '←' => (1000.0, 68.0, "M890 -330H90M340 -560L90 -330L340 -100"),
         '⌘' => (
@@ -75,20 +97,21 @@ fn shape(c: char) -> Option<(f64, f64, &'static str)> {
              C118 -720 68 -670 68 -605C68 -540 115 -495 178 -495C240 -495 288 -525 308 -578",
         ),
         _ => return None,
-    })
+    };
+    Some(Symbol { advance, pen, path })
 }
 
 /// Draws the symbol for one character at a size of `px` pixels.
 fn draw(c: char, px: f32) -> Option<RasterizedGlyph> {
-    let (advance, pen, path) = shape(c)?;
+    let Symbol { advance, pen, path } = shape(c)?;
     let k = f64::from(px) / 1000.0;
     let up = (800.0 * k).ceil() + 1.0;
     let w = (advance * k).ceil() as u32 + 2;
     let h = up as u32 + (120.0 * k).ceil() as u32 + 1;
-    let mask = coverage(&commands(path, k, 1.0, up), (pen * k) as f32, w, h);
+    let mask = icons::coverage(&icons::commands(path, k, 1.0, up), (pen * k) as f32, w, h);
     Some(RasterizedGlyph {
         bitmap: GlyphBitmap {
-            image: white(&mask, w as usize, h as usize),
+            image: icons::white(&mask, w as usize, h as usize),
             offset_px: egui::vec2(-1.0, -up as f32),
             is_color: false,
         },
@@ -105,7 +128,7 @@ pub(crate) fn install(ctx: &Context, missing: &Missing) {
     ctx.add_glyph_rasterizer(symbols);
     let missing = missing.clone();
     ctx.add_glyph_rasterizer(GlyphRasterizer::new("infinigram::missing", move |r| {
-        if let Ok(mut set) = missing.lock() {
+        if let Ok(mut set) = missing.0.lock() {
             set.extend(
                 r.cluster
                     .chars()

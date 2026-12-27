@@ -12,6 +12,6 @@ pub mod writer;
 mod desk;
 
 pub use desk::{Event, Files, Restored};
-pub use document::{Document, SaveStep, blank, read, sample};
+pub use document::{Document, SaveKind, SaveStep, blank, read, sample};
 pub use session::{Recent, Session};
 pub use settings::{Prefs, Settings, write_safely};

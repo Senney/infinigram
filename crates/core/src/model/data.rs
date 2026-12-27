@@ -1,20 +1,22 @@
 //! What a box, an arrow and a picture are made of.
 
 use std::collections::HashMap;
+use std::mem;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use infinigram_draw::Pt;
 use serde_json::Value;
 
 use super::UNIT;
-use super::fields::{Order, box_code, edge_code};
+use super::codes::{AssetCode, BoxCode, EdgeCode};
+use super::order::Order;
 
 /// The id of a box, arrow or picture as files, AI apps and undo steps know it.
 pub type Id = Arc<str>;
 
-/// A point, `[x, y]`.
-pub type Pt = [f64; 2];
-
+/// Writes an enum of the words that files use in one place, with `Other` for the rest, so that the variants, their
+/// docs, `ALL`, `parse` and `as_str` all come from one list and cannot drift apart.
 macro_rules! names {
     ($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal),+ $(,)? }) => {
         $(#[$doc])*
@@ -33,8 +35,8 @@ macro_rules! names {
             pub const ALL: &'static [$name] = &[$($name::$variant),+];
 
             /// Reads the name used in files. Unknown names give `Other`.
-            pub fn parse(s: &str) -> Self {
-                match s {
+            pub fn parse(word: &str) -> Self {
+                match word {
                     $($text => $name::$variant,)+
                     _ => $name::Other,
                 }
@@ -125,7 +127,7 @@ names!(
 pub(crate) type Extras = Option<Box<Vec<(String, Value)>>>;
 
 /// Everything a file says about one box, apart from what is in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BoxData {
     /// The id used in files.
     pub id: Id,
@@ -134,7 +136,7 @@ pub struct BoxData {
     /// The name on the box, or the words of a text.
     pub name: String,
     /// A longer description.
-    pub desc: String,
+    pub description: String,
     /// Code shown inside the box.
     pub code: String,
     /// Left edge, in the units of the box that holds this one.
@@ -150,15 +152,15 @@ pub struct BoxData {
     /// Name of a built-in icon.
     pub icon: Option<String>,
     /// Id of an imported picture in the diagram's assets.
-    pub img: Option<String>,
+    pub image: Option<String>,
     /// Picked colour.
     pub color: Option<Color>,
     /// Text size, for text only.
-    pub fs: Option<f64>,
+    pub font_size: Option<f64>,
     /// Pen width, for ink only.
-    pub sw: Option<f64>,
+    pub stroke_width: Option<f64>,
     /// Points from 0 to 1000 across the drawing, `x, y, x, y`, for ink only.
-    pub pts: Option<Arc<[f64]>>,
+    pub points: Option<Arc<[f64]>>,
     pub(crate) order: Order,
     pub(crate) extra: Extras,
 }
@@ -166,11 +168,21 @@ pub struct BoxData {
 impl BoxData {
     /// A box with a size and a place and nothing else.
     pub fn new(id: impl Into<Id>, kind: Kind, x: f64, y: f64, w: f64, h: f64) -> Self {
-        let mut data = BoxData::blank(id.into());
+        let mut data = Self::blank(id.into());
         data.kind = kind;
         (data.x, data.y, data.w, data.h) = (x, y, w, h);
-        use box_code::*;
-        for code in [ID, KIND, NAME, DESC, CODE, KIDS, X, Y, W, H] {
+        for code in [
+            BoxCode::Id,
+            BoxCode::Kind,
+            BoxCode::Name,
+            BoxCode::Description,
+            BoxCode::Code,
+            BoxCode::Kids,
+            BoxCode::X,
+            BoxCode::Y,
+            BoxCode::W,
+            BoxCode::H,
+        ] {
             data.order.push(code);
         }
         data
@@ -178,11 +190,11 @@ impl BoxData {
 
     /// Nothing at all, as a reader starts out.
     pub(crate) fn blank(id: Id) -> Self {
-        BoxData {
+        Self {
             id,
             kind: Kind::Other,
             name: String::new(),
-            desc: String::new(),
+            description: String::new(),
             code: String::new(),
             x: 0.0,
             y: 0.0,
@@ -190,22 +202,24 @@ impl BoxData {
             h: 0.0,
             shape: None,
             icon: None,
-            img: None,
+            image: None,
             color: None,
-            fs: None,
-            sw: None,
-            pts: None,
+            font_size: None,
+            stroke_width: None,
+            points: None,
             order: Order::default(),
             extra: None,
         }
     }
 
     /// Height of the inside of this box, in its own units.
+    #[must_use]
     pub fn interior_h(&self) -> f64 {
         (UNIT * self.h) / self.w
     }
 
     /// A field that this version does not know, or a value it cannot read.
+    #[must_use]
     pub fn extra(&self, key: &str) -> Option<&Value> {
         raw(&self.extra, key)
     }
@@ -220,25 +234,26 @@ pub(crate) fn raw<'a>(extra: &'a Extras, key: &str) -> Option<&'a Value> {
 }
 
 /// A box with all that is in it, on its own: what gets added to a diagram, and what deleting one gives back.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     /// The box itself. Its fields can be reached straight from the tree.
     pub data: BoxData,
     /// The boxes in it.
-    pub kids: Vec<Tree>,
+    pub kids: Vec<Self>,
 }
 
 impl Tree {
     /// Writes `kids` after the size, as new files and suggested boxes have it.
+    #[must_use]
     pub fn kids_last(mut self) -> Self {
-        self.data.order.remove(box_code::KIDS);
-        self.data.order.push(box_code::KIDS);
+        self.data.order.remove(BoxCode::Kids);
+        self.data.order.push(BoxCode::Kids);
         self
     }
 
     /// A box with nothing in it.
     pub fn new(id: impl Into<Id>, kind: Kind, x: f64, y: f64, w: f64, h: f64) -> Self {
-        Tree {
+        Self {
             data: BoxData::new(id, kind, x, y, w, h),
             kids: Vec::new(),
         }
@@ -259,7 +274,7 @@ impl DerefMut for Tree {
 }
 
 /// Everything a file says about one arrow.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EdgeData {
     /// The id used in files.
     pub id: Id,
@@ -273,11 +288,12 @@ pub struct EdgeData {
     pub dash: Option<f64>,
     /// Picked colour.
     pub color: Option<Color>,
-    /// What is drawn where it starts. See `links::ends_of`.
+    /// What is drawn where it starts. See [`EdgeData::ends`].
     pub tail: Option<End>,
     /// What is drawn where it ends.
     pub head: Option<End>,
-    /// Points the line has to pass, in order, in the units of the smallest box that holds both ends.
+    /// Points the line has to pass, in order, in the units of the smallest box that holds both ends. Files give each as
+    /// `[x, y]`.
     pub via: Option<Arc<[Pt]>>,
     /// Arrow ends as files from version 0.1 give them.
     pub heads: Option<Heads>,
@@ -288,19 +304,19 @@ pub struct EdgeData {
 impl EdgeData {
     /// A plain arrow from one box to another.
     pub fn new(id: impl Into<Id>, from: impl Into<Id>, to: impl Into<Id>) -> Self {
-        let mut e = EdgeData::blank(id.into());
-        e.from = from.into();
-        e.to = to.into();
-        for code in [edge_code::ID, edge_code::FROM, edge_code::TO] {
-            e.order.push(code);
+        let mut edge = Self::blank(id.into());
+        edge.from = from.into();
+        edge.to = to.into();
+        for code in [EdgeCode::Id, EdgeCode::From, EdgeCode::To] {
+            edge.order.push(code);
         }
-        e
+        edge
     }
 
     pub(crate) fn blank(empty: Id) -> Self {
-        EdgeData {
-            id: empty.clone(),
-            from: empty.clone(),
+        Self {
+            id: Arc::clone(&empty),
+            from: Arc::clone(&empty),
             to: empty,
             label: None,
             dash: None,
@@ -315,13 +331,14 @@ impl EdgeData {
     }
 
     /// A field that this version does not know, or a value it cannot read.
+    #[must_use]
     pub fn extra(&self, key: &str) -> Option<&Value> {
         raw(&self.extra, key)
     }
 }
 
 /// An imported picture.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Asset {
     /// What it is called.
     pub name: String,
@@ -338,20 +355,20 @@ pub struct Asset {
 impl Asset {
     /// A picture.
     pub fn new(name: impl Into<String>, src: impl Into<Arc<str>>, ratio: Option<f64>) -> Self {
-        let mut a = Asset::blank();
-        a.name = name.into();
-        a.src = src.into();
-        a.ratio = ratio;
-        a.order.push(super::fields::asset_code::NAME);
-        a.order.push(super::fields::asset_code::SRC);
+        let mut picture = Self::blank();
+        picture.name = name.into();
+        picture.src = src.into();
+        picture.ratio = ratio;
+        picture.order.push(AssetCode::Name);
+        picture.order.push(AssetCode::Src);
         if ratio.is_some() {
-            a.order.push(super::fields::asset_code::RATIO);
+            picture.order.push(AssetCode::Ratio);
         }
-        a
+        picture
     }
 
     pub(crate) fn blank() -> Self {
-        Asset {
+        Self {
             name: String::new(),
             src: Arc::from(""),
             ratio: None,
@@ -363,7 +380,7 @@ impl Asset {
 }
 
 /// The imported pictures of a diagram, by id, in file order.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Assets {
     list: Vec<(String, Asset)>,
     at: HashMap<String, usize>,
@@ -371,6 +388,7 @@ pub struct Assets {
 
 impl Assets {
     /// The picture with this id.
+    #[must_use]
     pub fn get(&self, id: &str) -> Option<&Asset> {
         self.at.get(id).map(|&i| &self.list[i].1)
     }
@@ -381,11 +399,13 @@ impl Assets {
     }
 
     /// How many there are.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.list.len()
     }
 
     /// Whether there are none.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
     }
@@ -393,13 +413,12 @@ impl Assets {
     /// Adds a picture, or replaces the one with this id where it is. Gives back the old one.
     pub fn insert(&mut self, id: impl Into<String>, asset: Asset) -> Option<Asset> {
         let id = id.into();
-        match self.at.get(&id) {
-            Some(&i) => Some(std::mem::replace(&mut self.list[i].1, asset)),
-            None => {
-                self.at.insert(id.clone(), self.list.len());
-                self.list.push((id, asset));
-                None
-            }
+        if let Some(&i) = self.at.get(&id) {
+            Some(mem::replace(&mut self.list[i].1, asset))
+        } else {
+            self.at.insert(id.clone(), self.list.len());
+            self.list.push((id, asset));
+            None
         }
     }
 
@@ -418,9 +437,10 @@ impl Assets {
 
 impl EdgeData {
     /// The arrow with words on it. Unlike setting `label`, this also fixes where they come in the file.
+    #[must_use]
     pub fn with_label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
-        self.order.push(edge_code::LABEL);
+        self.order.push(EdgeCode::Label);
         self
     }
 }

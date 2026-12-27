@@ -3,7 +3,8 @@
 //! The reader is driven by its caller, so that the tree of boxes is read without recursion and depth has no limit.
 
 use std::borrow::Cow;
-use std::fmt::Write;
+use std::error::Error;
+use std::{fmt, iter, str};
 
 use serde_json::{Map, Number, Value};
 
@@ -14,20 +15,28 @@ const MAX_DEPTH: u32 = 256;
 #[derive(Debug)]
 pub(crate) struct Syntax;
 
+impl fmt::Display for Syntax {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("The text is not JSON.")
+    }
+}
+
+impl Error for Syntax {}
+
 pub(crate) type Read<T> = Result<T, Syntax>;
 
-pub(crate) struct Parser<'a> {
-    text: &'a str,
+pub(crate) struct Parser<'text> {
+    text: &'text str,
     at: usize,
 }
 
-impl<'a> Parser<'a> {
-    pub fn new(text: &'a str) -> Self {
+impl<'text> Parser<'text> {
+    pub(crate) fn new(text: &'text str) -> Self {
         Parser { text, at: 0 }
     }
 
     /// The next character that is not white space, without taking it. 0 at the end.
-    pub fn peek(&mut self) -> u8 {
+    pub(crate) fn peek(&mut self) -> u8 {
         let bytes = self.text.as_bytes();
         while let Some(&b) = bytes.get(self.at) {
             if !matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
@@ -50,7 +59,7 @@ impl<'a> Parser<'a> {
         if self.take(want) { Ok(()) } else { Err(Syntax) }
     }
 
-    pub fn end(&mut self) -> Read<()> {
+    pub(crate) fn end(&mut self) -> Read<()> {
         self.peek();
         if self.at == self.text.len() {
             Ok(())
@@ -60,12 +69,12 @@ impl<'a> Parser<'a> {
     }
 
     /// Takes the `{` or `[` that was peeked at.
-    pub fn open(&mut self) {
+    pub(crate) fn open(&mut self) {
         self.at += 1;
     }
 
     /// The next key of an open object, or `None` when the object ends.
-    pub fn key(&mut self, first: bool) -> Read<Option<Cow<'a, str>>> {
+    pub(crate) fn key(&mut self, first: bool) -> Read<Option<Cow<'text, str>>> {
         if self.take(b'}') {
             return Ok(None);
         }
@@ -79,7 +88,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Whether an open array has another item.
-    pub fn item(&mut self, first: bool) -> Read<bool> {
+    pub(crate) fn item(&mut self, first: bool) -> Read<bool> {
         if self.take(b']') {
             return Ok(false);
         }
@@ -90,18 +99,18 @@ impl<'a> Parser<'a> {
     }
 
     /// The next value when it is a string, which `peek` says.
-    pub fn string(&mut self) -> Read<Cow<'a, str>> {
+    pub(crate) fn string(&mut self) -> Read<Cow<'text, str>> {
         self.at += 1;
         self.string_body()
     }
 
     /// The next value when it is a number.
-    pub fn num(&mut self) -> Read<f64> {
+    pub(crate) fn num(&mut self) -> Read<f64> {
         self.peek();
         self.number()
     }
 
-    pub fn value(&mut self) -> Read<Value> {
+    pub(crate) fn value(&mut self) -> Read<Value> {
         self.nested(0)
     }
 
@@ -197,7 +206,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The rest of a string, after its opening quote.
-    fn string_body(&mut self) -> Read<Cow<'a, str>> {
+    fn string_body(&mut self) -> Read<Cow<'text, str>> {
         let bytes = self.text.as_bytes();
         let start = self.at;
         let mut i = start;
@@ -282,6 +291,8 @@ pub(crate) fn whole(v: f64) -> Option<i64> {
 
 /// Writes a number the way JavaScript does.
 pub(crate) fn write_number(out: &mut String, v: f64) {
+    use std::fmt::Write as _;
+
     if let Some(i) = whole(v) {
         let _ = write!(out, "{i}");
         return;
@@ -313,21 +324,21 @@ pub(crate) fn write_number(out: &mut String, v: f64) {
     while len > 1 && digits[len - 1] == b'0' {
         len -= 1;
     }
-    let digits = std::str::from_utf8(&digits[..len]).unwrap_or_default();
+    let digits = str::from_utf8(&digits[..len]).unwrap_or_default();
     let k = len as i32;
     if v < 0.0 {
         out.push('-');
     }
     if k <= n && n <= 21 {
         out.push_str(digits);
-        out.extend(std::iter::repeat_n('0', (n - k) as usize));
+        out.extend(iter::repeat_n('0', (n - k) as usize));
     } else if 0 < n && n <= 21 {
         out.push_str(&digits[..n as usize]);
         out.push('.');
         out.push_str(&digits[n as usize..]);
     } else if -6 < n && n <= 0 {
         out.push_str("0.");
-        out.extend(std::iter::repeat_n('0', (-n) as usize));
+        out.extend(iter::repeat_n('0', (-n) as usize));
         out.push_str(digits);
     } else {
         out.push_str(&digits[..1]);
@@ -341,6 +352,8 @@ pub(crate) fn write_number(out: &mut String, v: f64) {
 
 /// Writes a string with quotes, escaped the way JavaScript does.
 pub(crate) fn write_string(out: &mut String, s: &str) {
+    use std::fmt::Write as _;
+
     out.push('"');
     let mut from = 0;
     for (i, &b) in s.as_bytes().iter().enumerate() {

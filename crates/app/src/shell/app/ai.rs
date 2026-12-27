@@ -3,17 +3,19 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use infinigram_core::place::file_name;
+use infinigram_core::place;
 use infinigram_desk::connect::Setup;
-use infinigram_desk::export::place_page;
+use infinigram_desk::export::{self, Existing};
 use infinigram_desk::link::{self, Link, Request, Responder};
+use infinigram_draw::Size;
 use infinigram_editor::{Answer, PictureJob, Reply};
 
 use super::App;
+use super::export_error::ExportError;
 use crate::shell::event::Event;
 use crate::shell::host::Host;
 
@@ -48,9 +50,9 @@ impl<H: Host> App<H> {
         if self.line.is_some() || !self.services {
             return;
         }
-        let post = self.post.clone();
+        let post = Arc::clone(&self.post);
         match Link::start(self.files.settings().dir(), move || {
-            post(Event::LinkWaiting)
+            post(Event::LinkWaiting);
         }) {
             Ok((link, requests)) => {
                 self.line = Some(Line {
@@ -70,7 +72,7 @@ impl<H: Host> App<H> {
     }
 
     pub(super) fn connected(&mut self, setup: Setup) {
-        self.facts.claude.command = setup.command.clone();
+        self.facts.claude.command.clone_from(&setup.command);
         self.extension_file = Some(setup.extension);
         self.changed = true;
     }
@@ -113,16 +115,21 @@ impl<H: Host> App<H> {
                 Reply::Export(job) => {
                     let file = self.html().and_then(|html| {
                         let name = {
-                            let d = self.editor.store().real();
-                            file_name(&d[d.root()].name)
+                            let diagram = self.editor.store().real();
+                            place::file_name(&diagram[diagram.root()].name)
                         };
-                        let folder = self
-                            .downloads
-                            .clone()
-                            .ok_or("The Downloads folder could not be found.")?;
-                        place_page(&html, &name, &folder, &job.path, job.replace)
+                        let folder = self.downloads.clone().ok_or(ExportError::NoDownloads)?;
+                        let existing = if job.replace {
+                            Existing::Replace
+                        } else {
+                            Existing::Keep
+                        };
+                        let to = export::place_page(&html, &name, &folder, &job.path, existing)?;
+                        Ok(to)
                     });
-                    let file = file.map(|p| p.display().to_string());
+                    let file = file
+                        .map(|p| p.display().to_string())
+                        .map_err(|error| error.to_string());
                     self.editor
                         .exported(&job, file.as_deref().map_err(String::as_str))
                 }
@@ -141,13 +148,15 @@ impl<H: Host> App<H> {
     }
 
     fn picture(&mut self, job: &PictureJob) -> Answer {
+        use base64::Engine as _;
+
         let theme = self.theme();
-        let (w, h) = PictureJob::SIZE;
+        let Size { w, h } = PictureJob::SIZE;
         match self.png(w, h, 1.0, |editor, canvas| {
             editor.paint_picture(job, canvas, theme);
         }) {
             Ok(png) => job.answer(STANDARD.encode(png)),
-            Err(why) => Answer::failed(why),
+            Err(why) => Answer::failed(why.to_string()),
         }
     }
 

@@ -4,7 +4,9 @@
 
 use std::collections::HashSet;
 
-use super::{Adjacent, Layered};
+use foldhash::fast::FixedState;
+
+use super::{Adjacent, Layered, sweep};
 
 /// The gap beside a stand-in node.
 const EDGE_SEP: f64 = 20.0;
@@ -15,25 +17,38 @@ pub(super) struct Alignment {
     root: Vec<u32>,
     /// The blocks, each before all that are right of it.
     blocks: Vec<u32>,
-    /// For each block, the block right of it and the two neighbouring nodes, left then right.
+    /// The links of block `b` are those of `after` from `start[b]` to `start[b + 1]`.
     start: Vec<u32>,
-    after: Vec<(u32, u32, u32)>,
+    after: Vec<Link>,
     right_to_left: bool,
 }
 
+/// Says that one block has to stay left of another, because two of their nodes are neighbours in a rank.
+#[derive(Clone, Copy, Default)]
+struct Link {
+    /// The block on the right.
+    block: u32,
+    /// The node of the left block.
+    left: u32,
+    /// The node of the right block.
+    right: u32,
+}
+
 /// Up-left, up-right, down-left and down-right.
-pub(super) fn alignments(g: &Layered, layers: &[Vec<u32>]) -> [Alignment; 4] {
-    let conflicts = conflicts(g, layers);
+pub(super) fn alignments(graph: &Layered, layers: &[Vec<u32>]) -> [Alignment; 4] {
+    let conflicts = conflicts(graph, layers);
     [(false, false), (false, true), (true, false), (true, true)].map(|(down, right)| {
         let mut turned: Vec<Vec<u32>> = layers.to_vec();
         if down {
             turned.reverse();
         }
         if right {
-            turned.iter_mut().for_each(|l| l.reverse());
+            for layer in &mut turned {
+                layer.reverse();
+            }
         }
-        let near = if down { &g.succ } else { &g.pred };
-        align(g, &turned, near, &conflicts, right)
+        let near = if down { &graph.succ } else { &graph.pred };
+        align(graph, &turned, near, &conflicts, right)
     })
 }
 
@@ -42,9 +57,9 @@ fn pair(a: u32, b: u32) -> (u32, u32) {
 }
 
 /// The edges that cross an edge between two stand-ins, which is better kept straight.
-fn conflicts(g: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), foldhash::fast::FixedState> {
-    let mut place = vec![0; g.len()];
-    super::order::places(layers, &mut place);
+fn conflicts(graph: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), FixedState> {
+    let mut place = vec![0; graph.len()];
+    sweep::places(layers, &mut place);
     let mut found = HashSet::default();
     for two in layers.windows(2) {
         let (above, layer) = (&two[0], &two[1]);
@@ -52,18 +67,18 @@ fn conflicts(g: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), foldhash::
         let mut k0 = 0;
         let mut checked = 0;
         for (i, &v) in layer.iter().enumerate() {
-            let inner = g
+            let inner = graph
                 .is_dummy(v)
-                .then(|| g.pred.of(v).iter().find(|&&u| g.is_dummy(u)))
+                .then(|| graph.pred.of(v).iter().find(|&&u| graph.is_dummy(u)))
                 .flatten();
             if inner.is_none() && i != layer.len() - 1 {
                 continue;
             }
             let k1 = inner.map_or(above.len() as u32, |&w| place[w as usize]);
             for &n in &layer[checked..=i] {
-                for &u in g.pred.of(n) {
+                for &u in graph.pred.of(n) {
                     let at = place[u as usize];
-                    if (at < k0 || k1 < at) && !(g.is_dummy(u) && g.is_dummy(n)) {
+                    if (at < k0 || k1 < at) && !(graph.is_dummy(u) && graph.is_dummy(n)) {
                         found.insert(pair(u, n));
                     }
                 }
@@ -77,17 +92,17 @@ fn conflicts(g: &Layered, layers: &[Vec<u32>]) -> HashSet<(u32, u32), foldhash::
 
 /// Lines each node up with a middle neighbour in the rank before, where that crosses no earlier choice.
 fn align(
-    g: &Layered,
+    graph: &Layered,
     layers: &[Vec<u32>],
     near: &Adjacent,
-    conflicts: &HashSet<(u32, u32), foldhash::fast::FixedState>,
+    conflicts: &HashSet<(u32, u32), FixedState>,
     right_to_left: bool,
 ) -> Alignment {
-    let n = g.len();
+    let n = graph.len();
     let mut root: Vec<u32> = (0..n as u32).collect();
     let mut aligned = root.clone();
     let mut place = vec![0; n];
-    super::order::places(layers, &mut place);
+    sweep::places(layers, &mut place);
     let mut middle: Vec<(u32, u32)> = Vec::new();
     for layer in layers {
         let mut previous = None;
@@ -115,24 +130,26 @@ fn align(
     let neighbours = || {
         layers.iter().flat_map(|layer| {
             layer.windows(2).map(|two| {
-                (
-                    root[two[0] as usize],
-                    (root[two[1] as usize], two[0], two[1]),
-                )
+                let link = Link {
+                    block: root[two[1] as usize],
+                    left: two[0],
+                    right: two[1],
+                };
+                (root[two[0] as usize], link)
             })
         })
     };
     let mut start = vec![0u32; n + 1];
     let mut waiting = vec![0u32; n];
-    for (from, (to, ..)) in neighbours() {
+    for (from, link) in neighbours() {
         start[from as usize + 1] += 1;
-        waiting[to as usize] += 1;
+        waiting[link.block as usize] += 1;
     }
     for i in 1..start.len() {
         start[i] += start[i - 1];
     }
     let mut at = start.clone();
-    let mut after = vec![(0, 0, 0); start[n] as usize];
+    let mut after = vec![Link::default(); start[n] as usize];
     for (from, link) in neighbours() {
         after[at[from as usize] as usize] = link;
         at[from as usize] += 1;
@@ -143,10 +160,10 @@ fn align(
     let mut i = 0;
     while let Some(&b) = blocks.get(i) {
         i += 1;
-        for &(to, ..) in &after[start[b as usize] as usize..start[b as usize + 1] as usize] {
-            waiting[to as usize] -= 1;
-            if waiting[to as usize] == 0 {
-                blocks.push(to);
+        for link in &after[start[b as usize] as usize..start[b as usize + 1] as usize] {
+            waiting[link.block as usize] -= 1;
+            if waiting[link.block as usize] == 0 {
+                blocks.push(link.block);
             }
         }
     }
@@ -161,9 +178,13 @@ fn align(
 }
 
 /// Packs the blocks as far left as they go, then moves those with room to the right.
-fn compact(g: &Layered, a: &Alignment, breadth: &[f64], node_sep: f64) -> Vec<f64> {
+fn compact(graph: &Layered, a: &Alignment, breadth: &[f64], node_sep: f64) -> Vec<f64> {
     let gap = |n: u32| {
-        if g.is_dummy(n) { EDGE_SEP } else { node_sep }
+        if graph.is_dummy(n) {
+            EDGE_SEP
+        } else {
+            node_sep
+        }
     };
     // From the middle of `left` to the middle of `right`.
     let apart = |left: u32, right: u32| {
@@ -173,15 +194,15 @@ fn compact(g: &Layered, a: &Alignment, breadth: &[f64], node_sep: f64) -> Vec<f6
             + breadth[left as usize] / 2.0
     };
     let after = |b: u32| &a.after[a.start[b as usize] as usize..a.start[b as usize + 1] as usize];
-    let mut x = vec![0.0f64; g.len()];
+    let mut x = vec![0.0f64; graph.len()];
     for &b in &a.blocks {
-        for &(to, left, right) in after(b) {
-            x[to as usize] = x[to as usize].max(x[b as usize] + apart(left, right));
+        for &Link { block, left, right } in after(b) {
+            x[block as usize] = x[block as usize].max(x[b as usize] + apart(left, right));
         }
     }
     for &b in a.blocks.iter().rev() {
-        let room = after(b).iter().fold(f64::INFINITY, |least, &(to, l, r)| {
-            least.min(x[to as usize] - apart(l, r))
+        let room = after(b).iter().fold(f64::INFINITY, |least, link| {
+            least.min(x[link.block as usize] - apart(link.left, link.right))
         });
         if room != f64::INFINITY {
             x[b as usize] = x[b as usize].max(room);
@@ -199,15 +220,19 @@ fn range(values: impl Iterator<Item = f64>) -> (f64, f64) {
 
 /// The place of each node along its rank: the four alignments, shifted onto the narrowest, and for each node
 /// the mean of its two middle places.
+#[expect(
+    clippy::manual_midpoint,
+    reason = "midpoint rounds differently at the ends of the range"
+)]
 pub(super) fn breadthwise(
-    g: &Layered,
+    graph: &Layered,
     alignments: &[Alignment; 4],
     breadth: &[f64],
     node_sep: f64,
 ) -> Vec<f64> {
     let mut all = alignments
         .each_ref()
-        .map(|a| compact(g, a, breadth, node_sep));
+        .map(|a| compact(graph, a, breadth, node_sep));
     let mut narrowest = 0;
     let mut width = f64::INFINITY;
     for (i, xs) in all.iter().enumerate() {
@@ -230,10 +255,12 @@ pub(super) fn breadthwise(
             low - own_low
         };
         if delta != 0.0 {
-            xs.iter_mut().for_each(|x| *x += delta);
+            for x in xs {
+                *x += delta;
+            }
         }
     }
-    (0..g.len())
+    (0..graph.len())
         .map(|n| {
             let mut four = all.each_ref().map(|xs| xs[n]);
             four.sort_unstable_by(f64::total_cmp);

@@ -22,3 +22,6 @@ sha2 = "0.10"
 
 [dev-dependencies]
 flate2 = "1"
+
+[lints]
+workspace = true

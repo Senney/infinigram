@@ -1,20 +1,21 @@
 //! Imported pictures: read from their data addresses on another thread, so that a frame never waits for one.
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::{mem, thread};
 
-use base64::Engine as _;
-use image::ImageDecoder as _;
+use infinigram_draw::Size;
 use resvg::{tiny_skia, usvg};
 use rustc_hash::FxHashMap;
 
 /// Told that something arrived that was not ready when asked for, so that another frame is worth drawing.
-pub type Notify = Arc<dyn Fn() + Send + Sync>;
+pub(crate) type Notify = Arc<dyn Fn() + Send + Sync>;
 
 /// SVG pictures are never drawn larger than this, in either direction.
 const MAX_SVG: u32 = 4096;
 
 /// One size of a picture: premultiplied RGBA.
+#[derive(Debug)]
 pub(crate) struct Level {
     pub w: u32,
     pub h: u32,
@@ -23,13 +24,30 @@ pub(crate) struct Level {
 
 struct Source {
     id: Arc<str>,
-    sig: u64,
+    signature: u64,
     max: u32,
 }
 
-enum Job {
-    Read(Source, String),
-    Draw(Source, Arc<usvg::Tree>, u32, u32),
+/// Decoding recurses as deep as a picture's elements are nested, so it gets as much stack as a main thread has.
+const DECODE_STACK: usize = 8 << 20;
+
+struct Job {
+    source: Source,
+    task: Task,
+}
+
+enum Task {
+    /// Read the picture at this data address.
+    Read(String),
+    /// Draw an SVG picture again at a new size.
+    Draw {
+        tree: Arc<usvg::Tree>,
+        width: u32,
+        height: u32,
+    },
+    /// Stands for a decoder that panics.
+    #[cfg(test)]
+    Panic,
 }
 
 struct Done {
@@ -39,14 +57,15 @@ struct Done {
 
 struct Made {
     /// Width and height as the file gives them.
-    size: (f64, f64),
+    size: Size,
     levels: Vec<Level>,
     tree: Option<Arc<usvg::Tree>>,
 }
 
+#[derive(Debug)]
 pub(crate) struct Picture {
-    sig: u64,
-    pub size: Option<(f64, f64)>,
+    signature: u64,
+    pub size: Option<Size>,
     tree: Option<Arc<usvg::Tree>>,
     /// The largest size made, or being made.
     asked: (u32, u32),
@@ -83,7 +102,7 @@ fn signature(src: &str) -> u64 {
 }
 
 impl Pictures {
-    pub fn new(notify: Notify, max: u32) -> Self {
+    pub(crate) fn new(notify: Notify, max: u32) -> Self {
         Self {
             slots: Vec::new(),
             ids: FxHashMap::default(),
@@ -95,26 +114,26 @@ impl Pictures {
         }
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.slots.clear();
         self.ids.clear();
     }
 
-    pub fn get(&self, slot: u32) -> &Picture {
+    pub(crate) fn get(&self, slot: u32) -> &Picture {
         &self.slots[slot as usize]
     }
 
     /// The slot for a picture, asking for it to be read if it is new or has changed.
-    pub fn slot(&mut self, id: &str, src: &str) -> u32 {
-        let sig = signature(src);
+    pub(crate) fn slot(&mut self, id: &str, src: &str) -> u32 {
+        let signature = signature(src);
         let slot = self.ids.get(id).copied();
         if let Some(i) = slot
-            && self.slots[i as usize].sig == sig
+            && self.slots[i as usize].signature == signature
         {
             return i;
         }
         let fresh = Picture {
-            sig,
+            signature,
             size: None,
             tree: None,
             asked: (0, 0),
@@ -124,24 +143,24 @@ impl Pictures {
             texture: None,
         };
         let id: Arc<str> = id.into();
-        let i = match slot {
-            Some(i) => {
-                self.slots[i as usize] = fresh;
-                i
-            }
-            None => {
-                self.slots.push(fresh);
-                let i = self.slots.len() as u32 - 1;
-                self.ids.insert(id.clone(), i);
-                i
-            }
+        let i = if let Some(i) = slot {
+            self.slots[i as usize] = fresh;
+            i
+        } else {
+            self.slots.push(fresh);
+            let i = self.slots.len() as u32 - 1;
+            self.ids.insert(Arc::clone(&id), i);
+            i
         };
         let source = Source {
             id,
-            sig,
+            signature,
             max: self.max,
         };
-        self.run(Job::Read(source, src.to_owned()));
+        self.run(Job {
+            source,
+            task: Task::Read(src.to_owned()),
+        });
         i
     }
 
@@ -152,10 +171,10 @@ impl Pictures {
             return;
         }
         if self.jobs.is_none() {
-            let (jobs, todo) = channel::<Job>();
-            let (ready, done) = channel();
-            let notify = self.notify.clone();
-            let thread = std::thread::Builder::new().name("pictures".into());
+            let (jobs, todo) = mpsc::channel::<Job>();
+            let (ready, done) = mpsc::channel();
+            let notify = Arc::clone(&self.notify);
+            let thread = thread::Builder::new().name("pictures".into());
             let started = thread.spawn(move || {
                 for job in todo {
                     if ready.send(work(job)).is_err() {
@@ -177,16 +196,14 @@ impl Pictures {
     }
 
     /// Takes in what the other thread has finished.
-    pub fn collect(&mut self) {
+    pub(crate) fn collect(&mut self) {
         loop {
             let next = self
                 .done
                 .as_ref()
                 .and_then(|d| d.lock().ok()?.try_recv().ok());
-            match next {
-                Some(done) => self.apply(done),
-                None => break,
-            }
+            let Some(done) = next else { break };
+            self.apply(done);
         }
     }
 
@@ -194,33 +211,35 @@ impl Pictures {
         let Some(&i) = self.ids.get(&done.source.id) else {
             return;
         };
-        let p = &mut self.slots[i as usize];
-        if p.sig != done.source.sig {
+        let picture = &mut self.slots[i as usize];
+        if picture.signature != done.source.signature {
             return;
         }
-        p.drawing = false;
+        picture.drawing = false;
         let Some(made) = done.result else {
             return;
         };
-        p.size = Some(made.size);
+        picture.size = Some(made.size);
         if made.tree.is_some() {
-            p.tree = made.tree;
+            picture.tree = made.tree;
         }
         if let Some(top) = made.levels.first() {
-            p.raster = (top.w, top.h);
-            p.asked = (p.asked.0.max(top.w), p.asked.1.max(top.h));
-            p.pending = Some(made.levels);
+            picture.raster = (top.w, top.h);
+            picture.asked = (picture.asked.0.max(top.w), picture.asked.1.max(top.h));
+            picture.pending = Some(made.levels);
         }
     }
 
     /// Asks for an SVG picture to be drawn again if it is shown larger than it was drawn.
-    pub fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
+    pub(crate) fn want(&mut self, slot: u32, id: &str, w: f64, h: f64) {
         let max = self.max.min(MAX_SVG);
-        let p = &mut self.slots[slot as usize];
-        let (Some(tree), Some((tw, th))) = (p.tree.clone(), p.size) else {
+        let picture = &mut self.slots[slot as usize];
+        let (Some(tree), Some(Size { w: tw, h: th })) = (picture.tree.clone(), picture.size) else {
             return;
         };
-        if p.drawing || (w <= f64::from(p.asked.0) * 1.05 && h <= f64::from(p.asked.1) * 1.05) {
+        if picture.drawing
+            || (w <= f64::from(picture.asked.0) * 1.05 && h <= f64::from(picture.asked.1) * 1.05)
+        {
             return;
         }
         // Steps, so that zooming does not draw it again every frame.
@@ -231,28 +250,35 @@ impl Pictures {
             (tw * step).ceil().max(1.0) as u32,
             (th * step).ceil().max(1.0) as u32,
         );
-        if size.0 <= p.asked.0 && size.1 <= p.asked.1 {
+        if size.0 <= picture.asked.0 && size.1 <= picture.asked.1 {
             return;
         }
-        p.asked = size;
-        p.drawing = true;
+        picture.asked = size;
+        picture.drawing = true;
         let source = Source {
             id: id.into(),
-            sig: p.sig,
+            signature: picture.signature,
             max,
         };
-        self.run(Job::Draw(source, tree, size.0, size.1));
+        self.run(Job {
+            source,
+            task: Task::Draw {
+                tree,
+                width: size.0,
+                height: size.1,
+            },
+        });
     }
 
     /// Puts what has arrived on the graphics card.
-    pub fn upload(
+    pub(crate) fn upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
     ) {
-        for p in &mut self.slots {
-            let Some(levels) = p.pending.take() else {
+        for picture in &mut self.slots {
+            let Some(levels) = picture.pending.take() else {
                 continue;
             };
             let Some(top) = levels.first() else {
@@ -294,7 +320,7 @@ impl Pictures {
                 );
             }
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            p.texture = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            picture.texture = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("picture"),
                 layout,
                 entries: &[wgpu::BindGroupEntry {
@@ -306,32 +332,51 @@ impl Pictures {
     }
 }
 
-fn work(job: Job) -> Done {
-    match job {
-        Job::Read(source, src) => {
-            let max = source.max;
-            // A broken picture must not take the thread with it.
-            let result = std::panic::catch_unwind(|| read(&src, max)).ok().flatten();
-            Done { source, result }
+/// Does a job on a thread of its own. A decoder that panics takes that thread with it and nothing else, so only its
+/// picture is lost. Without room for another thread, the job is done on this one.
+fn work(Job { source, task }: Job) -> Done {
+    let max = source.max;
+    let result = thread::scope(|scope| {
+        let decoding = thread::Builder::new()
+            .name("decode".into())
+            .stack_size(DECODE_STACK)
+            .spawn_scoped(scope, || task.make(max));
+        match decoding {
+            Ok(decoding) => decoding.join().ok().flatten(),
+            Err(_) => task.make(max),
         }
-        Job::Draw(source, tree, w, h) => {
-            let max = source.max;
-            let again = std::panic::AssertUnwindSafe(|| draw(&tree, w, h, max));
-            let result = std::panic::catch_unwind(again)
-                .ok()
-                .flatten()
-                .map(|levels| Made {
-                    size: size_of(&tree),
-                    levels,
-                    tree: None,
-                });
-            Done { source, result }
+    });
+    Done { source, result }
+}
+
+impl Task {
+    fn make(&self, max: u32) -> Option<Made> {
+        match self {
+            Self::Read(src) => read(src, max),
+            Self::Draw {
+                tree,
+                width,
+                height,
+            } => Some(Made {
+                size: size_of(tree),
+                levels: draw(tree, *width, *height, max)?,
+                tree: None,
+            }),
+            #[cfg(test)]
+            Self::Panic => panic!("a decoder that panics"),
         }
     }
 }
 
-/// The type and the bytes of a `data:` address.
-fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
+/// What a `data:` address holds.
+struct DataAddress<'src> {
+    mime: &'src str,
+    bytes: Vec<u8>,
+}
+
+fn data_address(src: &str) -> Option<DataAddress<'_>> {
+    use base64::Engine as _;
+
     let rest = src.strip_prefix("data:")?;
     let (head, body) = rest.split_once(',')?;
     let mime = head.split(';').next().unwrap_or("");
@@ -349,7 +394,7 @@ fn data_address(src: &str) -> Option<(&str, Vec<u8>)> {
         );
         bytes = engine.decode(&bytes).ok()?;
     }
-    Some((mime, bytes))
+    Some(DataAddress { mime, bytes })
 }
 
 fn percent_decode(b: &[u8]) -> Vec<u8> {
@@ -372,7 +417,9 @@ fn percent_decode(b: &[u8]) -> Vec<u8> {
 }
 
 fn read(src: &str, max: u32) -> Option<Made> {
-    let (mime, bytes) = data_address(src)?;
+    use image::ImageDecoder as _;
+
+    let DataAddress { mime, bytes } = data_address(src)?;
     if mime.eq_ignore_ascii_case("image/svg+xml") {
         return read_svg(&bytes, max);
     }
@@ -387,7 +434,10 @@ fn read(src: &str, max: u32) -> Option<Made> {
     if let Some(o) = turned {
         img.apply_orientation(o);
     }
-    let size = (f64::from(img.width()), f64::from(img.height()));
+    let size = Size {
+        w: f64::from(img.width()),
+        h: f64::from(img.height()),
+    };
     if img.width() > max || img.height() > max {
         img = img.resize(max, max, image::imageops::FilterType::Triangle);
     }
@@ -411,22 +461,23 @@ fn read(src: &str, max: u32) -> Option<Made> {
 }
 
 fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
+    // The system's fonts are read only when a picture has text.
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+        std::sync::LazyLock::new(usvg::FontdbResolver::system);
+
     // As in a browser, a picture cannot bring in other files.
     let image_href = usvg::ImageHrefResolver {
         resolve_string: Box::new(|_, _, _| None),
         ..Default::default()
     };
-    // The system's fonts are read only when a picture has text.
-    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
-        std::sync::LazyLock::new(usvg::FontdbResolver::system);
     let resolvers = usvg::Resolvers {
         image_href,
         font: &*FONTS,
     };
     let tree = Arc::new(usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers).ok()?);
     let size = size_of(&tree);
-    let k = (f64::from(max.min(MAX_SVG)) / size.0.max(size.1)).min(1.0);
-    let (w, h) = ((size.0 * k).ceil() as u32, (size.1 * k).ceil() as u32);
+    let k = (f64::from(max.min(MAX_SVG)) / size.w.max(size.h)).min(1.0);
+    let (w, h) = ((size.w * k).ceil() as u32, (size.h * k).ceil() as u32);
     Some(Made {
         size,
         levels: draw(&tree, w.max(1), h.max(1), max)?,
@@ -434,17 +485,17 @@ fn read_svg(bytes: &[u8], max: u32) -> Option<Made> {
     })
 }
 
-fn size_of(tree: &usvg::Tree) -> (f64, f64) {
-    (
-        f64::from(tree.size().width()),
-        f64::from(tree.size().height()),
-    )
+fn size_of(tree: &usvg::Tree) -> Size {
+    Size {
+        w: f64::from(tree.size().width()),
+        h: f64::from(tree.size().height()),
+    }
 }
 
 fn draw(tree: &usvg::Tree, w: u32, h: u32, max: u32) -> Option<Vec<Level>> {
     let (w, h) = (w.min(max), h.min(max));
     let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
-    let (tw, th) = size_of(tree);
+    let Size { w: tw, h: th } = size_of(tree);
     let fit = tiny_skia::Transform::from_scale(w as f32 / tw as f32, h as f32 / th as f32);
     resvg::render(tree, fit, &mut pixmap.as_mut());
     Some(with_smaller(Level {
@@ -456,10 +507,11 @@ fn draw(tree: &usvg::Tree, w: u32, h: u32, max: u32) -> Option<Vec<Level>> {
 
 /// Adds each half size, so that a picture shown small stays smooth.
 fn with_smaller(first: Level) -> Vec<Level> {
-    let mut levels = vec![first];
+    let mut levels = Vec::new();
+    let mut last = first;
     loop {
-        let last = levels.last().expect("never empty");
         if last.w <= 1 && last.h <= 1 {
+            levels.push(last);
             return levels;
         }
         let (w, h) = ((last.w / 2).max(1), (last.h / 2).max(1));
@@ -478,19 +530,56 @@ fn with_smaller(first: Level) -> Vec<Level> {
                 }
             }
         }
-        levels.push(Level { w, h, data });
+        levels.push(mem::replace(&mut last, Level { w, h, data }));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     #[test]
+    fn a_decoder_that_panics_loses_only_its_own_picture() {
+        const GOOD: &str =
+            "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
+        for blocking in [true, false] {
+            let mut pictures = Pictures::new(Arc::new(|| {}), 4096);
+            pictures.blocking = blocking;
+            let bad = pictures.slot("bad", "data:,");
+            pictures.run(Job {
+                source: Source {
+                    id: "bad".into(),
+                    signature: signature("data:,"),
+                    max: 4096,
+                },
+                task: Task::Panic,
+            });
+            let good = pictures.slot("good", GOOD);
+            let start = Instant::now();
+            while pictures.get(good).size.is_none() {
+                assert!(start.elapsed() < Duration::from_secs(30), "no picture");
+                thread::sleep(Duration::from_millis(1));
+                pictures.collect();
+            }
+            assert_eq!(
+                pictures.get(good).size,
+                Some(Size { w: 30.0, h: 20.0 }),
+                "{blocking}"
+            );
+            assert_eq!(pictures.get(bad).size, None, "{blocking}");
+            assert_eq!(pictures.blocking, blocking);
+        }
+    }
+
+    #[test]
     fn data_addresses() {
-        let (mime, bytes) = data_address("data:text/plain;base64,aGk=").unwrap();
+        let DataAddress { mime, bytes } =
+            data_address("data:text/plain;base64,aGk=").expect("a data address");
         assert_eq!((mime, bytes.as_slice()), ("text/plain", &b"hi"[..]));
-        let (_, bytes) = data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").unwrap();
+        let DataAddress { bytes, .. } =
+            data_address("data:image/svg+xml;utf8,%3Csvg%3E 100%").expect("a data address");
         assert_eq!(bytes, b"<svg> 100%");
         assert!(data_address("https://example.com/a.png").is_none());
     }
@@ -499,8 +588,8 @@ mod tests {
     fn svg_has_its_own_size() {
         let src =
             "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
-        let made = read(src, 4096).unwrap();
-        assert_eq!(made.size, (30.0, 20.0));
+        let made = read(src, 4096).expect("a picture");
+        assert_eq!(made.size, Size { w: 30.0, h: 20.0 });
         assert_eq!((made.levels[0].w, made.levels[0].h), (30, 20));
         assert_eq!(made.levels.len(), 5);
     }

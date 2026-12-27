@@ -19,6 +19,10 @@ const CLOUD: &str = "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9";
 
 const SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Crect width='40' height='30' rx='5' fill='%232257c4'/%3E%3Ccircle cx='20' cy='15' r='10' fill='%23ffe08a'/%3E%3C/svg%3E";
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn fill(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 1.0 })
 }
@@ -128,7 +132,10 @@ fn tip(s: &mut impl Surface, kind: usize, z: Pt, size: f64, color: Color) {
             if kind == 6 || kind == 7 {
                 let c = at(15.0, 0.0);
                 s.shape(
-                    Shape::Ellipse(c, pt(3.8 * size, 3.8 * size)),
+                    Shape::Ellipse {
+                        center: c,
+                        radii: pt(3.8 * size, 3.8 * size),
+                    },
                     fill(WHITE),
                     Some(st),
                 );
@@ -158,6 +165,8 @@ fn arrow(s: &mut impl Surface, points: &[Pt], radius: f64, st: Stroke) {
 
 fn png_address(w: u32, h: u32) -> String {
     use base64::Engine as _;
+    use base64::engine::general_purpose;
+
     let img = image::RgbaImage::from_fn(w, h, |x, y| {
         let on = (x / 8 + y / 8) % 2 == 0;
         let a = if x > w / 2 { 128 } else { 255 };
@@ -175,12 +184,16 @@ fn png_address(w: u32, h: u32) -> String {
     .expect("a small png");
     format!(
         "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        general_purpose::STANDARD.encode(bytes)
     )
 }
 
 const SIZE: (f64, f64) = (900.0, 640.0);
 
+#[expect(
+    clippy::manual_midpoint,
+    reason = "the picture is compared by eye with earlier ones"
+)]
 fn scene(s: &mut impl Surface) {
     s.shape(Shape::Rect(rect(0.0, 0.0, SIZE.0, SIZE.1)), fill(BG), None);
 
@@ -188,10 +201,20 @@ fn scene(s: &mut impl Surface) {
     let outline = line(LINE, 1.25);
     let cell = |i: usize| rect(16.0 + i as f64 * 110.0, 16.0, 96.0, 64.0);
     s.shape(Shape::Rect(cell(0)), fill(WHITE), Some(outline));
-    s.shape(Shape::Round(cell(1), 10.0), fill(WHITE), Some(outline));
+    s.shape(
+        Shape::Round {
+            rect: cell(1),
+            radius: 10.0,
+        },
+        fill(WHITE),
+        Some(outline),
+    );
     let c = cell(2);
     s.shape(
-        Shape::Ellipse(c.center(), pt(c.w / 2.0, c.h / 2.0)),
+        Shape::Ellipse {
+            center: c.center(),
+            radii: pt(c.w / 2.0, c.h / 2.0),
+        },
         fill(WHITE),
         Some(outline),
     );
@@ -227,7 +250,14 @@ fn scene(s: &mut impl Surface) {
     polygon(s, &diamond(cell(3)), fill(WHITE), Some(outline));
     polygon(s, &hexagon(cell(4)), fill(WHITE), Some(outline));
     polygon(s, &slant(cell(5)), fill(WHITE), Some(outline));
-    s.shape(Shape::Round(cell(6), 32.0), fill(DEEP), Some(outline));
+    s.shape(
+        Shape::Round {
+            rect: cell(6),
+            radius: 32.0,
+        },
+        fill(DEEP),
+        Some(outline),
+    );
     cylinder(s, cell(7), fill(WHITE), outline);
 
     // The same dashed.
@@ -237,17 +267,30 @@ fn scene(s: &mut impl Surface) {
     };
     let row = |i: usize| rect(16.0 + i as f64 * 110.0, 96.0, 96.0, 64.0);
     s.shape(Shape::Rect(row(0)), None, Some(dashed));
-    s.shape(Shape::Round(row(1), 10.0), fill(WHITE), Some(dashed));
+    s.shape(
+        Shape::Round {
+            rect: row(1),
+            radius: 10.0,
+        },
+        fill(WHITE),
+        Some(dashed),
+    );
     let c = row(2);
     s.shape(
-        Shape::Ellipse(c.center(), pt(c.w / 2.0, c.h / 2.0)),
+        Shape::Ellipse {
+            center: c.center(),
+            radii: pt(c.w / 2.0, c.h / 2.0),
+        },
         None,
         Some(dashed),
     );
     polygon(s, &diamond(row(3)), None, Some(dashed));
     polygon(s, &hexagon(row(4)), fill(WHITE), Some(dashed));
     s.shape(
-        Shape::Round(row(5), 8.0),
+        Shape::Round {
+            rect: row(5),
+            radius: 8.0,
+        },
         None,
         Some(Stroke {
             dash: Some([8.0, 5.0]),
@@ -257,7 +300,10 @@ fn scene(s: &mut impl Surface) {
         }),
     );
     s.shape(
-        Shape::Round(row(6), 10.0),
+        Shape::Round {
+            rect: row(6),
+            radius: 10.0,
+        },
         fill(WHITE),
         Some(line(HOT, 2.5)),
     );
@@ -478,7 +524,7 @@ fn scene(s: &mut impl Surface) {
     // A pen drawing.
     let pen: Vec<(f64, f64)> = (0..40)
         .map(|i| {
-            let t = i as f64 / 39.0;
+            let t = f64::from(i) / 39.0;
             (
                 20.0 + t * 280.0,
                 590.0 + (t * 14.0).sin() * 24.0 * (1.0 - t * 0.5),
@@ -487,10 +533,10 @@ fn scene(s: &mut impl Surface) {
         .collect();
     let mut segs = vec![Seg::Move(pt(pen[0].0, pen[0].1))];
     for w in pen[1..].windows(2) {
-        segs.push(Seg::Quad(
-            pt(w[0].0, w[0].1),
-            pt((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0),
-        ));
+        segs.push(Seg::Quad {
+            control: pt(w[0].0, w[0].1),
+            to: pt((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0),
+        });
     }
     segs.push(Seg::Line(pt(pen[39].0, pen[39].1)));
     path(
@@ -506,7 +552,10 @@ fn scene(s: &mut impl Surface) {
     // Clipping, nested.
     s.clip(rect(340.0, 590.0, 200.0, 36.0));
     s.shape(
-        Shape::Ellipse(pt(440.0, 608.0), pt(130.0, 40.0)),
+        Shape::Ellipse {
+            center: pt(440.0, 608.0),
+            radii: pt(130.0, 40.0),
+        },
         fill(WHITE),
         Some(line(INK, 2.0)),
     );

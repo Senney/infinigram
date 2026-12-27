@@ -1,8 +1,10 @@
 //! Breaking cycles and ranking by network simplex: dagre's `acyclic` and `rank`.
 
+use super::Adjacent;
+
 /// Turns round the edges that close a cycle, found depth first. They move to the end of the list.
 pub(super) fn acyclic(nodes: usize, edges: &[(u32, u32)]) -> Vec<(u32, u32)> {
-    let out = super::Adjacent::new(
+    let out = Adjacent::new(
         nodes,
         edges.iter().enumerate().map(|(i, &(v, _))| (v, i as u32)),
     );
@@ -70,7 +72,7 @@ const NONE: u32 = u32::MAX;
 struct Simplex {
     edges: Vec<Edge>,
     /// The edges at each node, those coming in first.
-    at: super::Adjacent,
+    at: Adjacent,
     numbered: usize,
     rank: Vec<i64>,
 
@@ -115,13 +117,13 @@ pub(super) fn ranks(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Vec<
         .collect();
     let n = nodes + 1;
     let ids = || all.iter().enumerate().map(|(i, e)| (e, i as u32));
-    let at = super::Adjacent::new(
+    let at = Adjacent::new(
         n,
         ids()
             .map(|(e, i)| (e.w, i))
             .chain(ids().map(|(e, i)| (e.v, i))),
     );
-    let mut s = Simplex {
+    let mut simplex = Simplex {
         edges: all,
         at,
         numbered,
@@ -137,17 +139,21 @@ pub(super) fn ranks(nodes: usize, edges: &[(u32, u32)], numbered: usize) -> Vec<
         preorder: Vec::with_capacity(n),
         links: vec![Vec::new(); n],
     };
-    s.longest_path(root);
-    s.feasible_tree();
-    s.number();
-    while let Some(leaving) = s.tree.iter().position(|&e| s.cut[s.child(e) as usize] < 0) {
-        let entering = s.enter_edge(s.tree[leaving]);
-        s.tree.remove(leaving);
-        s.tree.push(entering);
-        s.number();
-        s.update_ranks();
+    simplex.longest_path(root);
+    simplex.feasible_tree();
+    simplex.number();
+    while let Some(leaving) = simplex
+        .tree
+        .iter()
+        .position(|&e| simplex.cut[simplex.child(e) as usize] < 0)
+    {
+        let entering = simplex.enter_edge(simplex.tree[leaving]);
+        simplex.tree.remove(leaving);
+        simplex.tree.push(entering);
+        simplex.number();
+        simplex.update_ranks();
     }
-    s.rank
+    simplex.rank
 }
 
 impl Simplex {

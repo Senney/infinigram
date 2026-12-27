@@ -3,12 +3,20 @@
 
 mod common;
 
-use common::*;
-use infinigram_core::model::{BoxId, Color, End, Kind, Shape};
-use infinigram_draw::Pt;
-use infinigram_editor::*;
-use serde_json::{Value, json};
+use std::ops::Range;
+use std::thread;
 
+use common::App;
+use infinigram_core::model::{BoxId, Color, Diagram, End, Kind, Shape};
+use infinigram_draw::svg::SvgSurface;
+use infinigram_draw::{Pt, pt};
+use infinigram_editor::{
+    Align, Button, Command, ExportKind, Incoming, Item, Key, LibraryItem, Mods, OutlineRow,
+    Pointer, PointerKind, Reply, Stride, Theme, Tool, Wheel,
+};
+
+use serde::Deserialize;
+use serde_json::{Deserializer, Value, json};
 /// The same numbers every run.
 struct Dice(u64);
 
@@ -34,13 +42,13 @@ impl Dice {
 }
 
 fn some_box(app: &App, dice: &mut Dice) -> BoxId {
-    let d = app.e.diagram();
+    let diagram = app.editor.diagram();
     // Mostly from what is near, as a person would.
     if !dice.chance(4) {
-        let here: Vec<BoxId> = d
-            .walk(d.root())
+        let here: Vec<BoxId> = diagram
+            .walk(diagram.root())
             .filter(|&n| {
-                let r = app.e.view().rect(d, n);
+                let r = app.editor.view().rect(diagram, n);
                 r.w > 8.0 && r.w < 3000.0 && r.right() > 0.0 && r.x < 1280.0 && r.bottom() > 0.0
             })
             .take(60)
@@ -49,18 +57,18 @@ fn some_box(app: &App, dice: &mut Dice) -> BoxId {
             return dice.of(&here);
         }
     }
-    let all: Vec<BoxId> = d.walk(d.root()).collect();
+    let all: Vec<BoxId> = diagram.walk(diagram.root()).collect();
     dice.of(&all)
 }
 
 /// Somewhere worth pressing: on a box, its corner, beside it, on a dot, or anywhere.
 fn spot(app: &mut App, dice: &mut Dice) -> Pt {
-    let dots = app.e.overlay(Theme::Light).dots;
+    let dots = app.editor.overlay(Theme::Light).dots;
     if !dots.is_empty() && dice.chance(5) {
         return dice.of(&dots).at;
     }
     let n = some_box(app, dice);
-    let r = app.e.view().rect(app.e.diagram(), n);
+    let r = app.editor.view().rect(app.editor.diagram(), n);
     let p = match dice.below(8) {
         0 => (r.right(), r.bottom()),
         1 => (r.right() + 16.0, r.y + r.h / 2.0),
@@ -109,7 +117,7 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         End::Diamond,
     ];
     match dice.below(52) {
-        0 => Command::Undo,
+        0 | 50 => Command::Undo,
         1 => Command::Redo,
         2 => Command::Copy,
         3 => Command::Cut,
@@ -123,7 +131,11 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         11 => Command::Nudge {
             dx: dice.of(&[-1, 0, 1]),
             dy: dice.of(&[-1, 0, 1]),
-            big: dice.chance(2),
+            stride: if dice.chance(2) {
+                Stride::Big
+            } else {
+                Stride::Small
+            },
         },
         12 => Command::Tidy,
         13 if dice.chance(5) => Command::LevelAbove,
@@ -132,7 +144,6 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         16 => Command::FlyInto(some_box(app, dice)),
         17 => Command::Enter,
         18 => Command::StepOut,
-        19 => Command::Escape,
         20 => Command::ZoomBy(dice.of(&[1.6, 1.0 / 1.6, 1.3, 20.0, 0.05])),
         21 => Command::SelectAll,
         22 => Command::SetColor(dice.of(&[None, Some(Color::Red), Some(Color::Dark)])),
@@ -156,8 +167,8 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         33 => Command::SwapDirection,
         34 => Command::AutomaticPath,
         35 => Command::AddPoint {
-            i: dice.below(3),
-            at: [dice.between(0.0, 1280.0), dice.between(0.0, 800.0)],
+            index: dice.below(3),
+            at: pt(dice.between(0.0, 1280.0), dice.between(0.0, 800.0)),
         },
         36 => Command::RemovePoint(dice.below(3)),
         37 => Command::Rename,
@@ -173,18 +184,17 @@ fn command(app: &App, dice: &mut Dice) -> Command {
         47 => Command::Reject,
         48 => Command::Save,
         49 => Command::Export(ExportKind::Svg),
-        50 => Command::Undo,
         _ => Command::Escape,
     }
 }
 
 fn request(app: &App, dice: &mut Dice) -> Value {
-    let d = app.e.diagram();
+    let diagram = app.editor.diagram();
     let name = |dice: &mut Dice| {
         if dice.chance(8) {
             "#nothing".to_owned()
         } else {
-            format!("#{}", d[some_box(app, dice)].id)
+            format!("#{}", diagram[some_box(app, dice)].id)
         }
     };
     let args = match dice.below(8) {
@@ -197,7 +207,7 @@ fn request(app: &App, dice: &mut Dice) -> Value {
             return json!({"tool": "suggestion_status", "args": {"wait_seconds": dice.below(3)}});
         }
         _ => {
-            let changes: Vec<Value> = (0..1 + dice.below(4))
+            let changes: Vec<Value> = (0..=dice.below(4))
                 .map(|i| match dice.below(5) {
                     0 => json!({"do": "add", "in": name(dice), "name": "New thing", "type": "Service",
                                 "key": format!("k{i}")}),
@@ -244,7 +254,7 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             let from = spot(app, dice);
             let mut p = pointer(app, dice, from);
             p.id = 1;
-            app.e.pointer_down(p);
+            app.editor.pointer_down(p);
             app.drain();
             if !dice.chance(3) {
                 let to = spot(app, dice);
@@ -256,7 +266,7 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
                     };
                     p.time += 16.0;
                     let trail = [from, p.at];
-                    app.e
+                    app.editor
                         .pointer_move(p, if dice.chance(2) { &trail } else { &[] });
                     app.drain();
                 }
@@ -264,30 +274,30 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             app.time = p.time + 8.0;
             p.time = app.time;
             if !dice.chance(15) {
-                app.e.pointer_up(p);
+                app.editor.pointer_up(p);
             }
             if dice.chance(6) {
                 // Again at once, for a double-click.
-                app.e.pointer_down(p);
-                app.e.pointer_up(p);
+                app.editor.pointer_down(p);
+                app.editor.pointer_up(p);
             }
         }
         22..28 => {
             let at = spot(app, dice);
             let p = pointer(app, dice, at);
-            app.e.pointer_down(p);
+            app.editor.pointer_down(p);
         }
         28..36 => {
             let at = spot(app, dice);
             let p = pointer(app, dice, at);
-            app.e.pointer_move(p, &[]);
+            app.editor.pointer_move(p, &[]);
         }
         36..41 => {
             let at = spot(app, dice);
             let p = pointer(app, dice, at);
-            app.e.pointer_up(p);
+            app.editor.pointer_up(p);
         }
-        41 => app.e.pointer_cancel(id),
+        41 => app.editor.pointer_cancel(id),
         42..52 => {
             let key = dice.of(&[
                 Key::Char('v'),
@@ -320,14 +330,14 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
                 Key::Down,
             ]);
             let held = mods(dice);
-            app.e.key(key, held);
+            app.editor.key(key, held);
             if key == Key::Char(' ') && !dice.chance(3) {
-                app.e.key_up(key);
+                app.editor.key_up(key);
             }
         }
         52..68 => {
             let c = command(app, dice);
-            app.e.enabled(&c);
+            app.editor.enabled(&c);
             app.run(c);
         }
         68..72 => {
@@ -340,25 +350,25 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
                 meta: dice.chance(20),
             };
             let at = spot(app, dice);
-            app.e.wheel(turn, at);
+            app.editor.wheel(turn, at);
         }
         72..78 => {
             let ms = dice.of(&[16.0, 100.0, 700.0, 3000.0]);
             app.wait(ms);
         }
         78..82 => {
-            if app.e.text_field().is_some() {
-                app.e.set_text(dice.of(&WORDS));
+            if app.editor.text_field().is_some() {
+                app.editor.set_text(dice.of(&WORDS));
                 match dice.below(4) {
-                    0 => app.e.commit_text(),
-                    1 => app.e.cancel_text(),
+                    0 => app.editor.commit_text(),
+                    1 => app.editor.cancel_text(),
                     _ => {}
                 }
             }
         }
         82..84 => {
             let at = spot(app, dice);
-            let items = app.e.context_menu(at);
+            let items = app.editor.context_menu(at);
             let entries: Vec<Command> = items
                 .into_iter()
                 .filter_map(|i| match i {
@@ -372,15 +382,15 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             }
         }
         84..86 => {
-            *clip = app.e.clip_text().or(clip.take());
+            *clip = app.editor.clip_text().or_else(|| clip.take());
             match (&*clip, dice.below(3)) {
-                (Some(text), 0 | 1) => app.e.paste_text(text),
-                _ => app.e.paste_text(dice.of(&WORDS)),
+                (Some(text), 0 | 1) => app.editor.paste_text(text),
+                _ => app.editor.paste_text(dice.of(&WORDS)),
             }
         }
         86..90 => {
             let items: Vec<LibraryItem> = app
-                .e
+                .editor
                 .shelf(dice.of(&["", "data", "zzz", "user"]))
                 .sections
                 .into_iter()
@@ -389,14 +399,14 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
             if !items.is_empty() {
                 let item = dice.of(&items);
                 if dice.chance(2) {
-                    app.e.pick_item(&item);
+                    app.editor.pick_item(&item);
                 } else {
                     let at = spot(app, dice);
-                    app.e.drop_item(&item, at);
+                    app.editor.drop_item(&item, at);
                 }
             }
             if dice.chance(5) {
-                app.e.close_library();
+                app.editor.close_library();
             }
         }
         90 => {
@@ -407,9 +417,9 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
                 text: dice.of(&[svg, "{}", ""]).to_owned(),
             };
             let at = dice.chance(2).then(|| spot(app, dice));
-            app.e.add_pictures(vec![file], at);
+            app.editor.add_pictures(vec![file], at);
             if dice.chance(3) {
-                let _ = app.e.import_sql(
+                let _ = app.editor.import_sql(
                     "create table a (id int primary key, b int references a, s text check (s in ('x','y')));",
                     dice.of(&WORDS),
                 );
@@ -417,38 +427,38 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
         }
         91..94 => {
             let what = request(app, dice);
-            let reply = app.e.answer(&what, app.time);
+            let reply = app.editor.answer(&what, app.time);
             if let Reply::Picture(job) = reply {
-                let mut surface = infinigram_draw::svg::SvgSurface::new(1200.0, 800.0, measured());
-                app.e.paint_picture(&job, &mut surface, Theme::Dark);
+                let mut surface = SvgSurface::new(1200.0, 800.0, common::measured());
+                app.editor.paint_picture(&job, &mut surface, Theme::Dark);
             }
         }
         94..97 => {
             // What the panels read, and what is pressed in them.
-            app.e.properties();
-            app.e.breadcrumbs();
-            app.e.zoom_label();
-            app.e.hint();
-            app.e.review_bar();
-            let rows = app.e.outline().rows;
-            app.e.find(dice.of(&WORDS));
-            if let Some(list) = app.e.links() {
+            app.editor.properties();
+            app.editor.breadcrumbs();
+            app.editor.zoom_label();
+            app.editor.hint();
+            app.editor.review_bar();
+            let rows = app.editor.outline().rows;
+            app.editor.find(dice.of(&WORDS));
+            if let Some(list) = app.editor.links() {
                 let others: Vec<BoxId> = list
                     .groups
                     .iter()
                     .flat_map(|g| g.rows.iter().map(|r| r.other))
                     .collect();
                 if !others.is_empty() && dice.chance(2) {
-                    app.e.follow_link(dice.of(&others));
+                    app.editor.follow_link(dice.of(&others));
                 }
             }
             if !rows.is_empty()
-                && let OutlineRow::Box { n, .. } = dice.of(&rows)
+                && let OutlineRow::Box { node, .. } = dice.of(&rows)
             {
                 if dice.chance(2) {
-                    app.e.toggle_row(n);
+                    app.editor.toggle_row(node);
                 } else {
-                    app.e.go_to(n);
+                    app.editor.go_to(node);
                 }
             }
         }
@@ -457,17 +467,17 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
         }
         98 => {
             let (w, h) = dice.of(&[(1280.0, 800.0), (300.0, 100.0), (901.0, 600.0), (0.0, 0.0)]);
-            app.e.resize(w, h, dice.of(&[0.0, 276.0]));
-            app.e.set_review_height(dice.of(&[0.0, 152.0]));
-            app.e.resize(1280.0, 800.0, 0.0);
+            app.editor.resize(w, h, dice.of(&[0.0, 276.0]));
+            app.editor.set_review_height(dice.of(&[0.0, 152.0]));
+            app.editor.resize(1280.0, 800.0, 0.0);
         }
         _ => match dice.below(6) {
-            0 => app.e.set_field_focus(dice.chance(3)),
-            1 => app.e.set_dialog_open(dice.chance(4)),
-            2 => app.e.set_read_only(dice.chance(6)),
-            3 => app.e.set_wheel_pans(dice.chance(2)),
-            4 => app.e.set_reduced_motion(dice.chance(2)),
-            _ => app.e.blur(),
+            0 => app.editor.set_field_focus(dice.chance(3)),
+            1 => app.editor.set_dialog_open(dice.chance(4)),
+            2 => app.editor.set_read_only(dice.chance(6)),
+            3 => app.editor.set_wheel_pans(dice.chance(2)),
+            4 => app.editor.set_reduced_motion(dice.chance(2)),
+            _ => app.editor.blur(),
         },
     }
     app.drain();
@@ -475,17 +485,17 @@ fn happen(app: &mut App, dice: &mut Dice, clip: &mut Option<String>) {
 
 /// Lets go of everything, so that the history can be walked.
 fn settle(app: &mut App) {
-    app.e.set_dialog_open(false);
-    app.e.set_read_only(false);
+    app.editor.set_dialog_open(false);
+    app.editor.set_read_only(false);
     for id in 1..=3 {
-        app.e.pointer_cancel(id);
+        app.editor.pointer_cancel(id);
     }
-    app.e.blur();
-    app.e.cancel_text();
-    app.e.set_field_focus(false);
+    app.editor.blur();
+    app.editor.cancel_text();
+    app.editor.set_field_focus(false);
     app.run(Command::HideSuggestion);
     app.run(Command::Reject);
-    app.e.stop();
+    app.editor.stop();
     app.drain();
 }
 
@@ -496,15 +506,15 @@ fn same_text(now: &str, was: &str, what: &str) {
         return;
     }
     let read = |s: &str| {
-        let mut de = serde_json::Deserializer::from_str(s);
+        let mut de = Deserializer::from_str(s);
         de.disable_recursion_limit();
-        <Value as serde::Deserialize>::deserialize(&mut de).unwrap()
+        <Value as Deserialize>::deserialize(&mut de).expect("a saved diagram is JSON")
     };
     let at = now
         .bytes()
         .zip(was.bytes())
         .position(|(a, b)| a != b)
-        .unwrap_or(now.len().min(was.len()));
+        .unwrap_or_else(|| now.len().min(was.len()));
     let around = |s: &str| {
         let end = (at + 150).min(s.len());
         String::from_utf8_lossy(&s.as_bytes()[at.saturating_sub(150)..end]).into_owned()
@@ -517,55 +527,65 @@ fn same_text(now: &str, was: &str, what: &str) {
     );
 }
 
+/// Says which event it was, if it is dropped because that event panicked.
+struct TellWhere<'name> {
+    name: &'name str,
+    seed: u64,
+    event: usize,
+}
+
+impl Drop for TellWhere<'_> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            eprintln!("{}, seed {}, event {}", self.name, self.seed, self.event);
+        }
+    }
+}
+
 fn run(name: &str, seed: u64, events: usize) -> usize {
     let start = match name {
-        "sample" => sample(),
-        "empty" => infinigram_core::model::Diagram::blank(),
-        _ => diagram(&format!("recordings/corpus/{name}.izd")),
+        "sample" => common::sample(),
+        "empty" => Diagram::blank(),
+        _ => common::diagram(&format!("recordings/corpus/{name}.izd")),
     };
     let mut app = App::new(start, 1280.0, 800.0);
-    let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut clip = None;
-    let first = app.e.to_json();
-    for i in 0..events {
-        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            happen(&mut app, &mut dice, &mut clip);
-        }));
-        if let Err(why) = ran {
-            eprintln!("{name}, seed {seed}, event {i}");
-            std::panic::resume_unwind(why);
-        }
+    let first = app.editor.to_json();
+    for event in 0..events {
+        let _tell = TellWhere { name, seed, event };
+        happen(&mut app, &mut dice, &mut clip);
     }
     settle(&mut app);
     // What was undone along the way is brought back first: the last diagram is the newest there is.
-    while app.e.enabled(&Command::Redo) {
+    while app.editor.enabled(&Command::Redo) {
         app.run(Command::Redo);
     }
-    let last = app.e.to_json();
+    let last = app.editor.to_json();
     let mut steps = 0;
-    while app.e.enabled(&Command::Undo) {
+    while app.editor.enabled(&Command::Undo) {
         app.run(Command::Undo);
         steps += 1;
     }
     // The history keeps 500 steps: with more than that the first diagram would be gone.
     assert!(steps < 500, "{name}, seed {seed}: {steps} steps");
     same_text(
-        &app.e.to_json(),
+        &app.editor.to_json(),
         &first,
         &format!("{name}, seed {seed}: not undone"),
     );
-    while app.e.enabled(&Command::Redo) {
+    while app.editor.enabled(&Command::Redo) {
         app.run(Command::Redo);
     }
     same_text(
-        &app.e.to_json(),
+        &app.editor.to_json(),
         &last,
         &format!("{name}, seed {seed}: not redone"),
     );
     steps
 }
 
-fn several(names: &[&str], seeds: std::ops::Range<u64>, events: usize) {
+fn several(names: &[&str], seeds: Range<u64>, events: usize) {
     let mut steps = 0;
     for name in names {
         for seed in seeds.clone() {

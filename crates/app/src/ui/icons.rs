@@ -1,8 +1,10 @@
 //! Icons and pictures for the panels: drawn once into pixels at the size they show, and kept.
 
+use resvg::tiny_skia::Pixmap;
+use resvg::usvg::{Resolvers, Tree};
 use std::collections::HashMap;
 
-use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use egui::{
     Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, pos2, vec2,
 };
@@ -69,8 +71,8 @@ pub(crate) struct Icons {
 }
 
 impl Icons {
-    pub fn new(ctx: &Context) -> Icons {
-        Icons {
+    pub(crate) fn new(ctx: &Context) -> Self {
+        Self {
             ctx: ctx.clone(),
             atlas: None,
             places: HashMap::new(),
@@ -80,7 +82,7 @@ impl Icons {
     }
 
     /// Draws a built-in icon to fill the square `at`.
-    pub fn paint(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
+    pub(crate) fn paint(&mut self, painter: &Painter, at: Rect, name: &str, color: Color32) {
         let Some(icon) = infinigram_core::icons::get(name) else {
             return;
         };
@@ -136,7 +138,7 @@ impl Icons {
     }
 
     /// Draws an imported picture, given by its data address, inside `at` without bending it.
-    pub fn picture(&mut self, painter: &Painter, at: Rect, id: &str, src: &str, alpha: f32) {
+    pub(crate) fn picture(&mut self, painter: &Painter, at: Rect, id: &str, src: &str, alpha: f32) {
         let ppp = self.ctx.pixels_per_point();
         let px = (at.width().max(at.height()) * ppp).round().max(1.0) as u32;
         let ctx = &self.ctx;
@@ -154,19 +156,19 @@ impl Icons {
 
 /// A picture from a data address, no larger than `px` either way.
 fn decode(src: &str, px: u32) -> Option<ColorImage> {
+    use base64::Engine as _;
+
     let (head, body) = src.strip_prefix("data:")?.split_once(',')?;
     let bytes = if head.ends_with(";base64") {
-        base64::engine::general_purpose::STANDARD
-            .decode(body.trim())
-            .ok()?
+        STANDARD.decode(body.trim()).ok()?
     } else {
         percent(body)
     };
     if head.starts_with("image/svg") {
-        let tree = resvg::usvg::Tree::from_data(
+        let tree = Tree::from_data(
             &bytes,
             &resvg::usvg::Options::default(),
-            &resvg::usvg::Resolvers::default(),
+            &Resolvers::default(),
         )
         .ok()?;
         let size = tree.size();
@@ -175,7 +177,7 @@ fn decode(src: &str, px: u32) -> Option<ColorImage> {
             (size.width() * k).round().max(1.0) as u32,
             (size.height() * k).round().max(1.0) as u32,
         );
-        let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)?;
+        let mut pixmap = Pixmap::new(w, h)?;
         resvg::render(
             &tree,
             resvg::tiny_skia::Transform::from_scale(k, k),

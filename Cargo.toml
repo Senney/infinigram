@@ -27,6 +27,41 @@ winit = "0.30"
 cosmic-text = "0.19"
 lyon = "1"
 
+# What STYLE.md asks for, as far as the compiler can check it.
+[workspace.lints.rust]
+elided_lifetimes_in_paths = "warn"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+absolute_paths = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+multiple_unsafe_ops_per_block = "warn"
+or_fun_call = "warn"
+rc_buffer = "warn"
+redundant_clone = "warn"
+string_add = "warn"
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+use_self = "warn"
+# Drawing turns numbers into other numbers all the time, and compares them exactly on purpose.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+float_cmp = "allow"
+# x, y, w, h and the like are the usual names in geometry.
+many_single_char_names = "allow"
+similar_names = "allow"
+# A person judges these better than a count does.
+struct_excessive_bools = "allow"
+too_many_lines = "allow"
+unreadable_literal = "allow"
+
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"

@@ -1,42 +1,51 @@
 //! What the replays of the recordings share: reading them, measuring text as the recorder did, and comparing SVG.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test uses only some of this")]
+#![allow(
+    unreachable_pub,
+    reason = "the editor's tests include this file and pass its items on"
+)]
 
 pub mod view;
 
 use std::collections::HashMap;
+use std::fmt::Debug;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::{env, fs};
 
 use infinigram_core::model::Diagram;
 use infinigram_draw::{Face, Ruler};
 use infinigram_gpu::Offscreen;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::ser::PrettyFormatter;
+use serde_json::{Serializer, Value};
 
 pub fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 pub fn text(path: &str) -> String {
-    std::fs::read_to_string(repo().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+    fs::read_to_string(repo().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
 /// Whether `UPDATE=1` asks for what no longer matches to be saved, instead of failing. See `recordings/README.md`.
 pub fn updating() -> bool {
-    std::env::var_os("UPDATE").is_some_and(|v| v == "1")
+    env::var_os("UPDATE").is_some_and(|v| v == "1")
 }
 
 pub fn save(path: &str, text: &str) {
-    std::fs::write(repo().join(path), text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    fs::write(repo().join(path), text).unwrap_or_else(|e| panic!("{path}: {e}"));
     println!("saved {path}");
 }
 
 /// Indented by one space, as the files that are read by eye are.
 pub fn pretty(v: &Value) -> String {
+    use serde::Serialize as _;
+
     let mut out = Vec::new();
-    let format = serde_json::ser::PrettyFormatter::with_indent(b" ");
-    let mut to = serde_json::Serializer::with_formatter(&mut out, format);
-    serde::Serialize::serialize(v, &mut to).expect("JSON can be written");
+    let format = PrettyFormatter::with_indent(b" ");
+    let mut to = Serializer::with_formatter(&mut out, format);
+    v.serialize(&mut to).expect("JSON can be written");
     out.push(b'\n');
     String::from_utf8(out).expect("JSON is text")
 }
@@ -111,7 +120,7 @@ fn recorded() -> &'static Widths {
             }
         }
         // Left out while the list of what is missing is being made.
-        if std::env::var_os("WIDTH_MISSES").is_none() {
+        if env::var_os("WIDTH_MISSES").is_none() {
             for c in list(&json("crates/scene/tests/data/widths.json")) {
                 let face = FACES[num(&c[0]) as usize];
                 out.insert(
@@ -130,6 +139,7 @@ fn gpu() -> &'static Mutex<Offscreen> {
 }
 
 /// The width that Chromium measured, or else the width that the app will draw.
+#[derive(Debug)]
 pub struct TestRuler {
     pub only_shaped: bool,
 }
@@ -140,16 +150,25 @@ impl Ruler for TestRuler {
             if let Some(&w) = recorded().get(&(text.to_owned(), face, px.to_bits())) {
                 return w;
             }
-            if std::env::var_os("WIDTH_MISSES").is_some() {
-                let face = FACES.iter().position(|f| *f == face).unwrap();
+            if env::var_os("WIDTH_MISSES").is_some() {
+                let face = FACES
+                    .iter()
+                    .position(|f| *f == face)
+                    .expect("FACES lists every face");
                 println!(
                     "miss\t{face}\t{px}\t{}",
-                    serde_json::to_string(text).unwrap()
+                    serde_json::to_string(text).expect("a string can be written")
                 );
             }
         }
         // Chromium gives widths in single precision, and ties in the layout depend on the last bits.
-        f64::from(gpu().lock().unwrap().canvas.width(text, face, px) as f32)
+        f64::from(
+            gpu()
+                .lock()
+                .expect("no test panicked while measuring")
+                .canvas
+                .width(text, face, px) as f32,
+        )
     }
 }
 
@@ -159,7 +178,7 @@ pub fn measured() -> TestRuler {
 }
 
 /// Failures, counted and the first of them kept to be shown.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Report {
     pub checked: usize,
     /// Of those, the ones where every number is within 0.02.
@@ -185,19 +204,18 @@ impl Report {
         }
     }
 
-    pub fn same<T: PartialEq + std::fmt::Debug>(
-        &mut self,
-        what: impl Fn() -> String,
-        ours: T,
-        theirs: T,
-    ) {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "what is compared is made where it is passed"
+    )]
+    pub fn same<T: PartialEq + Debug>(&mut self, what: impl Fn() -> String, ours: T, theirs: T) {
         if ours != theirs {
             self.fail(format!("{}: {ours:?} is not {theirs:?}", what()));
         }
     }
 
     /// Takes in what another one counted.
-    pub fn add(&mut self, other: Report) {
+    pub fn add(&mut self, other: Self) {
         self.checked += other.checked;
         self.close += other.close;
         for f in other.failed {
@@ -246,7 +264,7 @@ pub fn split_numbers(s: &str) -> (String, Vec<f64>) {
             }
             skeleton.push_str(&s[kept..start]);
             skeleton.push('\u{1}');
-            numbers.push(s[start..i].parse().unwrap());
+            numbers.push(s[start..i].parse().expect("digits are a number"));
             kept = i;
         } else {
             i += 1;
@@ -257,10 +275,10 @@ pub fn split_numbers(s: &str) -> (String, Vec<f64>) {
 }
 
 /// One line of SVG: its tag, its attributes and what is between the tags.
-struct Element<'a> {
-    tag: &'a str,
-    attrs: Vec<(&'a str, &'a str)>,
-    body: &'a str,
+struct Element<'svg> {
+    tag: &'svg str,
+    attrs: Vec<(&'svg str, &'svg str)>,
+    body: &'svg str,
 }
 
 fn element(line: &str) -> Element<'_> {
@@ -278,7 +296,11 @@ fn element(line: &str) -> Element<'_> {
             break;
         }
         let Some(eq) = rest.find("=\"") else { break };
-        let close = rest[eq + 2..].find('"').unwrap() + eq + 2;
+        let close = rest[eq + 2..]
+            .find('"')
+            .expect("an attribute's value is closed by a quote")
+            + eq
+            + 2;
         attrs.push((&rest[..eq], &rest[eq + 2..close]));
         rest = &rest[close + 1..];
     }
@@ -299,7 +321,7 @@ pub fn compare_svg(report: &mut Report, name: &str, ours: &str, theirs: &str) {
             .iter()
             .zip(&b)
             .position(|(x, y)| split_numbers(x).0 != split_numbers(y).0)
-            .unwrap_or(a.len().min(b.len()));
+            .unwrap_or_else(|| a.len().min(b.len()));
         report.fail(format!(
             "{name}: {} lines, not {}; first other line {at}\n    ours   {:.300}\n    theirs {:.300}",
             a.len(),

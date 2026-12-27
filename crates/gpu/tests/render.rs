@@ -1,13 +1,20 @@
 //! Draws into memory and checks pixels.
 
-use infinigram_draw::{
-    Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Stroke, Surface, Text, pt, rect,
-};
-use infinigram_gpu::{Canvas, Error, Image, Offscreen};
+use std::sync::mpsc;
+use std::time::Duration;
 
-const BLACK: Color = Color(0, 0, 0);
-const WHITE: Color = Color(255, 255, 255);
-const RED: Color = Color(255, 0, 0);
+use infinigram_draw::{
+    Align, Color, Ends, Face, Fill, Ruler, Seg, Shape, Size, Stroke, Surface, Text, pt, rect,
+};
+use infinigram_gpu::{Canvas, Error, Handles, Image, Offscreen, Pace};
+
+const BLACK: Color = Color { r: 0, g: 0, b: 0 };
+const WHITE: Color = Color {
+    r: 255,
+    g: 255,
+    b: 255,
+};
+const RED: Color = Color { r: 255, g: 0, b: 0 };
 
 fn open() -> Offscreen {
     Offscreen::shared().expect("an adapter, if only a software one")
@@ -17,10 +24,18 @@ fn draw(w: f64, h: f64, f: impl FnOnce(&mut Canvas)) -> Image {
     open().render(w, h, 1.0, f).expect("a picture")
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn solid(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 1.0 })
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it is given where a fill may be left out"
+)]
 fn half(color: Color) -> Option<Fill> {
     Some(Fill { color, alpha: 0.5 })
 }
@@ -35,7 +50,7 @@ fn pen(width: f64) -> Stroke {
     }
 }
 
-fn label<'a>(text: &'a str, face: Face, px: f64, x: f64, y: f64) -> Text<'a> {
+fn label(text: &str, face: Face, px: f64, x: f64, y: f64) -> Text<'_> {
     Text {
         text,
         face,
@@ -99,7 +114,10 @@ fn fill_and_one_pixel_outline_are_exact() {
     for radius in [0.0, 6.0] {
         let p = draw(60.0, 50.0, |c| {
             c.shape(
-                Shape::Round(rect(10.5, 10.5, 40.0, 30.0), radius),
+                Shape::Round {
+                    rect: rect(10.5, 10.5, 40.0, 30.0),
+                    radius,
+                },
                 solid(WHITE),
                 Some(pen(1.0)),
             );
@@ -119,7 +137,10 @@ fn fill_and_one_pixel_outline_are_exact() {
 fn ellipse_covers_its_inside_only() {
     let p = draw(60.0, 40.0, |c| {
         c.shape(
-            Shape::Ellipse(pt(30.0, 20.0), pt(20.0, 10.0)),
+            Shape::Ellipse {
+                center: pt(30.0, 20.0),
+                radii: pt(20.0, 10.0),
+            },
             solid(RED),
             None,
         );
@@ -230,8 +251,14 @@ fn large_see_through_lines_are_no_darker_where_they_cross() {
             let at = |x: f64, y: f64| pt(x * k, y * k);
             let path = [
                 Seg::Move(at(50.0, 50.0)),
-                Seg::Quad(at(450.0, 450.0), at(450.0, 250.0)),
-                Seg::Quad(at(450.0, 50.0), at(50.0, 450.0)),
+                Seg::Quad {
+                    control: at(450.0, 450.0),
+                    to: at(450.0, 250.0),
+                },
+                Seg::Quad {
+                    control: at(450.0, 50.0),
+                    to: at(50.0, 450.0),
+                },
             ];
             let st = Stroke {
                 alpha: 0.5,
@@ -312,7 +339,7 @@ fn text_is_as_wide_as_it_says() {
         assert!((width - unit * px).abs() < 1e-9);
         let p = off
             .render(600.0, 80.0, 1.0, |c| {
-                c.text(label(text, face, px, 10.0, 40.0))
+                c.text(label(text, face, px, 10.0, 40.0));
             })
             .expect("a picture");
         let [left, _, right, _] = inked(&p).expect("letters");
@@ -338,10 +365,11 @@ fn middle_of_the_line_is_the_middle_of_the_em_box() {
     }
 }
 
+#[expect(clippy::manual_midpoint, reason = "far from overflowing")]
 #[test]
 fn large_letters_are_filled() {
     let p = draw(200.0, 300.0, |c| {
-        c.text(label("I", Face::SansBold, 240.0, 20.0, 150.0))
+        c.text(label("I", Face::SansBold, 240.0, 20.0, 150.0));
     });
     let [left, top, right, bottom] = inked(&p).expect("a letter");
     let x = (left + right) / 2;
@@ -387,7 +415,7 @@ fn moving_frames_look_nearly_the_same() {
     };
     let mut off = open();
     let rest = off.render(200.0, 40.0, 1.0, scene).expect("a picture");
-    off.canvas.begin(200.0, 40.0, 1.0, true);
+    off.canvas.begin(200.0, 40.0, 1.0, Pace::Moving);
     scene(&mut off.canvas);
     off.canvas.finish();
     let moving = off.read_back().expect("a picture");
@@ -426,12 +454,12 @@ fn system_fonts_wait_for_a_character_that_needs_them() {
 #[test]
 fn system_fonts_are_read_elsewhere_and_announced() {
     let (device, _queue) = device();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = mpsc::channel();
     let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
         let _ = tx.send(());
     });
     let frame = |c: &mut Canvas| {
-        c.begin(100.0, 100.0, 1.0, false);
+        c.begin(100.0, 100.0, 1.0, Pace::AtRest);
         c.text(label("日本", Face::Sans, 14.0, 4.0, 20.0));
         c.finish();
         c.stats().instances
@@ -440,11 +468,11 @@ fn system_fonts_are_read_elsewhere_and_announced() {
     assert_eq!(frame(&mut c), 0);
     assert!(!c.has_system_fonts());
     let before = c.revision();
-    rx.recv_timeout(std::time::Duration::from_secs(60))
+    rx.recv_timeout(Duration::from_secs(60))
         .expect("told that they arrived");
     let drawn = frame(&mut c);
     assert!(c.has_system_fonts());
-    assert!(c.revision() != before);
+    assert_ne!(c.revision(), before);
     // Two letters, or two boxes on a machine without a font for them.
     assert_eq!(drawn, 2);
 }
@@ -456,8 +484,8 @@ const SVG: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' 
 #[test]
 fn pictures_show_their_pixels() {
     let p = draw(80.0, 40.0, |c| {
-        assert_eq!(c.picture_size("a", PNG), Some((2.0, 2.0)));
-        assert_eq!(c.picture_size("b", SVG), Some((30.0, 20.0)));
+        assert_eq!(c.picture_size("a", PNG), Some(Size { w: 2.0, h: 2.0 }));
+        assert_eq!(c.picture_size("b", SVG), Some(Size { w: 30.0, h: 20.0 }));
         assert_eq!(c.picture_size("c", "data:image/png;base64,AAAA"), None);
         assert_eq!(c.picture_size("d", "not a data address"), None);
         c.picture("a", PNG, rect(4.0, 4.0, 20.0, 20.0), 1.0);
@@ -478,24 +506,24 @@ fn pictures_show_their_pixels() {
 
 fn device() -> (wgpu::Device, wgpu::Queue) {
     let off = open();
-    let (device, queue) = off.device();
+    let Handles { device, queue } = off.device();
     (device.clone(), queue.clone())
 }
 
 #[test]
 fn a_picture_is_read_elsewhere_and_announced() {
     let (device, _queue) = device();
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = mpsc::channel();
     let mut c = Canvas::new(&device, wgpu::TextureFormat::Bgra8Unorm, 1, move || {
         let _ = tx.send(());
     });
-    c.begin(100.0, 100.0, 1.0, false);
+    c.begin(100.0, 100.0, 1.0, Pace::AtRest);
     assert_eq!(c.picture_size("a", SVG), None);
     c.finish();
-    rx.recv_timeout(std::time::Duration::from_secs(20))
+    rx.recv_timeout(Duration::from_secs(20))
         .expect("told that it arrived");
-    c.begin(100.0, 100.0, 1.0, false);
-    assert_eq!(c.picture_size("a", SVG), Some((30.0, 20.0)));
+    c.begin(100.0, 100.0, 1.0, Pace::AtRest);
+    assert_eq!(c.picture_size("a", SVG), Some(Size { w: 30.0, h: 20.0 }));
     c.finish();
 }
 
@@ -520,19 +548,19 @@ fn paints_into_a_multisampled_pass_that_someone_else_owns() {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             })
-            .create_view(&Default::default())
+            .create_view(&wgpu::TextureViewDescriptor::default())
     };
     let (many, one) = (make(4), make(1));
     // An empty frame, then a full one.
     for full in [false, true] {
-        c.begin(64.0, 64.0, 1.0, false);
+        c.begin(64.0, 64.0, 1.0, Pace::AtRest);
         if full {
             c.shape(Shape::Rect(rect(1.0, 1.0, 9.0, 9.0)), solid(RED), None);
             c.text(label("Hi 🙂", Face::Sans, 14.0, 4.0, 30.0));
         }
         c.finish();
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         c.prepare(&device, &queue, &mut encoder);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -571,12 +599,18 @@ fn odd_numbers_and_empty_things_are_harmless() {
         for v in odd {
             c.shape(Shape::Rect(rect(v, 1.0, v, v)), solid(RED), Some(pen(v)));
             c.shape(
-                Shape::Round(rect(1.0, v, 9.0, 9.0), v),
+                Shape::Round {
+                    rect: rect(1.0, v, 9.0, 9.0),
+                    radius: v,
+                },
                 solid(RED),
                 Some(pen(1.0)),
             );
             c.shape(
-                Shape::Ellipse(pt(v, v), pt(v, 3.0)),
+                Shape::Ellipse {
+                    center: pt(v, v),
+                    radii: pt(v, 3.0),
+                },
                 solid(RED),
                 Some(pen(1.0)),
             );

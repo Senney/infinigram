@@ -27,3 +27,6 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [build-dependencies]
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -13,3 +13,6 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+
+[lints]
+workspace = true

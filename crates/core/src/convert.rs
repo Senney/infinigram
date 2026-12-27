@@ -4,15 +4,15 @@
 //! An imported SVG may come from anywhere, so scripts, event handlers and everything that reaches outside the file
 //! are taken out of it.
 
+use std::error::Error;
 use std::f64::consts::PI;
-use std::fmt::Write;
+use std::fmt;
 
 use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use serde_json::Value;
 
-use crate::ask::{is_js_space, js_trim};
-use crate::json;
 use crate::model::Asset;
+use crate::{ask, json};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
@@ -85,6 +85,8 @@ pub(crate) fn js_hypot(a: f64, b: f64) -> f64 {
 
 /// Like `encodeURIComponent`, after the start of a data URL.
 fn data_svg(s: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::with_capacity(s.len() * 2 + 40);
     out.push_str("data:image/svg+xml;charset=utf-8,");
     for &b in s.as_bytes() {
@@ -99,8 +101,32 @@ fn data_svg(s: &str) -> String {
 
 // ---------- SVG ----------
 
-fn unreadable<E>(_: E) -> String {
-    "That SVG could not be read.".to_owned()
+/// Why an SVG is not taken. The message is for the person.
+#[derive(Debug)]
+pub enum SvgError {
+    /// Its entities would grow too large.
+    Entities,
+    /// It is not XML.
+    Xml(roxmltree::Error),
+    /// The outermost element is not a plain `svg`.
+    NotSvg,
+    /// It has no size that can be worked with.
+    NoSize,
+}
+
+impl fmt::Display for SvgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("That SVG could not be read.")
+    }
+}
+
+impl Error for SvgError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Xml(error) => Some(error),
+            Self::Entities | Self::NotSvg | Self::NoSize => None,
+        }
+    }
 }
 
 /// Entities are expanded while reading, so long ones used often could fill the memory.
@@ -136,7 +162,7 @@ fn css_safe(value: &str) -> bool {
         return false;
     }
     v.split("url(").skip(1).all(|to| {
-        let to = to.trim_start_matches(|c: char| is_js_space(c) || c == '"' || c == '\'');
+        let to = to.trim_start_matches(|c: char| ask::is_js_space(c) || c == '"' || c == '\'');
         link_safe(to)
             || [
                 "data:font/",
@@ -150,7 +176,7 @@ fn css_safe(value: &str) -> bool {
 
 /// A link may only point into the file itself, or hold a pixel picture.
 fn link_safe(to: &str) -> bool {
-    let to = js_trim(to);
+    let to = ask::js_trim(to);
     to.starts_with('#')
         || ["png", "jpeg", "jpg", "gif", "webp", "bmp"]
             .iter()
@@ -163,7 +189,7 @@ fn link_safe(to: &str) -> bool {
             })
 }
 
-fn kept_element(n: Node) -> bool {
+fn kept_element(n: Node<'_, '_>) -> bool {
     let tag = n.tag_name();
     if !matches!(tag.namespace(), None | Some(SVG)) {
         return false;
@@ -178,7 +204,7 @@ fn kept_element(n: Node) -> bool {
                 .attribute("attributeName")
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            let what = js_trim(&what);
+            let what = ask::js_trim(&what);
             !(what.ends_with("href") || what.starts_with("on"))
         }
         "style" => {
@@ -192,7 +218,17 @@ fn kept_element(n: Node) -> bool {
     }
 }
 
-fn escape(out: &mut String, s: &str, quoted: bool) {
+/// Where escaped text goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// The value of an attribute, between quotes.
+    Quotes,
+    /// The text of an element.
+    Element,
+}
+
+fn escape(out: &mut String, s: &str, within: Within) {
+    let quoted = within == Within::Quotes;
     for c in s.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -211,12 +247,12 @@ fn attribute(out: &mut String, name: &str, value: &str) {
     out.push(' ');
     out.push_str(name);
     out.push_str("=\"");
-    escape(out, value, true);
+    escape(out, value, Within::Quotes);
     out.push('"');
 }
 
 /// The attributes of an element that are safe to keep, under the names they are written with.
-fn attributes<'a>(n: Node<'a, '_>) -> impl Iterator<Item = (String, &'a str)> {
+fn attributes<'doc>(n: Node<'doc, '_>) -> impl Iterator<Item = (String, &'doc str)> {
     n.attributes().filter_map(|a| {
         let (name, value) = (a.name(), a.value());
         let written = match a.namespace() {
@@ -241,10 +277,10 @@ fn attributes<'a>(n: Node<'a, '_>) -> impl Iterator<Item = (String, &'a str)> {
 }
 
 /// Writes the tree without recursion, so that depth has no limit. `top` holds the attributes of the outermost.
-fn write_svg(root: Node, top: &[(String, String)]) -> String {
-    enum Next<'a, 'b> {
-        Open(Node<'a, 'b>),
-        Close(&'a str),
+fn write_svg(root: Node<'_, '_>, top: &[(String, String)]) -> String {
+    enum Next<'doc, 'input> {
+        Open(Node<'doc, 'input>),
+        Close(&'doc str),
     }
     let linked = root
         .descendants()
@@ -262,7 +298,7 @@ fn write_svg(root: Node, top: &[(String, String)]) -> String {
             Next::Open(n) => n,
         };
         if n.node_type() == NodeType::Text {
-            escape(&mut out, n.text().unwrap_or(""), false);
+            escape(&mut out, n.text().unwrap_or(""), Within::Element);
             continue;
         }
         if !n.is_element() || (n != root && !kept_element(n)) {
@@ -315,7 +351,7 @@ fn length(v: Option<&str>) -> f64 {
 
 /// A string as `Number()` reads it.
 fn string_number(s: &str) -> f64 {
-    let t = js_trim(s);
+    let t = ask::js_trim(s);
     match t {
         "" => return 0.0,
         "Infinity" | "+Infinity" => return f64::INFINITY,
@@ -341,30 +377,34 @@ fn string_number(s: &str) -> f64 {
 }
 
 /// Makes an SVG safe to keep as a picture, and gives it a size of 256 along its longer side.
-pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
+///
+/// # Errors
+///
+/// When the text is not an SVG that can be read and given a size.
+pub fn clean_svg(text: &str) -> Result<CleanSvg, SvgError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if entities_too_big(text) {
-        return Err(unreadable(()));
+        return Err(SvgError::Entities);
     }
     let options = ParsingOptions {
         allow_dtd: true,
         nodes_limit: MAX_NODES,
         ..ParsingOptions::default()
     };
-    let doc = Document::parse_with_options(text, options).map_err(unreadable)?;
+    let doc = Document::parse_with_options(text, options).map_err(SvgError::Xml)?;
     let root = doc.root_element();
     let tag = root.tag_name();
     let prefixed = text[root.range().start..]
         .get(1..)
         .is_none_or(|t| !t.starts_with("svg"));
     if tag.name() != "svg" || !matches!(tag.namespace(), None | Some(SVG)) || prefixed {
-        return Err(unreadable(()));
+        return Err(SvgError::NotSvg);
     }
     let view: Vec<f64> = {
-        let v = js_trim(root.attribute("viewBox").unwrap_or(""));
+        let v = ask::js_trim(root.attribute("viewBox").unwrap_or(""));
         let mut parts = Vec::new();
         let mut rest = v;
-        let sep = |c: char| is_js_space(c) || c == ',';
+        let sep = |c: char| ask::is_js_space(c) || c == ',';
         loop {
             let end = rest.find(sep).unwrap_or(rest.len());
             parts.push(string_number(&rest[..end]));
@@ -389,7 +429,7 @@ pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
     let k = 256.0 / w.max(h);
     let ratio = h / w;
     if !(ratio.is_finite() && (w * k).is_finite() && (h * k).is_finite()) {
-        return Err(unreadable(()));
+        return Err(SvgError::NoSize);
     }
     let mut top: Vec<(String, String)> = attributes(root).map(|(k, v)| (k, v.to_owned())).collect();
     let mut put = |key: &str, value: String| match top.iter_mut().find(|(k, _)| k == key) {
@@ -409,14 +449,30 @@ pub fn clean_svg(text: &str) -> Result<CleanSvg, String> {
 
 // ---------- Excalidraw ----------
 
-fn not_a_library() -> String {
-    "That is not an Excalidraw library.".to_owned()
+/// Why an Excalidraw library is not taken. The message is for the person.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LibraryError {
+    /// The text is not such a library.
+    NotALibrary,
+    /// It draws too much.
+    TooLarge,
 }
+
+impl fmt::Display for LibraryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotALibrary => "That is not an Excalidraw library.",
+            Self::TooLarge => "That library is too large.",
+        })
+    }
+}
+
+impl Error for LibraryError {}
 
 /// A value as `Number()` reads it. A missing one is `NaN`.
 fn number(v: Option<&Value>) -> f64 {
     match v {
-        None => f64::NAN,
+        None | Some(Value::Object(_)) => f64::NAN,
         Some(Value::Null) => 0.0,
         Some(Value::Bool(b)) => f64::from(u8::from(*b)),
         Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
@@ -426,7 +482,6 @@ fn number(v: Option<&Value>) -> f64 {
             [one] => string_number(&string(Some(one).filter(|v| !v.is_null()))),
             _ => f64::NAN,
         },
-        Some(Value::Object(_)) => f64::NAN,
     }
 }
 
@@ -455,7 +510,9 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-fn esc(v: Option<&Value>) -> String {
+fn escaped(v: Option<&Value>) -> String {
+    use std::fmt::Write as _;
+
     let mut out = String::new();
     for c in string(v).chars() {
         if matches!(c, '&' | '<' | '>' | '"' | '\'') {
@@ -473,7 +530,7 @@ fn round(v: f64) -> f64 {
 }
 
 /// Rounded, and written as JavaScript writes it.
-fn n(v: f64) -> String {
+fn rounded_text(v: f64) -> String {
     js_number(round(v))
 }
 
@@ -493,29 +550,32 @@ fn max(a: f64, b: f64) -> f64 {
     }
 }
 
-fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
+/// Draws the elements of one item. `None` when there is nothing to draw.
+fn excalidraw_svg(elements: &[Value]) -> Result<Option<CleanSvg>, LibraryError> {
+    use std::fmt::Write as _;
+
     let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
     let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut out = String::new();
-    for e in els {
-        if e.is_null() {
-            return Err(not_a_library());
+    for element in elements {
+        if element.is_null() {
+            return Err(LibraryError::NotALibrary);
         }
-        let get = |key: &str| e.get(key);
-        let num = |key: &str| number(e.get(key));
+        let get = |key: &str| element.get(key);
+        let num = |key: &str| number(element.get(key));
         if truthy(get("isDeleted")) {
             continue;
         }
         let points: Vec<[f64; 2]> = match get("points") {
             Some(v) if truthy(Some(v)) => v
                 .as_array()
-                .ok_or_else(not_a_library)?
+                .ok_or(LibraryError::NotALibrary)?
                 .iter()
                 .map(|p| {
-                    let p = p.as_array().ok_or_else(not_a_library)?;
+                    let p = p.as_array().ok_or(LibraryError::NotALibrary)?;
                     Ok([num("x") + number(p.first()), num("y") + number(p.get(1))])
                 })
-                .collect::<Result<_, String>>()?,
+                .collect::<Result<_, LibraryError>>()?,
             _ => Vec::new(),
         };
         let corners = [
@@ -545,7 +605,7 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
             if !truthy(v) || v.and_then(Value::as_str) == Some("transparent") {
                 "none".to_owned()
             } else {
-                esc(v)
+                escaped(v)
             }
         };
         let opacity = match get("opacity") {
@@ -560,16 +620,16 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
         let turn = if truthy(get("angle")) {
             format!(
                 " transform=\"rotate({} {} {})\"",
-                n((num("angle") * 180.0) / PI),
-                n(num("x") + num("width") / 2.0),
-                n(num("y") + num("height") / 2.0)
+                rounded_text((num("angle") * 180.0) / PI),
+                rounded_text(num("x") + num("width") / 2.0),
+                rounded_text(num("y") + num("height") / 2.0)
             )
         } else {
             String::new()
         };
         let stroke = colour("strokeColor");
-        let width = n(stroke_width);
-        let opacity = n(opacity / 100.0);
+        let width = rounded_text(stroke_width);
+        let opacity = rounded_text(opacity / 100.0);
         // The look of the element, with this as its fill.
         let style = |fill: &str| {
             format!(
@@ -580,12 +640,12 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
         let kind = get("type").and_then(Value::as_str);
         // The longest piece one element can add at a time is its look, so checking here bounds the whole.
         if out.len() > MAX_DRAWING {
-            return Err("That library is too large.".to_owned());
+            return Err(LibraryError::TooLarge);
         }
         match kind {
             Some("rectangle") => {
                 let rx = if truthy(get("roundness")) {
-                    n(min(w, h) * 0.12)
+                    rounded_text(min(w, h) * 0.12)
                 } else {
                     "0".to_owned()
                 };
@@ -603,21 +663,21 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
                 let _ = write!(
                     out,
                     "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" {}/>",
-                    n(x + w / 2.0),
-                    n(y + h / 2.0),
-                    n(w / 2.0),
-                    n(h / 2.0),
+                    rounded_text(x + w / 2.0),
+                    rounded_text(y + h / 2.0),
+                    rounded_text(w / 2.0),
+                    rounded_text(h / 2.0),
                     style(&colour("backgroundColor"))
                 );
             }
             Some("diamond") => {
-                let (mx, my) = (n(x + w / 2.0), n(y + h / 2.0));
+                let (mx, my) = (rounded_text(x + w / 2.0), rounded_text(y + h / 2.0));
                 let _ = write!(
                     out,
                     "<path d=\"M{mx} {}L{} {my}L{mx} {}L{} {my}z\" {}/>",
                     js_number(y),
-                    n(x + w),
-                    n(y + h),
+                    rounded_text(x + w),
+                    rounded_text(y + h),
                     js_number(x),
                     style(&colour("backgroundColor"))
                 );
@@ -628,7 +688,7 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
                     points.len() > 2 && js_hypot(first[0] - last[0], first[1] - last[1]) < 3.0;
                 let path: Vec<String> = points
                     .iter()
-                    .map(|p| format!("{} {}", n(p[0]), n(p[1])))
+                    .map(|p| format!("{} {}", rounded_text(p[0]), rounded_text(p[1])))
                     .collect();
                 let fill = if closed {
                     colour("backgroundColor")
@@ -648,16 +708,16 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
                     let q = |s: f64| {
                         format!(
                             "{} {}",
-                            n(b[0] - 12.0 * (t + s).cos()),
-                            n(b[1] - 12.0 * (t + s).sin())
+                            rounded_text(b[0] - 12.0 * (t + s).cos()),
+                            rounded_text(b[1] - 12.0 * (t + s).sin())
                         )
                     };
                     let _ = write!(
                         out,
                         "<path d=\"M{}L{} {}L{}\" {}/>",
                         q(0.45),
-                        n(b[0]),
-                        n(b[1]),
+                        rounded_text(b[0]),
+                        rounded_text(b[1]),
                         q(-0.45),
                         style("none")
                     );
@@ -674,20 +734,20 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
                     None | Some(Value::Null) => 20.0,
                     v => number(v),
                 };
-                let left = n(x + if centre { w / 2.0 } else { 0.0 });
-                let font = n(num("fontSize"));
+                let left = rounded_text(x + if centre { w / 2.0 } else { 0.0 });
+                let font = rounded_text(num("fontSize"));
                 let anchor = if centre { "middle" } else { "start" };
-                let fill = esc(get("strokeColor"));
+                let fill = escaped(get("strokeColor"));
                 for (i, line) in text.split('\n').enumerate() {
                     if out.len() > MAX_DRAWING {
-                        return Err("That library is too large.".to_owned());
+                        return Err(LibraryError::TooLarge);
                     }
                     let _ = write!(
                         out,
                         "<text x=\"{left}\" y=\"{}\" font-size=\"{font}\" font-family=\"sans-serif\" \
                          text-anchor=\"{anchor}\" fill=\"{fill}\">{}</text>",
-                        n(y + (i as f64 + 0.8) * size * 1.25),
-                        esc(Some(&Value::String(line.to_owned())))
+                        rounded_text(y + (i as f64 + 0.8) * size * 1.25),
+                        escaped(Some(&Value::String(line.to_owned())))
                     );
                 }
             }
@@ -701,14 +761,17 @@ fn excalidraw_svg(els: &[Value]) -> Result<Option<(String, f64)>, String> {
     let k = 256.0 / max(w, h);
     let svg = format!(
         "<svg xmlns=\"{SVG}\" viewBox=\"{} {} {} {}\" width=\"{}\" height=\"{}\">{out}</svg>",
-        n(x0),
-        n(y0),
-        n(w),
-        n(h),
-        n(w * k),
-        n(h * k)
+        rounded_text(x0),
+        rounded_text(y0),
+        rounded_text(w),
+        rounded_text(h),
+        rounded_text(w * k),
+        rounded_text(h * k)
     );
-    Ok(Some((data_svg(&svg), h / w)))
+    Ok(Some(CleanSvg {
+        src: data_svg(&svg),
+        ratio: h / w,
+    }))
 }
 
 fn json_value(text: &str) -> Option<Value> {
@@ -718,53 +781,70 @@ fn json_value(text: &str) -> Option<Value> {
     Some(v)
 }
 
+/// One item of a library, as found.
+struct Item<'library> {
+    name: Option<&'library Value>,
+    elements: Option<&'library Value>,
+}
+
 /// The items of an Excalidraw library, each as a picture. Items with nothing to draw are left out.
-pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, String> {
-    let d = json_value(text).ok_or_else(not_a_library)?;
-    let list = |key: &str| match d.get(key) {
+///
+/// # Errors
+///
+/// When the text is not an Excalidraw library, or draws too much.
+pub fn excalidraw_icons(text: &str) -> Result<Vec<Asset>, LibraryError> {
+    let library = json_value(text).ok_or(LibraryError::NotALibrary)?;
+    let list = |key: &str| match library.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(list)) => Ok(Some(list)),
-        Some(_) => Err(not_a_library()),
+        Some(_) => Err(LibraryError::NotALibrary),
     };
-    let items: Vec<(Option<&Value>, Option<&Value>)> = match list("libraryItems")? {
+    let items: Vec<Item<'_>> = match list("libraryItems")? {
         Some(items) => items
             .iter()
-            .map(|i| (i.get("name"), i.get("elements")))
+            .map(|item| Item {
+                name: item.get("name"),
+                elements: item.get("elements"),
+            })
             .collect(),
         None => list("library")?
-            .ok_or_else(not_a_library)?
+            .ok_or(LibraryError::NotALibrary)?
             .iter()
-            .map(|e| (None, Some(e)))
+            .map(|elements| Item {
+                name: None,
+                elements: Some(elements),
+            })
             .collect(),
     };
     let mut out = Vec::new();
-    for (i, (name, els)) in items.into_iter().enumerate() {
-        let els = els.and_then(Value::as_array).ok_or_else(not_a_library)?;
-        let name = match name.filter(|v| truthy(Some(v))) {
-            Some(name) => string(Some(name)),
-            None => {
-                let words = els
-                    .iter()
-                    .find(|e| e.get("type").and_then(Value::as_str) == Some("text"))
-                    .and_then(|e| e.get("text"))
-                    .filter(|t| !t.is_null());
-                let first = match words {
-                    Some(t) => t
-                        .as_str()
-                        .ok_or_else(not_a_library)?
-                        .split('\n')
-                        .next()
-                        .unwrap_or(""),
-                    None => "",
-                };
-                if first.is_empty() {
-                    format!("Item {}", i + 1)
-                } else {
-                    first.to_owned()
-                }
+    for (i, Item { name, elements }) in items.into_iter().enumerate() {
+        let elements = elements
+            .and_then(Value::as_array)
+            .ok_or(LibraryError::NotALibrary)?;
+        let name = if let Some(name) = name.filter(|v| truthy(Some(v))) {
+            string(Some(name))
+        } else {
+            let words = elements
+                .iter()
+                .find(|e| e.get("type").and_then(Value::as_str) == Some("text"))
+                .and_then(|e| e.get("text"))
+                .filter(|t| !t.is_null());
+            let first = match words {
+                Some(t) => t
+                    .as_str()
+                    .ok_or(LibraryError::NotALibrary)?
+                    .split('\n')
+                    .next()
+                    .unwrap_or(""),
+                None => "",
+            };
+            if first.is_empty() {
+                format!("Item {}", i + 1)
+            } else {
+                first.to_owned()
             }
         };
-        if let Some((src, ratio)) = excalidraw_svg(els)? {
+        if let Some(CleanSvg { src, ratio }) = excalidraw_svg(elements)? {
             out.push(Asset::new(name, src, Some(ratio)));
         }
     }

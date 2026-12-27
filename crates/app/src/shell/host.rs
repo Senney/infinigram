@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use infinigram_gpu::Offscreen;
+use infinigram_gpu::{Error, Offscreen};
 
 /// What a choice of files is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,11 +34,13 @@ pub struct FileDialog {
 
 impl FileDialog {
     /// Whether it asks where to write, rather than what to read.
+    #[must_use]
     pub fn saves(&self) -> bool {
         matches!(self.purpose, Purpose::Save | Purpose::Export)
     }
 
     /// Whether more than one file can be chosen.
+    #[must_use]
     pub fn many(&self) -> bool {
         self.purpose == Purpose::Icons
     }
@@ -100,5 +102,5 @@ pub trait Host {
     ///
     /// # Errors
     /// When there is no usable graphics at all.
-    fn offscreen(&mut self) -> Result<Offscreen, String>;
+    fn offscreen(&mut self) -> Result<Offscreen, Error>;
 }
